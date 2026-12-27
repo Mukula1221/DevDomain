@@ -2,6 +2,7 @@ import { CircleAlert, CircleCheck, LoaderCircle, TriangleAlert } from 'lucide-re
 import type { ReactNode } from 'react'
 import { currentOS } from '../lib/browser'
 import { type Check, checkAll, commandOf } from '../lib/checks'
+import { connections } from '../lib/connect'
 import { Link } from '../router'
 import { useApp } from '../state'
 import { Copyable } from '../ui/overlay'
@@ -45,6 +46,7 @@ const troubles: [string, ReactNode][] = [
   ['Visual Studio 說 port 被佔用', '專案已經從 DevDomain 啟動了。先按「停止」，再從 Visual Studio 開。'],
   ['分支的網址不能登入', '登入服務通常只認登記過的網址。先切換到那個分支，再從平常的網址登入。'],
   ['電腦重開機之後打不開', '先開 Docker 或 Podman，再啟動 DevDomain。設定和憑證都還在。'],
+  ['AI 工具說連不上 DevDomain', '通常是 AI 工具比 DevDomain 早開。這個畫面打得開的話，開一個新的對話就好。'],
 ]
 
 export function HelpPage() {
@@ -98,6 +100,27 @@ function Help({ state, trusted }: { state: NonNullable<ReturnType<typeof useApp>
             </div>
           ))}
         </dl>
+      </section>
+      <section>
+        <h2>接到 AI 工具</h2>
+        <p>接好之後，AI 可以查專案、看 log、啟動和停止 server，但是不能改設定。</p>
+        <dl className="uses connect">
+          {connections(state.app.uiPort).map(({ tool, text, link, note }) => (
+            <div key={tool}>
+              <dt>{tool}</dt>
+              <dd>
+                {note}
+                {text && <Copyable label={`${tool} 的接法`} text={text} />}
+                {link && (
+                  <a className="btn btn-plain" href={link}>
+                    加到 {tool}
+                  </a>
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <p>接好之後開一個新的對話，請 AI「列出 DevDomain 的專案」。</p>
       </section>
       <section>
         <h2>遇到問題</h2>

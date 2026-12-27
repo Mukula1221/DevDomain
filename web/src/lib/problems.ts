@@ -19,4 +19,8 @@ export function errorsFrom(e: unknown, siteId = ''): FieldErrors | null {
   return null
 }
 
-export const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
+/** 沒有欄位可以標的時候要說什麼，例如直接按開關啟動。 */
+export function messageOf(e: unknown): string {
+  if (e instanceof ApiError && e.body.problems?.length) return e.body.problems[0]!.message
+  return e instanceof Error ? e.message : String(e)
+}

@@ -31,6 +31,7 @@ func Locate(folder string) (Place, bool) {
 	if folder == "" {
 		return Place{}, false
 	}
+	folder = Native(folder)
 	// 同一個資料夾可能有好幾種寫法，例如大小寫或 PROGRA~1 這種短檔名，先統一
 	if real, err := filepath.EvalSymlinks(folder); err == nil {
 		folder = real
@@ -197,7 +198,7 @@ func pathsIn(command string) []string {
 			text = text[:end]
 		}
 		for text = strings.TrimSpace(text); text != ""; {
-			path := drive(text)
+			path := Native(text)
 			// 套件自己的資料夾不是 server，往上取到專案
 			if i := strings.Index(filepath.ToSlash(path), "/node_modules/"); i >= 0 {
 				path = path[:i]
@@ -218,8 +219,8 @@ func pathsIn(command string) []string {
 
 var gitBashDrive = regexp.MustCompile(`^/([A-Za-z])/`)
 
-// drive 把 Git Bash 的 /c/work 換成 C:/work。
-func drive(path string) string {
+// Native 把 Git Bash 的 /c/work 換成 C:/work。
+func Native(path string) string {
 	if filepath.Separator == '\\' {
 		return gitBashDrive.ReplaceAllString(path, "$1:/")
 	}

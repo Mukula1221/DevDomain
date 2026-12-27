@@ -18,6 +18,7 @@ import (
 	"devdomain/internal/host/registry"
 	"devdomain/internal/host/runner"
 	"devdomain/internal/host/scan"
+	"devdomain/internal/mask"
 )
 
 // 這些程式就算在專案資料夾裡開了 port，也不是開發 server。
@@ -64,6 +65,8 @@ type agent struct {
 	ended    chan struct{} // 有 server 結束了
 	started  int64
 
+	restarts sync.Mutex // 一次只重新啟動一個，不然別人會剛好看到停掉、還沒重開的空檔
+	power    sync.Mutex // 決定要啟動哪些，到真的啟動之前，不能有別人也在做。要同時拿 round 的話，先拿這個
 	round    sync.Mutex // 一次只檢查一輪
 	syncing  sync.Mutex
 	view     sync.RWMutex // 狀態和 port 要一起換好，別人才能看。不然顯示在跑了，平常的 port 卻還沒接上
@@ -278,8 +281,6 @@ var appFolders = regexp.MustCompile(`(?i)[\\/](Program Files[^\\/]*|WindowsApps)
 // installed 是安裝好的應用程式自己開的 port，例如有些桌面程式會自己帶一個 node。
 func installed(command string) bool { return appFolders.MatchString(command) }
 
-var secrets = regexp.MustCompile(`(?i)((?:password|passwd|pwd|secret|token|api[-_]?key)[^\s=:]*(?:[=:]\s*|\s+))\S+`)
-
 // shown 是顯示在畫面上的指令：不要執行檔的完整路徑，也遮掉密碼。
 func shown(p scan.Process) string {
 	rest := ""
@@ -288,7 +289,7 @@ func shown(p scan.Process) string {
 	} else {
 		_, rest, _ = strings.Cut(p.Command, " ")
 	}
-	return secrets.ReplaceAllString(strings.TrimSpace(p.Name+" "+strings.TrimSpace(rest)), "$1***")
+	return mask.Command(strings.TrimSpace(p.Name + " " + strings.TrimSpace(rest)))
 }
 
 // watch 等程式結束。不等下一輪就更新，平常的 port 才能馬上放掉。
@@ -314,6 +315,10 @@ func (a *agent) track(e *entry, open map[int][]netip.Addr) {
 		if p == nil {
 			p = &port{}
 			e.ports[n] = p
+			if wait := a.askAfter(e, n); wait > 0 {
+				p.next = time.Now().Add(wait)
+				time.AfterFunc(wait, a.poke)
+			}
 		}
 		p.addrs = addrs
 		if p.answer == silent && !p.asking && !time.Now().Before(p.next) {
@@ -321,6 +326,15 @@ func (a *agent) track(e *entry, open map[int][]netip.Addr) {
 			go a.ask(p, a.registry.Target(registry.Running{Addrs: addrs, Port: n}).Addrs)
 		}
 	}
+}
+
+// askAfter 是新看到的 port 要等多久才去問。有些程式只接一次連線，例如測試用的假主機，太早問會把那一次用掉。
+// 確定是開發 server 的不用等，不然存檔就自動重開的後端，網域每次都會多斷幾秒。
+func (a *agent) askAfter(e *entry, n int) time.Duration {
+	if e.root != 0 || a.registry.Usual(n) {
+		return 0
+	}
+	return a.registry.AskAfter()
 }
 
 func (a *agent) ask(p *port, addrs []string) {

@@ -1,0 +1,205 @@
+// Package view 看懂 devdomain-host 的狀態：找專案、算網址、等啟動的結果。
+// devdomain server 指令、右下角的小圖示和給 AI 的功能都用這一份，說法和規則才會一致。
+package view
+
+import (
+	"errors"
+	"fmt"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"devdomain/internal/host/registry"
+)
+
+// State 是 devdomain-host 回答的狀態。
+type State struct {
+	Version  string `json:"version"`
+	Elevated bool   `json:"elevated"` // 用系統管理員身分在跑
+	Started  int64  `json:"started"`  // 什麼時候開始跑的，用來分辨是不是重開過
+	// 開在哪些 port。改過設定之後，要重開才會換成新的
+	Port      int `json:"port"`
+	HTTPSPort int `json:"httpsPort"`
+	UIPort    int `json:"uiPort"` // 管理畫面，cmd 版沒有，是 0
+	registry.State
+}
+
+// StartAnswer 除了最新的狀態，還有這次啟動了哪些 server。
+type StartAnswer struct {
+	State
+	Started []string `json:"started"`
+	Also    []string `json:"also"`    // 一起啟動的其他專案
+	Skipped []string `json:"skipped"` // 應該要一起啟動，但是開不了的，寫了原因
+}
+
+// Ours 是有幾個 server 是從 DevDomain 啟動的。
+func (s State) Ours() int {
+	n := 0
+	for _, p := range s.Projects {
+		for _, c := range p.Copies {
+			for _, x := range c.Servers {
+				if x.Ours {
+					n++
+				}
+			}
+		}
+	}
+	return n
+}
+
+// Find 用名稱找專案，寫成網域也可以。
+func (s State) Find(name string) (registry.ProjectState, error) {
+	wanted := strings.TrimSuffix(strings.ToLower(name), ".localhost")
+	i := slices.IndexFunc(s.Projects, func(p registry.ProjectState) bool { return p.Name == wanted })
+	switch {
+	case i >= 0:
+		return s.Projects[i], nil
+	case len(s.Projects) == 0:
+		return registry.ProjectState{}, errors.New("還沒有任何專案。把開發 server 開起來，就會自己出現")
+	}
+	return registry.ProjectState{}, fmt.Errorf("找不到「%s」。目前有：%s", name, Join(s.Projects, func(p registry.ProjectState) string { return p.Name }))
+}
+
+// URL 是網域的網址。https 不是開在 443 時要帶 port。
+func (s State) URL(domain string) string {
+	if s.HTTPSPort != 443 && s.HTTPSPort != 0 {
+		domain += ":" + strconv.Itoa(s.HTTPSPort)
+	}
+	return "https://" + domain
+}
+
+// Address 是打開某個 server 的網址。目前使用的那一份用專案的網域。
+func (s State) Address(p registry.ProjectState, key string, server registry.Server) string {
+	domain := p.Name + ".localhost"
+	if key != p.Now {
+		domain = p.Name + "-" + key + ".localhost"
+	}
+	if server.Label != "" {
+		domain = server.Label + "." + domain
+	}
+	return s.URL(domain)
+}
+
+// CopyURL 是固定接到這一份的網址，切換之後也不會變。
+func (s State) CopyURL(x registry.Copy, server registry.Server) string {
+	if server.Label != "" {
+		return s.URL(server.Label + "." + x.Domain)
+	}
+	return s.URL(x.Domain)
+}
+
+// Running 用分支名稱或 worktree 名稱找一份在跑的。沒寫就是主資料夾。
+func Running(p registry.ProjectState, name string) (registry.Copy, error) {
+	if name == "" {
+		name = "main"
+	}
+	for _, x := range p.Copies {
+		if x.Key == name || x.Title == name || x.Branch == name {
+			return x, nil
+		}
+	}
+	if len(p.Copies) == 0 {
+		return registry.Copy{}, fmt.Errorf("%s 沒有在跑", p.Name)
+	}
+	return registry.Copy{}, fmt.Errorf("%s 沒有「%s」在跑。目前有：%s", p.Name, name, Join(p.Copies, func(c registry.Copy) string { return c.Title }))
+}
+
+// Folder 用資料夾名稱或分支名稱找一份，不管有沒有在跑。
+func Folder(p registry.ProjectState, name string) (registry.Folder, error) {
+	if name == "" {
+		name = "main"
+	}
+	for _, x := range p.Folders {
+		if x.Key == name || x.Title == name || x.Branch == name {
+			return x, nil
+		}
+	}
+	return registry.Folder{}, fmt.Errorf("%s 沒有「%s」這個分支。可以啟動的有：%s", p.Name, name, Join(p.Folders, func(f registry.Folder) string { return f.Title }))
+}
+
+// Only 找出使用者指定的 server，沒指定是空的。畫面上的稱呼、網域前面那一段、資料夾名稱都認得。
+func Only(p registry.ProjectState, name string) ([]string, error) {
+	if name == "" {
+		return nil, nil
+	}
+	for _, s := range p.Servers {
+		if slices.Contains([]string{p.ServerTitle(s), s.Label, s.Path, path.Base(s.Path)}, name) {
+			return []string{s.Path}, nil
+		}
+	}
+	return nil, fmt.Errorf("%s 沒有「%s」這個 server。目前有：%s", p.Name, name, Join(p.Servers, func(s registry.Server) string { return p.ServerTitle(s) }))
+}
+
+func ServerOf(p registry.ProjectState, path string) registry.Server {
+	if i := slices.IndexFunc(p.Servers, func(s registry.Server) bool { return s.Path == path }); i >= 0 {
+		return p.Servers[i]
+	}
+	return registry.Server{Path: path}
+}
+
+// StateOf 是某一份的某個 server 的狀態，沒有在跑是空白。
+func StateOf(p registry.ProjectState, key, path string) string {
+	for _, x := range p.Copies {
+		for _, s := range x.Servers {
+			if x.Key == key && s.Path == path {
+				return s.State
+			}
+		}
+	}
+	return ""
+}
+
+// Follow 等到這幾個 server 都有結果。打得開或停掉時呼叫 each，失敗的最後一起回傳。
+// look 是問最新的狀態，回傳錯誤就不等了，那之前失敗的也會回傳。
+func Follow(look func() (State, error), id, key string, left []string, each func(p registry.ProjectState, path, state string)) (p registry.ProjectState, failures []registry.Failure, err error) {
+	for ; ; time.Sleep(200 * time.Millisecond) {
+		s, err := look()
+		if err != nil {
+			return p, failures, err
+		}
+		i := slices.IndexFunc(s.Projects, func(x registry.ProjectState) bool { return x.ID == id })
+		if i < 0 {
+			return p, failures, errors.New("專案從清單移除了")
+		}
+		p = s.Projects[i]
+		left = slices.DeleteFunc(left, func(path string) bool {
+			if i := slices.IndexFunc(p.Failures, func(f registry.Failure) bool { return f.Copy == key && f.Path == path }); i >= 0 {
+				failures = append(failures, p.Failures[i])
+				return true
+			}
+			state := StateOf(p, key, path)
+			if state == "starting" || state == "stopping" {
+				return false
+			}
+			each(p, path, state)
+			return true
+		})
+		if len(left) == 0 {
+			return p, failures, nil
+		}
+	}
+}
+
+// Headline 用一句話說哪個 server 失敗了。
+func Headline(p registry.ProjectState, f registry.Failure) string {
+	text := registry.Before(p.ServerTitle(ServerOf(p, f.Path)))
+	if f.Ran {
+		text += "自己停掉了"
+	} else {
+		text += "沒有啟動成功"
+	}
+	if f.Code != 0 {
+		text += fmt.Sprintf("（結束代碼 %d）", f.Code)
+	}
+	return text
+}
+
+func Join[T any](list []T, text func(T) string) string {
+	out := make([]string, len(list))
+	for i, x := range list {
+		out[i] = text(x)
+	}
+	return strings.Join(out, "、")
+}

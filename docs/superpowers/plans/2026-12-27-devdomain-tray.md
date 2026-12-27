@@ -156,6 +156,7 @@ web/src/lib/projects.ts、types.ts、compose.yaml、README.md
 - [x] 單元測試：Linux 全部套件，Windows 的 scan、project、registry、runner、gate、tray、host，網頁的 vitest 和 tsc
 - [x] 整體測試：Windows 一次、Linux 一次
 - [x] 在真的 Windows 11 上：淺色、深色、125% 的螢幕、鍵盤操作、系統管理員身分、更新版本後圖示的位置
-- [ ] 用真的滑鼠點一次、真的重開檔案總管（要由使用者確認）
+- [x] 用真的滑鼠點一次（使用者 12/27 點過，清單有跳出來）
+- [ ] 真的重開檔案總管（要由使用者確認）
 - [x] 更新使用者正在用的 DevDomain，確認資料都還在
 - [x] 清掉測試用的 container、volume、image 和暫存檔

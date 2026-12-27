@@ -14,6 +14,7 @@ import (
 	"devdomain/internal/host/registry"
 	"devdomain/internal/host/runner"
 	"devdomain/internal/host/scan"
+	"devdomain/internal/host/view"
 	"devdomain/internal/reply"
 )
 
@@ -84,12 +85,16 @@ func (a *agent) freePort() (int, error) {
 }
 
 // launch 啟動這幾個 server。開不起來的會列在失敗裡，回傳有沒有任何一個開起來。
-func (a *agent) launch(list []registry.Start) (any bool) {
+func (a *agent) launch(list []registry.Start, by string) (any bool) {
 	a.round.Lock() // 還沒記下是誰開的之前，不能去檢查
 	defer a.round.Unlock()
 	wait, runs, size := a.registry.Limits()
+	note := ""
+	if by != "" {
+		note = "（" + registry.Before(by) + "啟動的）"
+	}
 	for _, s := range list {
-		spec := runner.Spec{Project: s.Project, Copy: s.Copy, Server: s.Server, Folder: s.Folder, Log: filepath.Join(a.o.path("logs"), s.Log)}
+		spec := runner.Spec{Project: s.Project, Copy: s.Copy, Server: s.Server, Folder: s.Folder, Log: filepath.Join(a.o.path("logs"), s.Log), Note: note}
 		if message := project.NotInstalled(s.Folder, s.Root, s.Command); message != "" {
 			a.runner.Fail(spec, message)
 			continue
@@ -120,6 +125,15 @@ func (a *agent) launch(list []registry.Start) (any bool) {
 type chosen struct {
 	Project, Copy string
 	Servers       []string
+	By            string // 替使用者操作的 AI 工具。使用者自己操作時是空白
+}
+
+func (a *agent) stopJobs(c chosen, ids ...string) {
+	if c.By == "" {
+		a.runner.Stop(ids...)
+	} else {
+		a.runner.StopWith(registry.Before(c.By)+"停掉了", ids...)
+	}
 }
 
 // jobs 找出從 DevDomain 啟動、還在跑的。
@@ -131,14 +145,6 @@ func (a *agent) jobs(c chosen) (ids, servers []string) {
 		}
 	}
 	return ids, servers
-}
-
-// startAnswer 除了最新的狀態，還有這次啟動了哪些 server。
-type startAnswer struct {
-	State
-	Started []string `json:"started"`
-	Also    []string `json:"also"`    // 一起啟動的其他專案
-	Skipped []string `json:"skipped"` // 應該要一起啟動，但是開不了的，寫了原因
 }
 
 // together 找出要一起啟動的其他專案。已經在跑的，或是開關關掉的，不用理。
@@ -159,8 +165,8 @@ func (a *agent) together(id string) (list []registry.Start, also, skipped []stri
 	return list, also, skipped
 }
 
-func (a *agent) answerStart(list []registry.Start) startAnswer {
-	out := startAnswer{Started: []string{}, Also: []string{}, Skipped: []string{}}
+func (a *agent) answerStart(list []registry.Start) view.StartAnswer {
+	out := view.StartAnswer{Started: []string{}, Also: []string{}, Skipped: []string{}}
 	for _, s := range list {
 		out.Started = append(out.Started, s.Server)
 	}
@@ -178,7 +184,12 @@ func (a *agent) start(r *http.Request) (any, error) {
 	if err := reply.Read(r, &b); err != nil {
 		return nil, err
 	}
+	a.power.Lock()
+	defer a.power.Unlock()
 	list, err := a.registry.Plan(b.Project, b.Copy, b.Servers)
+	if err != nil && b.By != "" {
+		err = a.advise(err)
+	}
 	if err != nil {
 		return nil, refused(err)
 	}
@@ -187,7 +198,8 @@ func (a *agent) start(r *http.Request) (any, error) {
 	if b.Together || len(b.Servers) == 0 {
 		others, also, skipped = a.together(b.Project)
 	}
-	if a.launch(slices.Concat(others, list)) && b.Use {
+	a.launch(others, b.By)
+	if a.launch(list, b.By) && b.Use { // 沒開成功就不切換，原因會列在失敗裡
 		if err := a.registry.Use(b.Project, b.Copy); err != nil {
 			return nil, refused(err)
 		}
@@ -197,25 +209,51 @@ func (a *agent) start(r *http.Request) (any, error) {
 	return answer, nil
 }
 
+// advise 補上 AI 可以照著打的指令。不能請 AI「照平常的方式開」：AI 工具常用系統管理員身分在跑，
+// 一般身分的 devdomain-host 看不到那種程式在哪個資料夾，開了也認不出是哪個專案。
+func (a *agent) advise(err error) error {
+	var unlisted registry.Unlisted
+	var unknown registry.NoCommand
+	run := a.o.command() + " run "
+	how := "在 server 的資料夾執行 " + run + "加上平常的啟動指令，例如 " + run + "npm run dev。"
+	switch {
+	case errors.As(err, &unlisted):
+		return errors.New(err.Error() + "。" + how + "開過一次就會記住，之後可以用 start_server。")
+	case errors.As(err, &unknown):
+		return errors.New("DevDomain 不知道怎麼啟動" + registry.After(unknown.Title) + "。" + how + "使用者在「編輯」填好啟動指令之後，就能用 start_server。")
+	}
+	return err
+}
+
 func (a *agent) restart(r *http.Request) (any, error) {
 	var b chosen
 	if err := reply.Read(r, &b); err != nil {
 		return nil, err
 	}
+	a.restarts.Lock()
+	defer a.restarts.Unlock()
 	ids, servers := a.jobs(b)
 	if len(ids) == 0 {
 		return nil, reply.Because(http.StatusConflict, "沒有從 DevDomain 啟動的 server 可以重新啟動")
 	}
-	a.runner.Stop(ids...)
+	a.stopJobs(b, ids...)
 	if err := a.refresh(); err != nil { // 還記著舊的話，會以為已經在跑
 		return nil, err
 	}
-	list, err := a.registry.Plan(b.Project, b.Copy, servers)
-	if err != nil {
-		return nil, refused(err)
+	a.power.Lock()
+	defer a.power.Unlock()
+	_, again := a.jobs(b) // 剛停掉就有別人啟動了，不用再開一次
+	left := slices.DeleteFunc(slices.Clone(servers), func(s string) bool { return slices.Contains(again, s) })
+	if len(left) > 0 {
+		list, err := a.registry.Plan(b.Project, b.Copy, left)
+		if err != nil {
+			return nil, refused(err)
+		}
+		a.launch(list, b.By)
 	}
-	a.launch(list)
-	return a.answerStart(list), nil
+	answer := a.answerStart(nil)
+	answer.Started = servers
+	return answer, nil
 }
 
 // stop 停掉某個專案的一份，或某一個 server。只停得了畫面上列出來的。
@@ -246,7 +284,7 @@ func (a *agent) stop(r *http.Request) error {
 		}
 	}
 	a.mu.Unlock()
-	a.runner.Stop(ids...)
+	a.stopJobs(b.chosen, ids...)
 	for _, pid := range others {
 		if err := scan.Kill(pid); err != nil {
 			return reply.Because(http.StatusConflict, fmt.Sprintf("停不掉，可能是用別的身分開的：%v", err))

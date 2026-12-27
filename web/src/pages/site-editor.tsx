@@ -8,7 +8,7 @@ import type { Options, Rule, Site } from '../lib/types'
 import { useApp } from '../state'
 import { Button, Check, CodeInput, Field, IconButton, Segmented, Select, Text } from '../ui/controls'
 import { HeaderList, TextList } from '../ui/lists'
-import { Confirm, Copyable, Dialog } from '../ui/overlay'
+import { Copyable, Dialog, useDiscard } from '../ui/overlay'
 import { ActionFields, typeNames } from './action-fields'
 
 const httpsModes = [
@@ -141,11 +141,11 @@ export function SiteEditor({ initial, onClose, onSaved }: { initial: Site; onClo
   const [errors, setErrors] = useState<FieldErrors>({})
   const [busy, setBusy] = useState(false)
   const [preview, setPreview] = useState(false)
-  const [leaving, setLeaving] = useState(false)
   const form = useRef<HTMLFormElement>(null)
 
   const adding = site.id === ''
   const dirty = useMemo(() => password !== '' || !same(site, initial), [site, initial, password])
+  const [close, question] = useDiscard(dirty, onClose)
   const change = (part: Partial<Site>) => setSite((old) => ({ ...old, ...part }))
   const o = site.options
   const option = (part: Partial<Options>) => setSite((old) => ({ ...old, options: { ...old.options, ...part } }))
@@ -180,7 +180,6 @@ export function SiteEditor({ initial, onClose, onSaved }: { initial: Site; onClo
       setBusy(false)
     }
   }
-  const close = () => (dirty ? setLeaving(true) : onClose())
 
   return (
     <Dialog
@@ -292,19 +291,7 @@ export function SiteEditor({ initial, onClose, onSaved }: { initial: Site; onClo
           </Button>
         )}
       </form>
-      {leaving && (
-        <Confirm
-          title="要放棄修改嗎？"
-          text="改的內容還沒有儲存。"
-          confirm="放棄修改"
-          busyKey=""
-          onClose={() => setLeaving(false)}
-          onConfirm={async () => {
-            onClose()
-            return false
-          }}
-        />
-      )}
+      {question}
     </Dialog>
   )
 }

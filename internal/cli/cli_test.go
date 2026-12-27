@@ -195,6 +195,24 @@ func TestStdinResetAndTransfer(t *testing.T) {
 	}
 }
 
+func TestExportHasNoPassword(t *testing.T) {
+	s := open(t, nil)
+	s.ok("add", "shop", "5173", "username=demo", "password=hunter2")
+	exported := s.ok("export")
+	if strings.Contains(exported, "$2a$") {
+		t.Errorf("匯出檔不能有密碼：%s", exported)
+	}
+	if _, out, _ := s.run(exported, "import"); strings.Contains(out, "暫停") || s.site("shop").Paused {
+		t.Errorf("原本就有的要沿用：%s", out)
+	}
+	s.ok("reset", "--all", "--yes")
+	_, out, _ := s.run(exported, "import")
+	contains(t, out, "已匯入 1 個網域", "shop.localhost 先暫停了", "密碼")
+	s.fails(1, "還沒設定密碼", "start", "shop")
+	s.ok("edit", "shop", "password=hunter2")
+	s.ok("start", "shop")
+}
+
 func TestUpdateReminder(t *testing.T) {
 	s := open(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/tag/v99.0.0", http.StatusFound)

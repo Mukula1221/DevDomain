@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -63,6 +64,22 @@ func OptionsFromEnv(version string) (Options, error) {
 }
 
 func (o Options) path(name string) string { return filepath.Join(o.Dir, name) }
+
+// command 是在這台電腦上執行 devdomain 的寫法，任何資料夾都能用。用斜線是因為 Git Bash 會吃掉反斜線。
+func (o Options) command() string {
+	name := "devdomain.sh"
+	if runtime.GOOS == "windows" {
+		name = "devdomain.cmd"
+	}
+	file := filepath.Join(filepath.Dir(o.Dir), name)
+	if _, err := os.Stat(file); err != nil {
+		return "devdomain" // host 放在別的地方，用安裝時加的指令
+	}
+	if file = filepath.ToSlash(file); strings.Contains(file, " ") {
+		return `"` + file + `"`
+	}
+	return file
+}
 
 // readToken 讀指令和管理程式要帶的密碼。第一次會自動產生。
 func (o Options) readToken(create bool) (string, error) {

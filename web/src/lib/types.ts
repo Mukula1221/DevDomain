@@ -198,7 +198,8 @@ export interface Preferences {
 export interface HostSettings {
   checkEvery: string
   keepChoice: string
-  /** 只能在 projects.json 改，畫面照原樣送回去。 */
+  /** 這兩個只能在 projects.json 改，畫面照原樣送回去。 */
+  askAfter: string
   rememberAfter: string
   stopWait: string
   logRuns: number

@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -72,11 +73,26 @@ func (g *Gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	route := g.registry.Route(r.Host)
+	if route.Kind == registry.Missing {
+		var list []string
+		for _, domain := range g.registry.Domains() {
+			list = append(list, g.address(domain))
+		}
+		w.Header().Set(DetailHeader, strings.Join(list, " "))
+	}
 	if route.Kind != registry.Found {
 		page(w, r, route.Kind)
 		return
 	}
 	g.forward(w, r, route.Target, "https://"+r.Host, true)
+}
+
+// address 是網域的網址。https 不是開在 443 時要帶 port。
+func (g *Gate) address(domain string) string {
+	if g.httpsPort != 443 {
+		domain += ":" + strconv.Itoa(g.httpsPort)
+	}
+	return "https://" + domain
 }
 
 // forward 轉給 target。self 是這個請求自己的來源，用來分辨是不是跨網域。

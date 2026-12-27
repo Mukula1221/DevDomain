@@ -3,6 +3,9 @@ package caddyfile
 import (
 	"net"
 	"strconv"
+	"strings"
+
+	"devdomain/internal/config"
 )
 
 // askPath 是 Caddy 簽新憑證之前問「這個網域可以簽嗎」的地方，由 Caddy 自己回答。
@@ -13,7 +16,7 @@ const askPath = "/.devdomain/ask"
 //
 // 網址要寫 https:// 代表全部，不能寫 https://*.localhost。寫成萬用網域時，
 // Caddy 會以為手動新增的 shop.localhost 已經有憑證了，結果連不上。
-func renderAuto(w *writer, paused bool, env Env) {
+func renderAuto(w *writer, c config.Config, env Env) {
 	w.p("")
 	w.p("# 自動接上的專案")
 	w.p("https:// {")
@@ -21,7 +24,7 @@ func renderAuto(w *writer, paused bool, env Env) {
 	w.p("on_demand")
 	w.p("}")
 	w.p("import dd_log")
-	if paused {
+	if c.Paused {
 		w.p("import dd_paused all")
 	} else {
 		w.p("@dd_check header X-DevDomain-Check *")
@@ -39,6 +42,9 @@ func renderAuto(w *writer, paused bool, env Env) {
 		w.p("vars {")
 		w.p("dd_page {rp.header.X-Devdomain-Page}")
 		w.p("dd_detail {rp.header.X-Devdomain-Detail}")
+		if list := addresses(c, env); list != "" {
+			w.p("dd_sites %s", quote(list))
+		}
 		w.p("}")
 		w.p("header X-DevDomain-Page {rp.header.X-Devdomain-Page}")
 		renderPage(w, env, "auto", "{rp.status_code}", "DevDomain: {host} 沒有內容（{rp.header.X-Devdomain-Page}）")
@@ -66,6 +72,19 @@ func renderAuto(w *writer, paused bool, env Env) {
 	}
 	w.p("}")
 	w.p("}")
+}
+
+// addresses 是自己新增的網域的網址，用空白隔開。暫停的和萬用網域打不開，不列。
+func addresses(c config.Config, env Env) string {
+	var out []string
+	for _, s := range c.Sites {
+		for _, d := range s.Domains {
+			if !s.Paused && !strings.HasPrefix(d, "*") {
+				out = append(out, s.URL(d, config.Ports{HTTP: env.HTTPPort, HTTPS: env.HTTPSPort}))
+			}
+		}
+	}
+	return strings.Join(out, " ")
 }
 
 // renderPage 瀏覽器打開時給提示頁，程式呼叫時只給一行文字。

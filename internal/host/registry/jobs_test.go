@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -299,6 +300,43 @@ func TestDescribe(t *testing.T) {
 	}
 }
 
+// AI 只知道自己在哪個資料夾，不知道 DevDomain 把那裡叫什麼。
+func TestFind(t *testing.T) {
+	main := disk(t)
+	root := filepath.Dir(main)
+	r := open(t)
+	set(t, r, server(main, "", "web", 3000, 1))
+	branch := filepath.Join(root, "shop.worktrees", "fix-cart")
+	deep := filepath.Join(branch, "web", "src", "cart")
+	other := filepath.Join(root, "other")
+	for _, dir := range []string{deep, filepath.Join(other, ".git")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(other, ".git", "HEAD"), []byte("ref: refs/heads/main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for folder, want := range map[string]string{
+		main: "main", main + string(filepath.Separator): "main", filepath.Join(main, "api"): "main", branch: "fix-cart", deep: "fix-cart",
+	} {
+		if project, copy, err := r.Find(folder); err != nil || project != id(t, r, "shop") || copy != want {
+			t.Errorf("%s 得到 %s %s %v，要的是 %s", folder, project, copy, err, want)
+		}
+	}
+	wrong := map[string]string{"": "完整路徑", "web": "完整路徑", `\\server\share`: "完整路徑", root: "不在 git 專案裡", other: "other 還不在清單上"}
+	if runtime.GOOS == "windows" { // 這幾種都會連到別台主機
+		for _, folder := range []string{`//server/share`, `/\server\share`, `\/server/share`, `\??\UNC\server\share`, `\\?\UNC\server\share`, `\work\shop`} {
+			wrong[folder] = "完整路徑"
+		}
+	}
+	for folder, want := range wrong {
+		if _, _, err := r.Find(folder); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q 得到 %v，要說「%s」", folder, err, want)
+		}
+	}
+}
+
 func TestAway(t *testing.T) {
 	r := open(t)
 	set(t, r, everything()...)
@@ -388,6 +426,7 @@ func TestStartSettings(t *testing.T) {
 		t.Errorf("舊的設定檔沒有這些，要用預設值：%v %d %d", wait, runs, size)
 	}
 	for field, change := range map[string]func(*Settings){
+		"host.askAfter": func(s *Settings) { s.AskAfter = "1h" },
 		"host.stopWait": func(s *Settings) { s.StopWait = "1h" },
 		"host.logRuns":  func(s *Settings) { s.LogRuns = -1 },
 		"host.logSize":  func(s *Settings) { s.LogSize = "很大" },

@@ -46,6 +46,10 @@ type Options struct {
 	HostPort     int    // devdomain-host 開在哪個 port
 	HostToken    string // 跟 devdomain-host 說話要帶的密碼。空白代表沒有自動接上的功能
 	Source       versions.Source
+
+	// 給 AI 工具用的功能
+	MCPWait    time.Duration // 啟動 server 最多等多久才先回答
+	MCPMaxText int           // 看 log 時一次最多給幾個字
 }
 
 type Engine struct {
@@ -396,7 +400,7 @@ func (e *Engine) ResetSettings(ctx context.Context) error {
 
 // ResetAll 清掉所有網域和設定。憑證不動，不然每台電腦要重新信任一次。
 func (e *Engine) ResetAll(ctx context.Context) error {
-	return e.replace(ctx, "全部重設", config.Default())
+	return e.replace(ctx, "全部重設", func(config.Config) config.Config { return config.Default() })
 }
 
 func (e *Engine) Restore(ctx context.Context, id string) error {
@@ -412,7 +416,7 @@ func (e *Engine) Restore(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	return e.replace(ctx, fmt.Sprintf("還原到 %s（%s）", history[i].At.Local().Format("01/02 15:04"), originalLabel(history[i].Label)), c)
+	return e.replace(ctx, fmt.Sprintf("還原到 %s（%s）", history[i].At.Local().Format("01/02 15:04"), originalLabel(history[i].Label)), func(config.Config) config.Config { return c })
 }
 
 // originalLabel 還原「還原過的紀錄」時，只留最原本的說明，不然名稱會一層包一層。
@@ -427,7 +431,8 @@ func originalLabel(label string) string {
 	return label
 }
 
-func (e *Engine) Import(ctx context.Context, c config.Config) error {
+// Import 換成匯出檔的內容。匯出檔不含密碼和 token，回傳因此先暫停、要重新填的網域。
+func (e *Engine) Import(ctx context.Context, c config.Config) (waiting []string, err error) {
 	seen := map[string]bool{}
 	for i := range c.Sites {
 		if id := c.Sites[i].ID; id == "" || seen[id] {
@@ -435,11 +440,15 @@ func (e *Engine) Import(ctx context.Context, c config.Config) error {
 		}
 		seen[c.Sites[i].ID] = true
 	}
-	return e.replace(ctx, "匯入設定", c)
+	err = e.replace(ctx, "匯入設定", func(current config.Config) config.Config {
+		waiting = c.Refill(current)
+		return c
+	})
+	return waiting, err
 }
 
 // replace 換掉整份設定。目前的設定檔壞掉時也能用，不然就沒辦法還原了。
-func (e *Engine) replace(ctx context.Context, label string, next config.Config) error {
+func (e *Engine) replace(ctx context.Context, label string, change func(current config.Config) config.Config) error {
 	unlock, err := e.Store.Lock()
 	if err != nil {
 		return err
@@ -452,6 +461,7 @@ func (e *Engine) replace(ctx context.Context, label string, next config.Config) 
 	if err != nil {
 		return err
 	}
+	next := change(old)
 	// 版本號要比目前的大，開著的編輯視窗才會發現內容換過了。
 	for i := range next.Sites {
 		if j := old.SiteIndex(next.Sites[i].ID); j >= 0 {

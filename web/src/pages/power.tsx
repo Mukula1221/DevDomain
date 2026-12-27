@@ -1,5 +1,5 @@
 import { Play, Square, X } from 'lucide-react'
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { errorsFrom, messageOf } from '../lib/problems'
 import { currentCopy, missing, ours, serverTitle, startable } from '../lib/projects'
@@ -16,10 +16,28 @@ function explain({ skipped }: { skipped: string[] }, notify: (text: string, tone
   for (const why of skipped) notify(why, 'bad')
 }
 
+const REST = 1000
+
+/** 「啟動」和「停止」出現在同一個位置。換成另一個之後停一下才能按，連點兩下才不會啟動後馬上停掉。 */
+function useRest(): [resting: boolean, rest: () => void] {
+  const [resting, setResting] = useState(false)
+  useEffect(() => {
+    if (!resting) return
+    const timer = window.setTimeout(() => setResting(false), REST)
+    return () => window.clearTimeout(timer)
+  }, [resting])
+  return [resting, () => setResting(true)]
+}
+
 /** 目前使用的那一份的啟動和停止。別的程式開的 server 不在這裡停，免得不小心關掉 Visual Studio 的偵錯。 */
 export function Power({ project }: { project: Project }) {
   const { run, isBusy, notify } = useApp()
+  const [resting, rest] = useRest()
   const key = `project:${project.id}`
+  const act = async (work: () => Promise<unknown>) => {
+    await run(key, work)
+    rest()
+  }
   const need = missing(project)
   const mine = ours(project)
   const some = (currentCopy(project)?.servers.length ?? 0) > 0
@@ -27,13 +45,13 @@ export function Power({ project }: { project: Project }) {
   return (
     <>
       {need.length > 0 && (
-        <Button className="btn-small" disabled={isBusy(key)} onClick={() => run(key, async () => explain(await api.host.start({ project: project.id, copy: project.now }), notify))}>
+        <Button className="btn-small" disabled={isBusy(key) || resting} onClick={() => act(async () => explain(await api.host.start({ project: project.id, copy: project.now }), notify))}>
           <Play />
           {/^[\x21-\x7e]/.test(what) ? `啟動 ${what}` : `啟動${what}`}
         </Button>
       )}
       {mine.length > 0 && (
-        <Button className="btn-small" disabled={isBusy(key) || mine.every((s) => s.state === 'stopping')} onClick={() => run(key, () => api.host.stop({ project: project.id, copy: project.now, ours: true }))}>
+        <Button className="btn-small" disabled={isBusy(key) || resting || mine.every((s) => s.state === 'stopping')} onClick={() => act(() => api.host.stop({ project: project.id, copy: project.now, ours: true }))}>
           <Square />
           停止
         </Button>

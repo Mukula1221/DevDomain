@@ -28,6 +28,14 @@ func hostProgram(t *testing.T) (*httptest.Server, func(*Env)) {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
+		if strings.HasPrefix(r.Host, "missing") {
+			w.Header().Set("X-DevDomain-Page", "missing")
+			if !strings.HasPrefix(r.Host, "missing-all") {
+				w.Header().Set("X-DevDomain-Detail", "https://auto.localhost:8443 https://api.auto.localhost:8443")
+			}
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
 		if strings.HasPrefix(r.Host, "away") {
 			w.Header().Set("X-DevDomain-Page", "away")
 			w.Header().Set("X-DevDomain-Detail", "找不到 test.example.com <b>")
@@ -99,6 +107,41 @@ func TestAutoRule(t *testing.T) {
 	r = s.get(t, s.https("other.localhost", "/"), html...)
 	if r.status != 502 || r.header.Get("X-DevDomain-Page") != "nohost" || !strings.Contains(r.body, "devdomain up") {
 		t.Errorf("devdomain-host 沒開時要說明：%d %v %s", r.status, r.header, r.body)
+	}
+}
+
+// 打開不存在的網域時，要列出目前有哪些：自動接上的由 devdomain-host 說，自己新增的從設定來。
+func TestMissingPageListsDomains(t *testing.T) {
+	t.Parallel()
+	_, on := hostProgram(t)
+	plain, paused := manualSite("plain.localhost"), manualSite("paused.localhost")
+	plain.Options.HTTPS, paused.Paused = config.HTTPSOff, true
+	s := startCaddy(t, newConfig(t, manualSite("shop.localhost"), plain, paused, manualSite("*.wild.localhost")), nil, on)
+
+	r := s.get(t, s.https("missing-x.localhost", "/"), "Accept", "text/html")
+	if r.status != 404 || !strings.Contains(r.body, "<h1>沒有 missing-x.localhost 這個網域</h1>") {
+		t.Errorf("得到 %d %s", r.status, r.body)
+	}
+	for _, link := range []string{
+		`<a href="https://auto.localhost:8443/">auto.localhost:8443</a>`,
+		`<a href="https://api.auto.localhost:8443/">`,
+		`<a href="` + s.https("shop.localhost", "/") + `">`,
+		`<a href="` + s.http("plain.localhost", "/") + `">`,
+	} {
+		if !strings.Contains(r.body, link) {
+			t.Errorf("少了 %s：\n%s", link, r.body)
+		}
+	}
+	for _, no := range []string{"paused.localhost", "wild.localhost"} {
+		if strings.Contains(r.body, no) {
+			t.Errorf("%s 打不開，不用列", no)
+		}
+	}
+
+	// 一個網域都沒有的時候，不要留下空的清單
+	empty := startCaddy(t, newConfig(t), nil, on)
+	if r := empty.get(t, empty.https("missing-all.localhost", "/"), "Accept", "text/html"); r.status != 404 || strings.Contains(r.body, "<ul>") || strings.Contains(r.body, "目前有") {
+		t.Errorf("得到 %d %s", r.status, r.body)
 	}
 }
 

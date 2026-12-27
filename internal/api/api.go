@@ -90,6 +90,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, reply.Because(http.StatusNotFound, "沒有這個功能"))
 	})
+	mux.Handle("/mcp", s.assistant())
 	mux.Handle("/", s.static())
 
 	// 擋掉別的網站偷偷送來的請求：先看 Host 是不是本機，再看請求是不是自己的頁面送的。
@@ -512,7 +513,7 @@ func (s *Server) export(w http.ResponseWriter, _ *http.Request) error {
 		return err
 	}
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="devdomain-%s.json"`, time.Now().Format("20060102-1504")))
-	reply.JSON(w, http.StatusOK, c)
+	reply.JSON(w, http.StatusOK, c.Shared())
 	return nil
 }
 
@@ -521,11 +522,13 @@ func (s *Server) importConfig(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return reply.Because(http.StatusBadRequest, err.Error())
 	}
-	if err := s.Engine.Import(r.Context(), c); err != nil {
+	waiting, err := s.Engine.Import(r.Context(), c)
+	if err != nil {
 		return err
 	}
 	s.reach.expire()
-	return ok(w)
+	reply.JSON(w, http.StatusOK, map[string][]string{"waiting": waiting})
+	return nil
 }
 
 // DecodeConfig 讀匯出檔。隨便一個 JSON 檔都會被讀成空的設定，所以要先確認是不是 DevDomain 匯出的。

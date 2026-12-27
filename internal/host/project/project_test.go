@@ -3,6 +3,7 @@ package project
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -66,6 +67,12 @@ func TestLocate(t *testing.T) {
 		got, ok := Locate(filepath.Join(root, filepath.FromSlash(c.folder)))
 		if !ok || got != c.want {
 			t.Errorf("%s\n得到 %+v\n要的 %+v", c.folder, got, c.want)
+		}
+	}
+	if runtime.GOOS == "windows" { // AI 工具常常照 Git Bash 的寫法給路徑
+		bash := "/" + strings.ToLower(root[:1]) + filepath.ToSlash(root[2:]) + "/shop/web"
+		if got, ok := Locate(bash); !ok || got.Main != main || got.Server != "web" {
+			t.Errorf("%s 得到 %+v", bash, got)
 		}
 	}
 	if got, ok := Locate(filepath.Join(root, "loose")); ok {

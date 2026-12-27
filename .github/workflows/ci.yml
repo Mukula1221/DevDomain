@@ -79,6 +79,9 @@ jobs:
           cache: false
       - run: go vet ./cmd/devdomain-host ./internal/host/...
       - run: go test -timeout 5m ./internal/host/...
+      - name: devdomain.cmd
+        if: matrix.os == 'windows-latest'
+        run: node test/windows.mjs
 
   e2e:
     name: 整體測試

@@ -1,7 +1,8 @@
 import { Palette, Pause, Play, RotateCw } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Banners } from './banners'
 import { api } from './lib/api'
+import { onAsk } from './lib/route'
 import type { AppState } from './lib/types'
 import { CertPage } from './pages/cert'
 import { HelpPage } from './pages/help'
@@ -14,7 +15,7 @@ import { Link, usePath } from './router'
 import { useApp } from './state'
 import { Appearance } from './ui/appearance'
 import { Button, IconButton } from './ui/controls'
-import { Dialog, Toasts } from './ui/overlay'
+import { Dialog, Discard, Toasts } from './ui/overlay'
 
 const pages = [
   { path: '/', title: '網域', view: SitesPage },
@@ -100,6 +101,14 @@ function Strip() {
   )
 }
 
+/** 有還沒存的修改時，點選單或按上一頁會先問。 */
+function LeaveGuard() {
+  const [leave, setLeave] = useState<(() => void) | null>(null)
+  useEffect(() => onAsk((go) => setLeave(() => go)), [])
+  if (!leave) return null
+  const stay = () => setLeave(null)
+  return <Discard onStay={stay} onLeave={() => (stay(), leave())} />
+}
 
 export function App() {
   const path = usePath()
@@ -117,6 +126,7 @@ export function App() {
         <View />
       </main>
       <Toasts />
+      <LeaveGuard />
     </>
   )
 }

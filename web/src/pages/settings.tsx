@@ -3,7 +3,7 @@ import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from 'r
 import { api } from '../lib/api'
 import { errorsFrom, type FieldErrors, messageOf } from '../lib/problems'
 import type { AppState, Config, HostSettings, Settings } from '../lib/types'
-import { setLeaveGuard } from '../router'
+import { useUnsaved } from '../router'
 import { useApp } from '../state'
 import { Appearance } from '../ui/appearance'
 import { Button, Check, CodeInput, Field, NumberInput, Select, Text } from '../ui/controls'
@@ -33,34 +33,33 @@ function CaddyfileDialog({ onClose }: { onClose: () => void }) {
   )
 }
 
-function SettingsForm({ saved, app }: { saved: Settings; app: AppState['app'] }) {
-  const { refresh, notify, run, isBusy } = useApp()
+/** 表單的草稿。別的地方改了設定：這裡沒在編輯就跟著更新，正在編輯就先不動。 */
+function useDraft<T extends object>(saved: T) {
   const [draft, setDraft] = useState(saved)
-  const [errors, setErrors] = useState<FieldErrors>({})
-  const [busy, setBusy] = useState(false)
   const base = useRef(saved)
-  const form = useRef<HTMLFormElement>(null)
   const dirty = JSON.stringify(draft) !== JSON.stringify(base.current)
-  const set = (part: Partial<Settings>) => setDraft((old) => ({ ...old, ...part }))
-  const err = (name: string) => errors[`settings.${name}`]
-
-  // 別的地方改了設定：這裡沒在編輯就跟著更新，正在編輯就先不動。
   useEffect(() => {
     if (JSON.stringify(saved) === JSON.stringify(base.current)) return
     if (JSON.stringify(draft) === JSON.stringify(base.current)) setDraft(saved)
     base.current = saved
   }, [saved, draft])
+  useUnsaved(dirty)
+  return {
+    draft,
+    dirty,
+    set: (part: Partial<T>) => setDraft((old) => ({ ...old, ...part })),
+    stored: () => void (base.current = draft),
+    discard: () => setDraft(base.current),
+  }
+}
 
-  useEffect(() => {
-    if (!dirty) return
-    setLeaveGuard(() => window.confirm('設定改了還沒儲存，要離開嗎？'))
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
-    window.addEventListener('beforeunload', warn)
-    return () => {
-      setLeaveGuard(null)
-      window.removeEventListener('beforeunload', warn)
-    }
-  }, [dirty])
+function SettingsForm({ saved, app }: { saved: Settings; app: AppState['app'] }) {
+  const { refresh, notify, run, isBusy } = useApp()
+  const { draft, dirty, set, stored, discard } = useDraft(saved)
+  const [errors, setErrors] = useState<FieldErrors>({})
+  const [busy, setBusy] = useState(false)
+  const form = useRef<HTMLFormElement>(null)
+  const err = (name: string) => errors[`settings.${name}`]
 
   useEffect(() => {
     if (Object.keys(errors).length > 0) form.current?.querySelector<HTMLElement>('[aria-invalid]')?.focus()
@@ -73,7 +72,7 @@ function SettingsForm({ saved, app }: { saved: Settings; app: AppState['app'] })
     try {
       await api.saveSettings(draft)
       await refresh()
-      base.current = draft
+      stored()
       notify('已儲存設定')
     } catch (error) {
       const found = errorsFrom(error)
@@ -163,7 +162,7 @@ function SettingsForm({ saved, app }: { saved: Settings; app: AppState['app'] })
       </section>
       <div className="save-bar" data-show={dirty || undefined}>
         <span>{dirty ? '有修改還沒儲存' : ''}</span>
-        <Button disabled={!dirty} onClick={() => (setDraft(base.current), setErrors({}))}>
+        <Button disabled={!dirty} onClick={() => (discard(), setErrors({}))}>
           放棄修改
         </Button>
         <Button tone="fill" type="submit" disabled={!dirty} busy={busy}>
@@ -177,7 +176,7 @@ function SettingsForm({ saved, app }: { saved: Settings; app: AppState['app'] })
 /** 自動接上的設定存在使用者的電腦上，跟其他設定分開儲存。 */
 function HostForm({ saved }: { saved: HostSettings }) {
   const { refresh, notify } = useApp()
-  const [draft, setDraft] = useState(saved)
+  const { draft, dirty, set, stored } = useDraft(saved)
   const [errors, setErrors] = useState<FieldErrors>({})
   const [busy, setBusy] = useState(false)
   const submit = async (e: FormEvent) => {
@@ -187,6 +186,7 @@ function HostForm({ saved }: { saved: HostSettings }) {
     try {
       await api.host.saveSettings({ ...draft, logRuns: Number.isNaN(draft.logRuns) ? 0 : draft.logRuns }) // 清空就換回預設值
       await refresh()
+      stored()
       notify('已儲存')
     } catch (error) {
       const found = errorsFrom(error)
@@ -201,22 +201,22 @@ function HostForm({ saved }: { saved: HostSettings }) {
       <h2>自動接上</h2>
       <form className="fields" onSubmit={submit} noValidate>
         <Field label="多久檢查一次 server" error={errors['host.checkEvery']}>
-          {(p) => <Text {...p} value={draft.checkEvery} placeholder="1s" onChange={(checkEvery) => setDraft({ ...draft, checkEvery })} />}
+          {(p) => <Text {...p} value={draft.checkEvery} placeholder="1s" onChange={(checkEvery) => set({ checkEvery })} />}
         </Field>
         <Field label="分支停掉多久後換回主資料夾" error={errors['host.keepChoice']}>
-          {(p) => <Text {...p} value={draft.keepChoice} placeholder="30s" onChange={(keepChoice) => setDraft({ ...draft, keepChoice })} />}
+          {(p) => <Text {...p} value={draft.keepChoice} placeholder="30s" onChange={(keepChoice) => set({ keepChoice })} />}
         </Field>
         <Field label="停止 server 時最多等多久" tip="時間到還沒結束就強制關掉。" error={errors['host.stopWait']}>
-          {(p) => <Text {...p} value={draft.stopWait} placeholder="10s" onChange={(stopWait) => setDraft({ ...draft, stopWait })} />}
+          {(p) => <Text {...p} value={draft.stopWait} placeholder="10s" onChange={(stopWait) => set({ stopWait })} />}
         </Field>
         <Field label="server log 保留幾次" error={errors['host.logRuns']}>
-          {(p) => <NumberInput {...p} min={1} max={100} value={draft.logRuns} onChange={(logRuns) => setDraft({ ...draft, logRuns })} />}
+          {(p) => <NumberInput {...p} min={1} max={100} value={draft.logRuns} onChange={(logRuns) => set({ logRuns })} />}
         </Field>
         <Field label="server log 每次最大" error={errors['host.logSize']}>
-          {(p) => <Text {...p} value={draft.logSize} placeholder="5MB" onChange={(logSize) => setDraft({ ...draft, logSize })} />}
+          {(p) => <Text {...p} value={draft.logSize} placeholder="5MB" onChange={(logSize) => set({ logSize })} />}
         </Field>
         <div className="field field-end">
-          <Button type="submit" busy={busy} disabled={JSON.stringify(draft) === JSON.stringify(saved)}>
+          <Button type="submit" busy={busy} disabled={!dirty}>
             儲存
           </Button>
         </div>
@@ -246,6 +246,10 @@ export function SettingsPage() {
     } catch {
       notify('這不是 DevDomain 匯出的設定檔', 'bad')
     }
+  }
+  const load = async (config: Config) => {
+    const { waiting } = await api.importConfig(config)
+    if (waiting.length > 0) notify(`${waiting.join('、')} 先暫停了。密碼和標頭裡的 token 不會匯出，按「編輯」重新填好再啟動。`, 'bad')
   }
 
   return (
@@ -290,7 +294,7 @@ export function SettingsPage() {
         <Confirm title="要全部重設嗎？" text={`會清掉 ${count} 個網域和所有設定。憑證會留著，之後也可以從變更紀錄還原。`} confirm="全部重設" busyKey="reset" onClose={() => setAsking(null)} onConfirm={() => run('reset', () => api.reset(true), { done: '已全部重設' })} />
       )}
       {incoming && (
-        <Confirm title="要匯入這份設定嗎？" text={`裡面有 ${incoming.sites.length} 個網域，會取代目前的 ${count} 個網域和所有設定。`} confirm="匯入" busyKey="import" onClose={() => setIncoming(null)} onConfirm={() => run('import', () => api.importConfig(incoming), { done: '已匯入設定' })} />
+        <Confirm title="要匯入這份設定嗎？" text={`裡面有 ${incoming.sites.length} 個網域，會取代目前的 ${count} 個網域和所有設定。`} confirm="匯入" busyKey="import" onClose={() => setIncoming(null)} onConfirm={() => run('import', () => load(incoming), { done: '已匯入設定' })} />
       )}
       {viewing && <CaddyfileDialog onClose={() => setViewing(false)} />}
     </>

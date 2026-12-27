@@ -25,6 +25,7 @@ type Spec struct {
 	Env                   []string // 另外加的環境變數
 	Port                  int      // 給它用的 port
 	Log                   string   // log 放在哪個資料夾
+	Note                  string   // 加在 log 第一行後面，例如是誰啟動的
 }
 
 func (s Spec) same(x Spec) bool {
@@ -56,6 +57,7 @@ type job struct {
 	wait time.Duration
 	hold io.Closer // hold 的標準輸入，關掉就會停
 	log  *logFile
+	last string // 停止時 log 的最後一行
 	done chan struct{}
 }
 
@@ -112,7 +114,7 @@ func (r *Runner) Start(s Spec, l Limits) (Job, error) {
 			log.finish("")
 		}
 	}()
-	if err := log.note("在 %s 執行 %s", s.Folder, s.Command); err != nil {
+	if err := log.note("在 %s 執行 %s%s", s.Folder, s.Command, s.Note); err != nil {
 		return Job{}, fmt.Errorf("log 寫不進去：%w", err)
 	}
 	log.header = log.size
@@ -161,7 +163,7 @@ func (r *Runner) watch(j *job, cmd *exec.Cmd, out *os.File) {
 	out.Close()
 
 	r.mu.Lock()
-	last := "已停止"
+	last := j.last
 	if j.Stopping {
 		r.jobs = slices.DeleteFunc(r.jobs, func(x *job) bool { return x == j })
 	} else {
@@ -187,14 +189,17 @@ func (r *Runner) Fail(s Spec, message string) {
 }
 
 // Stop 停掉這幾個 server，等到都結束才回來。
-func (r *Runner) Stop(ids ...string) {
+func (r *Runner) Stop(ids ...string) { r.StopWith("已停止", ids...) }
+
+// StopWith 指定 log 的最後一行要寫什麼，例如是誰停的。
+func (r *Runner) StopWith(last string, ids ...string) {
 	r.mu.Lock()
 	var stopping []*job
 	for _, j := range r.jobs {
 		if slices.Contains(ids, j.ID) && !j.Failed {
 			stopping = append(stopping, j)
 			if !j.Stopping {
-				j.Stopping = true
+				j.Stopping, j.last = true, last
 				j.hold.Close()
 			}
 		}

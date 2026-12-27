@@ -1,0 +1,148 @@
+// 測 Windows 上的指令入口：devdomain.cmd 和 scripts/devdomain.ps1。
+// docker、devdomain-host 和 certutil 都換成會記下參數的假程式。不用 Docker，也不會動到正在用的那一套和真的憑證。
+// 執行：node test/windows.mjs
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+if (process.platform !== 'win32') {
+  console.log('只有 Windows 要測')
+  process.exit(0)
+}
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
+const work = fs.mkdtempSync(path.join(os.tmpdir(), 'devdomain win-')) // 資料夾名稱有空白也要能用
+const app = path.join(work, 'app')
+const bin = path.join(work, 'bin')
+const entry = path.join(app, 'devdomain.cmd')
+const log = path.join(work, 'calls.txt')
+const name = 'devdomain-windows-test'
+const shortcut = path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs', `DevDomain ${name}.lnk`)
+const env = {
+  ...process.env, PATH: `${bin};${process.env.PATH}`, DEVDOMAIN_NAME: name, DEVDOMAIN_ENGINE: path.join(bin, 'docker.exe'),
+  FAKE_CALLS: log, FAKE_CERT: path.join(work, 'root.crt'), FAKE_OTHER: '',
+}
+
+// 記下收到的參數。裝成 docker 時，回答腳本會問的幾件事
+const fake = String.raw`
+using System;
+using System.IO;
+class Fake {
+  static int Main(string[] args) {
+    string me = Path.GetFileNameWithoutExtension(System.Reflection.Assembly.GetExecutingAssembly().Location), all = string.Join(" ", args);
+    File.AppendAllText(Environment.GetEnvironmentVariable("FAKE_CALLS"), me + "\u001f" + string.Join("\u001f", args) + "\u001e");
+    string cert = Environment.GetEnvironmentVariable("FAKE_CERT");
+    if (all.EndsWith("devdomain cert") && !File.Exists(cert)) return 1; // 這一套沒有在跑
+    if (all.EndsWith("devdomain cert")) Console.Write(File.ReadAllText(cert));
+    else if (all.EndsWith("printenv DEVDOMAIN_MODE")) Console.Write("cmd"); // 才不會打開瀏覽器
+    else if (all.EndsWith("devdomain status")) Console.Write("ok");
+    else if (all.StartsWith("ps -a --filter label=com.docker.compose.service=devdomain ")) Console.Write(Environment.GetEnvironmentVariable("FAKE_OTHER"));
+    return 0;
+  }
+}`
+const prepare = String.raw`
+$ErrorActionPreference = 'Stop'
+Add-Type -OutputType ConsoleApplication -OutputAssembly "$env:FAKE_BIN\docker.exe" -TypeDefinition ([IO.File]::ReadAllText("$env:FAKE_BIN\fake.cs"))
+$key = [Security.Cryptography.RSA]::Create(2048)
+$request = New-Object Security.Cryptography.X509Certificates.CertificateRequest 'CN=DevDomain Local CA Test', $key, ([Security.Cryptography.HashAlgorithmName]::SHA256), ([Security.Cryptography.RSASignaturePadding]::Pkcs1)
+$cert = $request.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset]::Now.AddDays(1))
+[IO.File]::WriteAllText($env:FAKE_CERT, "-----BEGIN CERTIFICATE-----${'`'}n" + [Convert]::ToBase64String($cert.RawData, 'InsertLineBreaks') + "${'`'}n-----END CERTIFICATE-----${'`'}n")
+(Get-Command certutil.exe).Source`
+
+const encoded = (script) => Buffer.from(script, 'utf16le').toString('base64')
+const inPowerShell = (program) => (line, more) => spawnSync(program, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded(line)], { env: { ...env, ...more }, encoding: 'utf8' })
+const shells = {
+  cmd: (line, more) => spawnSync('cmd.exe', ['/d', '/s', '/c', `"${line}"`], { env: { ...env, ...more }, encoding: 'utf8', windowsVerbatimArguments: true }),
+  'Windows PowerShell': inPowerShell('powershell'),
+  ...(spawnSync('pwsh', ['-v']).status === 0 ? { 'PowerShell 7': inPowerShell('pwsh') } : {}),
+}
+const devdomain = (args, more) => {
+  fs.rmSync(log, { force: true })
+  return shells.cmd(`"${entry}" ${args}`, more)
+}
+/** 某個假程式收到了哪些參數。 */
+const calls = (program) => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '').split('\u001e').filter(Boolean).map((x) => x.split('\u001f')).filter(([who]) => who === program).map(([, ...args]) => args)
+
+let failed = 0
+function test(title, body) {
+  try {
+    body()
+    console.log(`  ok  ${title}`)
+  } catch (e) {
+    failed++
+    console.log(`FAIL  ${title}\n${e.message}`)
+  }
+}
+
+try {
+  for (const dir of [bin, path.join(app, 'scripts'), path.join(app, 'host')]) fs.mkdirSync(dir, { recursive: true })
+  for (const file of ['devdomain.cmd', 'scripts/devdomain.ps1', 'compose.yaml']) fs.copyFileSync(path.join(root, file), path.join(app, file))
+  fs.writeFileSync(path.join(bin, 'fake.cs'), fake)
+  // 先放好假的 certutil，才能確認等一下用到的不是真的
+  fs.writeFileSync(path.join(bin, 'certutil.exe'), '')
+  const ready = shells['Windows PowerShell'](prepare, { FAKE_BIN: bin })
+  assert.equal(ready.stdout.trim(), path.join(bin, 'certutil.exe'), `準備不了：${ready.stderr}`)
+  for (const file of [path.join(bin, 'certutil.exe'), path.join(app, 'host', 'devdomain-host.exe')]) fs.copyFileSync(path.join(bin, 'docker.exe'), file)
+
+  // 參數裡的雙引號寫成 \"，每一種終端機都一樣
+  const whole = 'node -e "console.log(1, 2)"'
+  const cases = [
+    ['一般的指令', ['run', 'npm', 'run', 'dev'], 'run npm run dev', 'run npm run dev'],
+    ['整行用引號包起來，裡面也有引號', ['run', whole], String.raw`run "node -e \"console.log(1, 2)\""`, String.raw`run 'node -e \"console.log(1, 2)\"'`],
+    ['特殊符號', ['run', 'npm run a && npm run b'], 'run "npm run a && npm run b"', "run 'npm run a && npm run b'"],
+    ['參數裡有空白', ['run', 'python', 'my app.py'], 'run python "my app.py"', "run python 'my app.py'"],
+  ]
+  for (const [shell, run] of Object.entries(shells)) {
+    for (const [title, want, inCmd, inPS] of cases) {
+      test(`${shell}：${title}`, () => {
+        fs.rmSync(log, { force: true })
+        const got = run(shell === 'cmd' ? `"${entry}" ${inCmd}` : `& '${entry}' ${inPS}`)
+        assert.deepEqual(calls('devdomain-host'), [want], got.stderr)
+      })
+    }
+  }
+  test('空的參數', () => {
+    devdomain('run tool "" next')
+    assert.deepEqual(calls('devdomain-host'), [['run', 'tool', '', 'next']])
+  })
+  test('結尾是反斜線的資料夾', () => {
+    devdomain(String.raw`run tool "C:\my folder\\" next`)
+    assert.deepEqual(calls('devdomain-host'), [['run', 'tool', 'C:\\my folder\\', 'next']])
+  })
+  test('交給 container 的指令，引號也要留著', () => {
+    devdomain(String.raw`edit shop "custom=respond /health \"ok then\""`)
+    assert.deepEqual(calls('docker').at(-1), ['exec', '-i', name, 'devdomain', 'edit', 'shop', 'custom=respond /health "ok then"'])
+  })
+
+  test('沒有信任憑證，安裝還是會做完', () => {
+    const got = devdomain('install')
+    assert.equal(calls('certutil').length, 1, '要試著加一次')
+    assert.match(got.stdout, /沒有信任憑證也能用/)
+    assert.ok(fs.existsSync(shortcut), `要有開始功能表的捷徑：${got.stdout}${got.stderr}`)
+    assert.equal(got.status, 0)
+  })
+  test('單獨執行 trust 時，沒有加進去要算失敗', () => {
+    assert.equal(devdomain('trust').status, 1)
+  })
+  const others = { FAKE_OTHER: 'devdomain' }
+  test('還有別套，又拿不到自己的憑證時，一張都不刪', () => {
+    const got = devdomain('untrust', { ...others, FAKE_CERT: path.join(work, 'none') })
+    assert.deepEqual(calls('certutil'), [])
+    assert.match(got.stdout, /分不出是哪一張/)
+  })
+  test('還有別套時，移除只動自己的憑證', () => {
+    const got = devdomain('uninstall --yes', others)
+    assert.deepEqual(calls('certutil'), [], '別套的憑證不能刪') // 這台電腦信任過 DevDomain 的憑證時才測得到
+    assert.deepEqual(calls('docker').filter((c) => c[0] === 'rmi'), [], '別套還在用同一個 image')
+    assert.ok(!fs.existsSync(shortcut), '捷徑要拿掉')
+    assert.equal(got.status, 0, got.stdout + got.stderr)
+  })
+} finally {
+  fs.rmSync(shortcut, { force: true })
+  fs.rmSync(work, { recursive: true, force: true })
+}
+console.log(failed ? `\n${failed} 項失敗` : '\n全部通過')
+process.exit(failed ? 1 : 0)

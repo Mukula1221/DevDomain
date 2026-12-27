@@ -1,6 +1,7 @@
 import { Pause, Play, Search, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api, type LogPage } from '../lib/api'
+import { type LogView, viewToShow } from '../lib/logs'
 import { projectOfHost, projectSite } from '../lib/projects'
 import { siteOfHost } from '../lib/sites'
 import { clock } from '../lib/time'
@@ -13,10 +14,14 @@ import { type LogTarget, ServerLog, ServerLogPicker, useServerLog } from './serv
 
 const KEEP = 1000
 
+/** 每一列有固定的編號。前面加了新的，舊的列才不會整個重做，正在選取的文字也不會不見。 */
+type Row<T> = T & { id: number }
+
 /** 每秒接著上次的位置往下讀，新的放前面。 */
-function useLiveLog<T>(read: (cursor: string) => Promise<LogPage<T>>, live: boolean, version: number): T[] | null {
-  const [rows, setRows] = useState<T[] | null>(null)
+function useLiveLog<T>(read: (cursor: string) => Promise<LogPage<T>>, live: boolean, version: number): Row<T>[] | null {
+  const [rows, setRows] = useState<Row<T>[] | null>(null)
   const cursor = useRef('')
+  const nextId = useRef(0)
 
   useEffect(() => {
     cursor.current = ''
@@ -34,7 +39,7 @@ function useLiveLog<T>(read: (cursor: string) => Promise<LogPage<T>>, live: bool
         const page = await read(cursor.current)
         if (stopped) return
         cursor.current = page.next
-        const newest = page.entries.toReversed()
+        const newest = page.entries.map((e) => ({ ...e, id: nextId.current++ })).toReversed()
         setRows((old) => (old && newest.length === 0 ? old : [...newest, ...(old ?? [])].slice(0, KEEP)))
       } catch {
         // 斷線時最上面的色塊會說明，這裡繼續試就好
@@ -55,7 +60,7 @@ function useLiveLog<T>(read: (cursor: string) => Promise<LogPage<T>>, live: bool
 const tone = (status: number) => (status >= 500 ? 'bad' : status >= 400 ? 'warn' : 'ok')
 const duration = (ms: number) => (ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.max(1, Math.round(ms))} ms`)
 
-function Requests({ rows, siteId, words, errorsOnly }: { rows: LogEntry[]; siteId: string; words: string; errorsOnly: boolean }) {
+function Requests({ rows, siteId, words, errorsOnly }: { rows: Row<LogEntry>[]; siteId: string; words: string; errorsOnly: boolean }) {
   const { state } = useApp()
   const sites = state?.config?.sites ?? []
   const projects = state?.host.state?.projects ?? []
@@ -82,8 +87,8 @@ function Requests({ rows, siteId, words, errorsOnly }: { rows: LogEntry[]; siteI
           </tr>
         </thead>
         <tbody>
-          {shown.map((r, i) => (
-            <tr key={`${r.time}${r.uri}${i}`}>
+          {shown.map((r) => (
+            <tr key={r.id}>
               <td>{clock(r.time)}</td>
               <td className={`status status-${tone(r.status)}`}>{r.status}</td>
               <td>{r.method}</td>
@@ -102,7 +107,7 @@ function Requests({ rows, siteId, words, errorsOnly }: { rows: LogEntry[]; siteI
 
 const levels: Record<string, string> = { DEBUG: '細節', INFO: '訊息', WARN: '注意', ERROR: '錯誤' }
 
-function Messages({ rows, words, errorsOnly }: { rows: MessageEntry[]; words: string; errorsOnly: boolean }) {
+function Messages({ rows, words, errorsOnly }: { rows: Row<MessageEntry>[]; words: string; errorsOnly: boolean }) {
   const shown = rows.filter((r) => (!errorsOnly || r.level === 'WARN' || r.level === 'ERROR') && (!words || r.text.toLowerCase().includes(words)))
   if (shown.length === 0) return <p className="empty">沒有符合條件的訊息。</p>
   return (
@@ -116,8 +121,8 @@ function Messages({ rows, words, errorsOnly }: { rows: MessageEntry[]; words: st
           </tr>
         </thead>
         <tbody>
-          {shown.map((r, i) => (
-            <tr key={`${r.time}${i}`}>
+          {shown.map((r) => (
+            <tr key={r.id}>
               <td>{clock(r.time)}</td>
               <td className={`status status-${r.level === 'ERROR' ? 'bad' : r.level === 'WARN' ? 'warn' : 'none'}`}>{levels[r.level] ?? r.level}</td>
               <td className="url">{r.text}</td>
@@ -132,14 +137,14 @@ function Messages({ rows, words, errorsOnly }: { rows: MessageEntry[]; words: st
 const readLogs = (cursor: string) => api.logs(cursor)
 const readMessages = (cursor: string) => api.messages(cursor)
 const noTarget: LogTarget = { project: '', server: '', copy: '' }
-type LogView = 'requests' | 'messages' | 'server'
 
 export function LogsPage() {
   const { state, run, isBusy } = useApp()
   const query = useQuery()
   // 從別的地方點進來時照網址的，自己打開時用上次看的
   const [remembered, remember] = useRemembered('logs', 'requests')
-  const [view, choose] = useState<LogView>(query.get('view') === 'server' ? 'server' : query.size > 0 ? 'requests' : (remembered as LogView))
+  const [chosen, choose] = useState<LogView>(query.get('view') === 'server' ? 'server' : query.size > 0 ? 'requests' : (remembered as LogView))
+  const view = viewToShow(chosen, state)
   const setView = (next: LogView) => {
     choose(next)
     remember(next)
@@ -218,9 +223,9 @@ export function LogsPage() {
       ) : rows === null ? (
         <div className="skeleton" role="status" aria-label="讀取中" />
       ) : view === 'requests' ? (
-        <Requests rows={rows as LogEntry[]} siteId={siteId} words={words} errorsOnly={errorsOnly} />
+        <Requests rows={rows as Row<LogEntry>[]} siteId={siteId} words={words} errorsOnly={errorsOnly} />
       ) : (
-        <Messages rows={rows as MessageEntry[]} words={words} errorsOnly={errorsOnly} />
+        <Messages rows={rows as Row<MessageEntry>[]} words={words} errorsOnly={errorsOnly} />
       )}
     </>
   )

@@ -126,6 +126,7 @@ const [label, host, port] = process.argv.slice(2)
 const server = http.createServer((req, res) => {
   if (req.url === '/page') return res.setHeader('Content-Type', 'text/html'), res.end('<!doctype html><head><title>x</title></head>')
   if (req.url === '/pid') return res.end(String(process.pid))
+  if (req.url.startsWith('/say')) console.log('收到', req.url)
   if (req.url === '/strict' && req.headers.origin !== 'http://localhost:' + process.env.FRONT) return res.writeHead(403), res.end()
   res.end(label)
 })
@@ -564,6 +565,73 @@ try {
       strict.close()
     }
   })
+
+  /** 跟 AI 工具一樣，透過 MCP 呼叫功能。舊協定不會每次說自己是誰，從 User-Agent 看。 */
+  const assistant = (version) => {
+    const modern = version >= '2026-07-28'
+    const meta = { 'io.modelcontextprotocol/protocolVersion': version, 'io.modelcontextprotocol/clientInfo': { name: 'e2e-agent', version: '1' }, 'io.modelcontextprotocol/clientCapabilities': {} }
+    const ask = async (method, params = {}) => {
+      const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'User-Agent': 'e2e-agent/1', 'MCP-Protocol-Version': version, ...(modern && { 'Mcp-Method': method, ...(params.name && { 'Mcp-Name': params.name }) }) }
+      const res = await fetch(`${ui}/mcp`, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: modern ? { ...params, _meta: meta } : params }) })
+      const body = await res.text()
+      const { result, error } = JSON.parse(res.headers.get('content-type').startsWith('text/event-stream') ? body.trim().split('data: ').at(-1) : body)
+      assert.equal(error, undefined, body)
+      return result
+    }
+    return { ask, use: async (name, args = {}) => { const r = await ask('tools/call', { name, arguments: args }); return { text: r.content[0].text, failed: r.isError } } }
+  }
+
+  for (const version of ['2026-07-28', '2025-11-25']) {
+    await step(`AI 工具（${version}）：用資料夾啟動分支、看 log、切換、停止，碰不到自己開的`, async () => {
+      const { ask, use } = assistant(version)
+      const good = async (name, args) => {
+        const r = await use(name, args)
+        assert.equal(r.failed, false, `${name}：${r.text}`)
+        return r.text
+      }
+      await host('server', 'use', 'desk', 'main') // 前面切換過，停掉 30 秒內重開會接回去
+      assert.equal((await ask('tools/list')).tools.length, 7)
+      const before = await states()
+      const list = JSON.parse(await good('list_projects', { folder: path.join(desk.branch, 'web') }))
+      assert.deepEqual([list.projects.map((p) => p.name), list.projects[0].startable.map((c) => c.name)], [['desk'], ['main', 'fix-cart']])
+
+      const home = at('desk-fix-cart.localhost', '')
+      const answers = await Promise.all([1, 2].map(() => good('start_server', { folder: path.join(desk.branch, 'web') }))) // 兩個對話同時啟動
+      for (const said of answers) assert.ok(said.includes(home) && /http:\/\/localhost:\d+/.test(said), said)
+      const own = answers[0].match(/前端：.*?(http:\/\/localhost:\d+)/)[1]
+      assert.deepEqual([await text(home), await text(own), await text(at('desk.localhost'))], ['branch of desk-web', 'branch of desk-web', 'desk-web'], '使用者正在看的那一份不能換掉')
+
+      const secret = `e2e-${version.replaceAll('-', '')}-secret`
+      await open(`${home}/say?id=7&access_token=${secret}`)
+      const log = await until('log', async () => {
+        const said = await good('read_server_log', { folder: desk.branch, server: '前端' })
+        return said.includes('收到') && said
+      })
+      assert.match(log, /（e2e-agent 啟動的）/)
+      const requests = await until('連線記錄', async () => {
+        const said = await good('read_requests', { folder: desk.branch, search: '/say' })
+        return said.includes('id=7') && said
+      })
+      for (const said of [log, requests]) assert.ok(said.includes('access_token=<已遮蔽:密鑰>') && !said.includes(secret), said)
+
+      assert.match(await good('switch_copy', { project: 'desk', copy: 'fix/cart' }), /現在接到 fix-cart/)
+      assert.equal(await text(at('desk.localhost')), 'branch of desk-web')
+      await good('switch_copy', { project: 'desk', copy: 'main' })
+      assert.match(await good('stop_server', { folder: desk.branch }), /停掉了 desk 的 fix-cart/)
+      assert.equal(await states(), before)
+
+      const refused = await use('stop_server', { folder: project.main })
+      assert.ok(refused.failed && refused.text.includes('不是從 DevDomain 啟動的'), refused.text)
+      assert.equal(web.alive && back2.alive, true, '自己開的不能受影響')
+      const unknown = await use('start_server', { folder: work })
+      assert.ok(unknown.failed && unknown.text.includes('不在 git 專案裡'), unknown.text)
+      const fresh = folders(`fresh-${version}`)
+      makeProject(fresh)
+      const first = await use('start_server', { folder: path.join(fresh.main, 'web') })
+      assert.ok(first.failed && first.text.includes('還不在清單上') && first.text.includes('devdomain run npm run dev'), first.text)
+      assert.equal((await api('POST', '/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, { Origin: 'https://evil.test' })).status, 403)
+    })
+  }
 
   await step('強制結束 devdomain-host：從它啟動的 server 跟著收掉，重開之後可以再啟動', async () => {
     const pids = await Promise.all(['desk.localhost', 'api.desk.localhost'].map(async (d) => Number(await text(at(d, '/pid')))))

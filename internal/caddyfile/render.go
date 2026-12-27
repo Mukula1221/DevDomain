@@ -91,7 +91,7 @@ func Render(c config.Config, env Env) Output {
 		renderSite(w, s, c.Paused, env)
 	}
 	if env.HostPort > 0 {
-		renderAuto(w, c.Paused, env)
+		renderAuto(w, c, env)
 	}
 	if c.Settings.ExtraCaddyfile != "" {
 		w.p("")

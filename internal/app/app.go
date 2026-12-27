@@ -70,6 +70,14 @@ func OptionsFromEnv() (engine.Options, error) {
 	if o.HostPort, err = portFrom("DEVDOMAIN_HOST_PORT", 8901); err != nil {
 		return o, err
 	}
+	wait := env("DEVDOMAIN_MCP_WAIT", "90s")
+	if o.MCPWait, err = config.ParseDuration(wait); err != nil || o.MCPWait < time.Second || o.MCPWait > time.Hour {
+		return o, fmt.Errorf("DEVDOMAIN_MCP_WAIT=%s 不對，要在 1s 到 1h 之間，例如 90s", wait)
+	}
+	text := env("DEVDOMAIN_MCP_MAX_TEXT", "20000")
+	if o.MCPMaxText, err = strconv.Atoi(text); err != nil || o.MCPMaxText < 1000 || o.MCPMaxText > 200_000 {
+		return o, fmt.Errorf("DEVDOMAIN_MCP_MAX_TEXT=%s 不對，要在 1000 到 200000 之間，例如 20000", text)
+	}
 	o.Source, err = versions.GitHub(os.Getenv("DEVDOMAIN_PROXY"))
 	return o, err
 }

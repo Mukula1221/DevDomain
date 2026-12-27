@@ -327,6 +327,26 @@ func copyDomain(p Project, copy string) string {
 	return p.Name + "-" + copy
 }
 
+// Domains 是目前有的網域，在跑的專案排前面。關掉的不算，打開只會看到「暫停中」。
+func (r *Registry) Domains() []string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	var active, idle []string
+	for _, p := range r.data.Projects {
+		if p.Off {
+			continue
+		}
+		list := &idle
+		if len(r.of(p.ID)) > 0 || slices.ContainsFunc(p.Servers, func(s Server) bool { return s.Away }) {
+			list = &active
+		}
+		for _, s := range p.Servers {
+			*list = append(*list, domain(s.Label, p.Name))
+		}
+	}
+	return append(active, idle...)
+}
+
 // Rewrites 是某個頁面裡，localhost:port 要改送到哪個網域。
 func (r *Registry) Rewrites(host string) map[string]string {
 	r.mu.RLock()

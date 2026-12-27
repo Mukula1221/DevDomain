@@ -64,6 +64,7 @@ function ProjectRow({ project, config, trips, onEdit }: { project: Project; conf
   const { state, run, isBusy, notify } = useApp()
   const [stopping, setStopping] = useState<ProjectCopy | null>(null)
   const [starting, setStarting] = useState(false)
+  const [removing, setRemoving] = useState(false)
   const [, markOpened] = useOpened()
   const now = currentCopy(project)
   const away = project.servers.some((s) => s.away)
@@ -92,7 +93,7 @@ function ProjectRow({ project, config, trips, onEdit }: { project: Project; conf
       .map((c) => ({ label: many ? `停掉${after(c.title)}` : '停掉 server', icon: <Square />, danger: true, run: () => setStopping(c) })),
   ]
   // 還在跑的移除之後馬上又會出現，所以不給
-  if (!now) items.push({ label: '從清單移除', icon: <Trash2 />, danger: true, run: () => void run(key, () => api.host.forget(project.id), { done: `已移除 ${project.name}` }) })
+  if (!now) items.push({ label: '從清單移除', icon: <Trash2 />, danger: true, run: () => setRemoving(true) })
 
   return (
     <li className="route">
@@ -159,6 +160,9 @@ function ProjectRow({ project, config, trips, onEdit }: { project: Project; conf
       {starting && <StartDialog project={project} onClose={() => setStarting(false)} />}
       {stopping && (
         <Confirm title={`要停掉 ${project.name} ${stopping.title}的 server 嗎？`} text={stopping.servers.every((s) => s.ours) ? '之後可以再啟動。' : '從 Visual Studio 開的話，偵錯也會結束。'} confirm="停掉" busyKey={key} onClose={() => setStopping(null)} onConfirm={() => run(key, () => api.host.stop({ project: project.id, copy: stopping.key }), { done: `已停掉 ${project.name} 的${stopping.title}` })} />
+      )}
+      {removing && (
+        <Confirm title={`要從清單移除 ${project.name} 嗎？`} text="在「編輯」改過的設定和 server log 會一起刪掉，不能復原。專案本身不會動到，再開 server 就會重新出現。" confirm="移除" busyKey={key} onClose={() => setRemoving(false)} onConfirm={() => run(key, () => api.host.forget(project.id), { done: `已移除 ${project.name}` })} />
       )}
     </li>
   )

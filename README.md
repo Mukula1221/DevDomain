@@ -2,7 +2,7 @@
 
 在自己的電腦上，用 `https://shop.localhost` 這種網址打開開發中的網站。
 
-照平常的方式把開發 server 開起來，DevDomain 會認出是哪個專案，`https://專案名稱.localhost` 馬上打得開。認得之後，也可以直接在網頁上啟動、停止、看 log。用 git worktree 同時做好幾個分支時，在畫面上切換就好，網址不會變。
+照平常的方式把開發 server 開起來，DevDomain 會認出是哪個專案，`https://專案名稱.localhost` 幾秒內就打得開。認得之後，也可以直接在網頁上啟動、停止、看 log。用 git worktree 同時做好幾個分支時，在畫面上切換就好，網址不會變。
 
 https 和憑證由 container 裡的 [Caddy](https://caddyserver.com/)（一套會自動處理 https 的網頁伺服器）處理，不會裝到你的電腦上。
 
@@ -74,6 +74,8 @@ macOS 和 Linux 沒有圖示，管理畫面的網址 <https://devdomain.localhos
 
 **平常的 port。** 就是專案設定檔裡寫的那個 port，例如 3000。第一次會自動判斷，猜錯的話在「編輯」裡改。
 
+**剛開好的 server 要等 3 秒左右才會出現。** DevDomain 要連過去才知道是不是網站，太早連會干擾只接一次連線的程式，例如測試。開在平常的 port，或從 DevDomain 啟動的不用等。
+
 **專案名稱旁邊有無線網路的圖示**，代表開發 server 開在所有位址，同一個網路的人也連得到。啟動時加上 `--host 127.0.0.1`（Next.js 是 `-H 127.0.0.1`），就只有這台電腦能連，網域照樣能用。
 
 **自動轉到 https。** 在「編輯」裡打開之後，用瀏覽器打開 `http://localhost:3000` 會自動轉到 `https://shop.localhost`。專案要登入的話，先在登入服務登記 https 的網址。
@@ -105,15 +107,37 @@ devdomain run npm run dev
 
 安裝之後，任何資料夾都能用 `devdomain` 指令。
 
-指令裡有引號或特殊符號時，整行用引號包起來。
+指令裡有引號或特殊符號時，整行用引號包起來。在 Windows 上，裡面的雙引號前面要加 `\`：
+
+```powershell
+devdomain run 'node -e \"console.log(1)\"'
+```
+
+在 cmd 裡，外面那一層也用雙引號。
 
 ## 給 AI 工具用
 
-用 AI 工具同時做好幾個分支時，它常常自己挑一個 port 開 server，或改掉專案的設定檔。DevDomain 附了一份說明，教它用固定的網址開 server，也不會動到你正在看的畫面。
+DevDomain 有 MCP server，讓 Claude Code、Codex、VS Code 這類 AI 工具直接查專案、看 log、啟動和停止 server。AI 不用自己挑 port，也不會動到你正在看的畫面。
 
-Claude Code：把 `skills/devdomain` 整個資料夾複製到 `~/.claude/skills`。
+到「說明」頁的「接到 AI 工具」，複製一行指令執行一次就接好。Claude Code 的是：
 
-其他工具可以讀 `devdomain server --json`，裡面有每個專案、每個分支的網址和 port。
+```powershell
+claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
+```
+
+接好之後開一個新的對話，請 AI「列出 DevDomain 的專案」。之後在專案裡說「幫我啟動伺服器」就好。
+
+- **AI 改不了網域和設定**，也不能指定要執行什麼指令。
+- **只停得了從 DevDomain 啟動的 server。** 你從 Visual Studio 開的不會動到。
+- **切換要先問你。** 要換掉網址接到哪一份時，Claude Code 每次都會問。別的工具照它自己的規則。
+- **請 AI 開的 server 會留著**，等你說停才停。
+- **只能啟動「網域」頁清單上的專案。** 新專案第一次，AI 會照 DevDomain 給的指令，用 `devdomain run` 開。開過一次就會記住。
+- **機敏資料先遮掉。** log 和網址裡的密碼、token、email、手機、身分證字號會換成 `<已遮蔽:密鑰>` 這種文字。姓名、地址這種沒有固定格式的遮不掉。
+- **允許 AI 啟動，等於允許執行那個專案的啟動指令。** AI 能改 `package.json`，改完再啟動，就會執行改過的內容。
+
+不用了就執行 `claude mcp remove --scope user devdomain`。
+
+腳本可以讀 `devdomain server --json`，裡面有每個專案、每個分支的網址和 port，還有啟動失敗的原因。
 
 ## 改用別台主機
 
@@ -203,6 +227,8 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 | `DEVDOMAIN_HOST_PORT` | `8901` | `devdomain-host` 的 port。這個程式在你的電腦上跑，負責認出開發 server |
 | `DEVDOMAIN_HOST` | 自動偵測 | container 連回這台電腦的位址 |
 | `DEVDOMAIN_PROXY` | 不使用 | 下載 Caddy 時走的 proxy |
+| `DEVDOMAIN_MCP_WAIT` | `90s` | AI 工具啟動 server 時最多等多久，超過就先回答「還在啟動」 |
+| `DEVDOMAIN_MCP_MAX_TEXT` | `20000` | AI 工具看 log 和連線記錄時，一次最多給幾個字 |
 
 同時裝了 Docker 和 Podman 時，可以用環境變數 `DEVDOMAIN_ENGINE` 指定要用哪一個。
 
@@ -214,7 +240,7 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 | 資料夾網站的檔案 | 這個資料夾裡的 `sites` |
 | `devdomain-host`、專案的設定、server log | 這個資料夾裡的 `host` |
 
-**volume 裡有根憑證的私鑰。** 拿到私鑰的人，可以偽造你的電腦會信任的網站，所以不要把 volume 給別人。「匯出設定」的檔案不含私鑰，可以分享。
+**volume 裡有根憑證的私鑰。** 拿到私鑰的人，可以偽造你的電腦會信任的網站，所以不要把 volume 給別人。「匯出設定」的檔案可以分享，裡面沒有私鑰、登入密碼和標頭裡的 token。自己寫的 Caddyfile 指令會照原樣匯出，有寫密碼的話要先刪掉。
 
 備份或搬到另一台電腦：
 
@@ -222,6 +248,8 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 .\devdomain export backup.json
 .\devdomain import backup.json
 ```
+
+搬到另一台電腦時，登入密碼和標頭裡的 token 要重新填。少了這些的網域會先暫停，按「編輯」填好再啟動。
 
 ## 移除
 
@@ -244,6 +272,8 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 **啟動的時候卡住，log 停在一個問題。** 需要在終端機回答問題的指令，改用 `devdomain run`。
 
 **分支的網址不能登入。** 登入服務通常只認登記過的網址。先切換到那個分支，再從平常的網址登入。
+
+**用瀏覽器登入的指令工具，登入失敗或一直等。** 有些工具只接一次連線，登入超過 3 秒的話，會先被 DevDomain 連走。先執行 `.\devdomain down`，把 `host\projects.json` 裡的 `"askAfter": "3s"` 改成 `"askAfter": "1m"`，再執行 `.\devdomain up`。
 
 **關掉 DevDomain 之後開發 server 也停了。** 要用 `.\devdomain down` 關。從工作管理員強制結束 `devdomain-host`，有些開發 server 會因為連線突然中斷而停掉。
 
@@ -271,14 +301,13 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 
 ```
 cmd/              程式進入點，devdomain 在 container 裡跑，devdomain-host 在你的電腦上跑
-internal/         設定、產生 Caddyfile、控制 Caddy、更新、API、指令
+internal/         設定、產生 Caddyfile、控制 Caddy、更新、API、指令、給 AI 工具的功能
 internal/host/    devdomain-host：認出 server、切換分支、接手 port、啟動 server、右下角的小圖示
 web/              網頁介面（React）
 pages/            「暫停中」和「開發 server 沒有回應」的提示頁
 scripts/          Windows 指令的實際內容
 tools/            檢查版本號、打包、產生 Release 的說明
-skills/           給 Claude Code 的說明
-test/             對真的 container 跑的整體測試，在 Linux 上也能跑
+test/             對真的 container 跑的整體測試，還有 Windows 和 Linux 的指令入口
 docs/superpowers/ 設計文件和實作計畫
 ```
 
@@ -301,6 +330,12 @@ podman run --rm -e GOOS=windows -v "${PWD}:/src" devdomain-dev go test -c -o hos
 
 ```powershell
 node test/e2e.mjs
+```
+
+Windows 的指令入口（`devdomain.cmd`）另外測。Docker 和加憑證的程式都換成假的，不會動到正在用的那一套：
+
+```powershell
+node test/windows.mjs
 ```
 
 在 Windows 和 macOS 上，也可以確認 Linux 沒有壞掉。下面的指令會開一台獨立的 Linux，在裡面裝 Docker、啟動 DevDomain、跑整體測試，最後全部刪掉。第一次大約 5 分鐘：

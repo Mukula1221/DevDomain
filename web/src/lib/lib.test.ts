@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from './api'
 import { currentOS } from './browser'
-import { errorsFrom, fieldErrors } from './problems'
+import { errorsFrom, fieldErrors, messageOf } from './problems'
 import { after, isMoving, missing, offUsual, ours, portsText, projectOfHost, serverTitle, startable } from './projects'
 import { completeDomain, describeAction, domainsNeedingHosts, hasUnchecked, lineState, siteOfHost, siteUrl } from './sites'
 import { ago, isZeroTime } from './time'
@@ -151,6 +151,11 @@ describe('錯誤', () => {
     expect(fieldErrors(problems, 'a')).toEqual({ domains: '1', other: '別筆的' })
     expect(errorsFrom(new ApiError(422, { code: 'invalid', message: '', problems }), 'a')?.domains).toBe('1')
     expect(errorsFrom(new ApiError(500, { code: 'failed', message: 'x' }))).toBeNull()
+  })
+  it('沒有欄位可以標的時候，直接說是什麼問題', () => {
+    const problems = [{ site: 'a', field: 'options.password', message: '還沒設定密碼' }]
+    expect(messageOf(new ApiError(422, { code: 'invalid', message: '有欄位要修改', problems }))).toBe('還沒設定密碼')
+    expect(messageOf(new ApiError(500, { code: 'failed', message: 'x' }))).toBe('x')
   })
 })
 

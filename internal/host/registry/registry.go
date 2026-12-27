@@ -33,6 +33,8 @@ const (
 	mainKey = "main"
 	// reserved 是管理畫面自己的網域。
 	reserved = "devdomain"
+
+	askAfterMax = 10 * time.Minute
 )
 
 // Server 是專案裡一個會開 port 的程式。
@@ -69,6 +71,8 @@ func (p Project) server(path string) int {
 type Settings struct {
 	CheckEvery string `json:"checkEvery"` // 多久檢查一次
 	KeepChoice string `json:"keepChoice"` // 選的那一份停掉多久之後，換回主資料夾
+	// AskAfter 是新看到的 port 要開多久，才去問是不是網站。
+	AskAfter string `json:"askAfter"`
 	// RememberAfter 是第一次看到的 server 要跑多久才記住。跑測試時短暫開的不用留在清單上。
 	RememberAfter string `json:"rememberAfter"`
 
@@ -78,12 +82,13 @@ type Settings struct {
 }
 
 func DefaultSettings() Settings {
-	return Settings{CheckEvery: "1s", KeepChoice: "30s", RememberAfter: "10s", StopWait: "10s", LogRuns: 5, LogSize: "5MB"}
+	return Settings{CheckEvery: "1s", KeepChoice: "30s", AskAfter: "3s", RememberAfter: "10s", StopWait: "10s", LogRuns: 5, LogSize: "5MB"}
 }
 
 // filled 把沒填的補上預設值。
 func (s Settings) filled() Settings {
 	d := DefaultSettings()
+	s.AskAfter = cmp.Or(s.AskAfter, d.AskAfter)
 	s.StopWait, s.LogRuns, s.LogSize = cmp.Or(s.StopWait, d.StopWait), cmp.Or(s.LogRuns, d.LogRuns), cmp.Or(s.LogSize, d.LogSize)
 	return s
 }
@@ -160,6 +165,10 @@ func Open(file string) (*Registry, error) {
 			return nil, fmt.Errorf("專案的設定壞了，也備份不了：%w", err)
 		}
 		return r, nil
+	}
+	// 只能手動改檔案，寫錯時換回預設值。不然「設定」頁會一直存不進去，又看不出是哪裡錯
+	if d, err := config.ParseDuration(data.Settings.AskAfter); err != nil || d > askAfterMax {
+		data.Settings.AskAfter = DefaultSettings().AskAfter
 	}
 	r.data, r.written = data, b
 	return r, nil
@@ -465,6 +474,7 @@ func (r *Registry) SaveSettings(s Settings) error {
 	}{
 		{"checkEvery", s.CheckEvery, 200 * time.Millisecond, time.Minute, "要在 200ms 到 1m 之間，例如 1s"},
 		{"keepChoice", s.KeepChoice, 0, time.Hour, "最多 1h，例如 30s"},
+		{"askAfter", s.AskAfter, 0, askAfterMax, "最多 10m，例如 3s"},
 		{"rememberAfter", s.RememberAfter, 0, 10 * time.Minute, "最多 10m，例如 10s"},
 		{"stopWait", s.StopWait, 0, 5 * time.Minute, "最多 5m，例如 10s"},
 	} {
@@ -495,6 +505,14 @@ func (r *Registry) CheckEvery() time.Duration {
 	if err != nil || d <= 0 {
 		return time.Second
 	}
+	return d
+}
+
+// AskAfter 是新看到的 port 要開多久，才去問是不是網站。
+func (r *Registry) AskAfter() time.Duration {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	d, _ := config.ParseDuration(r.data.Settings.AskAfter) // 讀進來和存進來時都檢查過了
 	return d
 }
 

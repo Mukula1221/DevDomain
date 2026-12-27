@@ -172,15 +172,7 @@ func (a *App) find(key string) (config.Site, error) {
 }
 
 func (a *App) url(s config.Site) string {
-	scheme, port, standard := "https", a.Engine.HTTPSPort, 443
-	if s.Options.HTTPS == config.HTTPSOff {
-		scheme, port, standard = "http", a.Engine.HTTPPort, 80
-	}
-	out := scheme + "://" + s.Domains[0]
-	if port != standard {
-		out += ":" + strconv.Itoa(port)
-	}
-	return out
+	return s.URL(s.Domains[0], config.Ports{HTTP: a.Engine.HTTPPort, HTTPS: a.Engine.HTTPSPort})
 }
 
 func describe(x config.Action) string {
@@ -792,7 +784,7 @@ func (a *App) export(_ context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	b, err := json.MarshalIndent(c, "", "  ")
+	b, err := json.MarshalIndent(c.Shared(), "", "  ")
 	if err != nil {
 		return err
 	}
@@ -823,10 +815,14 @@ func (a *App) importConfig(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := a.Engine.Import(ctx, c); err != nil {
+	waiting, err := a.Engine.Import(ctx, c)
+	if err != nil {
 		return err
 	}
 	a.say("已匯入 %d 個網域。", len(c.Sites))
+	if len(waiting) > 0 {
+		a.say("%s 先暫停了。密碼和標頭裡的 token 不會匯出，用 devdomain edit 重新填好，再用 devdomain start 啟動。", strings.Join(waiting, "、"))
+	}
 	return nil
 }
 

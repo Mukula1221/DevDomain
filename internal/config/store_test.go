@@ -4,6 +4,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -30,6 +32,36 @@ func save(t *testing.T, s *Store, label string, edit func(*Config)) Config {
 		t.Fatal(err)
 	}
 	return c
+}
+
+// 同一毫秒存了好幾次，或電腦的時間往回調過，新的還是要排在前面。
+func TestHistoryOrderDoesNotDependOnTheClock(t *testing.T) {
+	s := openStore(t)
+	clock := time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return clock }
+	want := []string{"一開始的設定"}
+	for i := range 10 {
+		if i == 5 {
+			clock = clock.Add(-time.Hour)
+		}
+		label := strconv.Itoa(i)
+		save(t, s, label, func(c *Config) { c.Settings.LogKeep = i + 1 })
+		want = slices.Insert(want, 0, label)
+	}
+	h, err := s.History()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range h {
+		got = append(got, e.Label)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("得到 %v\n要的 %v", got, want)
+	}
+	if !h[0].At.Equal(clock) {
+		t.Errorf("顯示的時間要是真的時間，得到 %v", h[0].At)
+	}
 }
 
 func TestLoadWithoutFileReturnsDefault(t *testing.T) {

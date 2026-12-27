@@ -4,6 +4,7 @@ package config
 import (
 	"crypto/rand"
 	"encoding/json"
+	"strconv"
 	"strings"
 )
 
@@ -287,6 +288,18 @@ func (s Site) Title() string {
 		return s.Domains[0]
 	}
 	return "還沒取名的網域"
+}
+
+// URL 是打開某個網域的網址。不是開在預設的 port 時要帶 port。
+func (s Site) URL(domain string, ports Ports) string {
+	scheme, port, standard := "https", ports.HTTPS, 443
+	if s.Options.HTTPS == HTTPSOff {
+		scheme, port, standard = "http", ports.HTTP, 80
+	}
+	if port != standard {
+		domain += ":" + strconv.Itoa(port)
+	}
+	return scheme + "://" + domain
 }
 
 func NewID() string {

@@ -12,6 +12,7 @@ import (
 
 	"devdomain/internal/config"
 	"devdomain/internal/host/registry"
+	"devdomain/internal/host/view"
 	"devdomain/internal/term"
 )
 
@@ -94,37 +95,11 @@ func (c *command) run(args []string) error {
 		return err
 	}
 	c.state = s
-	name := strings.TrimSuffix(strings.ToLower(rest[0]), ".localhost")
-	i := slices.IndexFunc(s.Projects, func(p registry.ProjectState) bool { return p.Name == name })
-	if i < 0 {
-		if len(s.Projects) == 0 {
-			return errors.New("還沒有任何專案。把開發 server 開起來，就會自己出現")
-		}
-		return fmt.Errorf("找不到「%s」。目前有：%s", rest[0], join(s.Projects, func(p registry.ProjectState) string { return p.Name }))
+	p, err := s.Find(rest[0])
+	if err != nil {
+		return err
 	}
-	return act(s.Projects[i], rest[1:])
-}
-
-type listedServer struct {
-	Name  string `json:"name"`
-	State string `json:"state"`
-	Port  int    `json:"port"` // 還在啟動時是 0
-	URL   string `json:"url"`
-}
-
-type listedCopy struct {
-	Name    string         `json:"name"` // 主資料夾是 main
-	Branch  string         `json:"branch"`
-	URL     string         `json:"url"` // 固定接到這一份的網址
-	Servers []listedServer `json:"servers"`
-}
-
-type listedProject struct {
-	Name   string       `json:"name"`
-	Folder string       `json:"folder"`
-	URL    string       `json:"url"`
-	Now    string       `json:"now"` // url 現在接到哪一份
-	Copies []listedCopy `json:"copies"`
+	return act(p, rest[1:])
 }
 
 func (c *command) listJSON() error {
@@ -132,46 +107,9 @@ func (c *command) listJSON() error {
 	if err != nil {
 		return err
 	}
-	out := []listedProject{}
-	for _, p := range s.Projects {
-		project := listedProject{p.Name, p.Folder, s.url(p.Name + ".localhost"), p.Now, []listedCopy{}}
-		for _, x := range p.Copies {
-			copy := listedCopy{x.Key, x.Branch, s.url(x.Domain), []listedServer{}}
-			for _, one := range x.Servers {
-				server := serverOf(p, one.Path)
-				domain := x.Domain
-				if server.Label != "" {
-					domain = server.Label + "." + domain
-				}
-				listed := listedServer{p.ServerTitle(server), one.State, 0, s.url(domain)}
-				if len(one.Ports) > 0 {
-					listed.Port = one.Ports[0]
-				}
-				copy.Servers = append(copy.Servers, listed)
-			}
-			project.Copies = append(project.Copies, copy)
-		}
-		out = append(out, project)
-	}
 	encoder := json.NewEncoder(c.out)
 	encoder.SetIndent("", "  ")
-	return encoder.Encode(out)
-}
-
-// url 是網域的網址。https 不是開在 443 時要帶 port。
-func (s State) url(domain string) string {
-	if s.HTTPSPort != 443 && s.HTTPSPort != 0 {
-		domain += ":" + strconv.Itoa(s.HTTPSPort)
-	}
-	return "https://" + domain
-}
-
-func join[T any](list []T, text func(T) string) string {
-	out := make([]string, len(list))
-	for i, x := range list {
-		out[i] = text(x)
-	}
-	return strings.Join(out, "、")
+	return encoder.Encode(view.List(s))
 }
 
 // portsOf 說明每個 server 開在哪裡，還在啟動或改用別台主機的也寫出來。
@@ -192,7 +130,7 @@ func portsOf(p registry.ProjectState, c registry.Copy) string {
 			switch {
 			case x.Path != s.Path:
 			case x.State == "running":
-				add(s, " ", join(x.Ports, strconv.Itoa))
+				add(s, " ", view.Join(x.Ports, strconv.Itoa))
 			case x.State == "starting":
 				add(s, " ", "啟動中")
 			default:
@@ -225,14 +163,14 @@ func (c *command) list() error {
 			if len(p.Copies) == 0 {
 				ports := portsOf(p, registry.Copy{}) // 改用別台主機的，本機沒開也能用
 				if ports == "" {
-					ports = "平常是 " + join(p.Servers, func(s registry.Server) string { return strconv.Itoa(s.Port) })
+					ports = "平常是 " + view.Join(p.Servers, func(s registry.Server) string { return strconv.Itoa(s.Port) })
 				}
 				rows, colors = append(rows, []string{p.Name, "○ 沒有在跑", ports, "", ""}), append(colors, term.Gray)
 			}
 			for i, x := range p.Copies {
-				row, color := []string{"", "○ " + x.Title, portsOf(p, x), c.state.url(x.Domain), x.Branch}, term.Gray
+				row, color := []string{"", "○ " + x.Title, portsOf(p, x), c.state.URL(x.Domain), x.Branch}, term.Gray
 				if x.Key == p.Now {
-					row[1], row[3], color = "● "+x.Title, c.state.url(p.Name+".localhost"), term.Green
+					row[1], row[3], color = "● "+x.Title, c.state.URL(p.Name+".localhost"), term.Green
 				}
 				if p.Off {
 					row[1], color = "○ "+x.Title+"（已關閉）", term.Gray
@@ -256,7 +194,7 @@ func (c *command) list() error {
 			c.say("\n%s 的 port %d 被%s佔住，還接不過來。", p.Name, x.Port, registry.Before(registry.After(x.By)))
 		}
 		for _, f := range p.Failures {
-			c.say("\n%s（%s）的%s，原因：%s", p.Name, f.Title, registry.After(headlineOf(p, f)), reasonOf(p, f))
+			c.say("\n%s（%s）的%s，原因：%s", p.Name, f.Title, registry.After(view.Headline(p, f)), reasonOf(p, f))
 		}
 	}
 	if len(s.Unknown) > 0 {
@@ -276,22 +214,6 @@ func reasonOf(p registry.ProjectState, f registry.Failure) string {
 	return strings.Join(f.Lines, " ")
 }
 
-// pick 用分支名稱或 worktree 名稱找一份在跑的。沒寫就是主資料夾。
-func pick(p registry.ProjectState, name string) (registry.Copy, error) {
-	if name == "" {
-		name = "main"
-	}
-	for _, x := range p.Copies {
-		if x.Key == name || x.Title == name || (x.Branch == name && name != "") {
-			return x, nil
-		}
-	}
-	if len(p.Copies) == 0 {
-		return registry.Copy{}, fmt.Errorf("%s 沒有在跑", p.Name)
-	}
-	return registry.Copy{}, fmt.Errorf("%s 沒有「%s」在跑。目前有：%s", p.Name, name, join(p.Copies, func(c registry.Copy) string { return c.Title }))
-}
-
 func (c *command) use(p registry.ProjectState, args []string) error {
 	name := "main"
 	switch len(args) {
@@ -301,14 +223,14 @@ func (c *command) use(p registry.ProjectState, args []string) error {
 	default:
 		return usageError{}
 	}
-	x, err := pick(p, name)
+	x, err := view.Running(p, name)
 	if err != nil {
 		return err
 	}
 	if err := c.client.send("POST", "use", map[string]string{"project": p.ID, "copy": x.Key}, nil); err != nil {
 		return err
 	}
-	c.say("%s 現在用%s。已經打開的頁面要重新整理。", c.state.url(p.Name+".localhost"), registry.After(x.Title))
+	c.say("%s 現在用%s。已經打開的頁面要重新整理。", c.state.URL(p.Name+".localhost"), registry.After(x.Title))
 	return nil
 }
 
@@ -345,7 +267,7 @@ func (c *command) edit(state registry.ProjectState, args []string) error {
 		{"name", p.Name, setText(&p.Name), "網域名稱，不用寫 .localhost"},
 		{"redirect", word(p.Redirect), onOff(&p.Redirect), "從瀏覽器打開平常的 port 時，自動轉到 https 網域"},
 		{"auto", word(auto), onOff(&auto), "自動接上，off 是暫停"},
-		{"with", join(p.With, c.nameOf), c.setWith(&p.With), "啟動時要一起啟動的專案，用逗號隔開"},
+		{"with", view.Join(p.With, c.nameOf), c.setWith(&p.With), "啟動時要一起啟動的專案，用逗號隔開"},
 	}
 	for i := range p.Servers {
 		s := &p.Servers[i]
@@ -391,7 +313,7 @@ func (c *command) edit(state registry.ProjectState, args []string) error {
 		name, value, ok := strings.Cut(arg, "=")
 		i := slices.IndexFunc(params, func(x param) bool { return x.name == name })
 		if !ok || i < 0 {
-			return fmt.Errorf("沒有「%s」這個參數。可以改的有：%s", arg, join(params, func(x param) string { return x.name }))
+			return fmt.Errorf("沒有「%s」這個參數。可以改的有：%s", arg, view.Join(params, func(x param) string { return x.name }))
 		}
 		if err := params[i].set(value); err != nil {
 			return fmt.Errorf("%s：%w", name, err)

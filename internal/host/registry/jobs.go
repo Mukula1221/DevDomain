@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -82,6 +83,18 @@ func (p Project) ServerTitle(s Server) string {
 	return filepath.Base(filepath.FromSlash(s.Path))
 }
 
+// NoCommand 是從專案的檔案猜不出怎麼啟動，使用者也沒有填。
+type NoCommand struct{ Title string }
+
+func (e NoCommand) Error() string {
+	return "不知道怎麼啟動" + After(e.Title) + "，按「編輯」填啟動指令"
+}
+
+// Unlisted 是 DevDomain 還沒看過的專案。
+type Unlisted struct{ Name string }
+
+func (e Unlisted) Error() string { return Before(e.Name) + "還不在清單上" }
+
 // Plan 決定要啟動哪些 server。沒有指定就是這一份還沒開的，不含使用者說不要一起啟動的。
 func (r *Registry) Plan(id, copy string, servers []string) ([]Start, error) {
 	copy = CopyName(copy)
@@ -110,7 +123,7 @@ func (r *Registry) Plan(id, copy string, servers []string) ([]Start, error) {
 			start.Command = project.Command(folder, root)
 		}
 		if start.Command == "" {
-			skipped = errors.Join(skipped, fmt.Errorf("不知道怎麼啟動%s，按「編輯」填啟動指令", After(start.Title)))
+			skipped = errors.Join(skipped, NoCommand{start.Title})
 			continue
 		}
 		out = append(out, start)
@@ -237,6 +250,28 @@ func (r *Registry) Locate(folder, as string) (project.Place, error) {
 		place.Server = p.Servers[j].Path
 	}
 	return place, nil
+}
+
+var onDrive = regexp.MustCompile(`^[A-Za-z]:[\\/]`)
+
+// Find 找出一個資料夾屬於清單上的哪個專案、哪一份。
+func (r *Registry) Find(folder string) (id, copy string, err error) {
+	// 位置是 AI 給的。打開網路上的資料夾時，Windows 會把使用者的登入資訊送給那台主機，寫法又有很多種，
+	// 所以只收有磁碟機代號的
+	folder = project.Native(folder)
+	if !filepath.IsAbs(folder) || (filepath.Separator == '\\' && !onDrive.MatchString(folder)) {
+		return "", "", errors.New("資料夾要寫這台電腦上的完整路徑")
+	}
+	place, found := project.Locate(folder)
+	if !found {
+		return "", "", fmt.Errorf("%s 不在 git 專案裡", folder)
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if id = idOf(place.Main); r.index(id) < 0 {
+		return "", "", Unlisted{filepath.Base(place.Main)}
+	}
+	return id, keyOf(place.Copy), nil
 }
 
 // Describe 是某個位置的 server 平常的 port 和打開它的網域。還沒看過的 server，port 是 0。

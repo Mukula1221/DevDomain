@@ -72,7 +72,8 @@ export const api = {
   messages: (cursor: string, limit = 500) => json<LogPage<MessageEntry>>('GET', `/api/messages?${after(cursor, limit)}`),
   clearLogs: () => json<unknown>('DELETE', '/api/logs'),
   folders: () => json<string[]>('GET', '/api/folders'),
-  importConfig: (config: Config) => post('/api/import', config),
+  /** waiting 是少了密碼或 token、先暫停的網域。 */
+  importConfig: (config: Config) => json<{ waiting: string[] }>('POST', '/api/import', config),
   detectHost: () => post('/api/host/detect'),
   checkUpdate: () => post('/api/update/check'),
   applyUpdate: (version: string) => post('/api/update/apply', { version }),

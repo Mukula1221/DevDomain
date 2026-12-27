@@ -9,6 +9,7 @@ import (
 
 	"devdomain/internal/host/registry"
 	"devdomain/internal/host/scan"
+	"devdomain/internal/host/view"
 	"devdomain/internal/reply"
 )
 
@@ -19,31 +20,7 @@ const (
 )
 
 // State 是 GET state 的內容。
-type State struct {
-	Version  string `json:"version"`
-	Elevated bool   `json:"elevated"` // 用系統管理員身分在跑
-	Started  int64  `json:"started"`  // 什麼時候開始跑的，用來分辨是不是重開過
-	// 開在哪些 port。改過設定之後，要重開才會換成新的
-	Port      int `json:"port"`
-	HTTPSPort int `json:"httpsPort"`
-	UIPort    int `json:"uiPort"` // 管理畫面，cmd 版沒有，是 0
-	registry.State
-}
-
-// ours 是有幾個 server 是從 DevDomain 啟動的。
-func (s State) ours() int {
-	n := 0
-	for _, p := range s.Projects {
-		for _, c := range p.Copies {
-			for _, x := range c.Servers {
-				if x.Ours {
-					n++
-				}
-			}
-		}
-	}
-	return n
-}
+type State = view.State
 
 func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 	control := http.NewServeMux()
@@ -116,6 +93,17 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 		return nil
 	})
 	answer("GET "+ControlPath+"log", a.log)
+	answer("POST "+ControlPath+"locate", func(r *http.Request) (any, error) {
+		var b struct{ Folder string }
+		if err := reply.Read(r, &b); err != nil {
+			return nil, err
+		}
+		id, copy, err := a.registry.Find(b.Folder)
+		if err != nil {
+			return nil, refused(a.advise(err))
+		}
+		return map[string]string{"project": id, "copy": copy}, nil
+	})
 	answer("POST "+ControlPath+"attach", a.attach)
 	handle("POST "+ControlPath+"quit", func(*http.Request) error { quit(); return nil })
 

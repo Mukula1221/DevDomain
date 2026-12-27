@@ -123,6 +123,14 @@ func TestRemoteFails(t *testing.T) {
 	check(k, "devdomain-no-such-host.invalid", "找不到")
 }
 
+func TestMissingPageListsDomains(t *testing.T) {
+	k := open(t, 8443, running("", "web", 3000, 1, "127.0.0.1", 3000), running("", "api", 5000, 2, "127.0.0.1", 5000))
+	res, body := send(t, "GET", k.data.URL, "nope.localhost")
+	if got := res.Header.Get(DetailHeader); res.StatusCode != 404 || got != "https://shop.localhost:8443 https://api.shop.localhost:8443" {
+		t.Errorf("得到 %d %q %q", res.StatusCode, got, body)
+	}
+}
+
 func TestStartingPage(t *testing.T) {
 	k := open(t, 443, running("", "web", 1, 1, "127.0.0.1", 3000))
 	p := k.r.State().Projects[0].Project

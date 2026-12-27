@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"devdomain/internal/mask"
 )
 
 // Problem 指出哪一筆網域的哪個欄位有問題。Site 空白代表是整體設定。
@@ -378,7 +380,7 @@ func Validate(c Config, ports Ports) Problems {
 			seen[r.Path] = true
 			validateAction(r.Action, ports, func(field, msg string) { report(prefix+field, msg) })
 		}
-		validateOptions(s.Options, func(field, msg string) { report("options."+field, msg) })
+		validateOptions(s.Options, s.Paused, func(field, msg string) { report("options."+field, msg) })
 	}
 	return ps
 }
@@ -433,7 +435,8 @@ func validateAction(a Action, ports Ports, report func(field, msg string)) {
 	}
 }
 
-func validateOptions(o Options, report func(field, msg string)) {
+// paused 的還沒啟動，密碼和 token 可以先不填，例如剛從匯出檔匯入的。
+func validateOptions(o Options, paused bool, report func(field, msg string)) {
 	oneOf := func(field, value string, allowed ...string) {
 		if !slices.Contains(allowed, value) {
 			report(field, fmt.Sprintf("「%s」不是可以選的值", value))
@@ -460,19 +463,19 @@ func validateOptions(o Options, report func(field, msg string)) {
 			}
 		}
 	}
-	checkHeaders(report, "requestHeaders", o.RequestHeaders)
-	checkHeaders(report, "responseHeaders", o.ResponseHeaders)
+	checkHeaders(report, "requestHeaders", o.RequestHeaders, paused)
+	checkHeaders(report, "responseHeaders", o.ResponseHeaders, paused)
 	if o.Username != "" {
 		if strings.ContainsAny(o.Username, " :\n\t") {
 			report("username", "帳號不能有空白或冒號")
 		}
-		if o.PasswordHash == "" {
+		if o.PasswordHash == "" && !paused {
 			report("password", "還沒設定密碼")
 		}
 	}
 }
 
-func checkHeaders(report func(field, msg string), field string, headers []HeaderRule) {
+func checkHeaders(report func(field, msg string), field string, headers []HeaderRule, paused bool) {
 	for i, h := range headers {
 		at := fmt.Sprintf("%s[%d].", field, i)
 		if !headerRE.MatchString(h.Name) {
@@ -480,6 +483,9 @@ func checkHeaders(report func(field, msg string), field string, headers []Header
 		}
 		if strings.ContainsAny(h.Value, "\r\n") {
 			report(at+"value", "標頭內容不能換行")
+		}
+		if h.Value == mask.Secret && !paused {
+			report(at+"value", fmt.Sprintf("「%s」的內容不會匯出，要重新填", h.Name))
 		}
 		if !slices.Contains([]string{"set", "add", "remove"}, h.Op) {
 			report(at+"op", "標頭的動作要選設定、新增或移除")

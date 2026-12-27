@@ -80,6 +80,13 @@ func TestMain(m *testing.M) {
 			fmt.Fprint(c, "hello\n")
 			c.Close()
 		}
+	case "once": // 像測試用的假主機，只接一個連線就結束
+		c, err := l.Accept()
+		if err != nil {
+			panic(err)
+		}
+		fmt.Fprint(c, "hello\n")
+		c.Close()
 	}
 }
 
@@ -161,6 +168,10 @@ var httpsPort = 443
 func serve(t *testing.T, only string) *kit {
 	t.Helper()
 	k := &kit{t, Options{Dir: t.TempDir(), Version: "0.0.0", Only: only, Port: freePort(t), HTTPSPort: httpsPort, UIPort: 8900, Listen: []string{"127.0.0.1"}}}
+	// 新的 port 要等多久才去問，有另外的測試。其他測試不用等
+	if err := os.WriteFile(k.o.path("projects.json"), []byte(`{"schema":1,"settings":{"askAfter":"0s"},"projects":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() { done <- Serve(ctx, k.o) }()
@@ -241,6 +252,38 @@ func TestNotHTTP(t *testing.T) {
 	}
 }
 
+// 測試用的假主機、等瀏覽器登入的工具，常常只接一次連線。先被 DevDomain 連走的話，真正要連的就連不進去。
+func TestNewPortIsLeftAlone(t *testing.T) {
+	root, main, _ := shop(t)
+	k := serve(t, root)
+	k.send("PUT", "settings", map[string]string{"checkEvery": "200ms", "askAfter": "1m"})
+	c := launch(t, "once", filepath.Join(main, "web"), "")
+	time.Sleep(time.Second) // 讓 DevDomain 至少檢查過一次
+	conn, err := net.DialTimeout("tcp", "127.0.0.1:"+strconv.Itoa(c.port), time.Second)
+	if err != nil {
+		t.Fatalf("唯一一次連線被用掉了：%v", err)
+	}
+	defer conn.Close()
+	if b, _ := io.ReadAll(conn); string(b) != "hello\n" {
+		t.Errorf("得到 %q", b)
+	}
+}
+
+func TestNewPortAppearsOnceItStays(t *testing.T) {
+	root, main, _ := shop(t)
+	k := serve(t, root)
+	// 檢查間隔拉長，確定是時間到了自己去問，不是等到下一次檢查。存設定會馬上檢查一次
+	settings := map[string]string{"checkEvery": "1m", "askAfter": "1s"}
+	k.send("PUT", "settings", settings)
+	before := time.Now()
+	launch(t, "http", filepath.Join(main, "web"), "front")
+	k.send("PUT", "settings", settings)
+	k.until("專案出現", 5*time.Second, func() bool { return k.get("shop.localhost", "/") == "front /" })
+	if waited := time.Since(before); waited < time.Second {
+		t.Errorf("才開了 %v 就去問了", waited)
+	}
+}
+
 func TestControlNeedsToken(t *testing.T) {
 	k := serve(t, t.TempDir())
 	for _, token := range []string{"", "wrong"} {
@@ -263,7 +306,7 @@ func TestStop(t *testing.T) {
 	root, main, _ := shop(t)
 	k := serve(t, root)
 	// 一出現就記住，停掉之後才看得到還有沒有列著
-	if err := NewClient(k.o).send("PUT", "settings", map[string]string{"rememberAfter": "0s"}, nil); err != nil {
+	if err := NewClient(k.o).send("PUT", "settings", map[string]string{"rememberAfter": "0s", "askAfter": "0s"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	c := launch(t, "http", filepath.Join(main, "web"), "front")

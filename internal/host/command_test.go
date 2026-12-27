@@ -191,17 +191,26 @@ func TestCommandLine(t *testing.T) {
 // 給 AI 工具和腳本讀的。
 func TestListJSON(t *testing.T) {
 	k, main, _ := remembered(t)
+	k.edit(func(p *registry.Project) { p.Servers[1].Command = "echo cannot compile&& exit 3" })
 	k.send("POST", "start", map[string]any{"project": k.shop().ID, "copy": "fix-cart", "servers": []string{"web"}})
-	k.until("開好", 10*time.Second, func() bool { return k.states() == "fix-cart/web=running*" })
+	k.send("POST", "start", map[string]any{"project": k.shop().ID, "copy": "main", "servers": []string{"api"}})
+	k.until("分支的前端開好，主資料夾的後端失敗", 10*time.Second, func() bool { return k.states() == "fix-cart/web=running*" && len(k.shop().Failures) == 1 })
 	code, out, failed := k.run("server", "--json")
 	var got []struct {
 		Name, Folder, URL, Now string
+		Paused                 bool
 		Copies                 []struct {
 			Name, Branch, URL string
 			Servers           []struct {
 				Name, State, URL string
 				Port             int
+				Ours             bool
 			}
+		}
+		Startable []struct{ Name, Branch string }
+		Failures  []struct {
+			Copy, Server, Reason string
+			Lines                []string
 		}
 	}
 	if err := json.Unmarshal([]byte(out), &got); err != nil || code != 0 {
@@ -210,8 +219,23 @@ func TestListJSON(t *testing.T) {
 	if len(got) != 1 || got[0].Name != "shop" || got[0].Folder != main || got[0].URL != "https://shop.localhost" || got[0].Now != "fix-cart" || len(got[0].Copies) != 1 {
 		t.Fatalf("得到 %s", out)
 	}
-	if c := got[0].Copies[0]; c.Name != "fix-cart" || c.Branch != "fix/cart" || c.URL != "https://shop-fix-cart.localhost" || len(c.Servers) != 1 || c.Servers[0].Name != "前端" || c.Servers[0].State != "running" || c.Servers[0].Port == 0 || c.Servers[0].URL != "https://shop-fix-cart.localhost" {
+	if c := got[0].Copies[0]; c.Name != "fix-cart" || c.Branch != "fix/cart" || c.URL != "https://shop-fix-cart.localhost" || len(c.Servers) != 1 || c.Servers[0].Name != "前端" || c.Servers[0].State != "running" || c.Servers[0].Port == 0 || c.Servers[0].URL != "https://shop-fix-cart.localhost" || !c.Servers[0].Ours {
 		t.Errorf("得到 %+v", c)
+	}
+	if s := got[0].Startable; len(s) != 2 || s[0].Name != "main" || s[1].Name != "fix-cart" || s[1].Branch != "fix/cart" {
+		t.Errorf("可以啟動的得到 %+v", s)
+	}
+	if f := got[0].Failures; len(f) != 1 || f[0].Copy != "main" || f[0].Server != "後端" || !strings.Contains(f[0].Reason, "結束代碼 3") || !strings.Contains(strings.Join(f[0].Lines, "\n"), "cannot compile") {
+		t.Errorf("失敗的得到 %+v", f)
+	}
+	if got[0].Paused {
+		t.Error("沒有關掉")
+	}
+	p := k.shop().Project
+	p.Off = true
+	k.send("PUT", "project", p)
+	if _, out, _ = k.run("server", "--json"); !strings.Contains(out, `"paused": true`) {
+		t.Errorf("關掉的要看得出來：%s", out)
 	}
 	k.want(2, []string{"server", "--nope"}, "沒有")
 }

@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// DetailHeader 是提示頁要寫的原因。
+// DetailHeader 是提示頁要多寫的內容：連不到別台主機的原因，或目前有哪些網域。
 const DetailHeader = "X-DevDomain-Detail"
 
 // distantTransport 連到別台主機。跟連本機的分開，因為要檢查憑證，也可能要走 proxy。

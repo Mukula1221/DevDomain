@@ -144,12 +144,8 @@ func (d *door) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	plan := d.plan.Load()
 	// 只轉用瀏覽器打開的網頁。程式呼叫的 API 轉走的話，瀏覽器會當成跨網域擋下來
 	if plan.Redirect != "" && (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.Header.Get("Sec-Fetch-Mode") == "navigate" {
-		host := plan.Redirect
-		if d.gate.httpsPort != 443 {
-			host += ":" + strconv.Itoa(d.gate.httpsPort)
-		}
 		w.Header().Set("Cache-Control", "no-store") // 開關關掉之後要馬上恢復
-		http.Redirect(w, r, "https://"+host+r.URL.RequestURI(), http.StatusTemporaryRedirect)
+		http.Redirect(w, r, d.gate.address(plan.Redirect)+r.URL.RequestURI(), http.StatusTemporaryRedirect)
 		return
 	}
 	if len(plan.Target.Addrs) == 0 && plan.Target.Remote == nil {

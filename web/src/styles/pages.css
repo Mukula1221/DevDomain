@@ -907,6 +907,19 @@ main > .versions {
 .commands > div {
   grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
 }
+.connect {
+  margin-bottom: 14px;
+}
+.connect > div {
+  grid-template-columns: 150px minmax(0, 1fr);
+  align-items: center;
+}
+.connect .copyable {
+  margin: 0;
+}
+.connect .copyable pre {
+  white-space: pre-wrap;
+}
 .uses dt {
   font-weight: 600;
 }

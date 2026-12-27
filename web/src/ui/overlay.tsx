@@ -1,5 +1,6 @@
 import { X } from 'lucide-react'
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import { useUnsaved } from '../router'
 import { useApp } from '../state'
 import { Button, IconButton } from './controls'
 
@@ -12,28 +13,48 @@ interface DialogProps {
   footer?: ReactNode
 }
 
-/** 用瀏覽器內建的 dialog，焦點會自動留在裡面，關掉後回到原本的按鈕。 */
+/** 開著的視窗，最上面的排最後。 */
+const opened: HTMLDialogElement[] = []
+
+/** 用瀏覽器內建的 dialog，焦點會自動留在裡面。關掉後回到原本的按鈕。 */
 export function Dialog({ title, children, onClose, kind = 'box', footer }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
+  const close = useEffectEvent(onClose)
   useEffect(() => {
     const d = ref.current
+    if (!d) return
+    const before = document.activeElement as HTMLElement | null
     const root = document.documentElement
-    if (!document.querySelector('dialog[open]')) root.style.setProperty('--scrollbar', `${window.innerWidth - root.clientWidth}px`)
-    if (d && !d.open) d.showModal()
-    d?.querySelector<HTMLElement>('[data-first], .dialog-content input:not([type=radio])')?.focus()
-    return () => d?.close()
+    if (opened.length === 0) root.style.setProperty('--scrollbar', `${window.innerWidth - root.clientWidth}px`)
+    d.showModal()
+    opened.push(d)
+    d.querySelector<HTMLElement>('[data-first], .dialog-content input:not([type=radio])')?.focus()
+    // 連按 Esc 時，瀏覽器從第二次開始會直接關掉視窗，擋不住，所以自己處理
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.isComposing || opened.at(-1) !== d) return
+      e.preventDefault()
+      close()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      opened.splice(opened.indexOf(d), 1)
+      d.close()
+      // 到這裡時 React 已經先把視窗拿掉，瀏覽器不會自己把焦點還回去
+      before?.focus({ preventScroll: true })
+    }
   }, [])
   return (
     <dialog
       ref={ref}
       className={`dialog dialog-${kind}`}
       aria-labelledby={titleId}
-      onCancel={(e) => {
-        e.preventDefault()
+      onMouseDown={(e) => {
+        if (e.target !== ref.current) return
+        e.preventDefault() // 不擋的話，瀏覽器會再把焦點移到點到的地方
         onClose()
       }}
-      onMouseDown={(e) => e.target === ref.current && onClose()}
     >
       <div className="dialog-body">
         <header>
@@ -78,6 +99,30 @@ export function Confirm({ title, text, confirm, busyKey, onConfirm, onClose }: C
       <p>{text}</p>
     </Dialog>
   )
+}
+
+/** 有還沒存的修改，還是要離開嗎。 */
+export function Discard({ onStay, onLeave }: { onStay: () => void; onLeave: () => void }) {
+  return (
+    <Confirm
+      title="要放棄修改嗎？"
+      text="改的內容還沒有儲存。"
+      confirm="放棄修改"
+      busyKey=""
+      onClose={onStay}
+      onConfirm={async () => {
+        onLeave()
+        return false
+      }}
+    />
+  )
+}
+
+/** 編輯視窗用的。有還沒存的修改時，關掉、換頁、重新整理都會先問。回傳關掉用的函式，還有要放進視窗裡的詢問。 */
+export function useDiscard(dirty: boolean, onClose: () => void): [close: () => void, question: ReactNode] {
+  const [asking, setAsking] = useState(false)
+  useUnsaved(dirty)
+  return [() => (dirty ? setAsking(true) : onClose()), asking && <Discard onStay={() => setAsking(false)} onLeave={onClose} />]
 }
 
 export interface MenuItem {

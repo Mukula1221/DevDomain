@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -45,7 +47,7 @@ func remembered(t *testing.T) (k *kit, main, branch string) {
 	t.Helper()
 	root, main, branch := shop(t)
 	k = serve(t, root)
-	k.send("PUT", "settings", map[string]string{"rememberAfter": "0s", "checkEvery": "200ms"})
+	k.send("PUT", "settings", map[string]string{"rememberAfter": "0s", "checkEvery": "200ms", "askAfter": "0s"})
 	web, api := launch(t, "http", filepath.Join(main, "web"), "once"), launch(t, "http", filepath.Join(main, "api"), "once")
 	k.until("認出兩個 server", 5*time.Second, func() bool { p := k.state().Projects; return len(p) == 1 && len(p[0].Servers) == 2 })
 	web.kill()
@@ -300,6 +302,22 @@ func TestAttach(t *testing.T) {
 	}
 }
 
+// 存檔就自動重開的後端，每次都是新的程式。也要等的話，網域每次都會多斷幾秒。
+func TestUsualPortIsAskedRightAway(t *testing.T) {
+	k, main, _ := remembered(t)
+	k.send("PUT", "settings", map[string]string{"rememberAfter": "0s", "checkEvery": "200ms", "askAfter": "1m"})
+	t.Setenv("PORT", strconv.Itoa(k.shop().Servers[1].Port))
+	launch(t, "given", filepath.Join(main, "api"), "back")
+	k.until("後端出現", 5*time.Second, func() bool { return k.states() == "main/api=running" })
+}
+
+func TestLaunchedIsAskedRightAway(t *testing.T) {
+	k, _, _ := remembered(t)
+	k.send("PUT", "settings", map[string]string{"rememberAfter": "0s", "checkEvery": "200ms", "askAfter": "1m"})
+	k.send("POST", "start", map[string]any{"project": k.shop().ID, "servers": []string{"web"}})
+	k.until("前端開好", 10*time.Second, func() bool { return k.states() == "main/web=running*" })
+}
+
 func TestAttachLate(t *testing.T) {
 	k, main, _ := remembered(t)
 	usual := k.shop().Servers[0].Port
@@ -349,7 +367,7 @@ func TestLaunchTogether(t *testing.T) {
 		}
 	}
 	k := serve(t, root)
-	k.send("PUT", "settings", map[string]string{"rememberAfter": "0s", "checkEvery": "200ms"})
+	k.send("PUT", "settings", map[string]string{"rememberAfter": "0s", "checkEvery": "200ms", "askAfter": "0s"})
 	for _, c := range []child{launch(t, "http", filepath.Join(main, "web"), "a"), launch(t, "http", filepath.Join(search, "web"), "b")} {
 		defer c.kill()
 	}
@@ -385,5 +403,148 @@ func TestLaunchTogether(t *testing.T) {
 	k.send("POST", "start", map[string]any{"project": project("shop").ID, "servers": []string{"web"}})
 	if len(project("search").Copies) != 0 {
 		t.Error("只指定啟動某個 server 時，不要去開別的專案")
+	}
+	k.send("POST", "stop", map[string]any{"project": project("shop").ID})
+
+	// shop 自己沒開成功時要說真正的原因，不能因為 search 開成功了就去切換
+	set("shop", func(p *registry.Project) { p.Servers[0].Command = "npm run dev" })
+	k.send("POST", "start", map[string]any{"project": project("shop").ID, "copy": "main", "servers": []string{"web"}, "use": true, "together": true})
+	if f := project("shop").Failures; len(f) != 1 || !strings.Contains(f[0].Lines[0], "還沒安裝套件") {
+		t.Errorf("得到 %+v", f)
+	}
+}
+
+// server 突然多了或不見了，看 log 就知道是不是 AI 做的。
+func TestBy(t *testing.T) {
+	k, main, branch := remembered(t)
+	id := k.shop().ID
+	web := map[string]any{"project": id, "copy": "main", "servers": []string{"web"}, "by": "claude-code"}
+	lines := func() []string {
+		k.t.Helper()
+		var log logAnswer
+		if err := NewClient(k.o).send("GET", "log?project="+id+"&server=web&copy=main", nil, &log); err != nil {
+			t.Fatal(err)
+		}
+		return strings.Split(strings.TrimSpace(log.Text), "\n")
+	}
+	running := func() bool { return k.states() == "main/web=running*" }
+	k.send("POST", "start", web)
+	k.until("開好", 10*time.Second, running)
+	if first := lines()[0]; !strings.HasSuffix(first, "（claude-code 啟動的）") || !strings.Contains(first, "執行 ") {
+		t.Errorf("第一行是 %q", first)
+	}
+	k.send("POST", "restart", web)
+	k.until("重新啟動", 10*time.Second, running)
+	if first := lines()[0]; !strings.HasSuffix(first, "（claude-code 啟動的）") {
+		t.Errorf("重新啟動的第一行是 %q", first)
+	}
+	k.send("POST", "stop", web)
+	if all := lines(); !strings.HasSuffix(all[len(all)-1], "] claude-code 停掉了") {
+		t.Errorf("最後一行是 %q", all[len(all)-1])
+	}
+	delete(web, "by")
+	k.send("POST", "start", web)
+	k.until("開好", 10*time.Second, running)
+	k.send("POST", "stop", web)
+	if all := lines(); strings.Contains(all[0], "啟動的") || !strings.HasSuffix(all[len(all)-1], "] 已停止") {
+		t.Errorf("使用者自己操作的跟原本一樣，得到 %q", all)
+	}
+
+	for folder, want := range map[string]string{filepath.Join(main, "web"): "main", branch: "fix-cart"} {
+		var got struct{ Project, Copy string }
+		if err := NewClient(k.o).send("POST", "locate", map[string]string{"folder": folder}, &got); err != nil || got.Project != id || got.Copy != want {
+			t.Errorf("%s 得到 %+v %v", folder, got, err)
+		}
+	}
+	if err := NewClient(k.o).send("POST", "locate", map[string]string{"folder": "web"}, nil); err == nil || !strings.Contains(err.Error(), "完整路徑") {
+		t.Errorf("得到 %v", err)
+	}
+}
+
+// 好幾個對話會同時請 DevDomain 啟動同一份。只能開一個，也不能留下假的失敗。
+func TestStartAtOnce(t *testing.T) {
+	k, _, _ := remembered(t)
+	body := map[string]any{"project": k.shop().ID, "copy": "main"}
+	for _, action := range []string{"start", "restart"} {
+		var wait sync.WaitGroup
+		var done atomic.Int32
+		for range 6 {
+			wait.Go(func() {
+				err := NewClient(k.o).send("POST", action, body, nil)
+				if err == nil {
+					done.Add(1)
+				} else if !strings.Contains(err.Error(), "都在跑了") {
+					t.Errorf("%s：%v", action, err)
+				}
+			})
+		}
+		wait.Wait()
+		k.until("開好", 10*time.Second, func() bool { return k.states() == "main/web=running* main/api=running*" })
+		if n := done.Load(); n == 0 || (action == "start" && n != 1) {
+			t.Errorf("%s 有 %d 個說是自己開的", action, n)
+		}
+		if f := k.shop().Failures; len(f) != 0 {
+			t.Errorf("%s：明明開著，卻留下失敗的記錄：%+v", action, f)
+		}
+	}
+}
+
+// AI 工具常用系統管理員身分在跑，那時照平常的方式開的認不出來，要給可以照著打的指令。
+func TestAdvice(t *testing.T) {
+	k, main, _ := remembered(t)
+	id := k.shop().ID
+	refused := func(action string, body map[string]any) string {
+		t.Helper()
+		err := NewClient(k.o).send("POST", action, body, nil)
+		if err == nil {
+			t.Fatalf("%s %v 應該做不到", action, body)
+		}
+		return err.Error()
+	}
+	other := filepath.Join(filepath.Dir(main), "other")
+	if err := os.MkdirAll(filepath.Join(other, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(other, ".git", "HEAD"), []byte("ref: refs/heads/main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	k.edit(func(p *registry.Project) { p.Servers[0].Command = "" })
+	web := func(by string) map[string]any {
+		return map[string]any{"project": id, "copy": "main", "servers": []string{"web"}, "by": by}
+	}
+	for what, got := range map[string]string{"other 還不在清單上": refused("locate", map[string]any{"folder": other}), "不知道怎麼啟動前端": refused("start", web("claude-code"))} {
+		if !strings.Contains(got, what) || !strings.Contains(got, "devdomain run npm run dev") || strings.Contains(got, "按「編輯」") {
+			t.Errorf("要說「%s」，還有可以照著打的指令，得到 %s", what, got)
+		}
+	}
+	if got := refused("start", web("")); !strings.Contains(got, "按「編輯」填啟動指令") || strings.Contains(got, "run npm") {
+		t.Errorf("使用者自己按的，跟原本一樣，得到 %s", got)
+	}
+}
+
+func TestOwnCommand(t *testing.T) {
+	name := "devdomain.sh"
+	if runtime.GOOS == "windows" {
+		name = "devdomain.cmd"
+	}
+	for _, folder := range []string{"DevDomain", "Dev Domain"} {
+		home := filepath.Join(t.TempDir(), folder)
+		o := Options{Dir: filepath.Join(home, "host")}
+		if got := o.command(); got != "devdomain" {
+			t.Errorf("找不到檔案時用裝好的指令，得到 %s", got)
+		}
+		if err := os.MkdirAll(o.Dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(home, name), nil, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		want := filepath.ToSlash(filepath.Join(home, name)) // Git Bash 會吃掉反斜線
+		if strings.Contains(want, " ") {
+			want = `"` + want + `"`
+		}
+		if got := o.command(); got != want {
+			t.Errorf("得到 %s，要的是 %s", got, want)
+		}
 	}
 }

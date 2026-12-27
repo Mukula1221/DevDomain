@@ -16,6 +16,7 @@ import (
 	"devdomain/internal/host/registry"
 	"devdomain/internal/host/runner"
 	"devdomain/internal/host/tray"
+	"devdomain/internal/host/view"
 )
 
 // corner 接上右下角的圖示和清單上的動作。跟指令一樣透過 API 做事，規則才會一致。
@@ -75,7 +76,7 @@ func stopped(p registry.ProjectState, f registry.Failure) string {
 	if len(p.Servers) == 1 {
 		return p.Name + " 自己停掉了"
 	}
-	return fmt.Sprintf("%s 的%s自己停掉了", p.Name, registry.Before(registry.After(p.ServerTitle(serverOf(p, f.Path)))))
+	return fmt.Sprintf("%s 的%s自己停掉了", p.Name, registry.Before(registry.After(p.ServerTitle(view.ServerOf(p, f.Path)))))
 }
 
 // look 是點失敗的通知要做的事。cmd 版沒有管理畫面可以打開。
@@ -129,13 +130,13 @@ func (c *corner) start(p registry.ProjectState) {
 			c.icon.Notify(p.Name+" 沒有啟動成功", why, c.look())
 		}
 	}
-	var got startAnswer
+	var got view.StartAnswer
 	if err := c.client.send("POST", "start", map[string]any{"project": p.ID, "copy": p.Now}, &got); err != nil {
 		failed(err.Error())
 		return
 	}
 	ready := false
-	last, failures, err := follow(c.client.State, p.ID, p.Now, got.Started, func(_ registry.ProjectState, _, state string) { ready = ready || state == "running" })
+	last, failures, err := view.Follow(c.client.State, p.ID, p.Now, got.Started, func(_ registry.ProjectState, _, state string) { ready = ready || state == "running" })
 	switch {
 	case err != nil:
 		failed(err.Error())
@@ -143,7 +144,7 @@ func (c *corner) start(p registry.ProjectState) {
 		failed(c.reason(last, failures))
 	case ready:
 		_, at, _ := inUse(last)
-		address := State{HTTPSPort: c.o.HTTPSPort}.address(last, last.Now, at)
+		address := State{HTTPSPort: c.o.HTTPSPort}.Address(last, last.Now, at)
 		c.icon.Notify(p.Name+" 好了", "點這裡打開 "+address, func() { c.open(address) })
 	}
 }
@@ -157,7 +158,7 @@ func (c *corner) reason(p registry.ProjectState, failures []registry.Failure) st
 	if len(p.Servers) == 1 { // 標題已經說是哪個專案了
 		return how
 	}
-	return join(failures, func(f registry.Failure) string { return headlineOf(p, f) }) + "。" + how
+	return view.Join(failures, func(f registry.Failure) string { return view.Headline(p, f) }) + "。" + how
 }
 
 // quit 問過之後關掉整個 DevDomain，跟執行 devdomain down 一樣。
@@ -167,8 +168,8 @@ func (c *corner) quit() {
 	}
 	defer c.asking.Store(false)
 	text := "要關掉 DevDomain 嗎？\n\n全部的網域都會打不開。"
-	if s, err := c.client.State(); err == nil && s.ours() > 0 {
-		text += fmt.Sprintf("從 DevDomain 啟動的 %d 個 server 也會停掉。", s.ours())
+	if s, err := c.client.State(); err == nil && s.Ours() > 0 {
+		text += fmt.Sprintf("從 DevDomain 啟動的 %d 個 server 也會停掉。", s.Ours())
 	}
 	if !c.icon.Ask("DevDomain", text+"\n要再用的時候，執行 devdomain up。") {
 		return
@@ -202,13 +203,13 @@ func menuOf(s State, do actions) []tray.Item {
 		}
 		detail, at, up := inUse(p)
 		if up {
-			url := s.address(p, p.Now, at)
+			url := s.Address(p, p.Now, at)
 			active = append(active, tray.Item{Text: p.Name, Detail: detail, Icon: tray.Globe, Do: func() { do.open(url) }})
 		}
 		if len(p.Missing) > 0 {
 			what := ""
 			if len(serversIn(p, p.Now)) > 0 { // 有些已經在跑了，要說明會開哪一個
-				what = join(p.Missing, func(path string) string { return p.ServerTitle(serverOf(p, path)) })
+				what = view.Join(p.Missing, func(path string) string { return p.ServerTitle(view.ServerOf(p, path)) })
 			}
 			idle = append(idle, tray.Item{Text: p.Name, Detail: what, Do: func() { do.start(p) }})
 		}

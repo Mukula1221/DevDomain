@@ -220,6 +220,42 @@ func TestSettingsResetHistoryImportExport(t *testing.T) {
 	c.want(c.send("POST", "/api/history/nope/restore", nil), 404, nil)
 }
 
+// 匯出檔會拿去給別人，不能有密碼。匯入之後還沒重新填的，不能變成不用登入就打得開。
+func TestExportCanBeShared(t *testing.T) {
+	c := open(t, nil)
+	locked := site("shop")
+	locked.Options.Username = "demo"
+	c.want(c.send("POST", "/api/sites", map[string]any{"site": locked, "password": "hunter2"}), 200, nil)
+	exported := c.send("GET", "/api/export", nil).Body.String()
+	if strings.Contains(exported, "$2a$") || !strings.Contains(exported, `"username":"demo"`) {
+		t.Errorf("得到 %s", exported)
+	}
+	load := func() (config.Site, []string) {
+		var got struct{ Waiting []string }
+		c.want(c.send("POST", "/api/import", json.RawMessage(exported)), 200, &got)
+		cfg, err := c.s.Engine.Store.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cfg.Sites[0], got.Waiting
+	}
+	if s, waiting := load(); s.Paused || s.Options.PasswordHash == "" || waiting == nil || len(waiting) != 0 {
+		t.Errorf("原本就有的要沿用：%+v %v", s, waiting)
+	}
+	c.want(c.send("POST", "/api/reset", map[string]bool{"all": true}), 200, nil)
+	s, waiting := load()
+	if !s.Paused || len(waiting) != 1 || waiting[0] != "shop.localhost" {
+		t.Errorf("沒有密碼的要先暫停：%+v %v", s, waiting)
+	}
+	var e reply.Error
+	c.want(c.send("POST", "/api/sites/"+s.ID+"/start", nil), 422, &e)
+	if e.Problems[0].Field != "options.password" {
+		t.Errorf("得到 %+v", e)
+	}
+	c.want(c.send("PUT", "/api/sites/"+s.ID, map[string]any{"site": s, "password": "hunter2"}), 200, nil)
+	c.want(c.send("POST", "/api/sites/"+s.ID+"/start", nil), 200, nil)
+}
+
 func TestBrokenConfigIsExplained(t *testing.T) {
 	c := open(t, nil)
 	if err := os.WriteFile(filepath.Join(c.s.Engine.DataDir, "devdomain", "config.json"), []byte("{"), 0o600); err != nil {

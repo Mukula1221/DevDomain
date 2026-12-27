@@ -6,7 +6,7 @@ import type { Project, ProjectServer } from '../lib/types'
 import { Link } from '../router'
 import { useApp } from '../state'
 import { Button, Check, Field, NumberInput, Text } from '../ui/controls'
-import { Dialog } from '../ui/overlay'
+import { Dialog, useDiscard } from '../ui/overlay'
 import { useTrust } from './trust'
 
 export function ProjectEditor({ initial, others, onClose }: { initial: Project; others: Project[]; onClose: () => void }) {
@@ -18,6 +18,7 @@ export function ProjectEditor({ initial, others, onClose }: { initial: Project; 
   const change = (part: Partial<Project>) => setProject((old) => ({ ...old, ...part }))
   const changeServer = (i: number, part: Partial<ProjectServer>) => change({ servers: project.servers.map((s, j) => (j === i ? { ...s, ...part } : s)) })
   const main = project.servers.find((s) => s.label === '' && initial.servers.some((x) => x.path === s.path && x.label === ''))
+  const [close, question] = useDiscard(JSON.stringify(project) !== JSON.stringify(initial), onClose)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -39,10 +40,10 @@ export function ProjectEditor({ initial, others, onClose }: { initial: Project; 
     <Dialog
       kind="drawer"
       title={`編輯 ${initial.name}`}
-      onClose={onClose}
+      onClose={close}
       footer={
         <>
-          <Button onClick={onClose}>取消</Button>
+          <Button onClick={close}>取消</Button>
           <Button tone="fill" type="submit" form="project-form" busy={busy}>
             儲存
           </Button>
@@ -128,6 +129,7 @@ export function ProjectEditor({ initial, others, onClose }: { initial: Project; 
           </fieldset>
         )}
       </form>
+      {question}
     </Dialog>
   )
 }

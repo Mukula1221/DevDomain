@@ -127,6 +127,23 @@ func TestDomains(t *testing.T) {
 	}
 }
 
+// 打開不存在的網域時，提示頁要列出目前有哪些。
+func TestListDomains(t *testing.T) {
+	r := open(t)
+	blog := server("/w/blog", "", "web", 3001, 3)
+	set(t, r, server("/w/shop", "", "web", 3000, 1), server("/w/shop", "", "api", 5000, 2), blog)
+	set(t, r, blog)
+	if got := strings.Join(r.Domains(), " "); got != "blog.localhost shop.localhost api.shop.localhost" {
+		t.Errorf("在跑的要在前面，得到 %s", got)
+	}
+	if err := edit(t, r, "shop", func(p *Project) { p.Off = true }); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(r.Domains(), " "); got != "blog.localhost" {
+		t.Errorf("關掉的不用列，得到 %s", got)
+	}
+}
+
 func TestCurrent(t *testing.T) {
 	r := open(t)
 	all := everything()
@@ -403,6 +420,31 @@ func TestShortLivedIsForgotten(t *testing.T) {
 	set(t, r)
 	if got := names(); !slices.Equal(got, []string{"shop/web", "shop/tests"}) && !slices.Equal(got, []string{"shop/tests", "shop/web"}) {
 		t.Errorf("使用者改過設定的要記住：%v", got)
+	}
+}
+
+func TestAskAfter(t *testing.T) {
+	for saved, want := range map[string]time.Duration{
+		`"checkEvery":"2s"`: 3 * time.Second, // 舊的設定檔沒有這一項
+		`"askAfter":"1m"`:   time.Minute,
+		`"askAfter":"0s"`:   0,
+		`"askAfter":"三秒"`:   3 * time.Second, // 只能手動改檔案，打錯字時不能變成馬上去問
+		`"askAfter":"2h"`:   3 * time.Second,
+	} {
+		file := filepath.Join(t.TempDir(), "projects.json")
+		if err := os.WriteFile(file, []byte(`{"schema":1,"settings":{`+saved+`},"projects":[]}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		r, err := Open(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := r.AskAfter(); got != want {
+			t.Errorf("%s 得到 %v，要的是 %v", saved, got, want)
+		}
+		if err := r.SaveSettings(r.State().Settings); err != nil {
+			t.Errorf("設定檔寫 %s 時，「設定」頁存不進去：%v", saved, err)
+		}
 	}
 }
 

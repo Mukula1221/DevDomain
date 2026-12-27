@@ -1,30 +1,24 @@
-import { type MouseEvent, type ReactNode, useSyncExternalStore } from 'react'
+import { type MouseEvent, type ReactNode, useEffect, useSyncExternalStore } from 'react'
+import { current, hold, navigate, subscribe } from './lib/route'
 
-const listeners = new Set<() => void>()
-const subscribe = (fn: () => void) => {
-  listeners.add(fn)
-  window.addEventListener('popstate', fn)
-  return () => {
-    listeners.delete(fn)
-    window.removeEventListener('popstate', fn)
-  }
+export { navigate }
+
+export const usePath = () => useSyncExternalStore(subscribe, () => current().path)
+export const useQuery = () => new URLSearchParams(useSyncExternalStore(subscribe, () => current().search))
+
+/** 有還沒存的修改時，換頁、按上一頁、重新整理都會先問。 */
+export function useUnsaved(dirty: boolean) {
+  useEffect(() => {
+    if (!dirty) return
+    const release = hold()
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => {
+      release()
+      window.removeEventListener('beforeunload', warn)
+    }
+  }, [dirty])
 }
-
-/** 離開頁面前先問的函式。回傳 false 就留在原頁。 */
-let guard: (() => boolean) | null = null
-export const setLeaveGuard = (fn: (() => boolean) | null) => {
-  guard = fn
-}
-
-export function navigate(to: string) {
-  if (guard && !guard()) return
-  history.pushState(null, '', to)
-  for (const fn of listeners) fn()
-  window.scrollTo(0, 0)
-}
-
-export const usePath = () => useSyncExternalStore(subscribe, () => location.pathname)
-export const useQuery = () => new URLSearchParams(useSyncExternalStore(subscribe, () => location.search))
 
 export function Link({ to, children, ...rest }: { to: string; children: ReactNode; className?: string; title?: string; 'aria-current'?: 'page' }) {
   const go = (e: MouseEvent) => {

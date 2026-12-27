@@ -1,0 +1,96 @@
+package config
+
+import (
+	"slices"
+	"strings"
+
+	"devdomain/internal/mask"
+)
+
+// Shared 是可以給別人的一份：登入的密碼和標頭裡的 token 都拿掉。其他的照原樣，包含自己寫的 Caddyfile 指令。
+func (c Config) Shared() Config {
+	out := c.Clone()
+	for i := range out.Sites {
+		o := &out.Sites[i].Options
+		o.PasswordHash = ""
+		for _, h := range o.headers() {
+			if h.Value != "" && mask.SecretHeader(h.Name, h.Value) {
+				h.Value = mask.Secret
+			}
+		}
+	}
+	return out
+}
+
+// Refill 把 Shared 拿掉的補回來：current 有同一筆網域，而且送去的地方一樣，就沿用。
+// 補不回來的先暫停，不然本來要登入的網站會變成誰都打得開。回傳先暫停的網域。
+func (c *Config) Refill(current Config) []string {
+	waiting := []string{}
+	for i := range c.Sites {
+		s := &c.Sites[i]
+		// 檔案可能是別人給的，只有網域同名。不比對的話，這台電腦的 token 會送到檔案裡寫的主機
+		if j := current.twin(*s); j >= 0 && s.sendsTo() == current.Sites[j].sendsTo() {
+			s.Options.refill(current.Sites[j].Options)
+		}
+		if s.Options.incomplete() {
+			s.Paused = true
+			waiting = append(waiting, s.Title())
+		}
+	}
+	return waiting
+}
+
+// twin 找出 c 裡的同一筆網域。編號對不上時看網域，例如在兩台電腦各自新增的。
+func (c Config) twin(s Site) int {
+	for _, key := range slices.Concat([]string{s.ID}, s.Domains) {
+		if i := c.SiteIndex(key); i >= 0 {
+			return i
+		}
+	}
+	return -1
+}
+
+// sendsTo 是請求會送到哪裡：目標、路徑規則的目標，還有自訂指令。
+func (s Site) sendsTo() string {
+	out := []string{s.Options.Custom, s.Scheme, strings.Join(s.Targets, " ")}
+	for _, r := range s.Rules {
+		out = append(out, r.Path, r.Scheme, strings.Join(r.Targets, " "))
+	}
+	return strings.Join(out, "\n")
+}
+
+func (o *Options) headers() (out []*HeaderRule) {
+	for _, list := range [][]HeaderRule{o.RequestHeaders, o.ResponseHeaders} {
+		for i := range list {
+			out = append(out, &list[i])
+		}
+	}
+	return out
+}
+
+// incomplete 是不是還有沒填的密碼或 token。
+func (o Options) incomplete() bool {
+	return (o.Username != "" && o.PasswordHash == "") || slices.ContainsFunc(o.headers(), func(h *HeaderRule) bool { return h.Value == mask.Secret })
+}
+
+func (o *Options) refill(from Options) {
+	if o.PasswordHash == "" && o.Username == from.Username { // 帳號不一樣，就不是同一組密碼
+		o.PasswordHash = from.PasswordHash
+	}
+	for _, x := range []struct{ into, from []HeaderRule }{{o.RequestHeaders, from.RequestHeaders}, {o.ResponseHeaders, from.ResponseHeaders}} {
+		for i := range x.into {
+			h := &x.into[i]
+			if h.Value != mask.Secret {
+				continue
+			}
+			same := func(y HeaderRule) bool { return y.Op == h.Op && strings.EqualFold(y.Name, h.Name) }
+			j := i // 同一個標頭可能新增兩次，先看同樣位置的
+			if j >= len(x.from) || !same(x.from[j]) {
+				j = slices.IndexFunc(x.from, same)
+			}
+			if j >= 0 {
+				h.Value = x.from[j].Value
+			}
+		}
+	}
+}

@@ -97,9 +97,26 @@ func (s *Store) Save(c Config, label string) error {
 
 func (s *Store) entryPath(id string) string { return filepath.Join(s.historyDir(), id+".json") }
 
+// nextID 一定排在現有的紀錄後面。同一毫秒存了兩筆，或電腦的時間往回調過，順序都不會亂。
+func nextID(at time.Time, ids []string) string {
+	const layout = "20060102-150405.000"
+	at = at.UTC().Truncate(time.Millisecond)
+	if len(ids) > 0 {
+		newest := ids[0]
+		if last, err := time.Parse(layout, newest[:15]+"."+newest[16:19]); err == nil && !at.After(last) {
+			at = last.Add(time.Millisecond)
+		}
+	}
+	return strings.ReplaceAll(at.Format(layout), ".", "-") + "-" + NewID()[:4]
+}
+
 func (s *Store) writeEntry(c Config, label string) (string, error) {
+	ids, err := s.entryIDs()
+	if err != nil {
+		return "", err
+	}
 	at := s.now()
-	id := strings.ReplaceAll(at.UTC().Format("20060102-150405.000"), ".", "-") + "-" + NewID()[:4]
+	id := nextID(at, ids)
 	b, err := json.Marshal(entryFile{At: at, Label: label, Config: c})
 	if err != nil {
 		return "", err

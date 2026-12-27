@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"io"
 	"net/url"
-	"path"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"devdomain/internal/host/registry"
+	"devdomain/internal/host/view"
 	"devdomain/internal/term"
 )
 
@@ -65,49 +65,16 @@ func parse(args []string, allowed ...string) (o options, err error) {
 	return o, nil
 }
 
-// folder 用資料夾名稱或分支名稱找一份，不管有沒有在跑。
-func folder(p registry.ProjectState, name string) (registry.Folder, error) {
-	if name == "" {
-		name = "main"
-	}
-	for _, x := range p.Folders {
-		if x.Key == name || x.Title == name || x.Branch == name {
-			return x, nil
-		}
-	}
-	return registry.Folder{}, fmt.Errorf("%s 沒有「%s」這個分支。可以啟動的有：%s", p.Name, name, join(p.Folders, func(f registry.Folder) string { return f.Title }))
-}
-
-// only 找出使用者指定的 server，沒指定是空的。畫面上的稱呼、網域前面那一段、資料夾名稱都認得。
-func only(p registry.ProjectState, name string) ([]string, error) {
-	if name == "" {
-		return nil, nil
-	}
-	for _, s := range p.Servers {
-		if slices.Contains([]string{p.ServerTitle(s), s.Label, s.Path, path.Base(s.Path)}, name) {
-			return []string{s.Path}, nil
-		}
-	}
-	return nil, fmt.Errorf("%s 沒有「%s」這個 server。目前有：%s", p.Name, name, join(p.Servers, func(s registry.Server) string { return p.ServerTitle(s) }))
-}
-
-func serverOf(p registry.ProjectState, path string) registry.Server {
-	if i := slices.IndexFunc(p.Servers, func(s registry.Server) bool { return s.Path == path }); i >= 0 {
-		return p.Servers[i]
-	}
-	return registry.Server{Path: path}
-}
-
 func (c *command) start(p registry.ProjectState, args []string) error {
 	o, err := parse(args, "--only", "--use")
 	if err != nil {
 		return err
 	}
-	at, err := folder(p, o.copy)
+	at, err := view.Folder(p, o.copy)
 	if err != nil {
 		return err
 	}
-	servers, err := only(p, o.only)
+	servers, err := view.Only(p, o.only)
 	if err != nil {
 		return err
 	}
@@ -119,11 +86,11 @@ func (c *command) restart(p registry.ProjectState, args []string) error {
 	if err != nil {
 		return err
 	}
-	x, err := pick(p, o.copy)
+	x, err := view.Running(p, o.copy)
 	if err != nil {
 		return err
 	}
-	servers, err := only(p, o.only)
+	servers, err := view.Only(p, o.only)
 	if err != nil {
 		return err
 	}
@@ -132,12 +99,12 @@ func (c *command) restart(p registry.ProjectState, args []string) error {
 
 // launch 送出之後等到都打得開，或有人失敗。
 func (c *command) launch(action string, p registry.ProjectState, key, title string, body map[string]any) error {
-	var got startAnswer
+	var got view.StartAnswer
 	if err := c.client.send("POST", action, body, &got); err != nil {
 		return err
 	}
 	c.state = got.State
-	c.say("正在啟動 %s 的%s：%s", p.Name, registry.After(title), join(got.Started, func(path string) string { return p.ServerTitle(serverOf(p, path)) }))
+	c.say("正在啟動 %s 的%s：%s", p.Name, registry.After(title), view.Join(got.Started, func(path string) string { return p.ServerTitle(view.ServerOf(p, path)) }))
 	if len(got.Also) > 0 {
 		c.say("也一起啟動：%s", strings.Join(got.Also, "、"))
 	}
@@ -153,10 +120,10 @@ func (c *command) launch(action string, p registry.ProjectState, key, title stri
 		c.state, err = c.client.State()
 		return c.state, err
 	}
-	p, failures, err := follow(look, p.ID, key, got.Started, func(p registry.ProjectState, path, state string) {
-		name := p.ServerTitle(serverOf(p, path))
+	p, failures, err := view.Follow(look, p.ID, key, got.Started, func(p registry.ProjectState, path, state string) {
+		name := p.ServerTitle(view.ServerOf(p, path))
 		if state == "running" {
-			c.say("%s 好了  %s", name, c.state.address(p, key, serverOf(p, path)))
+			c.say("%s 好了  %s", name, c.state.Address(p, key, view.ServerOf(p, path)))
 		} else {
 			c.say("%s 停掉了", name)
 		}
@@ -174,74 +141,8 @@ func (c *command) launch(action string, p registry.ProjectState, key, title stri
 	return nil
 }
 
-// follow 等到這幾個 server 都有結果。打得開或停掉時呼叫 each，失敗的最後一起回傳。
-func follow(look func() (State, error), id, key string, left []string, each func(p registry.ProjectState, path, state string)) (p registry.ProjectState, failures []registry.Failure, err error) {
-	for ; ; time.Sleep(200 * time.Millisecond) {
-		s, err := look()
-		if err != nil {
-			return p, nil, err
-		}
-		i := slices.IndexFunc(s.Projects, func(x registry.ProjectState) bool { return x.ID == id })
-		if i < 0 {
-			return p, nil, errors.New("專案從清單移除了")
-		}
-		p = s.Projects[i]
-		left = slices.DeleteFunc(left, func(path string) bool {
-			if i := slices.IndexFunc(p.Failures, func(f registry.Failure) bool { return f.Copy == key && f.Path == path }); i >= 0 {
-				failures = append(failures, p.Failures[i])
-				return true
-			}
-			state := stateOf(p, key, path)
-			if state == "starting" || state == "stopping" {
-				return false
-			}
-			each(p, path, state)
-			return true
-		})
-		if len(left) == 0 {
-			return p, failures, nil
-		}
-	}
-}
-
-func stateOf(p registry.ProjectState, key, path string) string {
-	for _, x := range p.Copies {
-		for _, s := range x.Servers {
-			if x.Key == key && s.Path == path {
-				return s.State
-			}
-		}
-	}
-	return ""
-}
-
-// address 是打開某個 server 的網址。目前使用的那一份用專案的網域。
-func (s State) address(p registry.ProjectState, key string, server registry.Server) string {
-	domain := p.Name + ".localhost"
-	if key != p.Now {
-		domain = p.Name + "-" + key + ".localhost"
-	}
-	if server.Label != "" {
-		domain = server.Label + "." + domain
-	}
-	return s.url(domain)
-}
-
-func headlineOf(p registry.ProjectState, f registry.Failure) string {
-	text := registry.Before(p.ServerTitle(serverOf(p, f.Path)))
-	if f.Ran {
-		text += "自己停掉了"
-	} else {
-		text += "沒有啟動成功"
-	}
-	if f.Code != 0 {
-		text += fmt.Sprintf("（結束代碼 %d）", f.Code)
-	}
-	return text
-}
-
 func (c *command) explain(p registry.ProjectState, f registry.Failure) string {
-	text := headlineOf(p, f) + "："
+	text := view.Headline(p, f) + "："
 	for _, line := range f.Lines {
 		text += "\n  " + line
 	}
@@ -257,7 +158,7 @@ func logsCommand(p registry.ProjectState, f registry.Failure) string {
 		text += " " + f.Copy
 	}
 	if len(p.Servers) > 1 {
-		text += " --only " + p.ServerTitle(serverOf(p, f.Path))
+		text += " --only " + p.ServerTitle(view.ServerOf(p, f.Path))
 	}
 	return text
 }
@@ -267,20 +168,20 @@ func (c *command) stop(p registry.ProjectState, args []string) error {
 	if err != nil {
 		return err
 	}
-	x, err := pick(p, o.copy)
+	x, err := view.Running(p, o.copy)
 	if err != nil {
 		return err
 	}
-	servers, err := only(p, o.only)
+	servers, err := view.Only(p, o.only)
 	if err != nil {
 		return err
 	}
 	what := fmt.Sprintf("%s 的%s", p.Name, registry.After(x.Title))
 	if len(servers) > 0 {
-		if stateOf(p, x.Key, servers[0]) == "" {
-			return fmt.Errorf("%s沒有在跑", registry.Before(p.ServerTitle(serverOf(p, servers[0]))))
+		if view.StateOf(p, x.Key, servers[0]) == "" {
+			return fmt.Errorf("%s沒有在跑", registry.Before(p.ServerTitle(view.ServerOf(p, servers[0]))))
 		}
-		what = fmt.Sprintf("%s 的%s", p.Name, registry.After(p.ServerTitle(serverOf(p, servers[0]))))
+		what = fmt.Sprintf("%s 的%s", p.Name, registry.After(p.ServerTitle(view.ServerOf(p, servers[0]))))
 	}
 	others := slices.ContainsFunc(x.Servers, func(s registry.CopyServer) bool {
 		return !s.Ours && (len(servers) == 0 || slices.Contains(servers, s.Path))
@@ -312,11 +213,11 @@ func (c *command) logs(p registry.ProjectState, args []string) error {
 	if err != nil {
 		return err
 	}
-	at, err := folder(p, o.copy)
+	at, err := view.Folder(p, o.copy)
 	if err != nil {
 		return err
 	}
-	servers, err := only(p, o.only)
+	servers, err := view.Only(p, o.only)
 	if err != nil {
 		return err
 	}

@@ -9,7 +9,9 @@ name=${DEVDOMAIN_NAME:-devdomain} # 想在同一台電腦放兩套時，用環�
 host_dir=$root/host
 host_exe=$host_dir/devdomain-host
 export DEVDOMAIN_HOST_DIR="$host_dir"
+# 每一套用自己的名稱放憑證，才不會互相蓋掉
 label=DevDomain
+[ "$name" = devdomain ] || label="DevDomain $name"
 
 die() {
   printf '%s\n' "$1" >&2
@@ -49,6 +51,11 @@ compose() {
 
 setting() {
   "$engine" exec "$name" printenv "$1" 2>/dev/null || echo "$2"
+}
+
+# 同一台電腦上，用別的名稱放的那幾套。用 compose 加的標籤找，image 重建過也認得出來
+other_sets() {
+  "$engine" ps -a --filter label=com.docker.compose.service=devdomain --format '{{.Names}}' 2>/dev/null | grep -vxF "$name"
 }
 
 host_platform() {
@@ -162,7 +169,7 @@ add_command() {
 install_all() {
   up
   echo
-  trust
+  (trust) || echo '沒有信任憑證也能用，只是打開網域會有警告。想再加一次的話，執行 ./devdomain.sh trust。' # 後面幾步照做
   add_command
   [ "$(setting DEVDOMAIN_MODE ui)" != ui ] || open_url "$(page_url)"
 }
@@ -184,13 +191,13 @@ TEXT
   (untrust) || true # 沒有信任過也沒關係
   [ ! -x "$host_exe" ] || "$host_exe" stop
   compose down --volumes || die '沒有移除乾淨，原因在上面。處理好再執行一次。'
-  # 別的名稱的那一套還在用同樣的 image，這時不能刪
-  if ! "$engine" ps -a --format '{{.Image}}' | grep -qE '(^|/)devdomain:'; then
+  if [ -z "$(other_sets)" ]; then # 每一套用同樣的 image，還有別套時不能刪
     "$engine" images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)devdomain:[0-9]' | while IFS= read -r image; do "$engine" rmi "$image" >/dev/null 2>&1; done
   fi
   if [ "$name" = devdomain ] && grep -qs '^# DevDomain$' "$command_file"; then rm -f "$command_file"; fi
   rm -rf "${root:?}/host"
   printf '\n已經移除。最後刪掉這個資料夾就好：%s\n' "$root"
+  printf '接過 AI 工具的話，也到那個工具移除 devdomain。Claude Code 執行：claude mcp remove --scope user devdomain\n'
 }
 
 # 還沒啟動時，從環境變數和 .env 看會用哪個 port
@@ -289,9 +296,9 @@ trust() {
     security add-trusted-cert -r trustRoot -k "$HOME/Library/Keychains/login.keychain-db" "$cert" || die '沒有加進去。'
   else
     if command -v update-ca-certificates >/dev/null 2>&1; then
-      as_root install -D -m 644 "$cert" /usr/local/share/ca-certificates/devdomain-root.crt && as_root update-ca-certificates || die '沒有加進系統的清單。'
+      as_root install -D -m 644 "$cert" "/usr/local/share/ca-certificates/$name-root.crt" && as_root update-ca-certificates || die '沒有加進系統的清單。'
     elif command -v update-ca-trust >/dev/null 2>&1; then
-      as_root install -D -m 644 "$cert" /etc/pki/ca-trust/source/anchors/devdomain-root.crt && as_root update-ca-trust || die '沒有加進系統的清單。'
+      as_root install -D -m 644 "$cert" "/etc/pki/ca-trust/source/anchors/$name-root.crt" && as_root update-ca-trust || die '沒有加進系統的清單。'
     else
       echo '認不出這個 Linux 的憑證清單，請自己把根憑證加進去。'
     fi
@@ -309,17 +316,25 @@ trust() {
 
 untrust() {
   if [ "$(uname)" = Darwin ]; then
+    keychain=$HOME/Library/Keychains/login.keychain-db
+    all=$(security find-certificate -a -Z -c 'DevDomain Local CA' "$keychain" | awk '/^SHA-1/ {print $3}')
+    # 每一套的憑證名稱都一樣。還有別套時只刪自己的，不然別套的網域會跳警告
+    if [ -n "$(other_sets)" ]; then
+      own=$("$engine" exec "$name" devdomain cert 2>/dev/null | openssl x509 -noout -fingerprint -sha1 2>/dev/null | sed 's/.*=//; s/://g')
+      [ -n "$own" ] || die '這台電腦還有別套 DevDomain，又拿不到這一套的憑證，分不出是哪一張，所以先留著。移除最後一套時會一起清掉。'
+      all=$(printf '%s\n' "$all" | grep -ixF "$own")
+    fi
     found=
-    for sha in $(security find-certificate -a -Z -c 'DevDomain Local CA' "$HOME/Library/Keychains/login.keychain-db" | awk '/^SHA-1/ {print $3}'); do
-      security delete-certificate -Z "$sha" "$HOME/Library/Keychains/login.keychain-db" && found=1
+    for sha in $all; do
+      security delete-certificate -Z "$sha" "$keychain" && found=1
     done
     [ -n "$found" ] || die '這台電腦沒有信任 DevDomain 的憑證。'
   else
-    if [ -f /usr/local/share/ca-certificates/devdomain-root.crt ]; then
-      as_root rm -f /usr/local/share/ca-certificates/devdomain-root.crt && as_root update-ca-certificates --fresh
+    if [ -f "/usr/local/share/ca-certificates/$name-root.crt" ]; then
+      as_root rm -f "/usr/local/share/ca-certificates/$name-root.crt" && as_root update-ca-certificates --fresh
     fi
-    if [ -f /etc/pki/ca-trust/source/anchors/devdomain-root.crt ]; then
-      as_root rm -f /etc/pki/ca-trust/source/anchors/devdomain-root.crt && as_root update-ca-trust
+    if [ -f "/etc/pki/ca-trust/source/anchors/$name-root.crt" ]; then
+      as_root rm -f "/etc/pki/ca-trust/source/anchors/$name-root.crt" && as_root update-ca-trust
     fi
     if command -v certutil >/dev/null 2>&1; then
       nss_databases | while IFS= read -r db; do certutil -d "sql:$db" -D -n "$label" >/dev/null 2>&1; done

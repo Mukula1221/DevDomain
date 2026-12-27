@@ -20,6 +20,14 @@ function Stop-WithMessage([string]$text) {
     exit 1
 }
 
+# 舊版 PowerShell 把參數交給別的程式時，會弄丟空的參數和裡面的雙引號，結尾的反斜線也會讓後面的參數黏在一起，要先跳脫
+function ConvertTo-NativeArgument([string]$text) {
+    if (-not $text) { return '""' }
+    $text = $text -replace '(\\*)"', '$1$1\"'
+    if ($text -match '\s') { $text = $text -replace '(\\+)$', '$1$1' }
+    return $text
+}
+
 function Find-Engine {
     $installed = @(@($env:DEVDOMAIN_ENGINE, 'docker', 'podman') | Where-Object { $_ -and (Get-Command $_ -ErrorAction SilentlyContinue) } | Select-Object -Unique)
     if ($installed.Count -eq 0) { Stop-WithMessage '找不到 Docker 或 Podman。先安裝其中一個，再執行一次。' }
@@ -131,7 +139,7 @@ function Start-DevDomain([string[]]$options) {
             Start-HostProgram
             if ($env:DEVDOMAIN_MODE -eq 'ui') { "`n已經啟動。點右下角的 DevDomain 圖示，或打開 $(Get-PageUrl)" }
             else { "`n已經啟動 cmd 版。用 devdomain help 看可以用的指令。" }
-            if (-not $trusting -and -not (Test-CurrentTrusted)) { '瀏覽器還不信任憑證，打開網域會有警告。執行一次 devdomain trust 就好。' }
+            if (-not $installing -and -not (Test-CurrentTrusted)) { '瀏覽器還不信任憑證，打開網域會有警告。執行一次 devdomain trust 就好。' }
             return
         }
         Start-Sleep -Milliseconds 500
@@ -169,19 +177,32 @@ function Add-Trust {
         'Windows 會問要不要安裝憑證，請按「是」。'
         certutil.exe -user -addstore Root $file | Out-Null
         if (Test-Trusted $cert.Thumbprint) { '完成。打開網域如果還有警告，把瀏覽器全部關掉再打開。' }
-        else { Remove-Item $file; Stop-WithMessage '沒有加進去。可能是按了「否」，或公司的電腦政策不允許。' }
+        else { $failed = '沒有加進去。可能是按了「否」，或公司的電腦政策不允許。' }
     }
     Remove-Item $file
+    if ($failed -and -not $installing) { Stop-WithMessage $failed }
+    if ($failed) { "$failed`n沒有信任憑證也能用，只是打開網域會有警告。想再加一次的話，執行 devdomain trust。" } # 安裝的後面幾步照做
 }
 
 function Get-PageUrl { return "http://localhost:$(Get-Setting 'DEVDOMAIN_UI_PORT' '8900')" }
 
+# 這一套現在的根憑證。container 沒在跑就拿不到，是空白
+function Get-OwnThumbprint {
+    $pem = & $engine exec $name devdomain cert 2>$null
+    if ($LASTEXITCODE -ne 0) { return '' }
+    $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (, [Text.Encoding]::ASCII.GetBytes(($pem -join "`n")))
+    return $cert.Thumbprint
+}
+
 # 信任清單裡有沒有現在這一張根憑證
 function Test-CurrentTrusted {
-    $pem = & $engine exec $name devdomain cert 2>$null
-    if ($LASTEXITCODE -ne 0) { return $true } # 拿不到就不要亂提醒
-    $current = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (, [Text.Encoding]::ASCII.GetBytes(($pem -join "`n")))
-    return Test-Trusted $current.Thumbprint
+    $own = Get-OwnThumbprint
+    return -not $own -or (Test-Trusted $own) # 拿不到就不要亂提醒
+}
+
+# 同一台電腦上，用別的名稱放的那幾套。用 compose 加的標籤找，image 重建過也認得出來
+function Get-OtherSets {
+    return @(& $engine ps -a --filter label=com.docker.compose.service=devdomain --format '{{.Names}}' 2>$null | Where-Object { $_ -and $_ -ne $name })
 }
 
 function Get-ShortcutPath {
@@ -229,7 +250,7 @@ function Open-Page {
 }
 
 function Install-DevDomain {
-    $script:trusting = $true
+    $script:installing = $true
     Start-DevDomain @()
     ''
     Add-Trust
@@ -253,9 +274,7 @@ function Uninstall-DevDomain([string[]]$options) {
     if ([IO.File]::Exists($hostExe)) { $env:DEVDOMAIN_HOST_DIR = $hostDir; & $hostExe stop }
     Invoke-Compose down --volumes
     if ($LASTEXITCODE -ne 0) { Stop-WithMessage '沒有移除乾淨，原因在上面。處理好再執行一次。' }
-    # 別的名稱的那一套還在用同樣的 image，這時不能刪
-    $others = @(& $engine ps -a --format '{{.Image}}' | Where-Object { $_ -match '(^|/)devdomain:' })
-    if ($others.Count -eq 0) {
+    if (@(Get-OtherSets).Count -eq 0) { # 每一套用同樣的 image，還有別套時不能刪
         foreach ($image in @(& $engine images --format '{{.Repository}}:{{.Tag}}' | Where-Object { $_ -match '(^|/)devdomain:\d' })) { & $engine rmi $image 2>&1 | Out-Null }
     }
     if ([IO.File]::Exists((Get-ShortcutPath))) { [IO.File]::Delete((Get-ShortcutPath)) }
@@ -265,6 +284,7 @@ function Uninstall-DevDomain([string[]]$options) {
         catch { Stop-WithMessage "其他都移除了，只剩 $hostDir 刪不掉，可能還有 devdomain run 開著。關掉之後把整個資料夾刪掉就好。" }
     }
     "`n已經移除。最後刪掉這個資料夾就好：$root"
+    '接過 AI 工具的話，也到那個工具移除 devdomain。Claude Code 執行：claude mcp remove --scope user devdomain'
 }
 
 # 還沒啟動時，從環境變數和 .env 看會用哪個 port
@@ -320,13 +340,11 @@ function Test-Everything {
 }
 
 function Remove-Trust {
-    $found = @(Get-TrustedRoots | Where-Object { $_.Subject -like 'CN=DevDomain Local CA*' })
-    $pem = & $engine exec $name devdomain cert 2>$null
-    if ($LASTEXITCODE -eq 0) {
-        $current = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (, [Text.Encoding]::ASCII.GetBytes(($pem -join "`n")))
-        $found += @(Get-TrustedRoots | Where-Object { $_.Thumbprint -eq $current.Thumbprint })
-    }
-    $prints = @($found | ForEach-Object { $_.Thumbprint } | Select-Object -Unique)
+    $own = Get-OwnThumbprint
+    $alone = @(Get-OtherSets).Count -eq 0
+    if (-not $own -and -not $alone) { return '這台電腦還有別套 DevDomain，又拿不到這一套的憑證，分不出是哪一張，所以先留著。移除最後一套時會一起清掉。' }
+    # 每一套的憑證名稱都一樣。還有別套時只刪自己的，不然別套的網域會跳警告
+    $prints = @(Get-TrustedRoots | Where-Object { $_.Thumbprint -eq $own -or ($alone -and $_.Subject -like 'CN=DevDomain Local CA*') } | ForEach-Object { $_.Thumbprint } | Select-Object -Unique)
     if ($prints.Count -eq 0) { return '這台電腦沒有信任 DevDomain 的憑證。' }
     'Windows 會問要不要刪除憑證，請按「是」。'
     foreach ($print in $prints) { certutil.exe -user -delstore Root $print | Out-Null }
@@ -354,6 +372,7 @@ try {
     $engine = Find-Engine
     $command = if ($args.Count -gt 0) { $args[0] } else { 'help' }
     $rest = @($args | Select-Object -Skip 1)
+    $native = @($args | ForEach-Object { ConvertTo-NativeArgument $_ })
 
     if ($command -eq 'up') { Start-DevDomain $rest }
     elseif ($command -eq 'down') {
@@ -377,7 +396,7 @@ try {
     elseif ($command -in 'server', 'run') {
         if (-not [IO.File]::Exists($hostExe)) { Stop-WithMessage '還沒有 devdomain-host。先執行 devdomain up。' }
         $env:DEVDOMAIN_HOST_DIR = $hostDir
-        & $hostExe @args
+        & $hostExe @native
         $code = $LASTEXITCODE
     }
     elseif ($command -eq 'untrust') { Remove-Trust }
@@ -398,7 +417,7 @@ try {
     else {
         $flags = @('exec', '-i')
         if (-not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected) { $flags += '-t' }
-        & $engine @flags $name devdomain @args
+        & $engine @flags $name devdomain @native
         $code = $LASTEXITCODE
         if ($command -in 'help', '-h', '--help') {
             if ([IO.File]::Exists($hostExe)) { ''; & $hostExe help }
