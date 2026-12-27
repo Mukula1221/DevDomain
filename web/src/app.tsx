@@ -1,103 +1,66 @@
-import { Palette, Pause, Play, RotateCw } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Banners } from './banners'
-import { api } from './lib/api'
+import { currentOS } from './lib/browser'
+import { checkAll } from './lib/checks'
+import type { Item } from './lib/items'
+import { itemAt, movedTo, parsePlace, type Place, tabPath } from './lib/places'
 import { onAsk } from './lib/route'
-import type { AppState } from './lib/types'
-import { CertPage } from './pages/cert'
 import { HelpPage } from './pages/help'
-import { HistoryPage } from './pages/history'
 import { LogsPage } from './pages/logs'
+import { NewPage, StrayPage } from './pages/new'
 import { SettingsPage } from './pages/settings'
-import { SitesPage } from './pages/sites'
-import { VersionPage } from './pages/version'
-import { Link, usePath } from './router'
+import { Welcome } from './pages/welcome'
+import { Link, navigate, usePath, useSearch } from './router'
+import { Sidebar } from './sidebar'
+import { Detail } from './site/detail'
 import { useApp } from './state'
-import { Appearance } from './ui/appearance'
-import { Button, IconButton } from './ui/controls'
-import { Dialog, Discard, Toasts } from './ui/overlay'
+import { Discard, Toasts } from './ui/overlay'
+import { Empty, Head, Loading } from './ui/page'
 
-const pages = [
-  { path: '/', title: '網域', view: SitesPage },
-  { path: '/logs', title: '連線記錄', view: LogsPage },
-  { path: '/cert', title: '憑證', view: CertPage },
-  { path: '/version', title: 'Caddy 版本', view: VersionPage },
-  { path: '/history', title: '變更紀錄', view: HistoryPage },
-  { path: '/settings', title: '設定', view: SettingsPage },
-  { path: '/help', title: '說明', view: HelpPage },
-]
+const LAST = 'devdomain-last'
 
-type Tone = 'running' | 'paused' | 'waiting' | 'bad'
-
-export function headline(state: AppState | null, offline: boolean): { tone: Tone; text: string } {
-  if (offline) return { tone: 'bad', text: '連不到 DevDomain' }
-  if (!state) return { tone: 'waiting', text: '讀取中' }
-  const { service, config } = state
-  if (service.state === 'preparing') {
-    const percent = service.total > 0 ? ` ${Math.floor((service.done / service.total) * 100)}%` : ''
-    return { tone: 'waiting', text: `正在準備 Caddy${percent}` }
-  }
-  if (service.state === 'starting') return { tone: 'waiting', text: '正在啟動' }
-  if (service.state === 'restarting') return { tone: 'bad', text: 'Caddy 停止了，正在重試' }
-  if (!config) return { tone: 'bad', text: '設定檔讀不出來' }
-  if (config.paused) return { tone: 'paused', text: '全部暫停中' }
-  const projects = state.host.state?.projects.filter((p) => !p.off && (p.copies.length > 0 || p.servers.some((s) => s.away))).length ?? 0
-  const active = config.sites.filter((s) => !s.paused).length + projects
-  return { tone: 'running', text: active > 0 ? `${active} 個網域執行中` : '已就緒' }
+/** 右邊要打開哪一列。首頁打開上次看的，只記在這個瀏覽器裡，不用存到後端。 */
+function useOpenItem(place: Place, items: Item[]): Item | undefined {
+  const before = useRef<string | null>(null)
+  const item = place.page === 'home' ? (items.find((i) => i.key === localStorage.getItem(LAST)) ?? items[0]) : itemAt(place, items, before.current)
+  const key = item?.key
+  useEffect(() => {
+    if (!key) return
+    before.current = key
+    localStorage.setItem(LAST, key)
+  }, [key])
+  return item
 }
 
-function Strip() {
-  const path = usePath()
-  const { state, offline, isBusy, run } = useApp()
-  const { tone, text } = headline(state, offline)
-  const paused = state?.config?.paused ?? false
-  const usable = !offline && state?.config != null && state.service.state === 'running'
-  const newer = state?.caddy.newer && !state.caddy.skipped
-  const [choosing, setChoosing] = useState(false)
-
+function Page({ place, item }: { place: Place; item: Item | undefined }) {
+  const { host } = useApp().state!
+  const lost = place.page === 'project' && host.enabled && !host.online // 背景程式停了，專案還在
+  switch (place.page) {
+    case 'new':
+      return <NewPage />
+    case 'server':
+      return <StrayPage port={place.port} key={place.port} />
+    case 'logs':
+      return <LogsPage />
+    case 'settings':
+      return <SettingsPage section={place.section} />
+    case 'help':
+      return <HelpPage />
+    case 'home':
+      return item ? <Detail key={item.key} item={item} tab="overview" /> : <Welcome />
+  }
+  if (item) return <Detail key={item.key} item={item} tab={place.tab} />
   return (
-    <header className="strip" data-tone={tone}>
-      <div className="strip-top">
-        <Link to="/" className="brand">
-          <svg viewBox="0 0 32 32" aria-hidden="true">
-            <path d="M8 10h9a6 6 0 0 1 6 6v6" />
-            <circle cx="8" cy="10" r="4.5" />
-            <circle cx="23" cy="23" r="4.5" className="solid" />
-          </svg>
-          DevDomain
-        </Link>
-        <p className="headline" role="status">
-          <span className="lamp" aria-hidden="true" />
-          {text}
-        </p>
-        <div className="master">
-          <Button tone="fill" busy={isBusy('service')} disabled={!usable} onClick={() => run('service', () => api.service(paused ? 'start' : 'pause'), { done: paused ? '已啟動全部網域' : '已暫停全部網域' })}>
-            {paused ? <Play /> : <Pause />}
-            {paused ? '全部啟動' : '全部暫停'}
-          </Button>
-          <Button tone="quiet" busy={isBusy('restart')} disabled={!usable} onClick={() => run('restart', () => api.service('restart'), { done: '已重新啟動' })}>
-            <RotateCw />
-            重新啟動
-          </Button>
-          <IconButton label="外觀" onClick={() => setChoosing(true)}>
-            <Palette />
-          </IconButton>
-        </div>
+    <>
+      <title>DevDomain</title>
+      <Head title={lost ? '現在看不到這個專案' : '找不到這個網域'} />
+      <div className="body">
+        <Empty>
+          {lost ? '背景程式恢復之後就會回來，設定都還在。' : '可能已經刪除了。'}
+          <Link to="/">回到網域</Link>
+        </Empty>
       </div>
-      <nav aria-label="主選單">
-        {pages.map((p) => (
-          <Link key={p.path} to={p.path} aria-current={p.path === path ? 'page' : undefined}>
-            {p.title}
-            {p.path === '/version' && newer && <span className="badge">有新版</span>}
-          </Link>
-        ))}
-      </nav>
-      {choosing && (
-        <Dialog title="外觀" onClose={() => setChoosing(false)}>
-          <Appearance />
-        </Dialog>
-      )}
-    </header>
+    </>
   )
 }
 
@@ -112,21 +75,29 @@ function LeaveGuard() {
 
 export function App() {
   const path = usePath()
-  const page = pages.find((p) => p.path === path) ?? pages[0]!
-  const View = page.view
+  const search = useSearch()
+  const { state, own, auto, trusted } = useApp()
+  const items = useMemo(() => [...own, ...auto], [own, auto])
+  const place = useMemo(() => parsePlace(path), [path])
+  const item = useOpenItem(place, items)
+  const here = item && 'tab' in place ? tabPath(item, place.tab) : path
+  const moved = state && (movedTo(path, search, items) ?? (here === path ? null : here + search))
+  useEffect(() => {
+    if (moved) navigate(moved, { replace: true })
+  }, [moved])
+  const problems = state ? checkAll(state, trusted, currentOS()).filter((c) => c.tone === 'bad').length : 0
   return (
-    <>
+    <div className="app" data-page={place.page === 'home' && !item ? 'welcome' : place.page}>
       <a className="skip" href="#main">
         跳到內容
       </a>
-      <title>{page.path === '/' ? 'DevDomain' : `${page.title} - DevDomain`}</title>
-      <Strip />
-      <main id="main">
-        <Banners />
-        <View />
+      <Sidebar currentPath={item?.path ?? path} page={place.page} problems={problems} />
+      <main id="main" tabIndex={-1}>
+        <Banners cert={item !== undefined || place.page === 'new'} />
+        {state ? <Page place={place} item={item} /> : <Loading />}
       </main>
       <Toasts />
       <LeaveGuard />
-    </>
+    </div>
   )
 }

@@ -5,7 +5,7 @@ import type { AppState, Project } from './types'
 const project = (name: string, open: boolean): Project => ({
   id: name, folder: '', name, title: '', redirect: false, off: false, with: [], now: 'main', picked: false, conflicts: [], failures: [], folders: [], guesses: {}, missing: [], gone: false,
   servers: [{ path: 'web', label: '', front: true, port: 3000, sure: true, command: '', env: '', skip: false, remote: '', away: false, anyCert: false }],
-  copies: [{ key: 'main', title: '主資料夾', branch: '', domain: '', servers: [{ path: 'web', ports: [3000], state: 'running', ours: false, open }] }],
+  copies: [{ key: 'main', title: '主資料夾', branch: '', domain: '', servers: [{ path: 'web', ports: [3000], state: 'running', ours: false, open, line: '' }] }],
 })
 const fine = {
   app: { version: '0.5.0', hostDetected: true, listenHint: '127.0.0.1' }, service: { state: 'running', message: '' }, caddy: { current: '2.11.9', newer: false, skipped: false },
@@ -23,7 +23,7 @@ describe('檢查環境', () => {
     ['不是用 up 啟動的', change({ host: { enabled: false, online: false, state: null } }), ['host']],
     ['背景程式沒開', change({ host: { enabled: true, online: false, state: null } }), ['host']],
     ['版本不一樣', change({ host: { ...fine.host, state: { ...fine.host.state!, version: '0.4.0' } } }), ['host']],
-    ['連不回電腦', change({ app: { ...fine.app, hostDetected: false, listenHint: '172.17.0.1' } }), ['address']],
+    ['連不回電腦', change({ app: { ...fine.app, hostDetected: false, listenHint: '172.17.0.1' }, host: { enabled: true, online: false, state: null } }), ['host', 'address']],
     ['開給整個網路', change({ host: { ...fine.host, state: { ...fine.host.state!, projects: [project('shop', true)] } } }), ['network']],
     ['有新版', change({ caddy: { ...fine.caddy, newer: true, latest: '2.12.0' } }), ['version']],
   ])('%s', (_name, state, ids) => {

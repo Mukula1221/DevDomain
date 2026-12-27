@@ -101,8 +101,11 @@ func TestBlocksOtherWebsites(t *testing.T) {
 	for _, host := range []string{"localhost:8900", "127.0.0.1:8900", "[::1]:8900", "devdomain.localhost"} {
 		c.want(c.send("POST", "/api/service/start", nil, "Host", host, "Sec-Fetch-Site", "same-origin"), 200, nil)
 	}
-	if w := c.send("GET", "/", nil); !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") {
-		t.Error("要擋掉別的網站把管理畫面嵌進去")
+	policy := c.send("GET", "/", nil).Header().Get("Content-Security-Policy")
+	for _, want := range []string{"frame-ancestors 'none'", "default-src 'self'", "connect-src 'self' https://devdomain.localhost:*;"} {
+		if !strings.Contains(policy, want) {
+			t.Errorf("管理畫面的規則少了 %s", want)
+		}
 	}
 }
 

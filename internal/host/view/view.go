@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"path"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
+	"devdomain/internal/config"
 	"devdomain/internal/host/registry"
 )
 
@@ -62,13 +62,8 @@ func (s State) Find(name string) (registry.ProjectState, error) {
 	return registry.ProjectState{}, fmt.Errorf("找不到「%s」。目前有：%s", name, Join(s.Projects, func(p registry.ProjectState) string { return p.Name }))
 }
 
-// URL 是網域的網址。https 不是開在 443 時要帶 port。
-func (s State) URL(domain string) string {
-	if s.HTTPSPort != 443 && s.HTTPSPort != 0 {
-		domain += ":" + strconv.Itoa(s.HTTPSPort)
-	}
-	return "https://" + domain
-}
+// URL 是網域的網址。
+func (s State) URL(domain string) string { return config.SecureURL(domain, s.HTTPSPort) }
 
 // Address 是打開某個 server 的網址。目前使用的那一份用專案的網域。
 func (s State) Address(p registry.ProjectState, key string, server registry.Server) string {
@@ -192,6 +187,18 @@ func Headline(p registry.ProjectState, f registry.Failure) string {
 	}
 	if f.Code != 0 {
 		text += fmt.Sprintf("（結束代碼 %d）", f.Code)
+	}
+	return text
+}
+
+// LogsCommand 是看失敗的那個 server 全部 log 的指令。
+func LogsCommand(p registry.ProjectState, f registry.Failure) string {
+	text := "devdomain server logs " + p.Name
+	if f.Copy != "main" {
+		text += " " + f.Copy
+	}
+	if len(p.Servers) > 1 {
+		text += " --only " + p.ServerTitle(ServerOf(p, f.Path))
 	}
 	return text
 }

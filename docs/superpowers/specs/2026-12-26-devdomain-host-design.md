@@ -1,5 +1,7 @@
 # DevDomain 第二階段設計：自動接上開發 server
 
+> 畫面的部分在 0.8.0 重新設計過，現在的樣子看 [0.8.0 的設計](2026-12-28-devdomain-0.8.0-design.md)。這份文件裡的規則和運作方式還是一樣，改掉的列在那一份的「改掉以前的哪些決定」。
+
 第一版的 DevDomain 要自己填「哪個網域，轉到哪個 port」。第二階段改成自動：照平常的方式把開發 server 開起來，「網域」頁就會多出這個專案，`https://專案名稱.localhost` 幾秒內就打得開。之後也能直接在 DevDomain 啟動、停止、看 log。
 
 例子：`shop` 專案的前端開在 `localhost:3000`、後端開在 `localhost:5000`。打開 `https://shop.localhost` 就是前端，打開 `https://api.shop.localhost` 就是後端，不用填任何設定。
@@ -320,14 +322,16 @@ internal/host/project/     從資料夾找出專案、worktree、分支，決定
 internal/host/registry/    記住專案設定，決定目前使用哪一份
 internal/host/gate/        接手 port、分辨 http 和 https、轉址、CORS、轉送
 internal/host/runner/      啟動、停止、log
-internal/host/             定時檢查、給管理程式和指令用的 API、devdomain server 和 devdomain run
+internal/host/command/     devdomain server 和 devdomain run
+internal/host/control/     怎麼跟 devdomain-host 說話，管理程式和指令共用
+internal/host/             定時檢查、給管理程式和指令用的 API
 ```
 
 container 這邊要改的：
 
 - `internal/caddyfile`：加上固定的規則。
 - `internal/api`：把專案的操作轉達給 `devdomain-host`。
-- `web/src/pages/sites.tsx`：「網域」頁。
+- `web/src`：管理畫面。
 - `scripts/devdomain.ps1`、`devdomain.sh`：啟動、停止、更新 `devdomain-host`。
 - `Dockerfile`、`compose.yaml`、`.env.example`、`README.md`。
 

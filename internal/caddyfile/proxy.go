@@ -1,0 +1,160 @@
+package caddyfile
+
+import (
+	"net"
+	"net/netip"
+	"strconv"
+	"strings"
+
+	"devdomain/internal/config"
+	"devdomain/internal/host/control"
+)
+
+// hostProgram 是使用者電腦上的 devdomain-host。
+func (e Env) hostProgram() string {
+	return "http://" + net.JoinHostPort(e.HostAddr, strconv.Itoa(e.HostPort))
+}
+
+// hostToken 在執行的時候才讀，不寫進 Caddyfile，匯出和預覽都看不到。
+const hostToken = "{env.DEVDOMAIN_HOST_TOKEN}"
+
+// renderProject 接到自動接上的專案。現在是哪一份由 devdomain-host 決定，切換之後不用重新載入設定。
+func renderProject(w *writer, to control.To, o config.Options, env Env) {
+	renderNoHost(w)
+	if env.HostPort == 0 {
+		w.p("import dd_notice 502")
+		return
+	}
+	w.p("reverse_proxy %s {", env.hostProgram())
+	switch o.HostHeader {
+	case config.HostCustom:
+		w.p("header_up Host %s", quote(o.HostHeaderValue))
+	case config.HostTarget:
+		w.p("header_up Host localhost") // port 由 devdomain-host 補上，這裡不知道現在開在哪裡
+	default:
+		w.p("header_up Host {hostport}")
+	}
+	w.p("header_up %s %s", control.ToHeader, quote(to.String()))
+	w.p("header_up %s %s", control.TokenHeader, hostToken)
+	renderTransport(w, o, false, false)
+	w.p("import dd_from_host")
+	w.p("}")
+}
+
+// renderNoHost 先寫好連不到 devdomain-host 時要說什麼。
+func renderNoHost(w *writer) {
+	w.p("vars {")
+	w.p("dd_page nohost")
+	w.p("dd_text %s", quote("devdomain-host 沒有在跑。執行 devdomain up"))
+	w.p("}")
+}
+
+func renderProxy(w *writer, a config.Action, o config.Options, env Env) {
+	upstreams, labels := []string{}, []string{}
+	allLocal, public := true, false
+	for _, raw := range a.Targets {
+		t, err := config.ParseTarget(raw)
+		if err != nil {
+			continue // Validate 已經擋掉了，走不到這裡
+		}
+		labels = append(labels, t.String())
+		if t.Local {
+			t.Host = env.HostAddr
+		} else {
+			allLocal = false
+			public = public || isPublicName(t.Host)
+		}
+		upstreams = append(upstreams, a.Scheme+"://"+net.JoinHostPort(t.Host, strconv.Itoa(t.Port)))
+	}
+	label := strings.Join(labels, ", ")
+	w.p("vars {")
+	w.p("dd_page unreachable")
+	w.p("dd_target %s", quote(label))
+	w.p("dd_text %s", quote(label+" 沒有回應"))
+	w.p("}")
+
+	// 先請 devdomain-host 連，server 只開在 ::1 時 container 連不到。devdomain-host 沒開時才直接連。
+	port, through := a.Through()
+	through = through && env.HostPort > 0
+	if through {
+		w.p("map {http.reverse_proxy.upstream.port} {dd_token} {")
+		w.p("%d %s", env.HostPort, hostToken)
+		w.p(`default ""`) // 直接連開發 server 時不能把 token 交出去
+		w.p("}")
+		upstreams = append([]string{env.hostProgram()}, upstreams...)
+	}
+	w.p("reverse_proxy %s {", strings.Join(upstreams, " "))
+
+	host := o.HostHeader
+	if host == config.HostAuto {
+		if host = config.HostKeep; public {
+			host = config.HostTarget
+		}
+	}
+	switch {
+	case host == config.HostCustom:
+		w.p("header_up Host %s", quote(o.HostHeaderValue))
+	case host == config.HostTarget && through:
+		w.p("header_up Host %s", label)
+	case host == config.HostTarget && allLocal:
+		// 開發 server 認得的是 localhost，不是 container 看到的位址。
+		w.p("header_up Host localhost:{http.reverse_proxy.upstream.port}")
+	case host == config.HostTarget:
+		w.p("header_up Host {upstream_hostport}")
+	default:
+		// 目標是 https 時 Caddy 會自動把 Host 改成目標位址，所以要明確寫出來。
+		w.p("header_up Host {hostport}")
+	}
+
+	switch {
+	case through:
+		w.p("header_up %s %s", control.ToHeader, control.To{Port: port})
+		w.p("header_up %s {dd_token}", control.TokenHeader)
+		// 連不到 devdomain-host 就馬上換成直接連，之後 1 秒內都不再試。
+		// 開發 server 沒開時也會被記著 1 秒，太久的話開好之後還要等
+		w.p("lb_policy first")
+		w.p("lb_retries 1")
+		w.p("fail_duration 1s")
+	case len(upstreams) > 1:
+		w.p("lb_policy %s", o.Balance)
+		w.p("lb_try_duration 2s")
+		w.p("fail_duration 5s")
+	}
+	verify := o.VerifyTarget == config.VerifyOn || (o.VerifyTarget == config.VerifyAuto && public)
+	renderTransport(w, o, a.Scheme == "https" && !verify, allLocal)
+	if through {
+		w.p("import dd_from_host")
+	}
+	w.p("}")
+}
+
+func renderTransport(w *writer, o config.Options, skipVerify, local bool) {
+	if o.StreamCloseDelay != "" {
+		w.p("stream_close_delay %s", o.StreamCloseDelay)
+	}
+	if o.DialTimeout == "" && o.ResponseTimeout == "" && !skipVerify {
+		return
+	}
+	w.p("transport http {")
+	if o.DialTimeout != "" {
+		w.p("dial_timeout %s", o.DialTimeout)
+	}
+	if o.ResponseTimeout != "" {
+		w.p("response_header_timeout %s", o.ResponseTimeout)
+	}
+	if skipVerify {
+		w.p("tls_insecure_skip_verify")
+		if local {
+			w.p("tls_server_name localhost")
+		}
+	}
+	w.p("}")
+}
+
+// isPublicName 判斷是不是外部的正式網域。container 名稱和 IP 不算。
+func isPublicName(host string) bool {
+	if _, err := netip.ParseAddr(host); err == nil {
+		return false
+	}
+	return strings.Contains(host, ".")
+}

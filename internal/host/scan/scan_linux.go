@@ -11,10 +11,48 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 )
 
+// lookAgain 是隔多久把每個程式開的檔案重看一遍。平常有新的 port 才看，這裡是怕漏掉。
+const lookAgain = 10 * time.Second
+
+// owners 記住每個 port 是哪個程式開的。inode 是 port 的編號，關掉之前不會變。
+// 要把這台電腦每個程式開的檔案都看過才查得出來，每秒都做的話很吃 CPU。
+var owners struct {
+	sync.Mutex
+	at time.Time
+	of map[string][]owner // 找不到的是空的，別的使用者的程式看不到
+}
+
+type owner struct {
+	pid     int
+	started int64
+}
+
 func Sockets() ([]Socket, error) {
-	listening := map[string]netip.AddrPort{} // inode → 位址
+	listening, err := listeners()
+	if err != nil {
+		return nil, err
+	}
+	owners.Lock()
+	defer owners.Unlock()
+	if !remembered(listening) {
+		owners.of, owners.at = findOwners(listening), time.Now()
+	}
+	var out []Socket
+	for inode, addr := range listening {
+		for _, o := range owners.of[inode] {
+			out = append(out, Socket{o.pid, addr})
+		}
+	}
+	return out, nil
+}
+
+// listeners 是正在聽的 port，用 inode 找。
+func listeners() (map[string]netip.AddrPort, error) {
+	out := map[string]netip.AddrPort{}
 	for _, file := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
 		b, err := os.ReadFile(file)
 		if errors.Is(err, fs.ErrNotExist) {
@@ -29,25 +67,56 @@ func Sockets() ([]Socket, error) {
 				continue
 			}
 			if addr, ok := parseProcAddr(f[1]); ok {
-				listening[f[9]] = addr
-			}
-		}
-	}
-	var out []Socket
-	for _, pid := range pids() {
-		fds, err := os.ReadDir(fmt.Sprintf("/proc/%d/fd", pid))
-		if err != nil {
-			continue // 別的使用者的程式
-		}
-		for _, fd := range fds {
-			link, _ := os.Readlink(fmt.Sprintf("/proc/%d/fd/%s", pid, fd.Name()))
-			inode, ok := strings.CutPrefix(link, "socket:[")
-			if addr, found := listening[strings.TrimSuffix(inode, "]")]; ok && found {
-				out = append(out, Socket{pid, addr})
+				out[f[9]] = addr
 			}
 		}
 	}
 	return out, nil
+}
+
+// remembered 是上次查的還能不能用：沒有新的 port，開 port 的程式也都還在。
+func remembered(listening map[string]netip.AddrPort) bool {
+	if time.Since(owners.at) > lookAgain {
+		return false
+	}
+	for inode := range listening {
+		list, known := owners.of[inode]
+		if !known {
+			return false
+		}
+		for _, o := range list {
+			if at, alive := birthday(o.pid); !alive || at != o.started {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func findOwners(listening map[string]netip.AddrPort) map[string][]owner {
+	out := make(map[string][]owner, len(listening))
+	for inode := range listening {
+		out[inode] = nil
+	}
+	for _, pid := range pids() {
+		folder := fmt.Sprintf("/proc/%d/fd", pid)
+		fds, err := os.ReadDir(folder)
+		if err != nil {
+			continue // 別的使用者的程式
+		}
+		for _, fd := range fds {
+			link, _ := os.Readlink(folder + "/" + fd.Name())
+			inode, ok := strings.CutPrefix(link, "socket:[")
+			inode = strings.TrimSuffix(inode, "]")
+			if _, found := listening[inode]; !ok || !found {
+				continue
+			}
+			if at, alive := birthday(pid); alive {
+				out[inode] = append(out[inode], owner{pid, at})
+			}
+		}
+	}
+	return out
 }
 
 // parseProcAddr 讀 0100007F:0BB8 這種寫法。每四個 byte 一組，順序是反的。

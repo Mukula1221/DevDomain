@@ -13,11 +13,13 @@ import (
 	"sync"
 	"time"
 
+	"devdomain/internal/host/control"
 	"devdomain/internal/host/gate"
 	"devdomain/internal/host/project"
 	"devdomain/internal/host/registry"
 	"devdomain/internal/host/runner"
 	"devdomain/internal/host/scan"
+	"devdomain/internal/host/tray"
 	"devdomain/internal/mask"
 )
 
@@ -57,13 +59,14 @@ type port struct {
 
 type agent struct {
 	ctx      context.Context
-	o        Options
+	o        control.Options
 	registry *registry.Registry
 	gate     *gate.Gate
 	runner   *runner.Runner
 	wake     chan struct{}
 	ended    chan struct{} // 有 server 結束了
 	started  int64
+	show     func(folder string) error // 用檔案總管打開
 
 	restarts sync.Mutex // 一次只重新啟動一個，不然別人會剛好看到停掉、還沒重開的空檔
 	power    sync.Mutex // 決定要啟動哪些，到真的啟動之前，不能有別人也在做。要同時拿 round 的話，先拿這個
@@ -75,11 +78,15 @@ type agent struct {
 	launched map[int]launched // 用最上層程式的 PID 找
 }
 
-func newAgent(ctx context.Context, o Options, r *registry.Registry, g *gate.Gate) *agent {
+func newAgent(ctx context.Context, o control.Options, r *registry.Registry, g *gate.Gate) *agent {
 	if real, err := filepath.EvalSymlinks(o.Only); o.Only != "" && err == nil {
 		o.Only = real
 	}
 	a := &agent{ctx: ctx, o: o, registry: r, gate: g, wake: make(chan struct{}, 1), ended: make(chan struct{}, 1), started: time.Now().UnixNano(), known: map[int]*entry{}, launched: map[int]launched{}}
+	a.show = tray.Open
+	if o.Only != "" { // 整體測試時，不要在使用者的畫面上跳出視窗
+		a.show = func(string) error { return nil }
+	}
 	a.runner = runner.New(func() {
 		a.syncJobs()
 		a.poke()

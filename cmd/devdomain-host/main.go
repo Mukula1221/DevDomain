@@ -9,6 +9,8 @@ import (
 	"syscall"
 
 	"devdomain/internal/host"
+	"devdomain/internal/host/command"
+	"devdomain/internal/host/control"
 	"devdomain/internal/host/runner"
 )
 
@@ -19,7 +21,7 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "hold" { // 包在每個 server 外面的那一層
 		os.Exit(runner.Hold(os.Args[2:]))
 	}
-	o, err := host.OptionsFromEnv(version)
+	o, err := control.OptionsFromEnv(version)
 	if err != nil {
 		fail(err)
 	}
@@ -39,11 +41,11 @@ func main() {
 	case "version":
 		fmt.Println(version)
 	case "run":
-		os.Exit(host.RunHere(os.Args[2:], o, os.Stderr))
+		os.Exit(command.RunHere(os.Args[2:], o, os.Stderr))
 	case "help":
-		fmt.Println(host.Usage)
+		fmt.Println(command.Usage)
 	default:
-		os.Exit(host.Run(os.Args[1:], o, os.Stdin, os.Stdout, os.Stderr))
+		os.Exit(command.Run(os.Args[1:], o, os.Stdin, os.Stdout, os.Stderr))
 	}
 	if err != nil {
 		fail(err)

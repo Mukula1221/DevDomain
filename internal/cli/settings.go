@@ -1,0 +1,143 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+
+	"devdomain/internal/config"
+	"devdomain/internal/term"
+)
+
+func (a *App) settings(ctx context.Context, args []string) error {
+	c, err := a.Engine.Store.Load()
+	if err != nil {
+		return err
+	}
+	if len(args) == 0 {
+		a.show(params(&c.Settings))
+		return nil
+	}
+	if err := assign(params(&c.Settings), args, a.stdin); err != nil {
+		return err
+	}
+	if err := a.Engine.SaveSettings(ctx, c.Settings); err != nil {
+		return err
+	}
+	a.say("已修改設定。")
+	return nil
+}
+
+func (a *App) caddyfile(_ context.Context, args []string) error {
+	if len(args) > 0 {
+		return term.UsageError("")
+	}
+	c, err := a.Engine.Store.Load()
+	if err != nil {
+		return err
+	}
+	fmt.Fprint(a.Out, a.Engine.Render(c).Text)
+	return nil
+}
+
+func (a *App) history(_ context.Context, args []string) error {
+	if len(args) > 0 {
+		return term.UsageError("")
+	}
+	h, err := a.Engine.Store.History()
+	if err != nil {
+		return err
+	}
+	if len(h) == 0 {
+		a.say("還沒有變更紀錄。")
+		return nil
+	}
+	rows := [][]string{{"編號", "時間", "變更", "網域"}}
+	for i, e := range h {
+		label := e.Label
+		if i == 0 {
+			label += "（目前）"
+		}
+		rows = append(rows, []string{strconv.Itoa(i + 1), e.At.Local().Format("01/02 15:04:05"), label, fmt.Sprintf("%d 個", e.Sites)})
+	}
+	term.Table(a.Out, rows, nil)
+	return nil
+}
+
+func (a *App) restore(ctx context.Context, args []string) error {
+	if len(args) != 1 {
+		return term.UsageError("要寫編號，用 devdomain history 查。")
+	}
+	h, err := a.Engine.Store.History()
+	if err != nil {
+		return err
+	}
+	n, err := strconv.Atoi(args[0])
+	if err != nil || n < 1 || n > len(h) {
+		return fmt.Errorf("沒有編號 %s 的變更紀錄，用 devdomain history 查", args[0])
+	}
+	if err := a.Engine.Restore(ctx, h[n-1].ID); err != nil {
+		return err
+	}
+	a.say("已還原到 %s（%s）。", h[n-1].At.Local().Format("01/02 15:04:05"), h[n-1].Label)
+	return nil
+}
+
+func (a *App) export(_ context.Context, args []string) error {
+	if len(args) > 1 {
+		return term.UsageError("")
+	}
+	c, err := a.Engine.Store.Load()
+	if err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(c.Shared(), "", "  ")
+	if err != nil {
+		return err
+	}
+	b = append(b, '\n')
+	if len(args) == 1 {
+		return os.WriteFile(args[0], b, 0o600)
+	}
+	_, err = a.Out.Write(b)
+	return err
+}
+
+// importConfig 沒寫檔案時從 stdin 讀。從本機執行時，檔案內容就是這樣送進 container 的。
+func (a *App) importConfig(ctx context.Context, args []string) error {
+	in, load := a.In, a.Engine.Import
+	if len(args) > 0 && args[0] == "--add" {
+		load, args = a.Engine.Merge, args[1:]
+	}
+	switch len(args) {
+	case 0:
+	case 1:
+		f, err := os.Open(args[0])
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		in = f
+	default:
+		return term.UsageError("")
+	}
+	c, err := config.Decode(in)
+	if err != nil {
+		return err
+	}
+	got, err := load(ctx, c)
+	if err != nil {
+		return err
+	}
+	a.say("已匯入 %d 個網域。", got.Added)
+	if len(got.Skipped) > 0 {
+		a.say("已經有的沒有動：%s。", strings.Join(got.Skipped, "、"))
+	}
+	if len(got.Waiting) > 0 {
+		a.say("%s 先暫停了。密碼和標頭裡的 token 不會匯出，用 devdomain edit 重新填好，再用 devdomain start 啟動。", strings.Join(got.Waiting, "、"))
+	}
+	return nil
+}

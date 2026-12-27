@@ -2,6 +2,7 @@
 package term
 
 import (
+	"bufio"
 	"io"
 	"os"
 	"strings"
@@ -74,4 +75,17 @@ func Painter(w io.Writer) func(code, s string) string {
 		return plain
 	}
 	return func(code, s string) string { return "\x1b[" + code + "m" + s + "\x1b[0m" }
+}
+
+// UsageError 是指令的寫法不對，印出訊息之後還要印用法。沒有要另外說的，訊息是空的。
+type UsageError string
+
+func (e UsageError) Error() string { return string(e) }
+
+// Confirm 問使用者要不要繼續。沒有輸入就當成不要。
+func Confirm(in io.Reader, out io.Writer, question string) bool {
+	io.WriteString(out, question+" [y/N] ")
+	line, _ := bufio.NewReader(in).ReadString('\n')
+	answer := strings.ToLower(strings.TrimSpace(line))
+	return answer == "y" || answer == "yes"
 }

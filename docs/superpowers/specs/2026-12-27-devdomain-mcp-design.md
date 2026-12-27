@@ -268,10 +268,10 @@ Claude Code 超過 25,000 token 或 50,000 個字就不直接給 AI 看，會另
 | 位置 | 負責什麼 |
 |---|---|
 | `internal/mcp/` | MCP 協定本身，不知道 DevDomain 的事 |
-| `internal/api/assistant.go` | 七個功能，還有給 AI 的規則 |
+| `internal/assistant/` | 七個功能，還有給 AI 的規則 |
 | `internal/mask/` | 遮掉機敏資料 |
 | `internal/host/view/` | 看懂 `devdomain-host` 的狀態、等啟動的結果。從 `devdomain server` 指令搬出來，兩邊共用 |
-| `internal/host/control.go` | 多一個「這個資料夾是哪個專案」的查詢。啟動和停止多收「是誰要求的」 |
+| `internal/host/control.go` | `devdomain-host` 的 API。多一個「這個資料夾是哪個專案」的查詢。啟動和停止多收「是誰要求的」 |
 | `web/src/pages/help.tsx` | 「說明」頁的新段落 |
 
 ## 怎麼測

@@ -4,14 +4,12 @@ package caddyfile
 import (
 	"cmp"
 	"fmt"
-	"net"
-	"net/netip"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"devdomain/internal/config"
+	"devdomain/internal/host/control"
 )
 
 // Env 是跟執行環境有關的值，不屬於使用者的設定。
@@ -85,7 +83,8 @@ func Render(c config.Config, env Env) Output {
 	w := &writer{origins: map[int]Origin{}}
 	w.p("# 這份檔案由 DevDomain 產生。直接改會在下次儲存時被蓋掉。")
 	renderGlobal(w, c.Settings, env)
-	renderSnippets(w, c.Settings, env)
+	renderLogging(w, c.Settings, env)
+	renderNotices(w, env)
 	renderBuiltin(w, env)
 	for _, s := range c.Sites {
 		renderSite(w, s, c.Paused, env)
@@ -180,7 +179,7 @@ func renderLogFile(w *writer, s config.Settings, file string) {
 	w.p("}")
 }
 
-func renderSnippets(w *writer, s config.Settings, env Env) {
+func renderLogging(w *writer, s config.Settings, env Env) {
 	w.p("")
 	w.p("(dd_log) {")
 	w.p("log {")
@@ -195,24 +194,6 @@ func renderSnippets(w *writer, s config.Settings, env Env) {
 	w.p("}")
 	w.p("}")
 	w.p("}")
-	w.p("}")
-
-	w.p("")
-	w.p("(dd_unreachable) {")
-	// 提示頁會一直檢查 server 開了沒，這種請求不寫進連線記錄。
-	w.p("@dd_check header X-DevDomain-Check *")
-	w.p("log_skip @dd_check")
-	w.p("handle_errors 502 503 504 {")
-	w.p("vars dd_listen %s", quote(env.ListenHint))
-	renderPage(w, env, "unreachable", "{err.status_code}", "DevDomain: {vars.dd_target} 沒有回應")
-	w.p("}")
-	w.p("}")
-	w.p("")
-	w.p("(dd_paused) {")
-	w.p("@dd_check header X-DevDomain-Check *")
-	w.p("log_skip @dd_check")
-	w.p("vars dd_scope {args[0]}")
-	renderPage(w, env, "paused", "503", "DevDomain: {host} 暫停中")
 	w.p("}")
 }
 
@@ -315,16 +296,16 @@ func renderBlock(w *writer, s config.Site, scheme string, allPaused bool, env En
 		if r.StripPrefix {
 			w.p("uri strip_prefix %s", quote(r.Path))
 		}
-		renderAction(w, r.Action, s.Options, env)
+		renderAction(w, r.Action, s.Options, env, true)
 		w.p("}")
 	}
 	w.p("handle {")
-	renderAction(w, s.Action, s.Options, env)
+	renderAction(w, s.Action, s.Options, env, false)
 	w.p("}")
 	w.p("}")
 
-	if s.Type == config.TypeProxy || slices.ContainsFunc(s.Rules, func(r config.Rule) bool { return r.Type == config.TypeProxy }) {
-		w.p("import dd_unreachable")
+	if s.Forwards() || slices.ContainsFunc(s.Rules, func(r config.Rule) bool { return r.Forwards() }) {
+		w.p("import dd_errors")
 	}
 }
 
@@ -407,7 +388,8 @@ func renderCORS(w *writer, origins []string) {
 	w.p("}")
 }
 
-func renderAction(w *writer, a config.Action, o config.Options, env Env) {
+// renderAction 寫收到請求之後要做什麼。rule 是路徑規則的，不是整個網域。
+func renderAction(w *writer, a config.Action, o config.Options, env Env, rule bool) {
 	switch a.Type {
 	case config.TypeFiles:
 		root := env.SitesDir
@@ -432,84 +414,9 @@ func renderAction(w *writer, a config.Action, o config.Options, env Env) {
 	case config.TypeRespond:
 		w.p("header Content-Type %s", quote(a.ContentType))
 		w.p("respond %s %d", quote(a.Body), a.Status)
+	case config.TypeProject:
+		renderProject(w, control.To{Project: a.Project, Server: a.Server, Rule: rule}, o, env)
 	default:
 		renderProxy(w, a, o, env)
 	}
-}
-
-func renderProxy(w *writer, a config.Action, o config.Options, env Env) {
-	upstreams, labels := []string{}, []string{}
-	allLocal, public := true, false
-	for _, raw := range a.Targets {
-		t, err := config.ParseTarget(raw)
-		if err != nil {
-			continue // Validate 已經擋掉了，走不到這裡
-		}
-		labels = append(labels, t.String())
-		if t.Local {
-			t.Host = env.HostAddr
-		} else {
-			allLocal = false
-			public = public || isPublicName(t.Host)
-		}
-		upstreams = append(upstreams, a.Scheme+"://"+net.JoinHostPort(t.Host, strconv.Itoa(t.Port)))
-	}
-	w.p("vars dd_target %s", quote(strings.Join(labels, ", ")))
-	w.p("reverse_proxy %s {", strings.Join(upstreams, " "))
-
-	host := o.HostHeader
-	if host == config.HostAuto {
-		if host = config.HostKeep; public {
-			host = config.HostTarget
-		}
-	}
-	switch {
-	case host == config.HostCustom:
-		w.p("header_up Host %s", quote(o.HostHeaderValue))
-	case host == config.HostTarget && allLocal:
-		// 開發 server 認得的是 localhost，不是 container 看到的位址。
-		w.p("header_up Host localhost:{http.reverse_proxy.upstream.port}")
-	case host == config.HostTarget:
-		w.p("header_up Host {upstream_hostport}")
-	default:
-		// 目標是 https 時 Caddy 會自動把 Host 改成目標位址，所以要明確寫出來。
-		w.p("header_up Host {hostport}")
-	}
-
-	if len(upstreams) > 1 {
-		w.p("lb_policy %s", o.Balance)
-		w.p("lb_try_duration 2s")
-		w.p("fail_duration 5s")
-	}
-	if o.StreamCloseDelay != "" {
-		w.p("stream_close_delay %s", o.StreamCloseDelay)
-	}
-
-	verify := o.VerifyTarget == config.VerifyOn || (o.VerifyTarget == config.VerifyAuto && public)
-	skipVerify := a.Scheme == "https" && !verify
-	if o.DialTimeout != "" || o.ResponseTimeout != "" || skipVerify {
-		w.p("transport http {")
-		if o.DialTimeout != "" {
-			w.p("dial_timeout %s", o.DialTimeout)
-		}
-		if o.ResponseTimeout != "" {
-			w.p("response_header_timeout %s", o.ResponseTimeout)
-		}
-		if skipVerify {
-			w.p("tls_insecure_skip_verify")
-			if allLocal {
-				w.p("tls_server_name localhost")
-			}
-		}
-		w.p("}")
-	}
-	w.p("}")
-}
-
-// isPublicName 判斷是不是外部的正式網域。container 名稱和 IP 不算。
-func isPublicName(host string) bool {
-	if _, err := netip.ParseAddr(host); err == nil {
-		return false
-	}
-	return strings.Contains(host, ".")
 }

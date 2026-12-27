@@ -1,4 +1,4 @@
-import type { Action, AppState, Config, Reach, Site } from './types'
+import type { Action, AppState, Site } from './types'
 
 type Ports = Pick<AppState['app'], 'httpPort' | 'httpsPort'>
 
@@ -28,6 +28,8 @@ export function siteUrl(site: Pick<Site, 'domains' | 'options'>, app: Ports, dom
 
 export function describeAction(a: Action): string {
   switch (a.type) {
+    case 'project':
+      return '自動接上的專案'
     case 'files':
       return a.folder ? `sites/${a.folder}` : 'sites'
     case 'redirect':
@@ -39,29 +41,12 @@ export function describeAction(a: Action): string {
   }
 }
 
-export type LineState = 'ok' | 'down' | 'paused' | 'checking'
-
-/** 線的狀態。有多個目標時，只要一個連得到就算正常。 */
-export function lineState(a: Action, paused: boolean, reach: Record<string, Reach>): LineState {
-  if (paused) return 'paused'
-  if (a.type !== 'proxy') return 'ok'
-  const known = a.targets.map((t) => reach[t]).filter(Boolean)
-  if (known.includes('ok')) return 'ok'
-  return known.length === a.targets.length ? 'down' : 'checking'
-}
-
-/** 還有線沒檢查過。畫面要問得勤一點，狀態才會早點出來。 */
-export function hasUnchecked(config: Config, reach: Record<string, Reach>): boolean {
-  if (config.paused) return false
-  return config.sites.some((s) => !s.paused && [s, ...s.rules].some((a) => lineState(a, false, reach) === 'checking'))
-}
-
 export const isLocalTarget = (target: string) => target.startsWith('localhost:')
 
-/** 看連線記錄裡的網域屬於哪一筆，*.shop.localhost 會對到所有子網域。 */
-export function siteOfHost(sites: Site[], host: string): Site | undefined {
-  return (
-    sites.find((s) => s.domains.includes(host)) ??
-    sites.find((s) => s.domains.some((d) => d.startsWith('*.') && host.endsWith(d.slice(1))))
-  )
+const content = ({ rev: _, paused: __, ...rest }: Site) => JSON.stringify(rest)
+
+/** 填到一半時按了開關，草稿也要換成新的版本，不然會當成別的地方改過而存不進去。內容真的被改過的照樣擋下來。 */
+export function keepUp<T extends { site: Site }>(draft: T, before: T, after: T): T {
+  const { rev, paused } = after.site
+  return content(before.site) === content(after.site) ? { ...draft, site: { ...draft.site, rev, paused } } : draft
 }

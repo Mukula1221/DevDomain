@@ -2,6 +2,7 @@ package gate
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"io"
 	"log"
@@ -12,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"devdomain/internal/config"
 	"devdomain/internal/host/registry"
 )
 
@@ -45,6 +47,32 @@ func (g *Gate) Sync() map[int]bool {
 		d.plan.Store(&plan)
 	}
 	return blocked
+}
+
+// Open 看這台電腦的哪些 port 連得到。
+func (g *Gate) Open(ctx context.Context, ports []int) []int {
+	d := net.Dialer{Timeout: time.Second}
+	found := make([]bool, len(ports))
+	var wg sync.WaitGroup
+	for i, port := range ports {
+		wg.Go(func() {
+			for _, addr := range g.local(port).Addrs {
+				if c, err := d.DialContext(ctx, "tcp", addr); err == nil {
+					c.Close()
+					found[i] = true
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
+	out := []int{}
+	for i, port := range ports {
+		if found[i] {
+			out = append(out, port)
+		}
+	}
+	return out
 }
 
 // door 是一個接手的 port。https 和 http 都從同一個 port 進來。
@@ -145,11 +173,11 @@ func (d *door) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// 只轉用瀏覽器打開的網頁。程式呼叫的 API 轉走的話，瀏覽器會當成跨網域擋下來
 	if plan.Redirect != "" && (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.Header.Get("Sec-Fetch-Mode") == "navigate" {
 		w.Header().Set("Cache-Control", "no-store") // 開關關掉之後要馬上恢復
-		http.Redirect(w, r, d.gate.address(plan.Redirect)+r.URL.RequestURI(), http.StatusTemporaryRedirect)
+		http.Redirect(w, r, config.SecureURL(plan.Redirect, d.gate.httpsPort)+r.URL.RequestURI(), http.StatusTemporaryRedirect)
 		return
 	}
 	if len(plan.Target.Addrs) == 0 && plan.Target.Remote == nil {
-		page(w, r, registry.Stopped)
+		page(w, r.Host, registry.Stopped)
 		return
 	}
 	d.gate.forward(w, r, plan.Target, "http://"+r.Host, false)

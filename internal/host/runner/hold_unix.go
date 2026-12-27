@@ -8,8 +8,8 @@ import (
 	"syscall"
 )
 
-// hide 讓 hold 離開目前的終端機，在那裡按 Ctrl+C 才不會影響到它。
-func hide(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} }
+// Hide 讓程式離開目前的終端機，在那裡按 Ctrl+C 才不會影響到它。
+func Hide(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} }
 
 func ownConsole() {}
 
@@ -19,7 +19,7 @@ func Shell(command string) *exec.Cmd { return exec.Command("/bin/sh", "-c", comm
 // Background 執行一行指令，跟目前的終端機分開。
 func Background(command string) *exec.Cmd {
 	cmd := Shell(command)
-	hide(cmd)
+	Hide(cmd)
 	return cmd
 }
 

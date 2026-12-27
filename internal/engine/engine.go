@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,6 +22,7 @@ import (
 	"devdomain/internal/caddyfile"
 	"devdomain/internal/config"
 	"devdomain/internal/fsutil"
+	"devdomain/internal/host/control"
 	"devdomain/internal/hostaddr"
 	"devdomain/internal/versions"
 )
@@ -76,7 +78,11 @@ func Open(o Options) (*Engine, error) {
 	return e, nil
 }
 
-func (e *Engine) LogDir() string        { return filepath.Join(e.DataDir, "devdomain", "logs") }
+func (e *Engine) LogDir() string { return filepath.Join(e.DataDir, "devdomain", "logs") }
+
+// AccessLog 是連線記錄，RuntimeLog 是 Caddy 自己的訊息。
+func (e *Engine) AccessLog() string     { return filepath.Join(e.LogDir(), "access.log") }
+func (e *Engine) RuntimeLog() string    { return filepath.Join(e.LogDir(), "caddy.log") }
 func (e *Engine) CaddyfilePath() string { return filepath.Join(e.DataDir, "devdomain", "Caddyfile") }
 func (e *Engine) RootCertPath() string {
 	return filepath.Join(e.DataDir, "caddy", "pki", "authorities", "local", "root.crt")
@@ -107,6 +113,15 @@ func (e *Engine) HostAddress(s config.Settings) (addr string, detected bool) {
 		return addr, true
 	}
 	return hostaddr.Fallback, false
+}
+
+// Host 是使用者電腦上的 devdomain-host。沒有自動接上的功能時是 nil。
+func (e *Engine) Host(s config.Settings) *control.Client {
+	if e.HostToken == "" {
+		return nil
+	}
+	addr, _ := e.HostAddress(s)
+	return &control.Client{Address: net.JoinHostPort(addr, strconv.Itoa(e.HostPort)), Token: e.HostToken, HTTP: http.DefaultClient}
 }
 
 // RememberHost 記住偵測到的位址。跟原本不一樣時回傳 true，要重新套用設定才會生效。
@@ -353,6 +368,20 @@ func (e *Engine) DeleteSite(ctx context.Context, key string) error {
 	})
 }
 
+// Reorder 調整順序。ids 是新的順序，沒有列到的排在最後。
+func (e *Engine) Reorder(ctx context.Context, ids []string) error {
+	return e.Change(ctx, "調整順序", func(c *config.Config) error {
+		place := func(s config.Site) int {
+			if i := slices.Index(ids, s.ID); i >= 0 {
+				return i
+			}
+			return len(ids)
+		}
+		slices.SortStableFunc(c.Sites, func(a, b config.Site) int { return place(a) - place(b) })
+		return nil
+	})
+}
+
 func (e *Engine) PauseSite(ctx context.Context, key string, paused bool) error {
 	s, err := e.Site(key)
 	if err != nil {
@@ -431,8 +460,45 @@ func originalLabel(label string) string {
 	return label
 }
 
-// Import 換成匯出檔的內容。匯出檔不含密碼和 token，回傳因此先暫停、要重新填的網域。
-func (e *Engine) Import(ctx context.Context, c config.Config) (waiting []string, err error) {
+// Imported 是匯入的結果。
+type Imported struct {
+	Added   int      `json:"added"`
+	Skipped []string `json:"skipped"` // 已經有的網域，沒有動
+	Waiting []string `json:"waiting"` // 匯出檔不含密碼和 token，先暫停等使用者重新填
+}
+
+// Merge 只加進現在沒有的網域，已經有的和整體設定都不動。
+func (e *Engine) Merge(ctx context.Context, c config.Config) (got Imported, err error) {
+	err = e.Change(ctx, "加進匯入的網域", func(current *config.Config) error {
+		waiting := c.Refill(*current)
+		got = Imported{Skipped: []string{}, Waiting: []string{}}
+		for _, s := range c.Sites {
+			if slices.ContainsFunc(s.Domains, func(d string) bool { return current.SiteIndex(d) >= 0 }) {
+				got.Skipped = append(got.Skipped, s.Title())
+				continue
+			}
+			if s.ID == "" || current.SiteIndex(s.ID) >= 0 {
+				s.ID = config.NewID()
+			}
+			s.Rev = 1
+			current.Sites = append(current.Sites, s)
+			got.Added++
+			if slices.Contains(waiting, s.Title()) {
+				got.Waiting = append(got.Waiting, s.Title())
+			}
+		}
+		if got.Added == 0 {
+			return errNothingNew
+		}
+		return nil
+	})
+	return got, err
+}
+
+var errNothingNew = errors.New("裡面的網域都已經有了，沒有可以加進來的")
+
+// Import 整份換成匯出檔的內容。
+func (e *Engine) Import(ctx context.Context, c config.Config) (got Imported, err error) {
 	seen := map[string]bool{}
 	for i := range c.Sites {
 		if id := c.Sites[i].ID; id == "" || seen[id] {
@@ -440,11 +506,12 @@ func (e *Engine) Import(ctx context.Context, c config.Config) (waiting []string,
 		}
 		seen[c.Sites[i].ID] = true
 	}
+	got = Imported{Added: len(c.Sites), Skipped: []string{}}
 	err = e.replace(ctx, "匯入設定", func(current config.Config) config.Config {
-		waiting = c.Refill(current)
+		got.Waiting = c.Refill(current)
 		return c
 	})
-	return waiting, err
+	return got, err
 }
 
 // replace 換掉整份設定。目前的設定檔壞掉時也能用，不然就沒辦法還原了。
@@ -519,43 +586,4 @@ func (e *Engine) Update(ctx context.Context, version string, progress func(done,
 		return err
 	}
 	return nil
-}
-
-// Reach 檢查所有目標連不連得到，回傳「目標 → 結果」。暫停的不檢查。
-func (e *Engine) Reach(ctx context.Context, c config.Config) map[string]string {
-	host, _ := e.HostAddress(c.Settings)
-	var mu sync.Mutex
-	var wg sync.WaitGroup
-	out := map[string]string{}
-	add := func(a config.Action) {
-		if a.Type != config.TypeProxy {
-			return
-		}
-		for _, raw := range a.Targets {
-			t, err := config.ParseTarget(raw)
-			if _, seen := out[t.String()]; err != nil || seen {
-				continue
-			}
-			out[t.String()] = ""
-			wg.Go(func() {
-				state := hostaddr.Check(ctx, t, host)
-				mu.Lock()
-				defer mu.Unlock()
-				out[t.String()] = state
-			})
-		}
-	}
-	mu.Lock()
-	for _, s := range c.Sites {
-		if c.Paused || s.Paused {
-			continue
-		}
-		add(s.Action)
-		for _, r := range s.Rules {
-			add(r.Action)
-		}
-	}
-	mu.Unlock()
-	wg.Wait()
-	return out
 }

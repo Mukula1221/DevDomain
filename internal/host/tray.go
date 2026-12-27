@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"devdomain/internal/host/control"
 	"devdomain/internal/host/registry"
 	"devdomain/internal/host/runner"
 	"devdomain/internal/host/tray"
@@ -22,8 +23,8 @@ import (
 // corner 接上右下角的圖示和清單上的動作。跟指令一樣透過 API 做事，規則才會一致。
 type corner struct {
 	ctx    context.Context
-	o      Options
-	client *Client
+	o      control.Options
+	client *control.Client
 	icon   interface {
 		Notify(title, text string, click func())
 		Ask(title, text string) bool
@@ -35,8 +36,8 @@ type corner struct {
 }
 
 // showIcon 在右下角放圖示。放不上去也不影響其他功能。
-func showIcon(ctx context.Context, o Options) *corner {
-	c := &corner{ctx: ctx, o: o, client: NewClient(o), browse: tray.Open}
+func showIcon(ctx context.Context, o control.Options) *corner {
+	c := &corner{ctx: ctx, o: o, client: control.Local(o), browse: tray.Open}
 	icon := tray.New("DevDomain", c.items, c.primary)
 	c.icon = icon
 	if o.Only != "" { // 整體測試時不放，才不會在使用者的右下角閃來閃去
@@ -57,7 +58,7 @@ func (c *corner) watch(ended <-chan struct{}) {
 			return
 		case <-ended:
 		}
-		s, err := c.client.State()
+		s, err := c.client.State(c.ctx)
 		if err != nil {
 			continue
 		}
@@ -89,13 +90,13 @@ func (c *corner) look() func() {
 
 func (c *corner) how(p registry.ProjectState, f registry.Failure) string {
 	if c.o.UIPort == 0 {
-		return "看原因：" + logsCommand(p, f)
+		return "看原因：" + view.LogsCommand(p, f)
 	}
 	return "點這裡看原因。"
 }
 
 func (c *corner) items() []tray.Item {
-	s, err := c.client.State()
+	s, err := c.client.State(c.ctx)
 	if err != nil || c.closing.Load() || c.ctx.Err() != nil {
 		return []tray.Item{{Text: "正在關掉"}}
 	}
@@ -139,12 +140,12 @@ func (c *corner) start(p registry.ProjectState) {
 		}
 	}
 	var got view.StartAnswer
-	if err := c.client.send("POST", "start", map[string]any{"project": p.ID, "copy": p.Now}, &got); err != nil {
+	if err := c.client.Call(c.ctx, "POST", "start", map[string]any{"project": p.ID, "copy": p.Now}, &got); err != nil {
 		failed(err.Error())
 		return
 	}
 	ready := false
-	last, failures, err := view.Follow(c.client.State, p.ID, p.Now, got.Started, func(_ registry.ProjectState, _, state string) { ready = ready || state == "running" })
+	last, failures, err := view.Follow(func() (view.State, error) { return c.client.State(c.ctx) }, p.ID, p.Now, got.Started, func(_ registry.ProjectState, _, state string) { ready = ready || state == "running" })
 	switch {
 	case err != nil:
 		failed(err.Error())
@@ -152,7 +153,7 @@ func (c *corner) start(p registry.ProjectState) {
 		failed(c.reason(last, failures))
 	case ready:
 		_, at, _ := inUse(last)
-		address := State{HTTPSPort: c.o.HTTPSPort}.Address(last, last.Now, at)
+		address := view.State{HTTPSPort: c.o.HTTPSPort}.Address(last, last.Now, at)
 		c.icon.Notify(p.Name+" 好了", "點這裡打開 "+address, func() { c.open(address) })
 	}
 }
@@ -176,14 +177,14 @@ func (c *corner) quit() {
 	}
 	defer c.asking.Store(false)
 	text := "要關掉 DevDomain 嗎？\n\n全部的網域都會打不開。"
-	if s, err := c.client.State(); err == nil && s.Ours() > 0 {
+	if s, err := c.client.State(c.ctx); err == nil && s.Ours() > 0 {
 		text += fmt.Sprintf("從 DevDomain 啟動的 %d 個 server 也會停掉。", s.Ours())
 	}
 	if !c.icon.Ask("DevDomain", text+"\n要再用的時候，執行 devdomain up。") {
 		return
 	}
 	c.closing.Store(true)
-	cmd := runner.Background(quote(filepath.Join(filepath.Dir(c.o.Dir), "devdomain.cmd")) + " down")
+	cmd := runner.Background(runner.Quote(filepath.Join(filepath.Dir(c.o.Dir), "devdomain.cmd")) + " down")
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 	err := cmd.Run()
 	if c.ctx.Err() != nil {
@@ -203,7 +204,7 @@ type actions struct {
 }
 
 // menuOf 從專案的狀態決定清單上有哪些項目。
-func menuOf(s State, do actions) []tray.Item {
+func menuOf(s view.State, do actions) []tray.Item {
 	var active, idle, out []tray.Item
 	for _, p := range s.Projects {
 		if p.Off {

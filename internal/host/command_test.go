@@ -4,12 +4,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"runtime"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"devdomain/internal/host/command"
+	"devdomain/internal/host/control"
 	"devdomain/internal/host/registry"
 	"devdomain/internal/host/scan"
 )
@@ -84,6 +84,18 @@ func TestStopCommand(t *testing.T) {
 	k.want(1, []string{"server", "restart", "shop"}, "沒有在跑")
 }
 
+func TestStopAll(t *testing.T) {
+	k, main, _ := remembered(t)
+	k.want(0, []string{"server", "stop", "--all"}, "沒有從 DevDomain 啟動的")
+	own := launch(t, "http", filepath.Join(main, "api"), "own")
+	k.until("自己開的出現", 5*time.Second, func() bool { return k.states() == "main/api=running" })
+	k.want(0, []string{"server", "start", "shop"})
+	k.want(0, []string{"server", "stop", "--all"}, "已停掉 1 個")
+	if _, alive := scan.Started(own.pid); !alive || k.states() != "main/api=running" {
+		t.Errorf("自己開的不能停，剩下 %s", k.states())
+	}
+}
+
 func TestLogsCommand(t *testing.T) {
 	k, _, _ := remembered(t)
 	k.want(0, []string{"server", "logs", "shop"}, "還沒有 log")
@@ -125,7 +137,7 @@ func TestRunCommand(t *testing.T) {
 	t.Chdir(filepath.Join(main, "web"))
 	var failed strings.Builder
 	done := make(chan int, 1)
-	go func() { done <- RunHere([]string{os.Args[0]}, k.o, &failed) }()
+	go func() { done <- command.RunHere([]string{os.Args[0]}, k.o, &failed) }()
 	k.until("接上專案", 10*time.Second, func() bool { return k.get("shop.localhost", "/") == "terminal /" && k.usual(usual) == "terminal /" })
 	if err := scan.Kill(k.pid("web")); err != nil {
 		t.Fatal(err)
@@ -143,7 +155,7 @@ func TestRunCommand(t *testing.T) {
 	t.Chdir(filepath.Join(branch, "web"))
 	run := func(args ...string) (int, string) {
 		var failed strings.Builder
-		return RunHere(args, k.o, &failed), failed.String()
+		return command.RunHere(args, k.o, &failed), failed.String()
 	}
 	if code, text := run("exit 7"); code != 7 || !strings.Contains(text, "https://shop-fix-cart.localhost") {
 		t.Errorf("結束代碼要跟指令一樣，得到 %d %q", code, text)
@@ -156,35 +168,9 @@ func TestRunCommand(t *testing.T) {
 	}
 	if code, text := (func() (int, string) {
 		var failed strings.Builder
-		return RunHere([]string{"exit 0"}, Options{Dir: t.TempDir(), Port: freePort(t)}, &failed), failed.String()
+		return command.RunHere([]string{"exit 0"}, control.Options{Dir: t.TempDir(), Port: freePort(t)}, &failed), failed.String()
 	})(); code != 1 || !strings.Contains(text, "devdomain up") {
 		t.Errorf("devdomain-host 沒開時得到 %d %q", code, text)
-	}
-}
-
-func TestCommandLine(t *testing.T) {
-	cases := map[string][]string{
-		"npm run dev -- --turbo":    {"npm", "run", "dev", "--", "--turbo"},
-		"npm run dev -- --host a&b": {"npm run dev -- --host a&b"}, // 只有一個時，當成整行指令
-	}
-	if runtime.GOOS == "windows" {
-		cases[`node "my app.js" "a&b"`] = []string{"node", "my app.js", "a&b"}
-		cases[`node "say \"hi\""`] = []string{"node", `say "hi"`}
-	} else {
-		cases[`node 'my app.js' 'a&b'`] = []string{"node", "my app.js", "a&b"}
-		cases[`node 'it'\''s'`] = []string{"node", "it's"}
-	}
-	for want, args := range cases {
-		if got := commandLine(args); got != want {
-			t.Errorf("%q 得到 %s，要的是 %s", args, got, want)
-		}
-	}
-	file := filepath.Join(t.TempDir(), "my server"+strconv.Itoa(1))
-	if err := os.WriteFile(file, nil, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if got := commandLine([]string{file}); got == file || !strings.Contains(got, file) {
-		t.Errorf("路徑有空白的執行檔要加引號，得到 %s", got)
 	}
 }
 

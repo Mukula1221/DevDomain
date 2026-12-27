@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"devdomain/internal/host/command"
 	"devdomain/internal/host/scan"
 )
 
@@ -20,7 +21,7 @@ func TestRunStopped(t *testing.T) {
 	t.Setenv("HOST_LABEL", "terminal")
 	t.Chdir(filepath.Join(main, "web"))
 	done := make(chan int, 1)
-	go func() { done <- RunHere([]string{os.Args[0]}, k.o, &strings.Builder{}) }()
+	go func() { done <- command.RunHere([]string{os.Args[0]}, k.o, &strings.Builder{}) }()
 	k.until("接上專案", 10*time.Second, func() bool { return k.get("shop.localhost", "/") == "terminal /" })
 	pid := k.pid("web")
 	if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {

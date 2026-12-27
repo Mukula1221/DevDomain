@@ -1,6 +1,7 @@
 package host
 
 import (
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"net"
@@ -16,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"devdomain/internal/host/control"
 	"devdomain/internal/host/registry"
 	"devdomain/internal/host/scan"
 )
@@ -62,7 +64,7 @@ func remembered(t *testing.T) (k *kit, main, branch string) {
 
 func (k *kit) send(method, path string, body any) {
 	k.t.Helper()
-	if err := NewClient(k.o).send(method, path, body, nil); err != nil {
+	if err := control.Local(k.o).Call(k.t.Context(), method, path, body, nil); err != nil {
 		k.t.Fatalf("%s %s：%v", method, path, err)
 	}
 }
@@ -117,19 +119,19 @@ func TestLaunch(t *testing.T) {
 	if a, b := k.usual(p.Servers[0].Port), k.usual(p.Servers[1].Port); a != "web /" || b != "api /" {
 		t.Errorf("平常的 port 接到 %q 和 %q", a, b)
 	}
-	if err := NewClient(k.o).send("POST", "start", map[string]any{"project": p.ID, "copy": "main"}, nil); err == nil {
+	if err := control.Local(k.o).Call(t.Context(), "POST", "start", map[string]any{"project": p.ID, "copy": "main"}, nil); err == nil {
 		t.Error("都在跑了還能啟動")
 	}
 
-	var log logAnswer
-	if err := NewClient(k.o).send("GET", "log?project="+p.ID+"&server=web&copy=main", nil, &log); err != nil {
+	var log control.Log
+	if err := control.Local(k.o).Call(t.Context(), "GET", "log?project="+p.ID+"&server=web&copy=main", nil, &log); err != nil {
 		t.Fatal(err)
 	}
 	if len(log.Runs) != 1 || !log.Runs[0].Active || log.Runs[0].Copy != "main" || log.Runs[0].Title != "主資料夾" || log.Run != log.Runs[0].ID || !strings.Contains(log.Text, "執行 ") || log.Next == 0 {
 		t.Errorf("log 不對：%+v", log)
 	}
-	var more logAnswer
-	if err := NewClient(k.o).send("GET", fmt.Sprintf("log?project=%s&server=web&run=%s&after=%d", p.ID, log.Run, log.Next), nil, &more); err != nil || more.Text != "" || more.From != log.Next {
+	var more control.Log
+	if err := control.Local(k.o).Call(t.Context(), "GET", fmt.Sprintf("log?project=%s&server=web&run=%s&after=%d", p.ID, log.Run, log.Next), nil, &more); err != nil || more.Text != "" || more.From != log.Next {
 		t.Errorf("接著讀不能重複給：%+v %v", more, err)
 	}
 
@@ -147,10 +149,10 @@ func TestLaunch(t *testing.T) {
 	if f := k.shop().Failures; len(f) != 0 {
 		t.Errorf("自己停的不能算失敗：%+v", f)
 	}
-	if err := NewClient(k.o).send("POST", "restart", map[string]any{"project": p.ID, "copy": "main"}, nil); err == nil {
+	if err := control.Local(k.o).Call(t.Context(), "POST", "restart", map[string]any{"project": p.ID, "copy": "main"}, nil); err == nil {
 		t.Error("沒有在跑的不能重新啟動")
 	}
-	if err := NewClient(k.o).send("GET", "log?project="+p.ID+"&server=web&copy=main", nil, &log); err != nil || len(log.Runs) != 2 || log.Runs[0].Active {
+	if err := control.Local(k.o).Call(t.Context(), "GET", "log?project="+p.ID+"&server=web&copy=main", nil, &log); err != nil || len(log.Runs) != 2 || log.Runs[0].Active {
 		t.Errorf("停掉之後 log 還要在：%+v %v", log.Runs, err)
 	}
 	k.send("DELETE", "project/"+p.ID, nil)
@@ -295,9 +297,9 @@ func TestQuitStopsServers(t *testing.T) {
 func TestAttach(t *testing.T) {
 	k, main, _ := remembered(t)
 	usual := k.shop().Servers[0].Port
-	attach := func(pid int, folder, as string, port int) (attached, error) {
-		var out attached
-		err := NewClient(k.o).send("POST", "attach", map[string]any{"pid": pid, "folder": folder, "project": as, "port": port}, &out)
+	attach := func(pid int, folder, as string, port int) (control.Attached, error) {
+		var out control.Attached
+		err := control.Local(k.o).Call(t.Context(), "POST", "attach", map[string]any{"pid": pid, "folder": folder, "project": as, "port": port}, &out)
 		return out, err
 	}
 	got, err := attach(os.Getpid(), filepath.Join(main, "web"), "", 0)
@@ -439,6 +441,47 @@ func TestLaunchTogether(t *testing.T) {
 	}
 }
 
+// 第一次編譯常常要幾十秒，等的人要看得出有沒有在動。
+func TestLatestLine(t *testing.T) {
+	k, _, _ := remembered(t)
+	slow := "echo compiling&& sleep 30"
+	if runtime.GOOS == "windows" {
+		slow = "echo compiling&& ping -n 30 127.0.0.1 >nul"
+	}
+	k.edit(func(p *registry.Project) { p.Servers[0].Command = slow })
+	k.send("POST", "start", map[string]any{"project": k.shop().ID, "copy": "main"})
+	line := func(server int) string { return k.shop().Copies[0].Servers[server].Line }
+	k.until("最新一行", 10*time.Second, func() bool { return line(0) == "compiling" })
+	k.until("後端開好", 10*time.Second, func() bool { return strings.Contains(k.states(), "main/api=running*") })
+	if got := line(1); got != "" {
+		t.Errorf("開好了就不用再顯示，得到 %q", got)
+	}
+	k.send("POST", "stop", map[string]any{"all": true})
+	if got := k.states(); got != "" {
+		t.Errorf("要全部停掉，還有 %s", got)
+	}
+}
+
+// 只打得開清單上的專案，位置不能由對方給。
+func TestOpenFolder(t *testing.T) {
+	k, _, branch := remembered(t)
+	id := k.shop().ID
+	open := func(project, copy string) error {
+		return control.Local(k.o).Call(t.Context(), "POST", "open", map[string]string{"project": project, "copy": copy}, nil)
+	}
+	if err := errors.Join(open(id, "main"), open(id, "fix-cart")); err != nil {
+		t.Error(err)
+	}
+	if err := os.RemoveAll(branch); err != nil {
+		t.Fatal(err)
+	}
+	for project, copy := range map[string]string{id: "fix-cart", "nope": "main"} {
+		if err := open(project, copy); err == nil || !strings.Contains(err.Error(), "找不到") {
+			t.Errorf("%s 的 %s 得到 %v", project, copy, err)
+		}
+	}
+}
+
 // server 突然多了或不見了，看 log 就知道是不是 AI 做的。
 func TestBy(t *testing.T) {
 	k, main, branch := remembered(t)
@@ -446,8 +489,8 @@ func TestBy(t *testing.T) {
 	web := map[string]any{"project": id, "copy": "main", "servers": []string{"web"}, "by": "claude-code"}
 	lines := func() []string {
 		k.t.Helper()
-		var log logAnswer
-		if err := NewClient(k.o).send("GET", "log?project="+id+"&server=web&copy=main", nil, &log); err != nil {
+		var log control.Log
+		if err := control.Local(k.o).Call(t.Context(), "GET", "log?project="+id+"&server=web&copy=main", nil, &log); err != nil {
 			t.Fatal(err)
 		}
 		return strings.Split(strings.TrimSpace(log.Text), "\n")
@@ -477,11 +520,11 @@ func TestBy(t *testing.T) {
 
 	for folder, want := range map[string]string{filepath.Join(main, "web"): "main", branch: "fix-cart"} {
 		var got struct{ Project, Copy string }
-		if err := NewClient(k.o).send("POST", "locate", map[string]string{"folder": folder}, &got); err != nil || got.Project != id || got.Copy != want {
+		if err := control.Local(k.o).Call(t.Context(), "POST", "locate", map[string]string{"folder": folder}, &got); err != nil || got.Project != id || got.Copy != want {
 			t.Errorf("%s 得到 %+v %v", folder, got, err)
 		}
 	}
-	if err := NewClient(k.o).send("POST", "locate", map[string]string{"folder": "web"}, nil); err == nil || !strings.Contains(err.Error(), "完整路徑") {
+	if err := control.Local(k.o).Call(t.Context(), "POST", "locate", map[string]string{"folder": "web"}, nil); err == nil || !strings.Contains(err.Error(), "完整路徑") {
 		t.Errorf("得到 %v", err)
 	}
 }
@@ -495,7 +538,7 @@ func TestStartAtOnce(t *testing.T) {
 		var done atomic.Int32
 		for range 6 {
 			wait.Go(func() {
-				err := NewClient(k.o).send("POST", action, body, nil)
+				err := control.Local(k.o).Call(t.Context(), "POST", action, body, nil)
 				if err == nil {
 					done.Add(1)
 				} else if !strings.Contains(err.Error(), "都在跑了") {
@@ -520,7 +563,7 @@ func TestAdvice(t *testing.T) {
 	id := k.shop().ID
 	refused := func(action string, body map[string]any) string {
 		t.Helper()
-		err := NewClient(k.o).send("POST", action, body, nil)
+		err := control.Local(k.o).Call(t.Context(), "POST", action, body, nil)
 		if err == nil {
 			t.Fatalf("%s %v 應該做不到", action, body)
 		}
@@ -544,32 +587,5 @@ func TestAdvice(t *testing.T) {
 	}
 	if got := refused("start", web("")); !strings.Contains(got, "按「編輯」填啟動指令") || strings.Contains(got, "run npm") {
 		t.Errorf("使用者自己按的，跟原本一樣，得到 %s", got)
-	}
-}
-
-func TestOwnCommand(t *testing.T) {
-	name := "devdomain.sh"
-	if runtime.GOOS == "windows" {
-		name = "devdomain.cmd"
-	}
-	for _, folder := range []string{"DevDomain", "Dev Domain"} {
-		home := filepath.Join(t.TempDir(), folder)
-		o := Options{Dir: filepath.Join(home, "host")}
-		if got := o.command(); got != "devdomain" {
-			t.Errorf("找不到檔案時用裝好的指令，得到 %s", got)
-		}
-		if err := os.MkdirAll(o.Dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(home, name), nil, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		want := filepath.ToSlash(filepath.Join(home, name)) // Git Bash 會吃掉反斜線
-		if strings.Contains(want, " ") {
-			want = `"` + want + `"`
-		}
-		if got := o.command(); got != want {
-			t.Errorf("得到 %s，要的是 %s", got, want)
-		}
 	}
 }

@@ -1,6 +1,11 @@
 package config
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
 	"slices"
 	"strings"
 
@@ -56,11 +61,14 @@ func (c Config) twin(s Site) int {
 	return -1
 }
 
-// sendsTo 是請求會送到哪裡：目標、路徑規則的目標，還有自訂指令。
+// sendsTo 是請求會送到哪裡：目標或專案、路徑規則的，還有自訂指令。
 func (s Site) sendsTo() string {
-	out := []string{s.Options.Custom, s.Scheme, strings.Join(s.Targets, " ")}
+	out := []string{s.Options.Custom}
+	add := func(a Action) { out = append(out, a.Type, a.Scheme, strings.Join(a.Targets, " "), a.Project, a.Server) }
+	add(s.Action)
 	for _, r := range s.Rules {
-		out = append(out, r.Path, r.Scheme, strings.Join(r.Targets, " "))
+		out = append(out, r.Path)
+		add(r.Action)
 	}
 	return strings.Join(out, "\n")
 }
@@ -99,4 +107,28 @@ func (o *Options) refill(from Options) {
 			}
 		}
 	}
+}
+
+// Decode 讀匯出檔。隨便一個 JSON 檔都會被讀成空的設定，所以要先確認是不是 DevDomain 匯出的。
+func Decode(r io.Reader) (Config, error) {
+	b, err := io.ReadAll(r)
+	if err != nil {
+		return Config{}, err
+	}
+	b = bytes.TrimPrefix(b, []byte("\xef\xbb\xbf")) // 記事本和舊版 PowerShell 會在開頭加上 BOM
+	var shape struct {
+		Schema int             `json:"schema"`
+		Sites  json.RawMessage `json:"sites"`
+	}
+	if err := json.Unmarshal(b, &shape); err != nil || shape.Schema < 1 || shape.Sites == nil {
+		return Config{}, errors.New("這不是 DevDomain 匯出的設定檔")
+	}
+	if shape.Schema > SchemaVersion {
+		return Config{}, errors.New("這份設定檔是比較新的 DevDomain 匯出的，請先更新 DevDomain")
+	}
+	var c Config
+	if err := json.Unmarshal(b, &c); err != nil {
+		return Config{}, fmt.Errorf("設定檔的內容不對：%w", err)
+	}
+	return c, nil
 }

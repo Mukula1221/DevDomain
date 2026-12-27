@@ -49,8 +49,8 @@ func dotnetProjects(folder string) (out []string) {
 	return out
 }
 
-// upward 從 folder 往上找到 root，找到就停。
-func upward(folder, root string, found func(dir string) bool) (string, bool) {
+// Upward 從 folder 往上找到 root，找到就停。root 是空白就找到最上層。
+func Upward(folder, root string, found func(dir string) bool) (string, bool) {
 	for dir := folder; ; dir = filepath.Dir(dir) {
 		if found(dir) {
 			return dir, true
@@ -75,7 +75,7 @@ var lockfiles = []struct{ file, tool string }{
 // packageManager 看最近的 lockfile 決定用哪一套工具。where 是 lockfile 的資料夾，沒有 lockfile 就是 folder。
 func packageManager(folder, root string) (tool, where string) {
 	tool = "npm"
-	where, ok := upward(folder, root, func(dir string) bool {
+	where, ok := Upward(folder, root, func(dir string) bool {
 		for _, x := range lockfiles {
 			if exists(dir, x.file) {
 				tool = x.tool
@@ -96,7 +96,7 @@ func NotInstalled(folder, root, command string) string {
 	if !ok || len(p.Dependencies)+len(p.DevDependencies) == 0 || !slices.Contains([]string{"npm", "npx", "pnpm", "yarn", "bun", "bunx", "node"}, program(command)) {
 		return ""
 	}
-	if _, ok := upward(folder, root, func(dir string) bool { return exists(dir, "node_modules", ".pnp.cjs", ".pnp.js") }); ok {
+	if _, ok := Upward(folder, root, func(dir string) bool { return exists(dir, "node_modules", ".pnp.cjs", ".pnp.js") }); ok {
 		return ""
 	}
 	tool, where := packageManager(folder, root)

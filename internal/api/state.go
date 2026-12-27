@@ -1,0 +1,114 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"sync"
+	"time"
+
+	"devdomain/internal/caddyfile"
+	"devdomain/internal/config"
+	"devdomain/internal/engine"
+	"devdomain/internal/hostaddr"
+	"devdomain/internal/reply"
+	"devdomain/internal/supervisor"
+	"devdomain/internal/versions"
+)
+
+type stateBody struct {
+	App      appInfo           `json:"app"`
+	Service  supervisor.Status `json:"service"`
+	Caddy    versions.Status   `json:"caddy"`
+	Update   *updateState      `json:"update"`
+	Cert     *engine.CertInfo  `json:"cert"`
+	Config   *config.Config    `json:"config"`
+	Reach    map[string]string `json:"reach"`
+	Error    *reply.Error      `json:"error"` // 設定檔讀不出來時才有
+	Defaults defaults          `json:"defaults"`
+	Host     hostView          `json:"host"`
+	Prefs    Preferences       `json:"preferences"`
+}
+
+type appInfo struct {
+	Version      string `json:"version"`
+	HTTPPort     int    `json:"httpPort"`
+	HTTPSPort    int    `json:"httpsPort"`
+	UIPort       int    `json:"uiPort"`
+	HostAddress  string `json:"hostAddress"`
+	HostDetected bool   `json:"hostDetected"`
+	ListenHint   string `json:"listenHint"`
+	TrustURL     string `json:"trustUrl"`
+}
+
+// defaults 讓畫面的「還原預設值」和新增表單，跟後端用同一份預設值。
+type defaults struct {
+	Site     config.Site     `json:"site"`
+	Settings config.Settings `json:"settings"`
+}
+
+func (s *Server) getState(w http.ResponseWriter, r *http.Request) error {
+	body := stateBody{
+		Service: s.Supervisor.Status(), Caddy: s.Engine.Versions.Status(), Update: s.update.get(),
+		App:      appInfo{Version: s.Version, HTTPPort: s.Engine.HTTPPort, HTTPSPort: s.Engine.HTTPSPort, UIPort: s.Engine.UIPort, TrustURL: s.trustURL()},
+		Defaults: defaults{config.NewSite(), config.DefaultSettings()},
+		Reach:    map[string]string{}, Prefs: s.preferences(),
+	}
+	if info, err := s.Engine.CertInfo(); err == nil {
+		body.Cert = &info
+	}
+	c, err := s.Engine.Store.Load()
+	if err != nil {
+		body.Error = &reply.Error{Code: "failed", Message: err.Error()}
+		if errors.Is(err, config.ErrBroken) {
+			body.Error.Code = "broken"
+		}
+	} else {
+		body.Config = &c
+		body.App.HostAddress, body.App.HostDetected = s.Engine.HostAddress(c.Settings)
+		body.App.ListenHint = hostaddr.ListenHint(body.App.HostDetected)
+		body.Reach = s.reach.get(s.Engine, c)
+		body.Host = s.hostState(r.Context(), c.Settings)
+	}
+	reply.JSON(w, http.StatusOK, body)
+	return nil
+}
+
+func (s *Server) trustURL() string {
+	return config.SecureURL(config.ReservedDomain, s.Engine.HTTPSPort) + caddyfile.TrustPath
+}
+
+// reachCache 先回上次的結果，背景再重新檢查。目標沒回應時要等逾時，不能讓畫面跟著卡住。
+type reachCache struct {
+	mu      sync.Mutex
+	at      time.Time
+	busy    bool
+	results map[string]string
+}
+
+const reachTTL = 4 * time.Second
+
+func (r *reachCache) get(e *engine.Engine, c config.Config) map[string]string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.busy && time.Since(r.at) > reachTTL {
+		r.busy = true
+		go func() {
+			found := e.Reach(context.Background(), c)
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			r.results, r.at, r.busy = found, time.Now(), false
+		}()
+	}
+	if r.results == nil {
+		return map[string]string{}
+	}
+	return r.results
+}
+
+// expire 讓下一次查詢重新檢查，用在改了網域之後。
+func (r *reachCache) expire() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.at = time.Time{}
+}

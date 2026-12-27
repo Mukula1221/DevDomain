@@ -2,6 +2,7 @@
 package gate
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -11,11 +12,14 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"devdomain/internal/config"
+	"devdomain/internal/host/control"
 	"devdomain/internal/host/registry"
 )
 
@@ -25,6 +29,7 @@ const PageHeader = "X-DevDomain-Page"
 type Gate struct {
 	registry  *registry.Registry
 	httpsPort int
+	hosts     []string // 自己新增的網域接到這台電腦時，依序試這幾個位址
 	proxy     *httputil.ReverseProxy
 	transport *http.Transport
 	distant   *http.Transport // 連到別台主機
@@ -37,8 +42,15 @@ type Gate struct {
 	closed bool
 }
 
-func New(r *registry.Registry, httpsPort int) *Gate {
-	g := &Gate{registry: r, httpsPort: httpsPort, doors: map[int]*door{}, distant: distantTransport(false), trusting: distantTransport(true)}
+// New 的 listen 是 devdomain-host 開在哪些位址。直接在 Linux 上裝 Docker 時會有橋接網路的位址，有些 server 只開在那裡。
+func New(r *registry.Registry, httpsPort int, listen ...string) *Gate {
+	hosts := []string{"127.0.0.1", "::1"} // 有些工具只開在 ::1
+	for _, h := range listen {
+		if !slices.Contains(hosts, h) {
+			hosts = append(hosts, h)
+		}
+	}
+	g := &Gate{registry: r, httpsPort: httpsPort, hosts: hosts, doors: map[int]*door{}, distant: distantTransport(false), trusting: distantTransport(true)}
 	g.transport = &http.Transport{
 		DialContext: g.dial, DisableCompression: true, MaxIdleConnsPerHost: 64, IdleConnTimeout: 90 * time.Second,
 		TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // 對方是這台電腦上的開發 server，憑證通常是自己簽的
@@ -54,12 +66,21 @@ func New(r *registry.Registry, httpsPort int) *Gate {
 	return g
 }
 
+// local 是這台電腦上的某個 port。
+func (g *Gate) local(port int) (t registry.Target) {
+	for _, h := range g.hosts {
+		t.Addrs = append(t.Addrs, net.JoinHostPort(h, strconv.Itoa(port)))
+	}
+	return t
+}
+
 // trip 是一個請求要怎麼轉送。
 type trip struct {
 	target registry.Target
 	origin string // 跨網域時，頁面真正的來源
 	usual  string // 頁面平常的網址，後端認得的是這個
 	inject bool
+	port   int // 自己新增的網域直接接到這台電腦的 port，只負責轉送
 }
 
 type tripKey struct{}
@@ -68,43 +89,75 @@ func tripOf(ctx context.Context) *trip { return ctx.Value(tripKey{}).(*trip) }
 
 // ServeHTTP 處理從 Caddy 來的請求。
 func (g *Gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if to := r.Header.Get(control.ToHeader); to != "" { // 沒有帶 token 的，進來之前就拿掉了
+		r.Header.Del(control.ToHeader)
+		g.serveTo(w, r, to)
+		return
+	}
 	if r.URL.Path == ConnectPath {
-		g.serveConnect(w, r)
+		g.serveConnect(w, r.Host)
 		return
 	}
 	route := g.registry.Route(r.Host)
 	if route.Kind == registry.Missing {
 		var list []string
 		for _, domain := range g.registry.Domains() {
-			list = append(list, g.address(domain))
+			list = append(list, config.SecureURL(domain, g.httpsPort))
 		}
 		w.Header().Set(DetailHeader, strings.Join(list, " "))
 	}
 	if route.Kind != registry.Found {
-		page(w, r, route.Kind)
+		page(w, r.Host, route.Kind)
 		return
 	}
 	g.forward(w, r, route.Target, "https://"+r.Host, true)
 }
 
-// address 是網域的網址。https 不是開在 443 時要帶 port。
-func (g *Gate) address(domain string) string {
-	if g.httpsPort != 443 {
-		domain += ":" + strconv.Itoa(g.httpsPort)
+// serveTo 處理自己新增的網域。要接到哪裡是 Caddy 說的，不是照網域找。
+func (g *Gate) serveTo(w http.ResponseWriter, r *http.Request, text string) {
+	to, ok := control.ParseTo(text)
+	if !ok {
+		page(w, r.Host, registry.Missing)
+		return
 	}
-	return "https://" + domain
+	if to.Project == "" { // 這種網域的 CORS 是使用者自己設定的，內容不能動
+		g.send(w, r, &trip{target: g.local(to.Port), port: to.Port})
+		return
+	}
+	// Host 可能改成目標位址了，使用者打開的是哪個網域要看這裡
+	host, scheme := cmp.Or(r.Header.Get("X-Forwarded-Host"), r.Host), cmp.Or(r.Header.Get("X-Forwarded-Proto"), "https")
+	if !to.Rule { // 路徑規則接到後端時，頁面還是前端的
+		g.registry.Link(host, to.Project, to.Server)
+	}
+	route := g.registry.RouteTo(to.Project, to.Server)
+	switch {
+	case r.URL.Path == ConnectPath:
+		g.serveConnect(w, host)
+	case route.Kind != registry.Found:
+		page(w, host, route.Kind)
+	default:
+		if r.Host == "localhost" && len(route.Target.Addrs) > 0 { // 使用者選了「改成目標位址」，Caddy 不知道現在開在哪個 port
+			_, port, _ := net.SplitHostPort(route.Target.Addrs[0])
+			r.Host = "localhost:" + port
+		}
+		g.forward(w, r, route.Target, scheme+"://"+host, scheme == "https")
+	}
 }
 
 // forward 轉給 target。self 是這個請求自己的來源，用來分辨是不是跨網域。
 func (g *Gate) forward(w http.ResponseWriter, r *http.Request, target registry.Target, self string, secure bool) {
 	t := &trip{target: target, inject: secure && isPage(r)}
-	if origin := r.Header.Get("Origin"); !strings.EqualFold(origin, self) && isLocalOrigin(origin) {
+	if origin := r.Header.Get("Origin"); !strings.EqualFold(origin, self) && g.isLocalOrigin(origin) {
 		if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
 			preflight(w, r, origin)
 			return
 		}
 		t.origin, t.usual = origin, g.registry.Origin(origin)
 	}
+	g.send(w, r, t)
+}
+
+func (g *Gate) send(w http.ResponseWriter, r *http.Request, t *trip) {
 	g.proxy.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), tripKey{}, t)))
 }
 
@@ -167,25 +220,30 @@ func (g *Gate) fail(w http.ResponseWriter, r *http.Request, err error) {
 	if r.Context().Err() != nil {
 		return // 瀏覽器已經斷線了
 	}
-	if remote := tripOf(r.Context()).target.Remote; remote != nil {
+	t := tripOf(r.Context())
+	if t.port != 0 {
+		notice(w, "unreachable", http.StatusBadGateway, fmt.Sprintf("localhost:%d 沒有回應", t.port))
+		return
+	}
+	if remote := t.target.Remote; remote != nil {
 		reason := whyNot(remote.Host, err)
 		w.Header().Set(DetailHeader, reason)
 		notice(w, "away", http.StatusBadGateway, reason)
 		return
 	}
-	page(w, r, registry.Stopped)
+	page(w, cmp.Or(r.Header.Get("X-Forwarded-Host"), r.Host), registry.Stopped)
 }
 
-// page 說明為什麼沒有內容。經過 Caddy 時會換成好看的提示頁。
-func page(w http.ResponseWriter, r *http.Request, kind registry.Kind) {
-	name, status, text := "missing", http.StatusNotFound, "沒有 "+r.Host+" 這個網域"
+// page 說明為什麼沒有內容。host 是使用者打開的網域。用瀏覽器看的時候，Caddy 會換成好看的提示頁。
+func page(w http.ResponseWriter, host string, kind registry.Kind) {
+	name, status, text := "missing", http.StatusNotFound, "沒有 "+host+" 這個網域"
 	switch kind {
 	case registry.Stopped:
-		name, status, text = "stopped", http.StatusBadGateway, r.Host+" 沒有在跑"
+		name, status, text = "stopped", http.StatusBadGateway, host+" 沒有在跑"
 	case registry.Off:
-		name, status, text = "off", http.StatusServiceUnavailable, r.Host+" 暫停中"
+		name, status, text = "off", http.StatusServiceUnavailable, host+" 暫停中"
 	case registry.Starting:
-		name, status, text = "starting", http.StatusServiceUnavailable, r.Host+" 正在啟動"
+		name, status, text = "starting", http.StatusServiceUnavailable, host+" 正在啟動"
 	}
 	notice(w, name, status, text)
 }

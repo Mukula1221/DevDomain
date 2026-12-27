@@ -2,11 +2,11 @@
 
 在自己的電腦上，用 `https://shop.localhost` 這種網址打開開發中的網站。
 
-照平常的方式把開發 server 開起來，DevDomain 會認出是哪個專案，`https://專案名稱.localhost` 幾秒內就打得開。認得之後，也可以直接在網頁上啟動、停止、看 log。用 git worktree 同時做好幾個分支時，在畫面上切換就好，網址不會變。
+照平常的方式把開發 server 開起來，DevDomain 會認出是哪個專案，`https://專案名稱.localhost` 幾秒內就打得開。認得之後，也可以直接在網頁上啟動、停止、看 log。用 git worktree 同時做好幾個分支時，在畫面上切換就好，網址不會變。要加路徑規則、標頭或密碼時，按一下就能把專案存成自己新增的網域。
 
 https 和憑證由 container 裡的 [Caddy](https://caddyserver.com/)（一套會自動處理 https 的網頁伺服器）處理，不會裝到你的電腦上。
 
-![網域清單](docs/images/sites.png)
+![左邊是所有網域，右邊是選到的那一個接到哪裡、有哪些分支、最近的連線](docs/images/sites.png)
 
 ## 需要什麼
 
@@ -24,7 +24,7 @@ podman machine start
 
 **macOS 和 Linux**：在這個資料夾打開終端機，執行 `./devdomain.sh install`。
 
-接著照平常的方式把專案的開發 server 開起來，Visual Studio、`npm run dev` 都可以。專案會自己出現在管理畫面上，點網域就能用 https 打開。
+接著照平常的方式把專案的開發 server 開起來，Visual Studio、`npm run dev` 都可以。專案會自己出現在管理畫面左邊，按「打開」就能用 https 看。
 
 之後要打開管理畫面：
 
@@ -56,13 +56,25 @@ Windows 11 會先把新的圖示收在 `^` 裡，拖出來就會一直顯示。�
 
 macOS 和 Linux 沒有圖示，管理畫面的網址 <https://devdomain.localhost> 一樣不用記 port。
 
-## 外觀
+## 管理畫面
 
-按右上角的調色盤，可以選淺色、深色或跟著系統，還有六種色系：藍、紫羅蘭、琥珀、青綠、玫瑰、石墨。選了會記住，換個瀏覽器打開也一樣。
+左邊列出所有網域，圓點是現在的狀態。點一個，右邊就是這個網域的全部：
+
+| 分頁 | 看得到 |
+|---|---|
+| 總覽 | 每個網址接到哪個 server、每個分支在不在跑、啟動失敗的原因、最近的連線 |
+| log | server 印出來的內容。從 DevDomain 啟動的才有 |
+| 連線 | 誰打開過哪個網址、狀態碼、花多久 |
+| 設定 | 網域名稱、port、啟動指令、路徑規則 |
+
+- **找網域**：按 `/` 或 `Ctrl+K` 直接打字，用上下鍵選，按 Enter 打開。
+- **不用點進去就能啟動**：滑到那一列，右邊會出現「啟動」或「停止」。
+- **全部暫停、重新啟動 Caddy、停掉全部 server**：按左下角的狀態。
+- **外觀**：按左下角的調色盤，可以選淺色、深色或跟著系統，還有六種色系。選了會記住，換個瀏覽器打開也一樣。
 
 ## 自動接上專案
 
-專案要在 git 裡。網域名稱取自專案資料夾，按「編輯」可以改。這個功能在 Windows 和 Linux 上實際驗證過，macOS 還沒有。
+專案要在 git 裡。網域名稱取自專案資料夾，在專案的「設定」可以改。這個功能在 Windows 和 Linux 上實際驗證過，macOS 還沒有。
 
 | 網址 | 會打開 |
 |---|---|
@@ -70,35 +82,46 @@ macOS 和 Linux 沒有圖示，管理畫面的網址 <https://devdomain.localhos
 | `https://api.shop.localhost` | `shop` 的後端 |
 | `https://shop-fix-cart.localhost` | `fix-cart` 這個 worktree 的前端 |
 
-**切換分支。** 同一個專案開了好幾份時，畫面右邊會變成選單。選了之後，`https://shop.localhost` 和 `http://localhost:3000` 都會接到那一份，專案的設定檔不用改。已經打開的頁面要重新整理。
+**切換分支。** 「總覽」列出主資料夾和每個分支，在跑的可以按「切換」。切換之後，`https://shop.localhost` 和 `http://localhost:3000` 都會接到那一份，專案的設定檔不用改。已經打開的頁面要重新整理。
 
-**平常的 port。** 就是專案設定檔裡寫的那個 port，例如 3000。第一次會自動判斷，猜錯的話在「編輯」裡改。
+**平常的 port。** 就是專案設定檔裡寫的那個 port，例如 3000。第一次會自動判斷，猜錯的話在「設定」改。
 
 **剛開好的 server 要等 3 秒左右才會出現。** DevDomain 要連過去才知道是不是網站，太早連會干擾只接一次連線的程式，例如測試。開在平常的 port，或從 DevDomain 啟動的不用等。
 
-**看過的專案會一直留在清單上。** 跑超過 10 秒就會記住，停掉、重開機、更新 DevDomain 都還在。不要的話，在「更多操作」按「從清單移除」，之後又開了 server 會重新出現。專案資料夾刪掉或移走時，會顯示「找不到資料夾」，旁邊有「移除」。
+**看過的專案會一直留在清單上。** 跑超過 10 秒就會記住，停掉、重開機、更新 DevDomain 都還在。不要的話，在「更多操作」按「從清單移除」，之後又開了 server 會重新出現。專案資料夾刪掉或移走時，會顯示「找不到資料夾」，旁邊可以直接移除。
 
 **跑測試時開的 server 不會列出來**，例如放在 `test`、`tests` 資料夾裡的，或用到 xUnit、NUnit、MSTest 的專案。真的要列出來的話，用 `devdomain run` 開一次。
 
-**專案名稱旁邊有無線網路的圖示**，代表開發 server 開在所有位址，同一個網路的人也連得到。啟動時加上 `--host 127.0.0.1`（Next.js 是 `-H 127.0.0.1`），就只有這台電腦能連，網域照樣能用。
+**「總覽」寫「同一個網路的人也連得到」**，代表開發 server 開在所有位址。啟動時加上 `--host 127.0.0.1`（Next.js 是 `-H 127.0.0.1`），就只有這台電腦能連，網域照樣能用。
 
-**自動轉到 https。** 在「編輯」裡打開之後，用瀏覽器打開 `http://localhost:3000` 會自動轉到 `https://shop.localhost`。專案要登入的話，先在登入服務登記 https 的網址。
+**自動轉到 https。** 在專案的「設定」打開之後，用瀏覽器打開 `http://localhost:3000` 會自動轉到 `https://shop.localhost`。專案要登入的話，先在登入服務登記 https 的網址。
 
 **CORS。** 從 https 網域呼叫後端時會自動處理。正式環境還是要由專案自己設定。
 
-**認不出專案的 server** 會列在最下面，可以自己指定是哪個專案。常見的原因：
+**認不出專案的 server** 會列在左邊最下面，可以直接取一個網域，或指定是哪個專案。認不出來的常見原因：
 
 - server 是用系統管理員身分開的。
 - 編譯結果複製到專案外面才執行。
 - 專案不在 git 裡。
 
+## 存成自己新增的
+
+自動接上的專案要加路徑規則、標頭、密碼，或換成別的網域名稱時，在「更多操作」按「存成自己新增的」。
+
+- 專案會從下面移到「自己新增的」，「設定」多一區「網域」，這些都在裡面改。
+- 接的是專案，不是固定的 port。啟動、停止、切換分支都跟原本一樣，CORS 也照樣會處理。
+- 路徑規則也可以選專案。例如把 `/api` 接到 `shop` 的後端，切換分支時兩邊會一起換。
+- 按「放回自動接上的」就恢復原狀，專案的設定還在。
+
+用指令的話是 `.\devdomain save shop`，後面可以加別的網域名稱，例如 `.\devdomain save shop my-shop`。
+
 ## 從 DevDomain 啟動 server
 
-專案開過一次之後，畫面上就有「啟動」。按下去會開主資料夾還沒開的 server，已經用 Visual Studio 開著的不會重複開。
+專案開過一次之後，畫面上就有「啟動」。按下去會開還沒開的 server，已經用 Visual Studio 開著的不會重複開。啟動途中，標題下面會顯示 log 的最新一行，開好會通知。
 
-- **啟動分支，或只開其中一個**：打開「更多操作」，按「選擇要啟動的」。兩個分支可以同時開，DevDomain 會給每個 server 一個空的 port。
-- **看 log**：在「連線記錄」頁的「server log」。自己開的 server，log 在它自己的視窗裡。
-- **啟動指令**：自動判斷，`package.json` 用 `npm run dev`，ASP.NET Core 用 `dotnet run`。其他的在「編輯」填，用 `{port}` 代表 port，例如 `python app.py --port {port}`。
+- **啟動分支**：在「總覽」按那個分支的「啟動」，開好之後網址會切換過去。只想先開著，或只開其中一個 server，按旁邊的箭頭。兩個分支可以同時開，DevDomain 會給每個 server 一個空的 port。
+- **看 log**：在「log」分頁。自己開的 server，log 在它自己的視窗裡。
+- **啟動指令**：自動判斷，`package.json` 用 `npm run dev`，ASP.NET Core 用 `dotnet run`。其他的在「設定」填，用 `{port}` 代表 port，例如 `python app.py --port {port}`。
 - **SDK 和 Node 的版本**：照專案寫的自動挑，只影響這一次啟動，不會改專案的檔案。用了哪個版本寫在 server log 的第一行。
 
   | 專案 | 看哪個檔案 | 從哪裡挑 |
@@ -107,9 +130,9 @@ macOS 和 Linux 沒有圖示，管理畫面的網址 <https://devdomain.localhos
   | Node | `.nvmrc`、`.node-version`、`package.json` 的 `volta` | nvm、fnm、volta 裝好的 |
   | Python | `.venv`、`venv` | 專案自己的虛擬環境 |
 
-- **環境變數**：在「編輯」填，一行一個，例如 `JAVA_HOME=C:\jdk-21`。Java、PHP、Ruby 可以這樣指定版本。要加資料夾到 PATH 的話，寫 `PATH=C:\jdk-21\bin;%PATH%`，自己填了 PATH 就不會再自動挑版本。會用文字檔存在這台電腦，不要放密碼。
-- **後端固定用 Visual Studio 開**：在「編輯」把後端的「啟動專案時一起啟動」關掉。
-- **常常要一起開的專案**：在「編輯」勾選「一起啟動的專案」，按一次「啟動」就全部開好。
+- **環境變數**：在「設定」填，一行一個，例如 `JAVA_HOME=C:\jdk-21`。Java、PHP、Ruby 可以這樣指定版本。要加資料夾到 PATH 的話，寫 `PATH=C:\jdk-21\bin;%PATH%`，自己填了 PATH 就不會再自動挑版本。會用文字檔存在這台電腦，不要放密碼。
+- **後端固定用 Visual Studio 開**：在「設定」把後端的「啟動專案時一起啟動」關掉。
+- **常常要一起開的專案**：在「設定」勾選「一起啟動的專案」，按一次「啟動」就全部開好。要一次停掉的話，按左下角的狀態，再按「停掉全部 server」。
 - 關掉 DevDomain 時，從這裡啟動的 server 會一起停。
 
 也可以在自己的終端機啟動。`devdomain run` 會給 server 一個空的 port，並接上專案，其他跟直接執行一樣：
@@ -144,7 +167,7 @@ claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
 - **只停得了從 DevDomain 啟動的 server。** 你從 Visual Studio 開的不會動到。
 - **切換要先問你。** 要換掉網址接到哪一份時，Claude Code 每次都會問。別的工具照它自己的規則。
 - **請 AI 開的 server 會留著**，等你說停才停。
-- **只能啟動「網域」頁清單上的專案。** 新專案第一次，AI 會照 DevDomain 給的指令，用 `devdomain run` 開。開過一次就會記住。
+- **只能啟動清單上的專案。** 新專案第一次，AI 會照 DevDomain 給的指令，用 `devdomain run` 開。開過一次就會記住。
 - **機敏資料先遮掉。** log 和網址裡的密碼、token、email、手機、身分證字號會換成 `<已遮蔽:密鑰>` 這種文字。姓名、地址這種沒有固定格式的遮不掉。
 - **允許 AI 啟動，等於允許執行那個專案的啟動指令。** AI 能改 `package.json`，改完再啟動，就會執行改過的內容。
 
@@ -154,23 +177,17 @@ claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
 
 ## 改用別台主機
 
-本機不想開某個服務，要用測試環境的時候，在「編輯」填「別台主機的網址」再打開。那個 server 平常的 port 和網域都會轉過去，其他專案設定檔裡的 `localhost:5200` 不用改，CORS 也會處理。
+本機不想開某個服務，要用測試環境的時候，在專案的「設定」填「別台主機的網址」再打開。那個 server 平常的 port 和網域都會轉過去，其他專案設定檔裡的 `localhost:5200` 不用改，CORS 也會處理。
 
 要登入的服務不適合這樣用，登入的 cookie 通常只認自己的網域。
 
 ## 自己新增網域
 
-目標在另一台電腦、在 container 裡，或是要設定路徑規則、標頭這些細節時，用「自己新增的網域」。例如填 `shop` 和 `5173`，之後打開 `https://shop.localhost`，看到的就是跑在 `localhost:5173` 的網站。跟自動接上的專案同名時，用自己新增的。
+目標在另一台電腦或 container 裡、不在 git 裡，或是要放資料夾網站、轉址、固定回應時，按搜尋上面的 `+`。例如填 `shop` 和 `5173`，之後打開 `https://shop.localhost`，看到的就是跑在 `localhost:5173` 的網站。跟自動接上的專案同名時，用自己新增的。
 
-自己新增的網域，開發 server 要開在 `127.0.0.1`，DevDomain 才連得到。Vite 和 Angular 預設開在 `localhost`，在 Windows 上常常只聽 IPv6，container 連不進去。啟動時多加一個參數就好：
-
-```powershell
-npm run dev -- --host 127.0.0.1
-```
-
-畫面顯示「server 有開，但是連不到」，就是這個情況，旁邊的「怎麼修」有說明。
-
-在 Linux 上直接安裝 Docker（不是 Docker Desktop）的話，要改成 `--host 172.17.0.1`，也就是 Docker 橋接網路的位址。不要用 `0.0.0.0`，同一個網路的人也會連得到。
+- **調整順序**：直接拖拉，或在「更多操作」按「往上移」「往下移」。
+- **server 開在這台電腦的哪個位址都連得到**，不用改啟動指令。`devdomain-host` 沒有在跑時才需要開在 `127.0.0.1`，在 Linux 上直接安裝 Docker 的話是 `172.17.0.1`。
+- **目標用 https 的**，由 container 直接連，還是要開在 `127.0.0.1`。
 
 ## 兩種版本
 
@@ -196,11 +213,13 @@ npm run dev -- --host 127.0.0.1
 .\devdomain start shop                 # 啟動
 .\devdomain edit shop                  # 列出這個網域可以改的參數
 .\devdomain edit shop compress=off     # 修改參數
+.\devdomain save shop                  # 把自動接上的 shop 存成自己新增的
 .\devdomain logs shop -f               # 持續看連線記錄
 .\devdomain server                     # 列出自動接上的專案
 .\devdomain server start shop          # 啟動，等到打得開才結束。失敗會印出原因
 .\devdomain server start shop fix-cart # 啟動 fix-cart 這個分支，加 --use 會切換過去
 .\devdomain server stop shop           # 停掉
+.\devdomain server stop --all          # 停掉全部從 DevDomain 啟動的
 .\devdomain server restart shop        # 重新啟動
 .\devdomain server logs shop -f        # 持續看 server 印出來的內容
 .\devdomain server use shop fix-cart   # 切換到 fix-cart，不寫分支就是主資料夾
@@ -259,10 +278,11 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 
 ```powershell
 .\devdomain export backup.json
-.\devdomain import backup.json
+.\devdomain import backup.json        # 整份換掉
+.\devdomain import --add backup.json  # 只加進沒有的網域，原本的不動
 ```
 
-搬到另一台電腦時，登入密碼和標頭裡的 token 要重新填。少了這些的網域會先暫停，按「編輯」填好再啟動。「連回這台電腦的位址」不會被匯入的檔案改掉。
+搬到另一台電腦時，登入密碼和標頭裡的 token 要重新填。少了這些的網域會先暫停，在「設定」填好再啟動。接到專案的網域，專案要重新選一次。「連回這台電腦的位址」不會被匯入的檔案改掉。
 
 ## 移除
 
@@ -276,7 +296,7 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 
 **公司的電腦可以用嗎？** 信任憑證會在你的帳號底下加一張根憑證。公司可能會監控或禁止，先確認政策再做。沒有信任憑證也能用，只是瀏覽器會跳警告。
 
-**切換分支時說 port 被佔住。** 後端只開在 `127.0.0.1` 時，DevDomain 接不過來，要先停掉佔住的那一份。畫面上有「停掉」可以按。
+**切換分支時說 port 被佔住。** 後端只開在 `127.0.0.1` 時，DevDomain 接不過來，要先停掉佔住的那一份。「總覽」有「停掉佔住的」可以按。
 
 **按「啟動」說還沒安裝套件。** 新的 worktree 沒有 `node_modules`，照說明在那個資料夾執行一次，再按「再試一次」。
 
@@ -292,7 +312,7 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 
 **關掉 DevDomain 之後開發 server 也停了。** 要用 `.\devdomain down` 關。從工作管理員強制結束 `devdomain-host`，有些開發 server 會因為連線突然中斷而停掉。
 
-**自己新增的網域可以不用 `.localhost` 結尾嗎？** 可以，例如 `shop.test`。但是要自己加進 hosts 檔，而且需要系統管理員權限。編輯畫面會給可以複製的指令。
+**自己新增的網域可以不用 `.localhost` 結尾嗎？** 可以，例如 `shop.test`。但是要自己加進 hosts 檔，而且需要系統管理員權限。填網域的地方會給可以複製的指令。
 
 **Safari 打不開 `.localhost`。** macOS 26 之前的 Safari 不一定認得（[WebKit 的討論](https://bugs.webkit.org/show_bug.cgi?id=160504)）。在 `/etc/hosts` 加一行 `127.0.0.1 shop.localhost`，或是改用 Chrome、Firefox。
 
@@ -306,7 +326,7 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 
 **.NET 程式第一次連本機網域要等 20 秒左右。** .NET 會先試 IPv6，而 WSL 的 mirrored 網路模式不支援。執行程式之前，把環境變數 `DOTNET_SYSTEM_NET_DISABLEIPV6` 設成 `1`。瀏覽器只會慢 0.3 秒，而且只有第一次連線。
 
-**開發 server 說不認得這個網域。** 編輯網域，在「進階 → 連線」把「傳給目標的 Host」改成「改成目標位址」。
+**開發 server 說不認得這個網域。** 自己新增的網域，在「設定」的「進階 → 連線」把「傳給目標的 Host」改成「改成目標位址」。
 
 **目標是另一個 container。** 讓兩個 container 在同一個 network，目標填「container 名稱:port」。
 
@@ -316,10 +336,10 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 
 ```
 cmd/              程式進入點，devdomain 在 container 裡跑，devdomain-host 在你的電腦上跑
-internal/         設定、產生 Caddyfile、控制 Caddy、更新、API、指令、給 AI 工具的功能
+internal/         設定、產生 Caddyfile、控制 Caddy、更新、網頁的 API、指令、給 AI 工具的功能
 internal/host/    devdomain-host：認出 server、切換分支、接手 port、啟動 server、右下角的小圖示
 web/              網頁介面（React）
-pages/            「暫停中」和「開發 server 沒有回應」的提示頁
+pages/            「暫停中」「沒有回應」這類提示頁
 scripts/          Windows 指令的實際內容
 tools/            檢查版本號、打包、產生 Release 的說明
 test/             對真的 container 跑的整體測試，還有 Windows 和 Linux 的指令入口

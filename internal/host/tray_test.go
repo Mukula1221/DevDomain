@@ -11,9 +11,11 @@ import (
 	"testing"
 	"time"
 
+	"devdomain/internal/host/control"
 	"devdomain/internal/host/registry"
 	"devdomain/internal/host/scan"
 	"devdomain/internal/host/tray"
+	"devdomain/internal/host/view"
 )
 
 // draw 把清單寫成文字。能按的前面有 *，下一層往右縮。
@@ -115,7 +117,7 @@ func TestMenu(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			var did []string
-			items := menuOf(State{HTTPSPort: c.port, UIPort: c.ui, State: registry.State{Projects: c.projects}}, actions{
+			items := menuOf(view.State{HTTPSPort: c.port, UIPort: c.ui, State: registry.State{Projects: c.projects}}, actions{
 				home:  func() { did = append(did, "home") },
 				quit:  func() { did = append(did, "quit") },
 				open:  func(url string) { did = append(did, url) },
@@ -175,7 +177,7 @@ func (p *paper) last() (text string, click func()) {
 
 func onPaper(t *testing.T, k *kit) (*corner, *paper, *[]string) {
 	p, opened := &paper{}, &[]string{}
-	return &corner{ctx: t.Context(), o: k.o, client: NewClient(k.o), icon: p, browse: func(url string) error { *opened = append(*opened, url); return nil }}, p, opened
+	return &corner{ctx: t.Context(), o: k.o, client: control.Local(k.o), icon: p, browse: func(url string) error { *opened = append(*opened, url); return nil }}, p, opened
 }
 
 func TestTrayStart(t *testing.T) {
@@ -246,7 +248,7 @@ func TestTrayReason(t *testing.T) {
 		"看原因：devdomain server logs blog":   {blog, 0, []registry.Failure{crash("web")}},
 		"還沒安裝套件。在 D:\\blog 執行 npm install": {blog, 8900, []registry.Failure{{Path: "web", Copy: "main", Lines: []string{"還沒安裝套件。在 D:\\blog 執行 npm install"}}}},
 	} {
-		if got := (&corner{o: Options{UIPort: c.ui}}).reason(c.p, c.failures); got != want {
+		if got := (&corner{o: control.Options{UIPort: c.ui}}).reason(c.p, c.failures); got != want {
 			t.Errorf("得到 %q，要的是 %q", got, want)
 		}
 	}

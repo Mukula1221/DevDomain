@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"devdomain/internal/host/project"
+	"devdomain/internal/host/runner"
 )
 
 // Launch 是要啟動什麼。
@@ -202,7 +203,7 @@ func version(ctx context.Context, e environ, dir, name, folder string) (string, 
 	defer cancel()
 	cmd := exec.CommandContext(ctx, filepath.Join(dir, name+suffix), "--version")
 	cmd.Dir, cmd.Env = folder, e
-	hide(cmd)
+	runner.Hide(cmd)
 	b, err := cmd.Output()
 	var refused *exec.ExitError
 	if errors.As(err, &refused) && ctx.Err() == nil {
@@ -214,29 +215,17 @@ func version(ctx context.Context, e environ, dir, name, folder string) (string, 
 	return "", errUnsure
 }
 
-// upward 從 folder 往上找到 root，root 是空白就找到最上層。
-func upward(folder, root string, found func(dir string) bool) bool {
-	for dir := folder; ; dir = filepath.Dir(dir) {
-		if found(dir) {
-			return true
-		}
-		if dir == root || dir == filepath.Dir(dir) {
-			return false
-		}
-	}
-}
-
 var sdkVersion = regexp.MustCompile(`"sdk"\s*:\s*\{[^}]*?"version"\s*:\s*"([^"]+)"`)
 
 // dotnet 挑一個能用的 dotnet。它只找自己資料夾裡的 SDK，另外裝在使用者資料夾的不會看到。
 // global.json 的規則很多，直接請每個 dotnet 自己看，不用照它的規則重寫一次。
 func dotnet(ctx context.Context, e environ, folder string) (pick, error) {
 	var file []byte
-	if !upward(folder, "", func(dir string) bool {
+	if _, found := project.Upward(folder, "", func(dir string) bool {
 		b, err := os.ReadFile(filepath.Join(dir, "global.json"))
 		file = b
 		return err == nil
-	}) {
+	}); !found {
 		return pick{}, nil
 	}
 	usual := e.which("dotnet")
@@ -296,7 +285,7 @@ var nodeWanted = regexp.MustCompile(`^v?(\d+(?:\.\d+){0,2})(?:\.x)*$`)
 
 func node(ctx context.Context, e environ, folder, root string) (pick, error) {
 	want, file := "", ""
-	if !upward(folder, root, func(dir string) bool { want, file = project.NodeVersion(dir); return want != "" }) {
+	if _, found := project.Upward(folder, root, func(dir string) bool { want, file = project.NodeVersion(dir); return want != "" }); !found {
 		return pick{}, nil
 	}
 	m := nodeWanted.FindStringSubmatch(want)
@@ -373,7 +362,7 @@ func nodesIn(dir string, levels int) map[string]string {
 
 // python 用專案自己的虛擬環境，跟在終端機先執行 activate 一樣。
 func python(folder, root string, programs []string) (out pick) {
-	upward(folder, root, func(dir string) bool {
+	project.Upward(folder, root, func(dir string) bool {
 		for _, name := range []string{".venv", "venv"} {
 			venv := filepath.Join(dir, name)
 			bin := filepath.Join(venv, venvBin)

@@ -23,6 +23,7 @@ const (
 	TypeFiles    = "files"
 	TypeRedirect = "redirect"
 	TypeRespond  = "respond"
+	TypeProject  = "project" // 自動接上的專案
 )
 
 // https 的處理方式。
@@ -81,6 +82,9 @@ type Action struct {
 	Targets []string `json:"targets"`
 	Scheme  string   `json:"scheme"`
 
+	Project string `json:"project"` // 專案的編號，從這台電腦的資料夾位置算的
+	Server  string `json:"server"`  // 專案裡的哪一個 server
+
 	Folder string `json:"folder"`
 	SPA    bool   `json:"spa"`
 	Browse bool   `json:"browse"`
@@ -93,6 +97,9 @@ type Action struct {
 	Status      int    `json:"status"`
 	ContentType string `json:"contentType"`
 }
+
+// Forwards 是會把請求轉給別的 server，對方可能沒有開。
+func (a Action) Forwards() bool { return a.Type == TypeProxy || a.Type == TypeProject }
 
 type HeaderRule struct {
 	Op    string `json:"op"` // set、add、remove
@@ -292,11 +299,17 @@ func (s Site) Title() string {
 
 // URL 是打開某個網域的網址。不是開在預設的 port 時要帶 port。
 func (s Site) URL(domain string, ports Ports) string {
-	scheme, port, standard := "https", ports.HTTPS, 443
 	if s.Options.HTTPS == HTTPSOff {
-		scheme, port, standard = "http", ports.HTTP, 80
+		return address("http", domain, ports.HTTP, 80)
 	}
-	if port != standard {
+	return SecureURL(domain, ports.HTTPS)
+}
+
+// SecureURL 是網域的 https 網址。不是開在 443 時要帶 port。
+func SecureURL(domain string, port int) string { return address("https", domain, port, 443) }
+
+func address(scheme, domain string, port, standard int) string {
+	if port != standard && port != 0 { // 0 是還不知道，當成平常的
 		domain += ":" + strconv.Itoa(port)
 	}
 	return scheme + "://" + domain

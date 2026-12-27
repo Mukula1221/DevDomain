@@ -16,6 +16,15 @@ export function Button({ tone = 'plain', busy = false, className = '', disabled,
   )
 }
 
+/** 樣子跟按鈕一樣的連結，會開新分頁。 */
+export function OpenButton({ url, tone = 'plain', label, children }: { url: string; tone?: ButtonProps['tone']; label?: string; children: ReactNode }) {
+  return (
+    <a className={`btn btn-${tone}`} href={url} target="_blank" rel="noreferrer" aria-label={label}>
+      {children}
+    </a>
+  )
+}
+
 export function IconButton({ label, children, className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
   return (
     <button type="button" className={`icon-btn ${className}`} aria-label={label} title={label} {...rest}>
@@ -24,16 +33,17 @@ export function IconButton({ label, children, className = '', ...rest }: ButtonH
   )
 }
 
-export function Switch({ checked, label, busy, onChange }: { checked: boolean; label: string; busy?: boolean; onChange: (on: boolean) => void }) {
+/** title 是按下去會怎樣，滑過去才看得到。 */
+export function Switch({ checked, label, title, busy, onChange }: { checked: boolean; label: string; title: string; busy?: boolean; onChange: (on: boolean) => void }) {
   return (
-    <button type="button" role="switch" className="switch" aria-checked={checked} aria-label={label} aria-busy={busy || undefined} disabled={busy} onClick={() => onChange(!checked)}>
+    <button type="button" role="switch" className="switch" aria-checked={checked} aria-label={label} title={title} aria-busy={busy || undefined} disabled={busy} onClick={() => onChange(!checked)}>
       <span />
     </button>
   )
 }
 
 /** 名詞需要解釋時，滑過去或用鍵盤移過去才顯示。 */
-export function Term({ tip, children }: { tip?: string; children: ReactNode }) {
+function Term({ tip, children }: { tip?: string; children: ReactNode }) {
   const id = useId()
   if (!tip) return <>{children}</>
   return (

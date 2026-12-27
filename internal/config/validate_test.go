@@ -5,6 +5,22 @@ import (
 	"testing"
 )
 
+// 專案和別的類型一樣，要選好才能存。
+func TestProjectType(t *testing.T) {
+	c := Default()
+	s := NewSite()
+	s.Domains, s.Type = []string{"shop"}, TypeProject
+	c.Sites = []Site{s}
+	Normalize(&c)
+	if ps := Validate(c, Ports{80, 443, 8900}); len(ps) != 1 || ps[0].Field != "project" {
+		t.Errorf("得到 %v", ps)
+	}
+	c.Sites[0].Project, c.Sites[0].Server = "ab12cd34", "web"
+	if ps := Validate(c, Ports{80, 443, 8900}); len(ps) != 0 {
+		t.Errorf("得到 %v", ps)
+	}
+}
+
 func TestNormalizeDomain(t *testing.T) {
 	good := map[string]string{
 		"shop":                          "shop.localhost",

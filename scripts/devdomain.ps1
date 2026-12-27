@@ -409,9 +409,10 @@ try {
             "已匯出到 $file"
         }
     }
-    elseif ($command -eq 'import' -and $rest.Count -eq 1) {
-        if (-not (Test-Path $rest[0])) { Stop-WithMessage "找不到 $($rest[0])" }
-        [IO.File]::ReadAllText((Resolve-Path $rest[0]), $utf8) | & $engine exec -i $name devdomain import
+    elseif ($command -eq 'import' -and $rest.Count -gt 0 -and $rest[-1] -ne '--add') { # 檔案在這台電腦上，內容要送進 container
+        if (-not (Test-Path $rest[-1])) { Stop-WithMessage "找不到 $($rest[-1])" }
+        $options = @($rest | Select-Object -SkipLast 1)
+        [IO.File]::ReadAllText((Resolve-Path $rest[-1]), $utf8) | & $engine exec -i $name devdomain import @options
         $code = $LASTEXITCODE
     }
     else {

@@ -68,6 +68,7 @@ type CopyServer struct {
 	State string `json:"state"` // running、starting、stopping
 	Ours  bool   `json:"ours"`  // 從 DevDomain 啟動的，看得到 log
 	Open  bool   `json:"open"`  // 開在所有位址，同一個網路的人也連得到
+	Line  string `json:"line"`  // 啟動途中印出來的最新一行
 }
 
 // Conflict 是接不了手的平常 port。

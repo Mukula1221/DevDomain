@@ -7,25 +7,20 @@ import (
 	"os"
 	"path/filepath"
 
+	"devdomain/internal/host/control"
 	"devdomain/internal/host/registry"
 	"devdomain/internal/host/scan"
 	"devdomain/internal/host/view"
 	"devdomain/internal/reply"
 )
 
-const (
-	// ControlPath 底下是給管理程式和指令用的 API，其他路徑都是要轉送的連線。
-	ControlPath = "/.devdomain/host/"
-	TokenHeader = "X-DevDomain-Token"
-)
-
-// State 是 GET state 的內容。
-type State = view.State
+// maxPorts 是一次最多檢查幾個 port。每個都要真的連一次。
+const maxPorts = 500
 
 func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
-	control := http.NewServeMux()
+	api := http.NewServeMux()
 	answer := func(pattern string, h func(r *http.Request) (any, error)) {
-		control.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+		api.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 			out, err := h(r)
 			if err != nil {
@@ -45,28 +40,28 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 			return a.state(), nil
 		})
 	}
-	handle("GET "+ControlPath+"state", func(*http.Request) error { return nil })
-	handle("POST "+ControlPath+"use", func(r *http.Request) error {
+	handle("GET "+control.Path+"state", func(*http.Request) error { return nil })
+	handle("POST "+control.Path+"use", func(r *http.Request) error {
 		var b struct{ Project, Copy string }
 		if err := reply.Read(r, &b); err != nil {
 			return err
 		}
 		return a.change(a.registry.Use(b.Project, b.Copy))
 	})
-	handle("PUT "+ControlPath+"project", func(r *http.Request) error {
+	handle("PUT "+control.Path+"project", func(r *http.Request) error {
 		var p registry.Project
 		if err := reply.Read(r, &p); err != nil {
 			return err
 		}
 		return a.change(a.registry.Save(p))
 	})
-	handle("DELETE "+ControlPath+"project/{id}", func(r *http.Request) error {
+	handle("DELETE "+control.Path+"project/{id}", func(r *http.Request) error {
 		if err := a.forget(r.PathValue("id")); err != nil {
 			return refused(err)
 		}
 		return a.refresh() // 還在跑的會馬上重新出現
 	})
-	handle("POST "+ControlPath+"assign", func(r *http.Request) error {
+	handle("POST "+control.Path+"assign", func(r *http.Request) error {
 		var b struct {
 			PID             int
 			Project, Server string
@@ -76,7 +71,7 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 		}
 		return a.change(a.registry.Assign(b.PID, b.Project, b.Server))
 	})
-	handle("PUT "+ControlPath+"settings", func(r *http.Request) error {
+	handle("PUT "+control.Path+"settings", func(r *http.Request) error {
 		s := registry.DefaultSettings()
 		if err := reply.Read(r, &s); err != nil {
 			return err
@@ -84,16 +79,16 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 		defer a.poke()
 		return a.registry.SaveSettings(s)
 	})
-	answer("POST "+ControlPath+"start", a.start)
-	answer("POST "+ControlPath+"restart", a.restart)
-	handle("POST "+ControlPath+"stop", a.stop)
-	handle("DELETE "+ControlPath+"failure/{id}", func(r *http.Request) error {
+	answer("POST "+control.Path+"start", a.start)
+	answer("POST "+control.Path+"restart", a.restart)
+	handle("POST "+control.Path+"stop", a.stop)
+	handle("DELETE "+control.Path+"failure/{id}", func(r *http.Request) error {
 		a.runner.Clear(r.PathValue("id"))
 		a.syncJobs()
 		return nil
 	})
-	answer("GET "+ControlPath+"log", a.log)
-	answer("POST "+ControlPath+"locate", func(r *http.Request) (any, error) {
+	answer("GET "+control.Path+"log", a.log)
+	answer("POST "+control.Path+"locate", func(r *http.Request) (any, error) {
 		var b struct{ Folder string }
 		if err := reply.Read(r, &b); err != nil {
 			return nil, err
@@ -104,25 +99,66 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 		}
 		return map[string]string{"project": id, "copy": copy}, nil
 	})
-	answer("POST "+ControlPath+"attach", a.attach)
-	handle("POST "+ControlPath+"quit", func(*http.Request) error { quit(); return nil })
+	answer("POST "+control.Path+"attach", a.attach)
+	handle("POST "+control.Path+"open", func(r *http.Request) error {
+		var b struct{ Project, Copy string }
+		if err := reply.Read(r, &b); err != nil {
+			return err
+		}
+		folder, err := a.registry.Folder(b.Project, b.Copy) // 只打得開清單上的，位置不能由對方給
+		if err != nil {
+			return refused(err)
+		}
+		return a.show(folder)
+	})
+	answer("POST "+control.Path+"reach", func(r *http.Request) (any, error) {
+		var b control.Ports
+		if err := reply.Read(r, &b); err != nil {
+			return nil, err
+		}
+		if len(b.Ports) > maxPorts {
+			return nil, reply.Because(http.StatusUnprocessableEntity, "一次問太多 port")
+		}
+		return control.Ports{Ports: a.gate.Open(r.Context(), b.Ports)}, nil
+	})
+	handle("POST "+control.Path+"quit", func(*http.Request) error { quit(); return nil })
 
+	allowed := func(r *http.Request) bool {
+		return subtle.ConstantTimeCompare([]byte(r.Header.Get(control.TokenHeader)), []byte(token)) == 1
+	}
 	mux := http.NewServeMux()
-	mux.HandleFunc(ControlPath, func(w http.ResponseWriter, r *http.Request) {
-		if subtle.ConstantTimeCompare([]byte(r.Header.Get(TokenHeader)), []byte(token)) != 1 {
+	mux.HandleFunc(control.Path, func(w http.ResponseWriter, r *http.Request) {
+		if !allowed(r) {
 			reply.JSON(w, http.StatusForbidden, reply.Error{Code: "failed", Message: "token 不對"})
 			return
 		}
-		control.ServeHTTP(w, r)
+		api.ServeHTTP(w, r)
 	})
-	mux.Handle("/", a.gate)
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if !allowed(r) {
+			r.Header.Del(control.ToHeader) // 只有 Caddy 能說要接到哪裡，不然惡意網站可以借這裡連到任何 port
+		}
+		r.Header.Del(control.TokenHeader) // 不能交給開發 server
+		a.gate.ServeHTTP(w, r)
+	})
 	return mux
 }
 
-func (a *agent) state() State {
+func (a *agent) state() view.State {
+	latest := a.runner.Latest()
 	a.view.RLock()
 	defer a.view.RUnlock()
-	return State{Version: a.o.Version, Elevated: scan.Elevated(), Started: a.started, Port: a.o.Port, HTTPSPort: a.o.HTTPSPort, UIPort: a.o.UIPort, State: a.registry.State()}
+	s := view.State{Version: a.o.Version, Elevated: scan.Elevated(), Started: a.started, Port: a.o.Port, HTTPSPort: a.o.HTTPSPort, UIPort: a.o.UIPort, State: a.registry.State()}
+	for _, p := range s.Projects {
+		for _, c := range p.Copies {
+			for i, one := range c.Servers {
+				if one.State == "starting" {
+					c.Servers[i].Line = latest[[3]string{p.ID, registry.CopyName(c.Key), one.Path}]
+				}
+			}
+		}
+	}
+	return s
 }
 
 // change 改完之後馬上套用到 port。
@@ -157,5 +193,5 @@ func (a *agent) forget(id string) error {
 		}
 	}
 	a.syncJobs()
-	return os.RemoveAll(filepath.Join(a.o.path("logs"), logs))
+	return os.RemoveAll(filepath.Join(a.o.Path("logs"), logs))
 }

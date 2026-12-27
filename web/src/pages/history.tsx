@@ -1,15 +1,76 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../lib/api'
+import { type Change, changes } from '../lib/diff'
 import { messageOf } from '../lib/problems'
 import { dateTime } from '../lib/time'
 import type { HistoryEntry } from '../lib/types'
 import { useApp } from '../state'
 import { Button } from '../ui/controls'
+import { Confirm } from '../ui/overlay'
+import { Empty, Loading } from '../ui/page'
 
-export function HistoryPage() {
-  const { state, run, isBusy } = useApp()
+function Changes({ list }: { list: Change[] }) {
+  const titles = (kind: Change['kind']) => list.filter((c) => c.kind === kind).map((c) => c.title)
+  const [back, gone] = [titles('add'), titles('remove')]
+  return (
+    <dl className="changes">
+      {back.length > 0 && (
+        <div>
+          <dt data-kind="add">會加回來</dt>
+          <dd>{back.join('、')}</dd>
+        </div>
+      )}
+      {gone.length > 0 && (
+        <div>
+          <dt data-kind="remove">會刪掉</dt>
+          <dd>{gone.join('、')}</dd>
+        </div>
+      )}
+      {list.map(
+        ({ kind, title, details }) =>
+          kind === 'change' && (
+            <div key={title}>
+              <dt data-kind="change">{title}會改變</dt>
+              <dd>
+                {details.map((d) => (
+                  <span key={d}>{d}</span>
+                ))}
+              </dd>
+            </div>
+          ),
+      )}
+    </dl>
+  )
+}
+
+/** 還原之前先列出會變什麼。 */
+function Restore({ entry, onClose }: { entry: HistoryEntry; onClose: () => void }) {
+  const { state, run } = useApp()
+  const [list, setList] = useState<Change[] | null>(null)
+  const [error, setError] = useState('')
+  const now = state?.config
+  useEffect(() => {
+    if (!now) return setList([]) // 設定檔壞了，沒有東西可以比
+    api.historyEntry(entry.id).then(
+      (then) => setList(changes(now, then)),
+      (e) => setError(messageOf(e)),
+    )
+  }, [entry.id, now])
+  return (
+    <Confirm title={`還原到 ${dateTime(entry.at)}？`} confirm="還原" safe busyKey={`restore:${entry.id}`} onClose={onClose} onConfirm={() => run(`restore:${entry.id}`, () => api.restore(entry.id), { done: `已還原到 ${dateTime(entry.at)}` })}>
+      {error && <p className="error">{error}</p>}
+      {!error && list === null && <Loading />}
+      {list?.length === 0 && <p>{now ? '跟現在的設定一樣。' : `會換成當時的 ${entry.sites} 個網域。`}</p>}
+      {list && list.length > 0 && <Changes list={list} />}
+    </Confirm>
+  )
+}
+
+export function History() {
+  const { state } = useApp()
   const [entries, setEntries] = useState<HistoryEntry[] | null>(null)
   const [error, setError] = useState('')
+  const [chosen, setChosen] = useState<HistoryEntry | null>(null)
   const load = useCallback(() => {
     api.history().then(
       (list) => {
@@ -24,30 +85,28 @@ export function HistoryPage() {
   const signature = JSON.stringify(state?.config)
   useEffect(load, [load, signature])
 
+  if (error) return <p className="error">{error}</p>
+  if (entries === null) return <Loading />
+  if (entries.length === 0) return <Empty>還沒有變更。新增或修改網域之後，會在這裡留下紀錄。</Empty>
   return (
     <>
-      <div className="page-head">
-        <h1>變更紀錄</h1>
-      </div>
-      {error && <p className="error">{error}</p>}
-      {entries === null && !error && <div className="skeleton" role="status" aria-label="讀取中" />}
-      {entries?.length === 0 && <p className="empty">還沒有變更。新增或修改網域之後，會在這裡留下紀錄。</p>}
       <ol className="history">
-        {entries?.map((e, i) => (
+        {entries.map((e, i) => (
           <li key={e.id}>
             <time dateTime={e.at}>{dateTime(e.at)}</time>
-            <span className="what">{e.label}</span>
+            <b>{e.label}</b>
             <small>{e.sites} 個網域</small>
             {i === 0 && state?.config ? (
-              <small className="now">目前</small>
+              <span className="chip">目前</span>
             ) : (
-              <Button busy={isBusy(`restore:${e.id}`)} aria-label={`還原到 ${dateTime(e.at)}，${e.label}`} onClick={() => run(`restore:${e.id}`, () => api.restore(e.id), { done: `已還原到 ${dateTime(e.at)}` })}>
+              <Button className="btn-small" aria-label={`還原到 ${dateTime(e.at)}，${e.label}`} onClick={() => setChosen(e)}>
                 還原
               </Button>
             )}
           </li>
         ))}
       </ol>
+      {chosen && <Restore entry={chosen} onClose={() => setChosen(null)} />}
     </>
   )
 }

@@ -1,9 +1,12 @@
-export type ActionType = 'proxy' | 'files' | 'redirect' | 'respond'
+export type ActionType = 'proxy' | 'project' | 'files' | 'redirect' | 'respond'
 
 export interface Action {
   type: ActionType
   targets: string[]
   scheme: string
+  /** 自動接上的專案：編號，和裡面哪一個 server 的 path。 */
+  project: string
+  server: string
   folder: string
   spa: boolean
   browse: boolean
@@ -151,6 +154,8 @@ export interface RunningServer {
   ours: boolean
   /** 開在所有位址，同一個網路的人也連得到。 */
   open: boolean
+  /** 啟動途中印出來的最新一行。 */
+  line: string
 }
 
 /** 從 DevDomain 啟動，但是自己結束的 server。 */
@@ -276,6 +281,13 @@ export interface ErrorBody {
   code: string
   message: string
   problems?: Problem[]
+}
+
+/** 匯入的結果。skipped 是已經有、沒有動的，waiting 是少了密碼或 token、先暫停的。 */
+export interface Imported {
+  added: number
+  skipped: string[]
+  waiting: string[]
 }
 
 export interface HistoryEntry {

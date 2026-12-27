@@ -1,0 +1,50 @@
+package api
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"html"
+	"io/fs"
+	"net/http"
+	"strings"
+	"time"
+)
+
+func (s *Server) static() http.Handler {
+	files := http.FileServerFS(s.UI)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		name := strings.TrimPrefix(r.URL.Path, "/")
+		if strings.HasPrefix(name, "assets/") {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable") // 檔名有雜湊，內容不會變
+		} else {
+			w.Header().Set("Cache-Control", "no-cache")
+			if _, err := fs.Stat(s.UI, name); name == "" || err != nil {
+				s.index(w, r) // 畫面自己處理網址，例如 /logs
+				return
+			}
+		}
+		files.ServeHTTP(w, r)
+	})
+}
+
+// index 送出網頁時就寫好顏色，畫面才不會先閃一下別的顏色。
+func (s *Server) index(w http.ResponseWriter, r *http.Request) {
+	page, err := fs.ReadFile(s.UI, "index.html")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	p := s.preferences()
+	view, err := json.Marshal(p.View)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	page = bytes.Replace(page, []byte("<html"), fmt.Appendf(nil, `<html data-mode="%s" data-color="%s" data-view="%s"`, p.Mode, p.Color, html.EscapeString(string(view))), 1)
+	http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(page))
+}

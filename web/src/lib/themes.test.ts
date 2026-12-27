@@ -41,9 +41,10 @@ describe('色系', () => {
   it.each(cases)('%s在%s下，文字都看得清楚', (_title, _mode, color, dark) => {
     const vars = variables(color)
     const low = [
-      ['ink', 'ground'], ['ink', 'zone'], ['ink', 'zone-strong'], ['ink-soft', 'ground'], ['ink-soft', 'zone'], ['ink-soft', 'raised'],
-      ['brand', 'ground'], ['brand', 'zone'], ['brand', 'raised'], ['on-fill', 'brand-fill'], ['on-fill', 'brand-fill-hover'], ['on-band', 'band'],
-      ['ok', 'ground'], ['warn', 'ground'], ['bad', 'ground'],
+      ...['side', 'ground', 'pick', 'lift', 'raised', 'zone', 'zone-strong'].flatMap((back) => [['ink', back], ['ink-soft', back]]),
+      ...['side', 'ground', 'raised', 'zone'].map((back) => ['brand', back]),
+      ...['ok', 'warn', 'bad'].flatMap((front) => [[front, 'ground'], [front, 'zone']]),
+      ['on-fill', 'brand-fill'], ['on-fill', 'brand-fill-hover'], ['ground', 'ink'],
     ].map(([front, back]) => [`${front} 在 ${back} 上`, contrast(front!, back!, vars, dark)] as const).filter(([, ratio]) => ratio < 4.5)
     expect(low).toEqual([])
   })

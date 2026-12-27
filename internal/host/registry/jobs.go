@@ -253,6 +253,24 @@ func (r *Registry) Locate(folder, as string) (project.Place, error) {
 	return place, nil
 }
 
+// Folder 是專案某一份的資料夾。
+func (r *Registry) Folder(id, copy string) (string, error) {
+	r.mu.RLock()
+	i := r.index(id)
+	if i < 0 {
+		r.mu.RUnlock()
+		return "", errGone
+	}
+	main := r.data.Projects[i].Folder
+	r.mu.RUnlock()
+	copy = CopyName(copy)
+	copies := project.Copies(main) // 要讀檔案，不能佔著鎖
+	if j := slices.IndexFunc(copies, func(c project.Place) bool { return c.Copy == copy }); j >= 0 {
+		return copies[j].Root, nil
+	}
+	return "", fmt.Errorf("找不到%s的資料夾，可能移走或刪掉了", Before(After(titleOf(copy))))
+}
+
 var onDrive = regexp.MustCompile(`^[A-Za-z]:[\\/]`)
 
 // Find 找出一個資料夾屬於清單上的哪個專案、哪一份。

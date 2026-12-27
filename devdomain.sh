@@ -400,9 +400,15 @@ case $command in
     fi
     ;;
   import)
-    if [ $# = 2 ]; then
+    option=
+    if [ $# = 3 ] && [ "$2" = --add ]; then
+      option=--add
+      shift
+    fi
+    if [ $# = 2 ] && [ "$2" != --add ]; then # 檔案在這台電腦上，內容要送進 container
       [ -f "$2" ] || die "找不到 $2"
-      "$engine" exec -i "$name" devdomain import <"$2"
+      # shellcheck disable=SC2086
+      "$engine" exec -i "$name" devdomain import $option <"$2"
     else
       in_container "$@"
     fi

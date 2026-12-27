@@ -1,16 +1,18 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { api, OfflineError } from './lib/api'
+import { browserTrusts } from './lib/browser'
+import { isSettling, type Item, itemsOf, launchUrl, steady, type Stray } from './lib/items'
+import { poll } from './lib/poll'
 import { messageOf } from './lib/problems'
-import { isMoving } from './lib/projects'
-import { hasUnchecked } from './lib/sites'
 import type { AppState } from './lib/types'
+import { animate } from './router'
 
-export interface ToastAction {
+interface ToastAction {
   label: string
   run: () => void
 }
 
-export interface Toast {
+interface Toast {
   id: number
   text: string
   tone: 'ok' | 'bad'
@@ -22,9 +24,26 @@ interface RunOptions {
   action?: ToastAction
 }
 
-interface AppContext {
+/** 剛按了啟動、還沒開好的 server。 */
+interface Launch {
+  project: string
+  copy: string
+  servers: string[]
+}
+
+/** 後端的狀態，還有整理過的清單。 */
+interface View {
   state: AppState | null
+  /** 左邊清單的三組。 */
+  own: Item[]
+  auto: Item[]
+  stray: Stray[]
+}
+
+interface AppContext extends View {
   offline: boolean
+  /** 這個瀏覽器信不信任憑證，還不知道是 null。 */
+  trusted: boolean | null
   toasts: Toast[]
   refresh: () => Promise<void>
   isBusy: (key: string) => boolean
@@ -32,6 +51,8 @@ interface AppContext {
   run: (key: string, work: () => Promise<unknown>, options?: RunOptions) => Promise<boolean>
   notify: (text: string, tone?: Toast['tone'], action?: ToastAction) => void
   dismiss: (id: number) => void
+  /** 開好之後通知使用者。 */
+  watch: (launch: Launch) => void
 }
 
 const Context = createContext<AppContext | null>(null)
@@ -42,59 +63,67 @@ export function useApp(): AppContext {
   return value
 }
 
-const SLOW = 3000
+const SLOW = 2500
 const FAST = 600
 
 /** 正在下載、切換、重新啟動，或有 server 正在啟動時，問得勤一點，進度才會動。 */
 function pollDelay(state: AppState | null): number {
   if (!state) return FAST
-  const updating = state.update && (state.update.step === 'downloading' || state.update.step === 'switching')
-  const waiting = state.config !== null && hasUnchecked(state.config, state.reach)
-  const moving = state.host.state?.projects.some(isMoving) ?? false
-  return updating || waiting || moving || state.service.state !== 'running' ? FAST : SLOW
+  const updating = state.update?.step === 'downloading' || state.update?.step === 'switching'
+  return updating || isSettling(state) || state.service.state !== 'running' ? FAST : SLOW
 }
 
+/** 開好的說一聲，還在啟動的留著。失敗的不用說，畫面上會有原因。 */
+function settle(waiting: Launch[], { state, own, auto }: View, ready: (name: string, url: string) => void): Launch[] {
+  return waiting.filter(({ project: id, copy, servers }) => {
+    const project = state!.host.state?.projects.find((p) => p.id === id)
+    const up = project?.copies.find((c) => c.key === copy)
+    const states = servers.map((path) => up?.servers.find((s) => s.path === path)?.state)
+    if (states.includes('starting')) return true
+    if (project && states.length > 0 && states.every((s) => s === 'running')) {
+      const item = [...own, ...auto].find((i) => i.project?.id === id)
+      ready(copy === project.now ? project.name : `${project.name} 的 ${up!.title}`, launchUrl(project, copy, servers, item, state!.app.httpsPort))
+    }
+    return false
+  })
+}
+
+/** 切回這個分頁時重新檢查，使用者信任完憑證，提醒就會自己消失。 */
+function useTrust(state: AppState | null): boolean | null {
+  const url = state?.app.trustUrl
+  const ready = state?.service.state === 'running'
+  const [trusted, setTrusted] = useState<boolean | null>(null)
+  useEffect(() => {
+    if (!ready || !url) return
+    let stopped = false
+    const test = async () => {
+      if (document.hidden) return
+      const ok = await browserTrusts(url)
+      if (!stopped) setTrusted(ok)
+    }
+    void test()
+    window.addEventListener('focus', test)
+    return () => {
+      stopped = true
+      window.removeEventListener('focus', test)
+    }
+  }, [url, ready])
+  return trusted
+}
+
+const nothing: View = { state: null, own: [], auto: [], stray: [] }
+/** 清單上有哪些列、怎麼排。變了才需要動畫。 */
+const rows = ({ own, auto }: View) => [...own.map((i) => i.key), '', ...auto.map((i) => i.key)].join()
+
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<AppState | null>(null)
+  const [view, setView] = useState(nothing)
   const [offline, setOffline] = useState(false)
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
   const [toasts, setToasts] = useState<Toast[]>([])
   const nextId = useRef(1)
-  const latest = useRef<AppState | null>(null)
-
-  const refresh = useCallback(async () => {
-    try {
-      const next = await api.state()
-      latest.current = next
-      setState(next)
-      setOffline(false)
-    } catch (e) {
-      if (e instanceof OfflineError) setOffline(true)
-      else throw e
-    }
-  }, [])
-
-  useEffect(() => {
-    let timer = 0
-    let stopped = false
-    const tick = async () => {
-      window.clearTimeout(timer)
-      if (document.hidden) return
-      try {
-        await refresh()
-      } catch {
-        // 這次問失敗就等下一次，畫面留著上次的內容
-      }
-      if (!stopped) timer = window.setTimeout(tick, pollDelay(latest.current))
-    }
-    void tick()
-    document.addEventListener('visibilitychange', tick)
-    return () => {
-      stopped = true
-      window.clearTimeout(timer)
-      document.removeEventListener('visibilitychange', tick)
-    }
-  }, [refresh])
+  const latest = useRef({ text: '', view: nothing })
+  const waiting = useRef<Launch[]>([])
+  const trusted = useTrust(view.state)
 
   const dismiss = useCallback((id: number) => setToasts((all) => all.filter((t) => t.id !== id)), [])
 
@@ -105,6 +134,38 @@ export function AppProvider({ children }: { children: ReactNode }) {
       window.setTimeout(() => dismiss(id), action || tone === 'bad' ? 9000 : 4000)
     },
     [dismiss],
+  )
+
+  const refresh = useCallback(async () => {
+    try {
+      const text = await api.state()
+      setOffline(false)
+      if (text === latest.current.text) return // 沒有變就不用重畫
+      const state = JSON.parse(text) as AppState
+      const old = latest.current.view
+      const lists = itemsOf(state)
+      const next = { state, ...lists, auto: steady(old.auto, lists.auto) }
+      latest.current = { text, view: next }
+      if (!old.state || rows(old) === rows(next)) setView(next)
+      else animate(() => setView(next), 'list')
+      waiting.current = settle(waiting.current, next, (name, url) => notify(`${name} 好了`, 'ok', { label: '打開', run: () => window.open(url, '_blank', 'noreferrer') }))
+    } catch (e) {
+      if (!(e instanceof OfflineError)) throw e
+      setOffline(true)
+    }
+  }, [notify])
+
+  useEffect(
+    () =>
+      poll(async () => {
+        try {
+          await refresh()
+        } catch {
+          // 這次問失敗就等下一次，畫面留著上次的內容
+        }
+        return pollDelay(latest.current.view.state)
+      }),
+    [refresh],
   )
 
   const run = useCallback<AppContext['run']>(
@@ -129,9 +190,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [notify, refresh],
   )
 
+  const watch = useCallback((launch: Launch) => void waiting.current.push(launch), [])
   const value = useMemo<AppContext>(
-    () => ({ state, offline, toasts, refresh, isBusy: (key) => busy.has(key), run, notify, dismiss }),
-    [state, offline, toasts, refresh, busy, run, notify, dismiss],
+    () => ({ ...view, offline, trusted, toasts, refresh, isBusy: (key) => busy.has(key), run, notify, dismiss, watch }),
+    [view, offline, trusted, toasts, refresh, busy, run, notify, dismiss, watch],
   )
   return <Context value={value}>{children}</Context>
 }

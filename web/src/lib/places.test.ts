@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest'
+import { app, project, site } from './fixtures'
+import { itemsOf } from './items'
+import { itemAt, movedTo, parsePlace, tabPath } from './places'
+
+const { own, auto } = itemsOf(app([site('my-shop', { type: 'project', project: 'x', server: 'web' }), site('nas')], [project(), project({ id: 'y', name: 'blog' })]))
+const items = [...own, ...auto]
+
+describe('現在在哪一頁', () => {
+  it.each([
+    ['/', { page: 'home' }],
+    ['/site/a1', { page: 'site', id: 'a1', tab: 'overview' }],
+    ['/project/x/log', { page: 'project', id: 'x', tab: 'log' }],
+    ['/project/x/nope', { page: 'project', id: 'x', tab: 'overview' }],
+    ['/project', { page: 'home' }],
+    ['/server/9000', { page: 'server', port: 9000 }],
+    ['/settings', { page: 'settings', section: 'look' }],
+    ['/settings/cert', { page: 'settings', section: 'cert' }],
+    ['/whatever', { page: 'home' }],
+  ])('%s', (path, place) => expect(parsePlace(path)).toEqual(place))
+
+  it('總覽用最短的網址', () => {
+    expect(tabPath(own[0]!, 'overview')).toBe('/site/s-my-shop')
+    expect(tabPath(own[0]!, 'log')).toBe('/site/s-my-shop/log')
+  })
+})
+
+describe('打開的是哪一列', () => {
+  const find = (path: string, before: string | null = null) => itemAt(parsePlace(path), items, before)?.path
+
+  it('專案存成自己新增的之後，舊的網址找得到新的那一列', () => {
+    expect(find('/site/s-nas')).toBe('/site/s-nas')
+    expect(find('/project/x')).toBe('/site/s-my-shop')
+  })
+
+  it('從自己新增的放回去時，還是停在同一列', () => {
+    expect(find('/site/gone', 'y')).toBe('/project/y')
+    expect(find('/site/gone', 'gone')).toBeUndefined()
+    expect(find('/logs', 'y')).toBeUndefined()
+  })
+})
+
+describe('舊的網址轉到新的位置', () => {
+  it.each([
+    ['/cert', '', '/settings/cert'],
+    ['/version', '', '/settings/caddy'],
+    ['/history', '', '/settings/history'],
+    ['/logs', '', null],
+    ['/logs', '?site=s-nas', '/site/s-nas/requests'],
+    ['/logs', '?site=p:y', '/project/y/requests'],
+    ['/logs', '?view=server&project=y&server=api&copy=main', '/project/y/log?server=api&copy=main'],
+    ['/logs', '?site=nope', '/logs'],
+    ['/', '?domain=nas.localhost', '/site/s-nas'],
+    ['/', '?domain=api.blog.localhost', '/project/y'],
+    ['/', '?domain=blog-fix-cart.localhost', '/project/y'],
+    ['/', '?domain=nope.localhost', '/'],
+    ['/', '', null],
+    ['/project/y', '', null],
+  ])('%s%s', (path, search, to) => expect(movedTo(path, search, items)).toBe(to))
+})

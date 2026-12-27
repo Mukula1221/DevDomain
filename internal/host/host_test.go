@@ -17,8 +17,11 @@ import (
 	"testing"
 	"time"
 
+	"devdomain/internal/host/command"
+	"devdomain/internal/host/control"
 	"devdomain/internal/host/runner"
 	"devdomain/internal/host/scan"
+	"devdomain/internal/host/view"
 )
 
 // 測試執行檔重新啟動自己，當成真的開發 server。
@@ -27,7 +30,7 @@ func TestMain(m *testing.M) {
 		os.Exit(runner.Hold(os.Args[2:]))
 	}
 	if len(os.Args) == 2 && os.Args[1] == "serve" { // Start 會把自己放到背景，測試時的自己就是測試執行檔
-		o, err := OptionsFromEnv("0.0.0")
+		o, err := control.OptionsFromEnv("0.0.0")
 		if err == nil {
 			err = Serve(context.Background(), o)
 		}
@@ -150,7 +153,7 @@ func shop(t *testing.T) (root, main, branch string) {
 
 type kit struct {
 	t *testing.T
-	o Options
+	o control.Options
 }
 
 func freePort(t *testing.T) int {
@@ -167,9 +170,9 @@ var httpsPort = 443
 
 func serve(t *testing.T, only string) *kit {
 	t.Helper()
-	k := &kit{t, Options{Dir: t.TempDir(), Version: "0.0.0", Only: only, Port: freePort(t), HTTPSPort: httpsPort, UIPort: 8900, Listen: []string{"127.0.0.1"}}}
+	k := &kit{t, control.Options{Dir: t.TempDir(), Version: "0.0.0", Only: only, Port: freePort(t), HTTPSPort: httpsPort, UIPort: 8900, Listen: []string{"127.0.0.1"}}}
 	// 新的 port 要等多久才去問，有另外的測試。其他測試不用等
-	if err := os.WriteFile(k.o.path("projects.json"), []byte(`{"schema":1,"settings":{"askAfter":"0s"},"projects":[]}`), 0o600); err != nil {
+	if err := os.WriteFile(k.o.Path("projects.json"), []byte(`{"schema":1,"settings":{"askAfter":"0s"},"projects":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
@@ -181,7 +184,7 @@ func serve(t *testing.T, only string) *kit {
 			t.Error(err)
 		}
 	})
-	k.until("啟動", 5*time.Second, func() bool { _, err := NewClient(k.o).State(); return err == nil })
+	k.until("啟動", 5*time.Second, func() bool { _, err := control.Local(k.o).State(t.Context()); return err == nil })
 	return k
 }
 
@@ -195,9 +198,9 @@ func (k *kit) until(what string, within time.Duration, ok func() bool) {
 	k.t.Fatalf("等不到%s", what)
 }
 
-func (k *kit) state() State {
+func (k *kit) state() view.State {
 	k.t.Helper()
-	s, err := NewClient(k.o).State()
+	s, err := control.Local(k.o).State(k.t.Context())
 	if err != nil {
 		k.t.Fatal(err)
 	}
@@ -219,7 +222,7 @@ func (k *kit) get(host, path string) string {
 
 func (k *kit) run(args ...string) (code int, out, failed string) {
 	var a, b bytes.Buffer
-	code = Run(args, k.o, strings.NewReader(""), &a, &b)
+	code = command.Run(args, k.o, strings.NewReader(""), &a, &b)
 	return code, a.String(), b.String()
 }
 
@@ -233,7 +236,7 @@ func TestDetect(t *testing.T) {
 		t.Errorf("狀態不對：%+v", s)
 	}
 	// 檢查間隔拉長，確定是馬上發現 server 結束，不是等到下一次檢查
-	if err := NewClient(k.o).send("PUT", "settings", map[string]string{"checkEvery": "1m", "rememberAfter": "0s"}, nil); err != nil {
+	if err := control.Local(k.o).Call(t.Context(), "PUT", "settings", map[string]string{"checkEvery": "1m", "rememberAfter": "0s"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	c.kill()
@@ -321,9 +324,9 @@ func TestNewPortAppearsOnceItStays(t *testing.T) {
 func TestControlNeedsToken(t *testing.T) {
 	k := serve(t, t.TempDir())
 	for _, token := range []string{"", "wrong"} {
-		req, _ := http.NewRequest("GET", "http://127.0.0.1:"+strconv.Itoa(k.o.Port)+ControlPath+"state", nil)
+		req, _ := http.NewRequest("GET", "http://127.0.0.1:"+strconv.Itoa(k.o.Port)+control.Path+"state", nil)
 		if token != "" {
-			req.Header.Set(TokenHeader, token)
+			req.Header.Set(control.TokenHeader, token)
 		}
 		res, err := http.DefaultClient.Do(req)
 		if err != nil {
@@ -336,20 +339,56 @@ func TestControlNeedsToken(t *testing.T) {
 	}
 }
 
+// 自己新增的網域由 Caddy 說要接到哪裡。沒有帶 token 的不能算數，不然惡意網站可以借這裡連到任何 port。
+func TestToNeedsToken(t *testing.T) {
+	k := serve(t, t.TempDir())
+	secret := launch(t, "http", t.TempDir(), "secret")
+	token, err := k.o.ReadToken(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask := func(token string) string {
+		t.Helper()
+		req, _ := http.NewRequest("GET", "http://127.0.0.1:"+strconv.Itoa(k.o.Port)+"/x", nil)
+		req.Host = "evil.test"
+		req.Header.Set(control.ToHeader, control.To{Port: secret.port}.String())
+		req.Header.Set(control.TokenHeader, token)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		return string(b)
+	}
+	for _, wrong := range []string{"", "wrong"} {
+		if got := ask(wrong); strings.Contains(got, "secret") {
+			t.Errorf("token 是 %q 卻連得到：%q", wrong, got)
+		}
+	}
+	if got := ask(token); got != "secret /x" {
+		t.Errorf("Caddy 送來的要接過去，得到 %q", got)
+	}
+	var got control.Ports
+	if err := control.Local(k.o).Call(t.Context(), "POST", "reach", control.Ports{Ports: []int{secret.port, freePort(t)}}, &got); err != nil || len(got.Ports) != 1 || got.Ports[0] != secret.port {
+		t.Errorf("連得到的是 %v %v", got, err)
+	}
+}
+
 func TestStop(t *testing.T) {
 	root, main, _ := shop(t)
 	k := serve(t, root)
 	// 一出現就記住，停掉之後才看得到還有沒有列著
-	if err := NewClient(k.o).send("PUT", "settings", map[string]string{"rememberAfter": "0s", "askAfter": "0s"}, nil); err != nil {
+	if err := control.Local(k.o).Call(t.Context(), "PUT", "settings", map[string]string{"rememberAfter": "0s", "askAfter": "0s"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	c := launch(t, "http", filepath.Join(main, "web"), "front")
 	k.until("專案出現", 4*time.Second, func() bool { return len(k.state().Projects) == 1 })
 	var body struct{ Message string }
-	if err := NewClient(k.o).send("POST", "stop", map[string]any{"pid": os.Getpid()}, &body); err == nil {
+	if err := control.Local(k.o).Call(t.Context(), "POST", "stop", map[string]any{"pid": os.Getpid()}, &body); err == nil {
 		t.Fatal("不在清單上的程式不能停")
 	}
-	if err := NewClient(k.o).send("POST", "stop", map[string]any{"project": k.state().Projects[0].ID, "copy": "main"}, nil); err != nil {
+	if err := control.Local(k.o).Call(t.Context(), "POST", "stop", map[string]any{"project": k.state().Projects[0].ID, "copy": "main"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if n := len(k.state().Projects[0].Copies); n != 0 {
@@ -437,7 +476,7 @@ func TestCommand(t *testing.T) {
 }
 
 func TestCommandWhenNotRunning(t *testing.T) {
-	k := &kit{t, Options{Dir: t.TempDir(), Port: freePort(t)}}
+	k := &kit{t, control.Options{Dir: t.TempDir(), Port: freePort(t)}}
 	if code, _, failed := k.run("server"); code == 0 || !strings.Contains(failed, "devdomain up") {
 		t.Errorf("要說明怎麼開起來：%d %q", code, failed)
 	}
@@ -458,13 +497,13 @@ func TestShownCommand(t *testing.T) {
 
 func TestStartInBackground(t *testing.T) {
 	dir, port := t.TempDir(), freePort(t)
-	options := func(httpsPort int, uiPort string) Options {
+	options := func(httpsPort int, uiPort string) control.Options {
 		t.Setenv("DEVDOMAIN_HOST_DIR", dir)
 		t.Setenv("DEVDOMAIN_HOST_ONLY", dir)
 		t.Setenv("DEVDOMAIN_HOST_PORT", strconv.Itoa(port))
 		t.Setenv("DEVDOMAIN_HTTPS_PORT", strconv.Itoa(httpsPort))
 		t.Setenv("DEVDOMAIN_UI_PORT", uiPort)
-		o, err := OptionsFromEnv("0.0.0")
+		o, err := control.OptionsFromEnv("0.0.0")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -478,7 +517,7 @@ func TestStartInBackground(t *testing.T) {
 	})
 	started := func() int64 {
 		t.Helper()
-		s, err := NewClient(o).State()
+		s, err := control.Local(o).State(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -500,14 +539,14 @@ func TestStartInBackground(t *testing.T) {
 	}
 	for _, wait := range []time.Duration{0, 1200 * time.Millisecond} { // 馬上就要有，舊的收尾比較慢也不能刪到新的
 		time.Sleep(wait)
-		if _, err := os.Stat(o.infoFile()); err != nil {
+		if _, err := os.Stat(o.InfoFile()); err != nil {
 			t.Errorf("記著開在哪個 port 的檔案不見了，之後會找不到它：%v", err)
 		}
 	}
 	port = freePort(t)
 	o = options(8443, "")
-	if err := Start(o); err != nil || NewClient(o).base != "http://127.0.0.1:"+strconv.Itoa(port)+ControlPath {
-		t.Errorf("自己的 port 換了也要重開：%v %s", err, NewClient(o).base)
+	if err := Start(o); err != nil || control.Local(o).Address != "127.0.0.1:"+strconv.Itoa(port) {
+		t.Errorf("自己的 port 換了也要重開：%v %s", err, control.Local(o).Address)
 	}
 }
 

@@ -23,6 +23,12 @@ func hostProgram(t *testing.T) (*httptest.Server, func(*Env)) {
 			io.WriteString(w, "DevDomain: 沒有在跑")
 			return
 		}
+		if strings.HasPrefix(r.Host, "closed") {
+			w.Header().Set("X-DevDomain-Page", "unreachable")
+			w.WriteHeader(http.StatusBadGateway)
+			io.WriteString(w, "DevDomain: localhost:5173 沒有回應")
+			return
+		}
 		if strings.HasPrefix(r.Host, "starting") {
 			w.Header().Set("X-DevDomain-Page", "starting")
 			w.WriteHeader(http.StatusServiceUnavailable)
@@ -45,7 +51,12 @@ func hostProgram(t *testing.T) (*httptest.Server, func(*Env)) {
 		json.NewEncoder(w).Encode(echoed{Server: "host", Method: r.Method, Host: r.Host, Path: r.URL.RequestURI(), Header: r.Header})
 	}))
 	t.Cleanup(srv.Close)
-	u, err := url.Parse(srv.URL)
+	return srv, func(e *Env) { e.HostPort = portOf(t, srv.URL) }
+}
+
+func portOf(t *testing.T, address string) int {
+	t.Helper()
+	u, err := url.Parse(address)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +64,7 @@ func hostProgram(t *testing.T) (*httptest.Server, func(*Env)) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return srv, func(e *Env) { e.HostPort = port }
+	return port
 }
 
 func manualSite(domain string) config.Site {

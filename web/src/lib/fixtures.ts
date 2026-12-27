@@ -1,0 +1,44 @@
+import type { Action, AppState, Options, Project, ProjectCopy, ProjectServer, Settings, Site } from './types'
+
+// 測試用的假資料。網域用 shop 這種短的名稱，後面的 .localhost 會自己補上。
+
+export const action = (over: Partial<Action> = {}): Action => ({
+  type: 'proxy', targets: ['localhost:5173'], scheme: 'http', project: '', server: '', folder: '', spa: false, browse: false,
+  redirectTo: '', redirectCode: 302, keepPath: true, body: '', status: 200, contentType: '', ...over,
+})
+
+export const options: Options = {
+  https: 'redirect', minTLS: '', hostHeader: 'auto', hostHeaderValue: '', verifyTarget: 'auto', balance: 'random', dialTimeout: '', responseTimeout: '', streamCloseDelay: '',
+  compress: false, cors: false, corsOrigins: [], maxBody: '', requestHeaders: [], responseHeaders: [], username: '', passwordHash: '', accessLog: true, custom: '',
+}
+
+export const settings: Settings = {
+  protocols: ['h1', 'h2', 'h3'], readHeaderTimeout: '', readBodyTimeout: '', writeTimeout: '', idleTimeout: '', maxHeaderSize: '', gracePeriod: '', caName: '', certLifetime: '', intermediateLifetime: '',
+  logLevel: 'INFO', logMaxSize: '5MB', logKeep: 3, historyKeep: 50, updateCheckHours: 24, hostAddress: '', globalOptions: '', extraCaddyfile: '',
+}
+
+export const site = (name: string, over: Partial<Site> = {}, opt: Partial<Options> = {}): Site => ({
+  ...action(), id: `s-${name}`, rev: 1, name: '', domains: [`${name}.localhost`], paused: false, rules: [], options: { ...options, ...opt }, ...over,
+})
+
+export const web: ProjectServer = { path: 'web', label: '', front: true, port: 3000, sure: true, command: '', env: '', skip: false, remote: '', away: false, anyCert: false }
+export const api: ProjectServer = { ...web, path: 'api', label: 'api', front: false, port: 5000 }
+
+export const copy = (key: string, ports: Record<string, number[]>): ProjectCopy => ({
+  key, title: key, branch: '', domain: '', servers: Object.entries(ports).map(([path, list]) => ({ path, ports: list, state: 'running', ours: false, open: false, line: '' })),
+})
+
+/** 從 DevDomain 啟動的。 */
+export const started = (c: ProjectCopy, path: string, state: 'running' | 'starting' | 'stopping' = 'running'): ProjectCopy => ({
+  ...c, servers: [...c.servers.filter((s) => s.path !== path), { path, ports: state === 'starting' ? [] : [3000], state, ours: true, open: false, line: '' }],
+})
+
+export const project = (over: Partial<Project> = {}): Project => ({
+  id: 'x', folder: '', name: 'shop', title: '', redirect: false, off: false, with: [], servers: [web, api], now: 'main', picked: false, copies: [], conflicts: [], failures: [],
+  folders: [{ key: 'main', title: '主資料夾', branch: 'develop' }, { key: 'fix-cart', title: 'fix-cart', branch: 'fix/cart' }],
+  guesses: { web: 'npm run dev', api: 'dotnet run' }, missing: [], gone: false, ...over,
+})
+
+/** 畫面狀態只填有用到的部分。 */
+export const app = (sites: Site[], projects: Project[] = [], over: object = {}): AppState =>
+  ({ app: { httpPort: 80, httpsPort: 443 }, config: { schema: 1, paused: false, settings, sites }, reach: {}, host: { enabled: true, online: true, state: { projects, unknown: [] } }, ...over }) as unknown as AppState

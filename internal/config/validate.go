@@ -1,15 +1,12 @@
 package config
 
 import (
-	"errors"
 	"fmt"
-	"net"
 	"net/netip"
 	"net/url"
 	"path"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -37,14 +34,8 @@ func (p Problems) Error() string {
 type Ports struct{ HTTP, HTTPS, UI int }
 
 var (
-	labelRE    = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
-	digitsRE   = regexp.MustCompile(`^[0-9]+$`)
-	pathRE     = regexp.MustCompile(`^/[A-Za-z0-9\-._~!$&'()+,;=:@%/]+$`)
-	durationRE = regexp.MustCompile(`^([0-9]+(\.[0-9]+)?(ms|s|m|h|d))+$`)
-	sizeRE     = regexp.MustCompile(`^([0-9]+(?:\.[0-9]+)?)(B|KB|MB|GB|KIB|MIB|GIB)?$`)
-	headerRE   = regexp.MustCompile("^[A-Za-z0-9!#$%&'*+.^_`|~-]+$")
-	hostRE     = regexp.MustCompile(`^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$`)
-	dayPartRE  = regexp.MustCompile(`([0-9]+(?:\.[0-9]+)?)d`)
+	pathRE   = regexp.MustCompile(`^/[A-Za-z0-9\-._~!$&'()+,;=:@%/]+$`)
+	headerRE = regexp.MustCompile("^[A-Za-z0-9!#$%&'*+.^_`|~-]+$")
 )
 
 var (
@@ -52,289 +43,6 @@ var (
 	LogLevels = []string{"DEBUG", "INFO", "WARN", "ERROR"}
 	protocols = []string{"h1", "h2", "h3"}
 )
-
-func NormalizeDomain(raw string) (string, error) {
-	s := strings.ToLower(strings.TrimSpace(raw))
-	if _, rest, ok := strings.Cut(s, "://"); ok {
-		s = rest
-	}
-	if i := strings.IndexAny(s, "/?#"); i >= 0 {
-		s = s[:i]
-	}
-	if host, port, ok := strings.Cut(s, ":"); ok && (port == "" || digitsRE.MatchString(port)) {
-		s = host
-	}
-	s = strings.TrimSuffix(s, ".")
-	if s == "" {
-		return "", errors.New("還沒填網域")
-	}
-	for _, r := range s {
-		if r > 127 {
-			return "", fmt.Errorf("「%s」不能用。網域只能用英文、數字和 -", s)
-		}
-	}
-	if _, err := netip.ParseAddr(s); err == nil {
-		return "", fmt.Errorf("「%s」是 IP，這裡要填網域，例如 shop.localhost", s)
-	}
-	if s != "localhost" && s != "*" && !strings.Contains(strings.TrimPrefix(s, "*."), ".") {
-		s += defaultSuffix
-	}
-	labels := strings.Split(s, ".")
-	for i, l := range labels {
-		if i == 0 && l == "*" && len(labels) > 1 {
-			continue
-		}
-		if !labelRE.MatchString(l) {
-			return "", fmt.Errorf("「%s」不能用。網域只能用英文、數字和 -", s)
-		}
-	}
-	if len(s) > 253 {
-		return "", errors.New("網域太長了，最多 253 個字")
-	}
-	return s, nil
-}
-
-// Target 是開發 server 的位置。
-type Target struct {
-	Host   string
-	Port   int
-	Scheme string // 使用者有寫 http:// 或 https:// 才有值
-	Local  bool   // 在使用者的電腦上，不是別台主機
-}
-
-func (t Target) String() string {
-	return net.JoinHostPort(t.Host, strconv.Itoa(t.Port))
-}
-
-var schemes = map[string]string{"http": "http", "https": "https", "h2c": "h2c", "ws": "http", "wss": "https"}
-
-func ParseTarget(raw string) (Target, error) {
-	s := strings.ToLower(strings.TrimSpace(raw))
-	if s == "" {
-		return Target{}, errors.New("還沒填目標，例如 localhost:5173")
-	}
-	var t Target
-	if scheme, rest, ok := strings.Cut(s, "://"); ok {
-		mapped, known := schemes[scheme]
-		if !known {
-			return Target{}, fmt.Errorf("目標不支援 %s://，請用 http 或 https", scheme)
-		}
-		t.Scheme, s = mapped, rest
-	}
-	if i := strings.IndexAny(s, "/?#"); i >= 0 {
-		if extra := s[i:]; extra != "/" {
-			return Target{}, fmt.Errorf("目標不能帶路徑（%s）。要依路徑分開，請加路徑規則", extra)
-		}
-		s = s[:i]
-	}
-
-	host, port := s, ""
-	switch {
-	case digitsRE.MatchString(s):
-		host, port = "localhost", s
-	case strings.HasPrefix(s, ":"):
-		host, port = "localhost", s[1:]
-	default:
-		if h, p, err := net.SplitHostPort(s); err == nil {
-			host, port = h, p
-		} else {
-			host = strings.Trim(s, "[]")
-		}
-	}
-
-	if ip, err := netip.ParseAddr(host); err == nil {
-		t.Local = ip.IsLoopback() || ip.IsUnspecified()
-	} else if !hostRE.MatchString(host) {
-		return Target{}, fmt.Errorf("「%s」不是正確的目標，要像 localhost:5173 這樣", strings.TrimSpace(raw))
-	} else {
-		t.Local = slices.Contains([]string{"localhost", "host.docker.internal", "host.containers.internal"}, host)
-	}
-	if t.Local {
-		host = "localhost"
-	}
-	t.Host = host
-
-	if port == "" && !t.Local {
-		port = map[string]string{"http": "80", "https": "443"}[t.Scheme]
-	}
-	if port == "" {
-		return Target{}, fmt.Errorf("目標要寫 port，例如 %s:5173", host)
-	}
-	n, err := strconv.Atoi(port)
-	if err != nil || n < 1 || n > 65535 {
-		return Target{}, fmt.Errorf("port %s 不對，要在 1 到 65535 之間", port)
-	}
-	t.Port = n
-	return t, nil
-}
-
-// Normalize 把使用者貼進來的各種寫法整理成同一種。看不懂的原樣留著，交給 Validate 報錯。
-func Normalize(c *Config) {
-	c.Schema = SchemaVersion
-	c.Settings.normalize()
-	if c.Sites == nil {
-		c.Sites = []Site{}
-	}
-	for i := range c.Sites {
-		c.Sites[i].normalize()
-	}
-}
-
-func (s *Site) normalize() {
-	s.Name = strings.TrimSpace(s.Name)
-	domains := []string{}
-	for _, d := range s.Domains {
-		if strings.TrimSpace(d) == "" {
-			continue
-		}
-		if fixed, err := NormalizeDomain(d); err == nil {
-			d = fixed
-		}
-		if !slices.Contains(domains, d) {
-			domains = append(domains, d)
-		}
-	}
-	s.Domains = domains
-	s.Action.normalize()
-	if s.Rules == nil {
-		s.Rules = []Rule{}
-	}
-	for i := range s.Rules {
-		r := &s.Rules[i]
-		r.Path = normalizePath(r.Path)
-		r.Action.normalize()
-	}
-	s.Options.normalize()
-}
-
-func normalizePath(p string) string {
-	p = strings.TrimSpace(p)
-	p = strings.TrimSuffix(strings.TrimSuffix(p, "*"), "/")
-	if !strings.HasPrefix(p, "/") {
-		p = "/" + p
-	}
-	return p
-}
-
-func (a *Action) normalize() {
-	if a.Type == "" {
-		a.Type = TypeProxy
-	}
-	targets, scheme := []string{}, ""
-	for _, raw := range a.Targets {
-		raw = strings.TrimSpace(raw)
-		if raw == "" {
-			continue
-		}
-		t, err := ParseTarget(raw)
-		// 混用不同協定時留著原本的寫法，Validate 才看得出來。
-		if err == nil && (t.Scheme == "" || scheme == "" || t.Scheme == scheme) {
-			raw = t.String()
-			if t.Scheme != "" {
-				scheme = t.Scheme
-			}
-		}
-		if !slices.Contains(targets, raw) {
-			targets = append(targets, raw)
-		}
-	}
-	a.Targets = targets
-	if scheme != "" {
-		a.Scheme = scheme
-	}
-	if a.Scheme == "" {
-		a.Scheme = "http"
-	}
-
-	a.Folder = strings.Trim(strings.ReplaceAll(strings.TrimSpace(a.Folder), `\`, "/"), "/")
-
-	a.RedirectTo = strings.TrimSpace(a.RedirectTo)
-	if a.RedirectTo != "" && !strings.HasPrefix(a.RedirectTo, "/") && !strings.Contains(a.RedirectTo, "://") {
-		a.RedirectTo = "https://" + a.RedirectTo
-	}
-	if a.RedirectCode == 0 {
-		a.RedirectCode = 302
-	}
-	if a.Status == 0 {
-		a.Status = 200
-	}
-	a.ContentType = strings.TrimSpace(a.ContentType)
-	if a.ContentType == "" {
-		a.ContentType = NewAction().ContentType
-	}
-	a.Body = strings.ReplaceAll(a.Body, "\r\n", "\n")
-}
-
-func (o *Options) normalize() {
-	for _, d := range []*string{&o.DialTimeout, &o.ResponseTimeout, &o.StreamCloseDelay} {
-		*d = tidyDuration(*d)
-	}
-	o.MaxBody = tidySize(o.MaxBody)
-	o.HostHeaderValue = strings.TrimSpace(o.HostHeaderValue)
-	o.Username = strings.TrimSpace(o.Username)
-	if o.Username == "" {
-		o.PasswordHash = ""
-	}
-	origins := []string{}
-	for _, v := range o.CORSOrigins {
-		if v = strings.TrimSuffix(strings.TrimSpace(v), "/"); v != "" && !slices.Contains(origins, v) {
-			origins = append(origins, v)
-		}
-	}
-	o.CORSOrigins = origins
-	o.RequestHeaders = tidyHeaders(o.RequestHeaders)
-	o.ResponseHeaders = tidyHeaders(o.ResponseHeaders)
-	o.Custom = tidyBlock(o.Custom)
-}
-
-func (s *Settings) normalize() {
-	for _, d := range []*string{&s.ReadHeaderTimeout, &s.ReadBodyTimeout, &s.WriteTimeout, &s.IdleTimeout, &s.GracePeriod, &s.CertLifetime, &s.IntermediateLifetime} {
-		*d = tidyDuration(*d)
-	}
-	s.MaxHeaderSize = tidySize(s.MaxHeaderSize)
-	s.LogMaxSize = tidySize(s.LogMaxSize)
-	s.LogLevel = strings.ToUpper(strings.TrimSpace(s.LogLevel))
-	s.CAName = strings.TrimSpace(s.CAName)
-	s.HostAddress = strings.TrimSpace(s.HostAddress)
-	s.GlobalOptions = tidyBlock(s.GlobalOptions)
-	s.ExtraCaddyfile = tidyBlock(s.ExtraCaddyfile)
-	picked := []string{}
-	for _, p := range protocols {
-		if slices.Contains(s.Protocols, p) {
-			picked = append(picked, p)
-		}
-	}
-	s.Protocols = picked
-}
-
-func tidyDuration(s string) string {
-	return strings.ToLower(strings.ReplaceAll(strings.TrimSpace(s), " ", ""))
-}
-func tidySize(s string) string {
-	return strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(s), " ", ""))
-}
-
-func tidyBlock(s string) string {
-	return strings.Trim(strings.ReplaceAll(s, "\r\n", "\n"), "\n")
-}
-
-func tidyHeaders(in []HeaderRule) []HeaderRule {
-	out := []HeaderRule{}
-	for _, h := range in {
-		h.Name = strings.TrimSpace(h.Name)
-		if h.Op == "" {
-			h.Op = "set"
-		}
-		if h.Op == "remove" { // 改成移除之前填的內容。編輯畫面看不到，留著會跟著匯出
-			h.Value = ""
-		}
-		if h.Name == "" && h.Value == "" {
-			continue
-		}
-		out = append(out, h)
-	}
-	return out
-}
 
 // Validate 檢查整份設定。呼叫前要先 Normalize。
 func Validate(c Config, ports Ports) Problems {
@@ -412,6 +120,10 @@ func validateAction(a Action, ports Ports, report func(field, msg string)) {
 		}
 		if !slices.Contains([]string{"http", "https", "h2c"}, a.Scheme) {
 			report("scheme", "協定要選 http 或 https")
+		}
+	case TypeProject:
+		if a.Project == "" || a.Server == "" {
+			report("project", "還沒選專案")
 		}
 	case TypeFiles:
 		if clean := path.Clean("/" + a.Folder); strings.Trim(clean, "/") != a.Folder || strings.ContainsAny(a.Folder, "\n\x00") {
@@ -557,27 +269,4 @@ func checkSize(report func(field, msg string), field, value string) {
 	if value != "" && !sizeRE.MatchString(value) {
 		report(field, "大小要像 10MB、512KB 這樣")
 	}
-}
-
-// ParseSize 把 5MB 這種寫法換成幾個 byte。跟 Caddy 一樣，MB 是 1000 的倍數，MiB 是 1024 的倍數。
-func ParseSize(s string) (int64, error) {
-	m := sizeRE.FindStringSubmatch(tidySize(s))
-	if m == nil {
-		return 0, fmt.Errorf("大小格式不對：%q", s)
-	}
-	n, err := strconv.ParseFloat(m[1], 64)
-	unit := map[string]float64{"": 1, "B": 1, "KB": 1e3, "MB": 1e6, "GB": 1e9, "KIB": 1 << 10, "MIB": 1 << 20, "GIB": 1 << 30}[m[2]]
-	return int64(n * unit), err
-}
-
-// ParseDuration 比標準函式庫多認得 d（天），跟 Caddy 的寫法一致。
-func ParseDuration(s string) (time.Duration, error) {
-	if !durationRE.MatchString(s) {
-		return 0, fmt.Errorf("時間格式不對：%q", s)
-	}
-	hours := dayPartRE.ReplaceAllStringFunc(s, func(m string) string {
-		n, _ := strconv.ParseFloat(strings.TrimSuffix(m, "d"), 64)
-		return strconv.FormatFloat(n*24, 'f', -1, 64) + "h"
-	})
-	return time.ParseDuration(hours)
 }

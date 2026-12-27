@@ -193,13 +193,88 @@ func (r *Registry) Route(host string) Route {
 		return Route{Kind: Missing}
 	}
 	i := slices.IndexFunc(p.Servers, func(s Server) bool { return s.Label == label })
-	switch {
-	case i < 0:
+	if i < 0 {
 		return Route{Kind: Missing}
-	case p.Off:
+	}
+	return r.reach(p, copy, fixed, p.Servers[i])
+}
+
+// link 是自己新增的網域接到哪個專案的哪個 server。
+type link struct{ project, server string }
+
+const maxLinks = 500 // 萬用網域可能有很多個名稱，太多就重新記
+
+// Link 記住使用者打開的網域是哪個專案的。頁面呼叫 localhost:5000 時才知道要改送到哪裡，後端也才知道頁面平常的網址。
+func (r *Registry) Link(host, id, server string) {
+	host, _ = hostPort(host)
+	to := link{id, server}
+	r.mu.RLock()
+	known := r.links[host] == to
+	r.mu.RUnlock()
+	if known {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.links) >= maxLinks {
+		clear(r.links)
+	}
+	r.links[host] = to
+}
+
+// RouteTo 找出專案的某個 server 現在接到哪裡，跟著切換。
+func (r *Registry) RouteTo(id, server string) Route {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	i := r.index(id)
+	if i < 0 {
+		return Route{Kind: Stopped} // 從清單移除了。再開一次 server 就會回來，編號不會變
+	}
+	p := r.data.Projects[i]
+	j := p.server(server)
+	if j < 0 {
+		return Route{Kind: Stopped}
+	}
+	copy, _ := r.current(p)
+	return r.reach(p, copy, false, p.Servers[j])
+}
+
+// Linked 是不是接到某個專案的網域。
+func (r *Registry) Linked(host string) bool {
+	host, _ = hostPort(host)
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	_, ok := r.links[host]
+	return ok
+}
+
+// page 找出一個網域是哪個專案的哪個 server。name 是同一個專案的其他網域用的名稱。
+func (r *Registry) page(host string) (p Project, name string, s Server, ok bool) {
+	at := func(p Project, name string, j int) (Project, string, Server, bool) {
+		if j < 0 {
+			return p, name, Server{}, false
+		}
+		return p, name, p.Servers[j], true
+	}
+	if to, linked := r.links[host]; linked {
+		if i := r.index(to.project); i >= 0 {
+			p = r.data.Projects[i]
+			return at(p, p.Name, p.server(to.server))
+		}
+	}
+	label, name, ok := split(host)
+	p, _, _, found := r.owner(name)
+	if !ok || !found {
+		return p, name, s, false
+	}
+	return at(p, name, slices.IndexFunc(p.Servers, func(s Server) bool { return s.Label == label }))
+}
+
+// reach 是某個 server 現在接到哪裡。fixed 代表網址指定了哪一份，不會跟著切換。
+func (r *Registry) reach(p Project, copy string, fixed bool, s Server) Route {
+	if p.Off {
 		return Route{Kind: Off}
 	}
-	s := p.Servers[i]
 	own := slices.ContainsFunc(r.of(p.ID), func(x Running) bool { return x.Place.Copy == copy && x.Place.Server == s.Path })
 	if s.Away && !(fixed && copy != "" && own) { // 分支自己有開的話，分支的網址用自己的
 		return Route{Found, s.remote()}
@@ -304,13 +379,11 @@ func (r *Registry) Origin(origin string) string {
 		}
 		return origin
 	}
-	label, name, ok := split(host)
-	p, _, _, found := r.owner(name)
-	i := slices.IndexFunc(p.Servers, func(s Server) bool { return s.Label == label })
-	if !ok || !found || i < 0 {
+	_, _, s, ok := r.page(host)
+	if !ok {
 		return origin
 	}
-	return usual(p.Servers[i].Port)
+	return usual(s.Port)
 }
 
 func domain(label, name string) string {
@@ -353,9 +426,8 @@ func (r *Registry) Rewrites(host string) map[string]string {
 	defer r.mu.RUnlock()
 	out := map[string]string{}
 	host, _ = hostPort(host)
-	_, name, ok := split(host)
-	own, _, _, found := r.owner(name)
-	if !ok || !found {
+	own, name, here, ok := r.page(host)
+	if !ok {
 		return out
 	}
 	add := func(port int, domain string) {
@@ -366,6 +438,7 @@ func (r *Registry) Rewrites(host string) map[string]string {
 			}
 		}
 	}
+	add(here.Port, host) // 頁面自己的網域，可能是使用者另外取的
 	// 先放自己的，兩個專案平常用同一個 port 時才會連到自己的
 	for _, s := range own.Servers {
 		add(s.Port, domain(s.Label, name))

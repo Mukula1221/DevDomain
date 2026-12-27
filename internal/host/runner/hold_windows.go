@@ -24,8 +24,8 @@ var (
 	setConsoleInput  = kernel32.NewProc("SetConsoleCP")
 )
 
-// hide 給 hold 一個看不見的主控台，server 也會用同一個。
-func hide(cmd *exec.Cmd) {
+// Hide 讓程式不要跳出黑色的視窗。hold 會有一個看不見的主控台，server 也會用同一個。
+func Hide(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
 }
 

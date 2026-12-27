@@ -7,7 +7,7 @@ import { Button, IconButton } from './ui/controls'
 
 function Banner({ tone, children, onClose }: { tone: 'info' | 'bad' | 'ok'; children: ReactNode; onClose?: () => void }) {
   return (
-    <div className={`banner banner-${tone}`} role={tone === 'bad' ? 'alert' : 'status'}>
+    <div className="banner" data-tone={tone} role={tone === 'bad' ? 'alert' : 'status'}>
       <div>{children}</div>
       {onClose && (
         <IconButton label="關閉" onClick={onClose}>
@@ -18,9 +18,10 @@ function Banner({ tone, children, onClose }: { tone: 'info' | 'bad' | 'ok'; chil
   )
 }
 
-export function Banners() {
-  const { state, offline, run, isBusy } = useApp()
-  if (offline) return <Banner tone="bad">container 可能停了。在 DevDomain 的資料夾執行 devdomain up 就會恢復。</Banner>
+/** 整個服務的狀況，每一頁最上面都看得到。cert 是要不要提醒憑證，正在處理的那一頁就不用。 */
+export function Banners({ cert }: { cert: boolean }) {
+  const { state, offline, trusted, run, isBusy } = useApp()
+  if (offline) return <Banner tone="bad">連不到 DevDomain，container 可能停了。在 DevDomain 的資料夾執行 devdomain up 就會恢復。</Banner>
   if (!state) return null
   const { service, caddy, update, error, host } = state
   const clear = () => void run('notice', api.clearNotice)
@@ -31,10 +32,16 @@ export function Banners() {
       {error && (
         <Banner tone="bad">
           {error.message}
-          {error.code === 'broken' && <Link to="/history">打開變更紀錄</Link>}
+          {error.code === 'broken' && <Link to="/settings/history">打開變更紀錄</Link>}
         </Banner>
       )}
       {host.enabled && !host.online && <Banner tone="bad">現在認不到這台電腦上的開發 server。在 DevDomain 的資料夾執行 devdomain up 就會恢復。</Banner>}
+      {cert && trusted === false && (
+        <Banner tone="info">
+          <span>這個瀏覽器還不信任憑證，打開網域會看到警告。</span>
+          <Link to="/settings/cert">現在處理</Link>
+        </Banner>
+      )}
       {service.notice && (
         <Banner tone="bad" onClose={clear}>
           {service.notice}
@@ -64,11 +71,11 @@ export function Banners() {
               看更新內容
             </a>
           </span>
-          <span className="banner-actions">
-            <Button tone="fill" busy={isBusy('update')} onClick={() => run('update', () => api.applyUpdate(caddy.latest))}>
+          <span className="row">
+            <Button tone="fill" className="btn-small" busy={isBusy('update')} onClick={() => run('update', () => api.applyUpdate(caddy.latest))}>
               更新
             </Button>
-            <Button busy={isBusy('skip')} onClick={() => run('skip', () => api.skipUpdate(caddy.latest), { done: '這一版不會再提醒' })}>
+            <Button className="btn-small" busy={isBusy('skip')} onClick={() => run('skip', () => api.skipUpdate(caddy.latest), { done: '這一版不會再提醒' })}>
               略過這一版
             </Button>
           </span>

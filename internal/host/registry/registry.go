@@ -70,6 +70,17 @@ func (p Project) server(path string) int {
 	return slices.IndexFunc(p.Servers, func(s Server) bool { return s.Path == path })
 }
 
+// Main 是用專案網域的那個 server，通常是前端。
+func (p Project) Main() Server {
+	if i := slices.IndexFunc(p.Servers, func(s Server) bool { return s.Label == "" }); i >= 0 {
+		return p.Servers[i]
+	}
+	if len(p.Servers) > 0 {
+		return p.Servers[0]
+	}
+	return Server{}
+}
+
 type Settings struct {
 	CheckEvery string `json:"checkEvery"` // 多久檢查一次
 	KeepChoice string `json:"keepChoice"` // 選的那一份停掉多久之後，換回主資料夾
@@ -141,6 +152,7 @@ type Registry struct {
 	assigned map[int]assignment
 	picked   map[string]choice
 	blocked  map[int]bool
+	links    map[string]link        // 自己新增的網域 → 接到哪個專案
 	fresh    map[freshKey]time.Time // 剛出現、還沒跑夠久的 server
 	written  []byte                 // 上次寫進檔案的內容
 }
@@ -151,7 +163,7 @@ func Open(file string) (*Registry, error) {
 	r := &Registry{
 		file: file, shares: runtime.GOOS == "windows", now: time.Now,
 		data:     saved{Schema: schema, Settings: DefaultSettings(), Projects: []Project{}},
-		assigned: map[int]assignment{}, picked: map[string]choice{}, blocked: map[int]bool{}, fresh: map[freshKey]time.Time{},
+		assigned: map[int]assignment{}, picked: map[string]choice{}, blocked: map[int]bool{}, links: map[string]link{}, fresh: map[freshKey]time.Time{},
 	}
 	b, err := os.ReadFile(file)
 	if errors.Is(err, fs.ErrNotExist) {

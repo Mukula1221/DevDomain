@@ -57,44 +57,41 @@
 	}
 }
 
-(dd_unreachable) {
+(dd_notice) {
+	header Cache-Control no-store
+	header X-DevDomain-Page {vars.dd_page}
+	@dd_html header Accept *text/html*
+	handle @dd_html {
+		root * /opt/devdomain/pages
+		rewrite * /notice.html
+		templates
+		file_server {
+			status {args[0]}
+		}
+	}
+	handle {
+		respond `DevDomain: {vars.dd_text}` {args[0]}
+	}
+}
+
+(dd_errors) {
 	@dd_check header X-DevDomain-Check *
 	log_skip @dd_check
 	handle_errors 502 503 504 {
 		vars dd_listen 127.0.0.1
-		header Cache-Control no-store
-		@dd_html header Accept *text/html*
-		handle @dd_html {
-			root * /opt/devdomain/pages
-			rewrite * /unreachable.html
-			templates
-			file_server {
-				status {err.status_code}
-			}
-		}
-		handle {
-			respond `DevDomain: {vars.dd_target} 沒有回應` {err.status_code}
-		}
+		import dd_notice {err.status_code}
 	}
 }
 
 (dd_paused) {
 	@dd_check header X-DevDomain-Check *
 	log_skip @dd_check
-	vars dd_scope {args[0]}
-	header Cache-Control no-store
-	@dd_html header Accept *text/html*
-	handle @dd_html {
-		root * /opt/devdomain/pages
-		rewrite * /paused.html
-		templates
-		file_server {
-			status 503
-		}
+	vars {
+		dd_page paused
+		dd_scope {args[0]}
+		dd_text `{host} 暫停中`
 	}
-	handle {
-		respond `DevDomain: {host} 暫停中` 503
-	}
+	import dd_notice 503
 }
 
 # 管理畫面和憑證檢查
@@ -117,7 +114,11 @@ https://shop.localhost {
 		@dd_rule1 path /api /api/*
 		handle @dd_rule1 {
 			uri strip_prefix /api
-			vars dd_target localhost:5000
+			vars {
+				dd_page unreachable
+				dd_target localhost:5000
+				dd_text `localhost:5000 沒有回應`
+			}
 			reverse_proxy http://192.168.127.254:5000 {
 				header_up Host {hostport}
 				stream_close_delay 24h
@@ -127,7 +128,11 @@ https://shop.localhost {
 			}
 		}
 		handle {
-			vars dd_target localhost:5173
+			vars {
+				dd_page unreachable
+				dd_target localhost:5173
+				dd_text `localhost:5173 沒有回應`
+			}
 			reverse_proxy http://192.168.127.254:5173 {
 				header_up Host {hostport}
 				stream_close_delay 24h
@@ -137,5 +142,5 @@ https://shop.localhost {
 			}
 		}
 	}
-	import dd_unreachable
+	import dd_errors
 }

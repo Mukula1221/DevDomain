@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"devdomain/internal/host/control"
 	"devdomain/internal/host/project"
 	"devdomain/internal/host/registry"
 	"devdomain/internal/host/runner"
@@ -119,7 +120,7 @@ func (a *agent) launch(list []registry.Start, by string) (any bool) {
 		note = "（" + registry.Before(by) + "啟動的）"
 	}
 	for i, s := range list {
-		spec := runner.Spec{Project: s.Project, Copy: s.Copy, Server: s.Server, Folder: s.Folder, Log: filepath.Join(a.o.path("logs"), s.Log), Note: note}
+		spec := runner.Spec{Project: s.Project, Copy: s.Copy, Server: s.Server, Folder: s.Folder, Log: filepath.Join(a.o.Path("logs"), s.Log), Note: note}
 		if using := picked[i].Using; using != "" {
 			spec.Note = "（用 " + using + "）" + note
 		}
@@ -242,7 +243,7 @@ func (a *agent) start(r *http.Request) (any, error) {
 func (a *agent) advise(err error) error {
 	var unlisted registry.Unlisted
 	var unknown registry.NoCommand
-	run := a.o.command() + " run "
+	run := a.o.Command() + " run "
 	how := "在 server 的資料夾執行 " + run + "加上平常的啟動指令，例如 " + run + "npm run dev。"
 	switch {
 	case errors.As(err, &unlisted):
@@ -290,9 +291,18 @@ func (a *agent) stop(r *http.Request) error {
 		chosen
 		PID  int
 		Ours bool // 只停從 DevDomain 啟動的
+		All  bool // 每個專案從 DevDomain 啟動的都停
 	}
 	if err := reply.Read(r, &b); err != nil {
 		return err
+	}
+	if b.All {
+		var ids []string
+		for _, j := range a.runner.Jobs() {
+			ids = append(ids, j.ID)
+		}
+		a.stopJobs(b.chosen, ids...)
+		return a.refresh()
 	}
 	pids := a.registry.PIDs(b.Project, b.Copy, b.Servers)
 	ids, _ := a.jobs(b.chosen)
@@ -321,19 +331,6 @@ func (a *agent) stop(r *http.Request) error {
 	return a.refresh()
 }
 
-// logRun 是一次啟動留下的 log。
-type logRun struct {
-	runner.Run
-	Title  string `json:"title"`
-	Active bool   `json:"active"` // 還在跑，之後還會有新的內容
-}
-
-type logAnswer struct {
-	Runs []logRun `json:"runs"` // 新的在前面
-	Run  string   `json:"run"`
-	runner.Chunk
-}
-
 const logPart = 256 << 10
 
 func (a *agent) log(r *http.Request) (any, error) {
@@ -342,19 +339,19 @@ func (a *agent) log(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, refused(err)
 	}
-	folder = filepath.Join(a.o.path("logs"), folder)
+	folder = filepath.Join(a.o.Path("logs"), folder)
 	active := map[string]bool{}
 	for _, j := range a.runner.Jobs() {
 		if !j.Failed && j.Log == folder {
 			active[j.Run] = true
 		}
 	}
-	out := logAnswer{Runs: []logRun{}, Run: q.Get("run")}
+	out := control.Log{Runs: []control.LogRun{}, Run: q.Get("run")}
 	for _, run := range runner.Runs(folder) {
 		if out.Run == "" && (q.Get("copy") == "" || q.Get("copy") == run.Copy) {
 			out.Run = run.ID
 		}
-		out.Runs = append(out.Runs, logRun{run, registry.CopyTitle(run.Copy), active[run.ID]})
+		out.Runs = append(out.Runs, control.LogRun{Run: run, Title: registry.CopyTitle(run.Copy), Active: active[run.ID]})
 	}
 	if out.Run == "" {
 		return out, nil
@@ -378,14 +375,6 @@ func (a *agent) meetAgain(root int) {
 		}
 	}
 	a.poke()
-}
-
-// attached 是 devdomain run 要用的資料。
-type attached struct {
-	Port   int    `json:"port"`  // 給它用的 port
-	Usual  int    `json:"usual"` // 平常的 port
-	Domain string `json:"domain"`
-	Copy   string `json:"copy"`
 }
 
 // attach 讓使用者自己在終端機開的程式接上專案。
@@ -418,5 +407,5 @@ func (a *agent) attach(r *http.Request) (any, error) {
 		a.meetAgain(b.PID)
 	}
 	usual, domain := a.registry.Describe(place)
-	return attached{b.Port, usual, domain, registry.CopyTitle(place.Copy)}, nil
+	return control.Attached{Port: b.Port, Usual: usual, Domain: domain, Copy: registry.CopyTitle(place.Copy)}, nil
 }

@@ -5,13 +5,13 @@ import type { Preferences } from './lib/types'
 import { useApp } from './state'
 
 /** 只改有寫的。view 的值是 null 就忘掉。 */
-export interface PreferenceChange {
+interface PreferenceChange {
   mode?: Preferences['mode']
   color?: Preferences['color']
   view?: Record<string, string | null>
 }
 
-export function merge(old: Preferences, { view, ...rest }: PreferenceChange): Preferences {
+function merge(old: Preferences, { view, ...rest }: PreferenceChange): Preferences {
   const next = { ...old, ...rest, view: { ...old.view } }
   for (const [name, value] of Object.entries(view ?? {})) {
     if (value === null) delete next.view[name]

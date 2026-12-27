@@ -16,6 +16,8 @@
 - 管理畫面不用登入。只收 `localhost` 和 `devdomain.localhost` 的請求，別的網站送來的會被擋掉。
 - 管理畫面能啟動程式，所以多人同時登入的電腦不適合使用。別的使用者打得開管理畫面，等於能用你的身分啟動程式。
 - 背景程式 `devdomain-host` 的操作都要帶 token。token 在 `host/token`，第一次啟動時自動產生。
+- 自己新增的網域，會請 `devdomain-host` 連到這台電腦的某個 port。這種請求也要帶 token，別的網站不能借它連其他 port。token 不會交給開發 server，也不會出現在「看 Caddyfile」和匯出的檔案裡。
+- 管理畫面可以用檔案總管打開專案的資料夾，只能打開清單上的專案，不能指定其他位置。
 - Docker 直接裝在 Linux 上時，`devdomain-host` 還會開在 Docker 的橋接網路，這台電腦的其他 container 也連得到開發中的網站。
 - container 不是用 root 跑，檔案系統唯讀，也沒有任何特殊權限。
 

@@ -19,9 +19,10 @@ const connectTag = `<script src="` + ConnectPath + `"></script>`
 //go:embed connect.js
 var connectScript string
 
-func (g *Gate) serveConnect(w http.ResponseWriter, r *http.Request) {
-	rewrites := g.registry.Rewrites(r.Host)
-	if _, port, ok := strings.Cut(r.Host, ":"); ok { // https 不是開在 443 時，網址要帶 port
+// serveConnect 送出加進頁面的程式。host 是頁面的網域。
+func (g *Gate) serveConnect(w http.ResponseWriter, host string) {
+	rewrites := g.registry.Rewrites(host)
+	if _, port, ok := strings.Cut(host, ":"); ok { // https 不是開在 443 時，網址要帶 port
 		for from, to := range rewrites {
 			rewrites[from] = to + ":" + port
 		}

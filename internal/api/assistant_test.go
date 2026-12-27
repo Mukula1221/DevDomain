@@ -19,6 +19,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"devdomain/internal/config"
 	"devdomain/internal/host/registry"
 	"devdomain/internal/host/view"
 	"devdomain/internal/reply"
@@ -435,7 +436,7 @@ func TestAssistantLog(t *testing.T) {
 }
 
 func TestAssistantRequests(t *testing.T) {
-	c, _ := openAssistant(t)
+	c, h := openAssistant(t)
 	c.good("read_requests", nil, "沒有符合", "https 網域")
 	var log strings.Builder
 	for i, x := range []struct {
@@ -443,7 +444,7 @@ func TestAssistantRequests(t *testing.T) {
 		status    int
 	}{
 		{"shop.localhost", "/", 200}, {"api.shop.localhost", "/cart?id=3&access_token=abcdef123456", 500}, {"shop-fix-cart.localhost", "/cart", 404},
-		{"shop-admin.localhost", "/admin", 500}, {"static.localhost:443", "/logo.png", 200},
+		{"shop-admin.localhost", "/admin", 500}, {"static.localhost:443", "/logo.png", 200}, {"mine.localhost", "/broken", 500},
 	} {
 		b, _ := json.Marshal(args{"ts": 1766822400 + float64(i), "request": args{"host": x.host, "method": "GET", "uri": x.uri}, "status": x.status, "duration": 0.0123, "size": 10})
 		log.Write(append(b, '\n'))
@@ -454,7 +455,11 @@ func TestAssistantRequests(t *testing.T) {
 	c.good("read_requests", nil, "GET  shop.localhost/  12 ms", "500  GET  api.shop.localhost/cart", "id=3", "access_token=<已遮蔽:密鑰>", "!abcdef123456", "static.localhost/logo.png")
 	c.good("read_requests", args{"folder": `C:\work\shop`}, "  shop.localhost/", "api.shop.localhost", "!shop-admin", "!static", "!shop-fix-cart")
 	c.good("read_requests", args{"project": "shop"}, "  shop.localhost/", "shop-fix-cart.localhost", "!shop-admin", "!static")
-	c.good("read_requests", args{"project": "shop", "copy": "fix/cart"}, "shop-fix-cart.localhost/cart", "!api.shop.localhost")
+	mine := site("mine")
+	mine.Type, mine.Project, mine.Server = config.TypeProject, h.shop().ID, "web"
+	c.want(c.send("POST", "/api/sites", map[string]any{"site": mine}), 200, nil)
+	c.good("read_requests", args{"project": "shop"}, "mine.localhost/broken") // 使用者自己取的網域也算
+	c.good("read_requests", args{"project": "shop", "copy": "fix/cart"}, "shop-fix-cart.localhost/cart", "!api.shop.localhost", "!mine.localhost")
 	c.good("read_requests", args{"domain": "https://static.localhost"}, "logo.png", "!shop")
 	c.good("read_requests", args{"errors_only": true}, "500", "404", "!logo.png")
 	c.good("read_requests", args{"search": "CART", "lines": 1}, "shop-fix-cart", "!api.shop")

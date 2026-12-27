@@ -100,6 +100,16 @@ describe('有還沒存的修改時，離開之前先問', () => {
     expect([route.current().path, leave]).toEqual(['/help', null])
   })
 
+  it('共用同一份草稿的頁面之間不用問', async () => {
+    route.hold('/settings')
+    route.navigate('/settings/cert')
+    browser.back()
+    await settled()
+    expect([route.current().path, leave]).toEqual(['/settings', null])
+    route.navigate('/help')
+    expect([route.current().path, leave !== null]).toEqual(['/settings', true])
+  })
+
   it('退回來之後，上一頁和下一頁還是照順序', async () => {
     const release = route.hold()
     browser.back()

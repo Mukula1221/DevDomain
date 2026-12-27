@@ -10,8 +10,9 @@ let at = indexOf(history.state) ?? 0
 history.replaceState({ at }, '')
 
 const listeners = new Set<() => void>()
-const unsaved = new Set<symbol>()
+const unsaved = new Map<symbol, string>()
 let ask: (leave: () => void) => void = (leave) => leave()
+let paint: (change: () => void) => void = (change) => change()
 let own: 'return' | 'leave' | null = null // 這次換頁是我們自己叫瀏覽器做的
 
 /** 畫面上是哪一頁。使用者還沒答應離開時，跟網址列可能不一樣，不能直接讀 location。 */
@@ -27,26 +28,36 @@ export function onAsk(fn: (leave: () => void) => void) {
   ask = fn
 }
 
-/** 這裡有還沒存的修改。存好或放棄之後呼叫回傳的函式。 */
-export function hold() {
+/** 換頁時怎麼更新畫面，例如加上淡入淡出。 */
+export function onPaint(fn: (change: () => void) => void) {
+  paint = fn
+}
+
+/** 這裡有還沒存的修改。within 開頭的頁面共用同一份草稿，換過去不用問。存好或放棄之後呼叫回傳的函式。 */
+export function hold(within = '') {
   const me = Symbol()
-  unsaved.add(me)
+  unsaved.set(me, within)
   return () => void unsaved.delete(me)
 }
+const loses = (path: string) => [...unsaved.values()].some((within) => !within || !path.startsWith(within))
 
 function arrive(next: number) {
   at = next
-  place = here()
-  for (const fn of listeners) fn()
+  paint(() => {
+    place = here()
+    for (const fn of listeners) fn()
+    window.scrollTo(0, 0)
+  })
 }
 
-export function navigate(to: string) {
+/** replace 是換掉目前這一頁，按上一頁不會再回來，用在舊網址轉到新位置。 */
+export function navigate(to: string, { replace = false } = {}) {
   const go = () => {
-    history.pushState({ at: at + 1 }, '', to)
-    arrive(at + 1)
-    window.scrollTo(0, 0)
+    if (replace) history.replaceState({ at }, '', to)
+    else history.pushState({ at: at + 1 }, '', to)
+    arrive(replace ? at : at + 1)
   }
-  if (unsaved.size > 0) ask(go)
+  if (loses(to)) ask(go)
   else go()
 }
 
@@ -63,7 +74,7 @@ window.addEventListener('popstate', () => {
   }
   const next = known ?? at - 1
   const steps = next - at
-  if (why === 'leave' || unsaved.size === 0 || steps === 0) return arrive(next)
+  if (why === 'leave' || !loses(location.pathname) || steps === 0) return arrive(next)
   own = 'return'
   history.go(-steps)
   ask(() => {

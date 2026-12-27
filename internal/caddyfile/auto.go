@@ -1,8 +1,6 @@
 package caddyfile
 
 import (
-	"net"
-	"strconv"
 	"strings"
 
 	"devdomain/internal/config"
@@ -27,34 +25,20 @@ func renderAuto(w *writer, c config.Config, env Env) {
 	if c.Paused {
 		w.p("import dd_paused all")
 	} else {
-		w.p("@dd_check header X-DevDomain-Check *")
-		w.p("log_skip @dd_check")
 		w.p("encode zstd gzip")
-		w.p("reverse_proxy %s {", net.JoinHostPort(env.HostAddr, strconv.Itoa(env.HostPort)))
-		w.p("header_up Host {hostport}")
-		w.p("stream_close_delay 24h") // 跟手動新增的網域一樣，改設定時不要中斷熱更新
-		w.p("transport http {")
-		w.p("dial_timeout 3s")
-		w.p("}")
-		w.p("@dd_page header X-DevDomain-Page *")
-		w.p("handle_response @dd_page {")
-		// 這裡的標頭名稱要用標準的大小寫，不然 Caddy 找不到
-		w.p("vars {")
-		w.p("dd_page {rp.header.X-Devdomain-Page}")
-		w.p("dd_detail {rp.header.X-Devdomain-Detail}")
+		w.p("route {")
 		if list := addresses(c, env); list != "" {
-			w.p("dd_sites %s", quote(list))
+			w.p("vars dd_sites %s", quote(list))
 		}
+		renderNoHost(w)
+		w.p("reverse_proxy %s {", env.hostProgram())
+		w.p("header_up Host {hostport}")
+		o := config.DefaultOptions()
+		renderTransport(w, config.Options{DialTimeout: o.DialTimeout, StreamCloseDelay: o.StreamCloseDelay}, false, false) // 跟手動新增的網域一樣，改設定時不要中斷熱更新
+		w.p("import dd_from_host")
 		w.p("}")
-		w.p("header X-DevDomain-Page {rp.header.X-Devdomain-Page}")
-		renderPage(w, env, "auto", "{rp.status_code}", "DevDomain: {host} 沒有內容（{rp.header.X-Devdomain-Page}）")
 		w.p("}")
-		w.p("}")
-		w.p("handle_errors 502 503 504 {")
-		w.p("vars dd_page nohost")
-		w.p("header X-DevDomain-Page nohost")
-		renderPage(w, env, "auto", "{err.status_code}", "DevDomain: devdomain-host 沒有在跑。執行 devdomain up")
-		w.p("}")
+		w.p("import dd_errors")
 	}
 	w.p("}")
 
@@ -85,21 +69,4 @@ func addresses(c config.Config, env Env) string {
 		}
 	}
 	return strings.Join(out, " ")
-}
-
-// renderPage 瀏覽器打開時給提示頁，程式呼叫時只給一行文字。
-func renderPage(w *writer, env Env, name, status, text string) {
-	w.p("header Cache-Control no-store")
-	w.p("@dd_html header Accept *text/html*")
-	w.p("handle @dd_html {")
-	w.p("root * %s", quote(env.PagesDir))
-	w.p("rewrite * /%s.html", name)
-	w.p("templates")
-	w.p("file_server {")
-	w.p("status %s", status)
-	w.p("}")
-	w.p("}")
-	w.p("handle {")
-	w.p("respond %s %s", quote(text), status)
-	w.p("}")
 }

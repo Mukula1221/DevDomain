@@ -1,5 +1,7 @@
 # DevDomain 設計（第一版）
 
+> 畫面的部分在 0.8.0 重新設計過，現在的樣子看 [0.8.0 的設計](2026-12-28-devdomain-0.8.0-design.md)。這份文件裡的規則和運作方式還是一樣，改掉的列在那一份的「改掉以前的哪些決定」。
+
 DevDomain 是一個跑在 container 裡的小工具。它把 Caddy（一套會自動處理 https 的網頁伺服器）包在裡面，讓你用網頁或指令設定「哪個本機網域，轉到哪個開發 server」。
 
 例子：前端開發 server 跑在 `localhost:5173`，在 DevDomain 新增 `shop.localhost`，之後用瀏覽器打開 `https://shop.localhost` 就會看到前端畫面。

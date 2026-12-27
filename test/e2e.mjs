@@ -21,6 +21,8 @@ const engine = process.env.DEVDOMAIN_ENGINE ?? ['docker', 'podman'].find((e) => 
     return false
   }
 })
+// 測試用的 server 開在這支程式裡。留在 repo 的話，正在用的 DevDomain 會把 repo 當成在跑的專案
+process.chdir(os.tmpdir())
 const ports = { http: 18080, https: 18443, ui: 18900, host: 18901 }
 const windows = process.platform === 'win32'
 // Docker 直接裝在 Linux 上時，container 連不到這台電腦的 127.0.0.1。手動新增的網域，server 要開在 Docker 橋接網路的位址
@@ -383,6 +385,12 @@ try {
     assert.deepEqual(cart.copies[0].servers.map((s) => s.open), [true, false], '前端開在 0.0.0.0，要看得出同一個網路的人也連得到')
   })
 
+  await step('devdomain-host 開著時，自己新增的網域照樣連得到', async () => {
+    const r = await open(at('shop.localhost'))
+    assert.equal(r.status, 200, r.text)
+    await until('畫面顯示連得到', async () => (await state()).reach[`localhost:${front.port}`] === 'ok', 6000)
+  })
+
   await step('後端只認平常的網址，從 https 網域呼叫會成功', async () => {
     const page = at('cart.localhost', '')
     const r = await open(at('api.cart.localhost', '/strict'), { headers: { Origin: page } })
@@ -423,6 +431,42 @@ try {
     await host('server', 'use', 'cart')
   })
 
+  await step('存成自己新增的：路徑規則接得到後端，切換分支跟著換，刪掉就回到自動接上的', async () => {
+    const to = (server, over) => ({ ...structuredClone(defaults), type: 'project', project: cart.id, server, ...over })
+    const own = await create(to('web', { domains: ['cart', 'my-cart'], rules: [to('api', { path: '/backend', stripPrefix: true })] }))
+    const both = async (domain) => [await text(at(domain)), await text(at(domain, '/backend/x'))]
+    assert.deepEqual([await both('cart.localhost'), await both('my-cart.localhost')], [['main-web', 'main-api'], ['main-web', 'main-api']])
+    assert.equal(await text(at('api.cart.localhost')), 'main-api', '其他 server 的網域照舊')
+    const page = at('my-cart.localhost', '')
+    const r = await open(at('api.cart.localhost', '/strict'), { headers: { Origin: page } })
+    assert.deepEqual([r.status, r.headers['access-control-allow-origin']], [200, page], '換了網域，從頁面呼叫後端也要會通')
+
+    branch = await launch(path.join(project.branch, 'web'), 'branch-web', '0.0.0.0', await freePort())
+    await until('分支', async () => (await text(at('cart-fix-cart.localhost'))) === 'branch-web', 8000)
+    assert.equal((await api('POST', '/api/host/use', { project: cart.id, copy: 'fix-cart' })).status, 200)
+    assert.deepEqual(await both('my-cart.localhost'), ['branch-web', 'main-api'])
+    assert.equal((await api('DELETE', `/api/sites/${own.id}`)).status, 200)
+    assert.equal(await text(at('cart.localhost')), 'branch-web', '刪掉之後，專案的設定還在')
+    await branch.stop()
+    await host('server', 'use', 'cart')
+    await until('回到主資料夾', async () => (await text(at('cart.localhost'))) === 'main-web', 1500)
+  })
+
+  await step('只開在 IPv6 的 server 也連得到。別人不能借 devdomain-host 連其他 port', async () => {
+    const six = await devServer('six', '::1')
+    try {
+      await create(site('six', six.port))
+      assert.equal(JSON.parse(await text(at('six.localhost'))).label, 'six')
+      await until('畫面顯示連得到', async () => (await state()).reach[`localhost:${six.port}`] === 'ok', 5000)
+      const direct = await open(`http://evil.test:${ports.host}/`, { headers: { 'X-DevDomain-To': `port/${six.port}` } })
+      assert.ok(!direct.text.includes('six'), direct.text)
+    } finally {
+      six.close()
+      const { config } = await state()
+      await api('DELETE', `/api/sites/${config.sites.find((s) => s.domains[0] === 'six.localhost').id}`)
+    }
+  })
+
   await step('開發 server 停掉馬上重開，port 不會被佔住', async () => {
     for (const [folder, label, address, old] of [['web', 'main-web', '0.0.0.0', web], ['api', 'main-api', '127.0.0.1', back2]]) {
       await old.stop()
@@ -442,6 +486,7 @@ try {
     const r = await open(at('cart.localhost'), { headers: { Accept: 'text/html' } })
     assert.deepEqual([r.status, r.headers['x-devdomain-page']], [502, 'nohost'])
     assert.equal((await state()).host.online, false)
+    assert.equal(JSON.parse(await text(at('shop.localhost'))).label, 'front', '自己新增的網域改成直接連')
     assert.equal((await usual(web.port)).text, 'main-web', '平常的 port 要還給開發 server')
 
     await host('start')
@@ -521,6 +566,10 @@ try {
     await act('stop', { copy: 'main', ours: true })
     assert.deepEqual([await states(), ...pids.map(running)], ['', false, false])
     assert.equal(web.alive && back2.alive, true, '自己開的不能受影響')
+    await act('start', { copy: 'main' })
+    await until('都開好', async () => (await states()) === 'main/web=running main/api=running', 10_000)
+    assert.match(await host('server', 'stop', '--all'), /已停掉 2 個 server/)
+    assert.deepEqual([await states(), web.alive && back2.alive], ['', true], '全部停掉也只停從這裡啟動的')
   })
 
   await step('用指令啟動分支：不會自己切換，加 --use 才會；失敗時說明原因', async () => {
@@ -688,6 +737,9 @@ try {
     assert.match(await cli('status'), /cmd 版/)
     assert.match(await host('server', 'start', 'desk', '--only', 'api'), /後端 好了/)
     assert.equal(await text(at('api.desk.localhost')), 'desk-api', '沒有網頁也能啟動')
+    assert.match(await cli('save', 'cart', 'my-cart'), /存成自己新增的/)
+    assert.equal(await text(at('my-cart.localhost')), 'main-web')
+    await cli('rm', 'my-cart')
   })
 
   await step('cmd 版的指令：新增、暫停、啟動、重新啟動', async () => {

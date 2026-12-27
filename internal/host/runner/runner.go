@@ -121,7 +121,7 @@ func (r *Runner) Start(s Spec, l Limits) (Job, error) {
 
 	cmd := exec.Command(exe, "hold", l.Wait.String(), s.Command)
 	cmd.Dir, cmd.Env = s.Folder, append(env, s.Env...)
-	hide(cmd)
+	Hide(cmd)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return Job{}, err
@@ -242,6 +242,25 @@ func (r *Runner) Jobs() []Job {
 	out := make([]Job, len(r.jobs))
 	for i, j := range r.jobs {
 		out[i] = j.Job
+	}
+	return out
+}
+
+// Latest 是還在啟動的 server 印出來的最新一行，用專案、哪一份、哪個 server 找。等的人才看得到有沒有在動。
+func (r *Runner) Latest() map[[3]string]string {
+	r.mu.Lock()
+	var starting []*job
+	for _, j := range r.jobs {
+		if !j.Ready && !j.Failed && !j.Stopping {
+			starting = append(starting, j)
+		}
+	}
+	r.mu.Unlock()
+	out := map[[3]string]string{}
+	for _, j := range starting {
+		if last := j.log.tail(1); len(last) > 0 {
+			out[[3]string{j.Project, j.Copy, j.Server}] = last[0]
+		}
 	}
 	return out
 }

@@ -8,15 +8,15 @@ import (
 	"strings"
 )
 
-// isLocalOrigin 只認這台電腦上的網址。外部網站的請求不插手，由後端自己決定。
-func isLocalOrigin(origin string) bool {
+// isLocalOrigin 只認這台電腦上的網址，還有接到專案的網域，例如 shop.test。外部網站的請求不插手，由後端自己決定。
+func (g *Gate) isLocalOrigin(origin string) bool {
 	u, err := url.Parse(origin)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 		return false
 	}
 	host := strings.ToLower(u.Hostname())
 	ip, err := netip.ParseAddr(host)
-	return host == "localhost" || strings.HasSuffix(host, ".localhost") || (err == nil && ip.IsLoopback())
+	return host == "localhost" || strings.HasSuffix(host, ".localhost") || (err == nil && ip.IsLoopback()) || g.registry.Linked(host)
 }
 
 // allow 讓瀏覽器把回應交給 origin 的頁面。蓋掉後端送的，因為後端看到的是平常的網址。

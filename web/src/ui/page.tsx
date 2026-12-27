@@ -1,0 +1,102 @@
+import { ArrowLeft } from 'lucide-react'
+import type { FormEvent, ReactNode, Ref } from 'react'
+import type { Status } from '../lib/items'
+import type { FieldErrors } from '../lib/problems'
+import { Link } from '../router'
+import { Button } from './controls'
+
+/** 狀態的圓點。旁邊沒有文字時，要用 label 說給看不到顏色的人聽。 */
+export function Dot({ tone, label }: { tone: Status['tone']; label?: string }) {
+  return <span className="dot" data-tone={tone} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} />
+}
+
+export const Loading = () => <div className="skeleton" role="status" aria-label="讀取中" />
+
+export const Empty = ({ children }: { children: ReactNode }) => <div className="empty">{children}</div>
+
+interface HeadProps {
+  title: ReactNode
+  /** 標題下面那一行。 */
+  below?: ReactNode
+  children?: ReactNode
+}
+
+/** 每一頁最上面：標題、狀態、右邊的動作。手機寬度時左邊那一欄看不到，所以有返回。 */
+export function Head({ title, below, children }: HeadProps) {
+  return (
+    <header className="head">
+      <Link to="/" className="back">
+        <ArrowLeft />
+        網域
+      </Link>
+      <div className="head-title">
+        <h1>{title}</h1>
+        {below}
+      </div>
+      {children && <div className="head-actions">{children}</div>}
+    </header>
+  )
+}
+
+interface TabItem {
+  to: string
+  title: string
+  current: boolean
+  badge?: ReactNode
+}
+
+export function Tabs({ label, items }: { label: string; items: TabItem[] }) {
+  return (
+    <nav className="tabs" aria-label={label}>
+      {items.map((t) => (
+        <Link key={t.to} to={t.to} aria-current={t.current ? 'page' : undefined}>
+          {t.title}
+          {t.badge}
+        </Link>
+      ))}
+    </nav>
+  )
+}
+
+interface FormProps {
+  form: Ref<HTMLFormElement>
+  dirty: boolean
+  busy: boolean
+  errors: FieldErrors
+  /** 還沒存過的，一開始就要有「新增」和「取消」。 */
+  adding?: boolean
+  /** 儲存列左邊的其他按鈕。 */
+  extra?: ReactNode
+  children: ReactNode
+  onSubmit: () => void
+  onDiscard: () => void
+}
+
+/** 可以儲存的一頁。改過了，下面才會出現儲存列。 */
+export function Form({ form, dirty, busy, errors, adding, extra, children, onSubmit, onDiscard }: FormProps) {
+  const active = dirty || adding
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    onSubmit()
+  }
+  return (
+    <form ref={form} className="form" onSubmit={submit} noValidate>
+      {errors.other && (
+        <p className="form-error" role="alert" tabIndex={-1}>
+          {errors.other}
+        </p>
+      )}
+      {children}
+      <div className="save-bar" data-show={active || undefined}>
+        <span>{!adding && '有修改還沒儲存'}</span>
+        {extra}
+        <Button disabled={!active} onClick={onDiscard}>
+          {adding ? '取消' : '放棄修改'}
+        </Button>
+        <Button tone="fill" type="submit" disabled={!active} busy={busy}>
+          {adding ? '新增' : '儲存'}
+        </Button>
+      </div>
+    </form>
+  )
+}
