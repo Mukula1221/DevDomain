@@ -1,0 +1,45 @@
+name: Release
+
+# 推上 v0.5.0 這種標籤時：確認標籤跟版本號一樣，重跑全部的測試，都過了才打包，建立 GitHub Release。
+# 只有最後的 release 工作能寫入，其他都只有讀取權限。
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+# 同一個標籤一次只跑一個。測試沒過、刪掉標籤重推時，舊的還在跑的話會先停掉
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: 測試
+    uses: ./.github/workflows/ci.yml
+    with:
+      tag: ${{ github.ref_name }}
+
+  release:
+    name: 打包並建立 Release
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          check-latest: true
+      - name: 打包
+        run: node tools/pack.mjs
+      - name: 這一版的說明
+        run: node tools/release-notes.mjs "$GITHUB_REF_NAME" > release-notes.md
+      # --verify-tag：標籤已經刪掉時就失敗，不然 gh 會自己從預設分支建一個同名的標籤
+      - name: 建立 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag dist/*.zip dist/*.sha256 --title "$GITHUB_REF_NAME" --notes-file release-notes.md

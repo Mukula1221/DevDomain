@@ -1,0 +1,72 @@
+import { Plus, Trash2 } from 'lucide-react'
+import type { HeaderRule } from '../lib/types'
+import { Button, IconButton, Select, Text } from './controls'
+
+interface TextListProps {
+  id: string
+  label: string
+  values: string[]
+  placeholder: string
+  add: string
+  onChange: (values: string[]) => void
+  'aria-invalid'?: true
+  'aria-describedby'?: string
+}
+
+/** 可以填一個以上的欄位，例如網域和目標。至少會留一格。 */
+export function TextList({ id, label, values, placeholder, add, onChange, ...aria }: TextListProps) {
+  const rows = values.length > 0 ? values : ['']
+  const set = (i: number, v: string) => onChange(rows.map((old, j) => (j === i ? v : old)))
+  return (
+    <div className="stack">
+      {rows.map((v, i) => (
+        <div className="row row-tight" key={i}>
+          <Text id={i === 0 ? id : undefined} aria-label={i === 0 ? undefined : `${label} ${i + 1}`} value={v} placeholder={i === 0 ? placeholder : ''} autoCapitalize="none" onChange={(next) => set(i, next)} {...aria} />
+          {rows.length > 1 && (
+            <IconButton label={`移除${label} ${i + 1}`} onClick={() => onChange(rows.filter((_, j) => j !== i))}>
+              <Trash2 />
+            </IconButton>
+          )}
+        </div>
+      ))}
+      <Button tone="quiet" className="add" onClick={() => onChange([...rows, ''])}>
+        <Plus />
+        {add}
+      </Button>
+    </div>
+  )
+}
+
+const ops = [
+  ['set', '設定'],
+  ['add', '新增'],
+  ['remove', '移除'],
+] as const
+
+export function HeaderList({ label, values, errors, onChange }: { label: string; values: HeaderRule[]; errors: (i: number, part: string) => string | undefined; onChange: (values: HeaderRule[]) => void }) {
+  const set = (i: number, part: Partial<HeaderRule>) => onChange(values.map((old, j) => (j === i ? { ...old, ...part } : old)))
+  return (
+    <fieldset className="field field-wide">
+      <legend>{label}</legend>
+      <div className="stack">
+        {values.map((h, i) => (
+          <div key={i}>
+            <div className="row row-tight header-row">
+              <Select aria-label="動作" value={h.op} options={ops} onChange={(op) => set(i, { op })} />
+              <Text aria-label="標頭名稱" placeholder="X-Debug" value={h.name} aria-invalid={errors(i, 'name') ? true : undefined} onChange={(name) => set(i, { name })} />
+              {h.op !== 'remove' && <Text aria-label="標頭內容" value={h.value} aria-invalid={errors(i, 'value') ? true : undefined} onChange={(value) => set(i, { value })} />}
+              <IconButton label={`移除第 ${i + 1} 個標頭`} onClick={() => onChange(values.filter((_, j) => j !== i))}>
+                <Trash2 />
+              </IconButton>
+            </div>
+            {(errors(i, 'name') || errors(i, 'value')) && <p className="error">{errors(i, 'name') ?? errors(i, 'value')}</p>}
+          </div>
+        ))}
+        <Button tone="quiet" className="add" onClick={() => onChange([...values, { op: 'set', name: '', value: '' }])}>
+          <Plus />
+          加標頭
+        </Button>
+      </div>
+    </fieldset>
+  )
+}

@@ -1,0 +1,217 @@
+package host
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"devdomain/internal/host/registry"
+	"devdomain/internal/host/scan"
+)
+
+func (k *kit) want(code int, args []string, texts ...string) string {
+	k.t.Helper()
+	got, out, failed := k.run(args...)
+	all := out + failed
+	if got != code {
+		k.t.Errorf("%v 的結束代碼是 %d，要的是 %d：\n%s", args, got, code, all)
+	}
+	for _, want := range texts {
+		if !strings.Contains(all, want) {
+			k.t.Errorf("%v 沒有印出 %q：\n%s", args, want, all)
+		}
+	}
+	return all
+}
+
+func TestStartCommand(t *testing.T) {
+	k, main, _ := remembered(t)
+	k.want(0, []string{"server", "start", "shop", "--only", "api"}, "後端 好了", "https://api.shop.localhost")
+	if got := k.states(); got != "main/api=running*" {
+		t.Errorf("只開後端，得到 %s", got)
+	}
+	out := k.want(0, []string{"server", "start", "shop"}, "前端 好了", "https://shop.localhost")
+	if strings.Contains(out, "後端") {
+		t.Errorf("後端本來就在跑，不用再提：\n%s", out)
+	}
+	k.want(1, []string{"server", "start", "shop"}, "都在跑了")
+	k.want(0, []string{"server", "restart", "shop", "--only", "前端"}, "前端 好了")
+	k.want(1, []string{"server", "start", "shop", "nope"}, "可以啟動的有：主資料夾、fix-cart")
+	k.want(1, []string{"server", "start", "shop", "--only", "nope"}, "前端、後端")
+	k.want(2, []string{"server", "start", "shop", "--nope"}, "用法")
+
+	out = k.want(0, []string{"server", "start", "shop", "fix/cart"}, "前端 好了", "https://shop-fix-cart.localhost") // 用分支名稱也可以
+	if k.shop().Now != "main" {
+		t.Error("用指令啟動分支，不能自己切過去")
+	}
+	k.want(0, []string{"server", "stop", "shop", "fix-cart"}, "已停掉")
+	k.want(0, []string{"server", "start", "shop", "fix-cart", "--use"}, "前端 好了", "https://shop.localhost")
+	if k.shop().Now != "fix-cart" {
+		t.Error("加了 --use 要切過去")
+	}
+
+	k.want(0, []string{"server", "stop", "shop"}, "已停掉")
+	k.edit(func(p *registry.Project) { p.Servers[1].Command = "echo cannot compile&& exit 3" })
+	k.want(1, []string{"server", "start", "shop"}, "前端 好了", "後端沒有啟動成功", "結束代碼 3", "cannot compile", "server logs shop --only 後端")
+	k.want(0, []string{"server"}, "後端沒有啟動成功")
+	k.edit(func(p *registry.Project) { p.Servers[1].Command = "npm run dev" })
+	if err := os.WriteFile(filepath.Join(main, "api", "package.json"), []byte(`{"dependencies":{"express":"5"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	k.want(1, []string{"server", "start", "shop", "--only", "api"}, "還沒安裝套件", filepath.Join(main, "api"))
+}
+
+func TestStopCommand(t *testing.T) {
+	k, main, _ := remembered(t)
+	k.want(0, []string{"server", "start", "shop"})
+	k.want(0, []string{"server", "stop", "shop", "--only", "api"}, "已停掉")
+	if got := k.states(); got != "main/web=running*" {
+		t.Errorf("只停後端，剩下 %s", got)
+	}
+	own := launch(t, "http", filepath.Join(main, "api"), "studio")
+	k.until("自己開的後端出現", 5*time.Second, func() bool { return k.states() == "main/web=running* main/api=running" })
+	k.want(1, []string{"server", "stop", "shop"}, "Visual Studio", "沒有停掉") // 沒有回答就是不要
+	if _, alive := scan.Started(own.pid); !alive {
+		t.Error("沒有回答就停掉了")
+	}
+	k.want(0, []string{"server", "stop", "shop", "--only", "web"}, "已停掉")
+	k.want(0, []string{"server", "stop", "shop", "--yes"}, "已停掉")
+	k.want(1, []string{"server", "restart", "shop"}, "沒有在跑")
+}
+
+func TestLogsCommand(t *testing.T) {
+	k, _, _ := remembered(t)
+	k.want(0, []string{"server", "logs", "shop"}, "還沒有 log")
+	k.edit(func(p *registry.Project) {
+		p.Servers[0].Command, p.Servers[1].Command = "echo web-one&& echo web-two", "echo api-one&& echo api-two"
+	})
+	k.run("server", "start", "shop")
+	out := k.want(0, []string{"server", "logs", "shop"}, "web-one", "前端 | web-two", "後端 | api-two", "結束代碼 0")
+	if strings.Contains(out, "\x1b") {
+		t.Errorf("不是終端機時不能有顏色碼：%q", out)
+	}
+	out = k.want(0, []string{"server", "logs", "shop", "--only", "api", "-n", "2"}, "api-two")
+	if strings.Contains(out, "api-one") || strings.Contains(out, "|") {
+		t.Errorf("只要最後兩行，而且只有一個 server 時不用寫名稱：\n%s", out)
+	}
+	k.want(0, []string{"server", "logs", "shop", "fix-cart"}, "還沒有 log", "主資料夾")
+	k.want(2, []string{"server", "logs", "shop", "-n", "x"}, "-n 後面要寫行數")
+}
+
+func TestEditCommand(t *testing.T) {
+	k, _, _ := remembered(t)
+	k.edit(func(p *registry.Project) { p.Servers[0].Command = "" })
+	k.want(0, []string{"server", "edit", "shop"}, "command", "啟動指令", "api.useremote", "別台主機")
+	k.want(0, []string{"server", "edit", "shop", "command=npm run dev:fast", "api.start=off", "api.remote=https://test.example.com/shop", "api.useremote=on", "api.verify=off"}, "已修改")
+	p := k.shop()
+	if web, api := p.Servers[0], p.Servers[1]; web.Command != "npm run dev:fast" || !api.Skip || api.Remote != "https://test.example.com/shop" || !api.Away || !api.AnyCert {
+		t.Errorf("設定沒有改到：%+v", p.Servers)
+	}
+	k.want(0, []string{"server"}, "後端用 test.example.com")
+	k.want(1, []string{"server", "edit", "shop", "api.remote=test"}, "http://")
+	k.want(1, []string{"server", "edit", "shop", "api.start=maybe"}, "on 或 off")
+}
+
+func TestRunCommand(t *testing.T) {
+	k, main, branch := remembered(t)
+	usual := k.shop().Servers[0].Port
+	t.Setenv("HOST_HELPER", "given")
+	t.Setenv("HOST_LABEL", "terminal")
+	t.Chdir(filepath.Join(main, "web"))
+	var failed strings.Builder
+	done := make(chan int, 1)
+	go func() { done <- RunHere([]string{os.Args[0]}, k.o, &failed) }()
+	k.until("接上專案", 10*time.Second, func() bool { return k.get("shop.localhost", "/") == "terminal /" && k.usual(usual) == "terminal /" })
+	if err := scan.Kill(k.pid("web")); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("server 停掉了，指令還沒結束")
+	}
+	if !strings.Contains(failed.String(), "https://shop.localhost") {
+		t.Errorf("要說明打開哪個網址：%q", failed.String())
+	}
+
+	t.Setenv("HOST_HELPER", "")
+	t.Chdir(filepath.Join(branch, "web"))
+	run := func(args ...string) (int, string) {
+		var failed strings.Builder
+		return RunHere(args, k.o, &failed), failed.String()
+	}
+	if code, text := run("exit 7"); code != 7 || !strings.Contains(text, "https://shop-fix-cart.localhost") {
+		t.Errorf("結束代碼要跟指令一樣，得到 %d %q", code, text)
+	}
+	if code, text := run("--as", "nope", "exit 0"); code != 1 || !strings.Contains(text, "目前有：shop") {
+		t.Errorf("找不到專案時得到 %d %q", code, text)
+	}
+	if code, text := run("--as", "shop"); code != 2 || !strings.Contains(text, "用法") {
+		t.Errorf("沒寫指令時得到 %d %q", code, text)
+	}
+	if code, text := (func() (int, string) {
+		var failed strings.Builder
+		return RunHere([]string{"exit 0"}, Options{Dir: t.TempDir(), Port: freePort(t)}, &failed), failed.String()
+	})(); code != 1 || !strings.Contains(text, "devdomain up") {
+		t.Errorf("devdomain-host 沒開時得到 %d %q", code, text)
+	}
+}
+
+func TestCommandLine(t *testing.T) {
+	cases := map[string][]string{
+		"npm run dev -- --turbo":    {"npm", "run", "dev", "--", "--turbo"},
+		"npm run dev -- --host a&b": {"npm run dev -- --host a&b"}, // 只有一個時，當成整行指令
+	}
+	if runtime.GOOS == "windows" {
+		cases[`node "my app.js" "a&b"`] = []string{"node", "my app.js", "a&b"}
+		cases[`node "say \"hi\""`] = []string{"node", `say "hi"`}
+	} else {
+		cases[`node 'my app.js' 'a&b'`] = []string{"node", "my app.js", "a&b"}
+		cases[`node 'it'\''s'`] = []string{"node", "it's"}
+	}
+	for want, args := range cases {
+		if got := commandLine(args); got != want {
+			t.Errorf("%q 得到 %s，要的是 %s", args, got, want)
+		}
+	}
+	file := filepath.Join(t.TempDir(), "my server"+strconv.Itoa(1))
+	if err := os.WriteFile(file, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := commandLine([]string{file}); got == file || !strings.Contains(got, file) {
+		t.Errorf("路徑有空白的執行檔要加引號，得到 %s", got)
+	}
+}
+
+// 給 AI 工具和腳本讀的。
+func TestListJSON(t *testing.T) {
+	k, main, _ := remembered(t)
+	k.send("POST", "start", map[string]any{"project": k.shop().ID, "copy": "fix-cart", "servers": []string{"web"}})
+	k.until("開好", 10*time.Second, func() bool { return k.states() == "fix-cart/web=running*" })
+	code, out, failed := k.run("server", "--json")
+	var got []struct {
+		Name, Folder, URL, Now string
+		Copies                 []struct {
+			Name, Branch, URL string
+			Servers           []struct {
+				Name, State, URL string
+				Port             int
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil || code != 0 {
+		t.Fatalf("得到 %d %v %s%s", code, err, out, failed)
+	}
+	if len(got) != 1 || got[0].Name != "shop" || got[0].Folder != main || got[0].URL != "https://shop.localhost" || got[0].Now != "fix-cart" || len(got[0].Copies) != 1 {
+		t.Fatalf("得到 %s", out)
+	}
+	if c := got[0].Copies[0]; c.Name != "fix-cart" || c.Branch != "fix/cart" || c.URL != "https://shop-fix-cart.localhost" || len(c.Servers) != 1 || c.Servers[0].Name != "前端" || c.Servers[0].State != "running" || c.Servers[0].Port == 0 || c.Servers[0].URL != "https://shop-fix-cart.localhost" {
+		t.Errorf("得到 %+v", c)
+	}
+	k.want(2, []string{"server", "--nope"}, "沒有")
+}

@@ -1,0 +1,367 @@
+package registry
+
+import (
+	"net"
+	"net/netip"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// Kind 是一個網址查出來的結果。
+type Kind int
+
+const (
+	Missing Kind = iota // 沒有這個網域
+	Found
+	Stopped  // 有這個專案，但是 server 沒有在跑
+	Off      // 使用者關掉了
+	Starting // 從 DevDomain 啟動，還沒準備好
+)
+
+// Target 是真正的 server。Addrs 依序試。
+type Target struct {
+	Addrs []string
+	TLS   bool
+
+	Remote  *url.URL // 別台主機，有值時不看 Addrs
+	AnyCert bool     // 不檢查別台主機的憑證
+}
+
+type Route struct {
+	Kind   Kind
+	Target Target
+}
+
+// Port 是要接手的平常 port。
+type Port struct {
+	Number   int
+	Target   Target
+	Redirect string // 用瀏覽器打開時要轉到哪個網域，空白代表不轉
+	wanted   bool   // 一定要接過來，接不了手就要說明
+	project  string
+	from     Running // 接到哪一個，別台主機的話是空的
+}
+
+func (x Running) everywhere() bool {
+	return slices.ContainsFunc(x.Addrs, netip.Addr.IsUnspecified)
+}
+
+// Target 是要從哪個位址連到這個 server。
+func (r *Registry) Target(x Running) Target {
+	port := strconv.Itoa(x.Port)
+	if x.everywhere() {
+		// 127.0.0.1 可能已經被我們接手，從那裡連會連到自己
+		host := "127.0.0.1"
+		if r.shares {
+			host = "127.0.0.2"
+		}
+		return Target{Addrs: []string{net.JoinHostPort(host, port)}, TLS: x.TLS}
+	}
+	addrs := slices.Clone(x.Addrs)
+	slices.SortStableFunc(addrs, func(a, b netip.Addr) int { return rank(a) - rank(b) })
+	out := Target{TLS: x.TLS}
+	for _, a := range addrs {
+		out.Addrs = append(out.Addrs, net.JoinHostPort(a.String(), port))
+	}
+	return out
+}
+
+func rank(a netip.Addr) int {
+	switch {
+	case a.IsLoopback() && a.Is4():
+		return 0
+	case a.IsLoopback():
+		return 1
+	}
+	return 2
+}
+
+// current 是目前使用哪一份。chosen 代表是使用者選的，不是自動決定的。
+func (r *Registry) current(p Project) (copy string, chosen bool) {
+	if c, ok := r.picked[p.ID]; ok && r.up(p.ID, c.copy) {
+		return c.copy, true
+	}
+	all := r.of(p.ID)
+	if len(all) == 0 {
+		// 還沒有任何一份在跑，就看正在啟動的
+		i := slices.IndexFunc(r.jobs, func(j Job) bool { return !j.Failed && j.Project == p.ID })
+		if _, main := r.job(p.ID, "", ""); i >= 0 && !main {
+			return r.jobs[i].Copy, false
+		}
+		return "", false
+	}
+	if slices.ContainsFunc(all, func(x Running) bool { return x.Place.Copy == "" }) {
+		return "", false
+	}
+	return slices.MinFunc(all, byStart).Place.Copy, false
+}
+
+func byStart(a, b Running) int {
+	if a.Process.Started != b.Process.Started {
+		if a.Process.Started < b.Process.Started {
+			return -1
+		}
+		return 1
+	}
+	return a.Port - b.Port
+}
+
+// pick 找出某一份的某個 server。同一份開了兩次時，用開在平常 port 的，不然用最早開的。
+// 這一份沒有開就用主資料夾的。anyone 代表主資料夾也沒有時，用任何一份的都可以。
+func (r *Registry) pick(p Project, copy string, s Server, anyone bool) (Running, bool) {
+	all := slices.DeleteFunc(r.of(p.ID), func(x Running) bool { return x.Place.Server != s.Path })
+	slices.SortFunc(all, func(a, b Running) int {
+		if usual := (b.Port == s.Port); usual != (a.Port == s.Port) {
+			if usual {
+				return 1
+			}
+			return -1
+		}
+		return byStart(a, b)
+	})
+	for _, want := range []string{copy, ""} {
+		if i := slices.IndexFunc(all, func(x Running) bool { return x.Place.Copy == want }); i >= 0 {
+			return all[i], true
+		}
+	}
+	if anyone && len(all) > 0 {
+		return slices.MinFunc(all, byStart), true
+	}
+	return Running{}, false
+}
+
+// owner 從 shop 或 shop-fix-cart 找出專案和哪一份。fixed 代表網址指定了哪一份，不會跟著切換。
+func (r *Registry) owner(name string) (p Project, copy string, fixed, ok bool) {
+	for _, p := range r.data.Projects {
+		if p.Name == name {
+			copy, _ := r.current(p)
+			return p, copy, false, true
+		}
+	}
+	for _, x := range r.data.Projects {
+		if rest, found := strings.CutPrefix(name, x.Name+"-"); found && len(x.Name) > len(p.Name) {
+			p, copy, ok = x, rest, true
+		}
+	}
+	return p, CopyName(copy), true, ok
+}
+
+// split 把 api.shop-fix-cart.localhost 拆成 api 和 shop-fix-cart。
+func split(host string) (label, name string, ok bool) {
+	name, ok = strings.CutSuffix(strings.ToLower(host), ".localhost")
+	if a, b, two := strings.Cut(name, "."); two {
+		label, name = a, b
+	}
+	return label, name, ok
+}
+
+func hostPort(s string) (host string, port int) {
+	host = s
+	if h, p, err := net.SplitHostPort(s); err == nil {
+		host = h
+		port, _ = strconv.Atoi(p)
+	}
+	return strings.ToLower(strings.Trim(host, "[]")), port
+}
+
+func isLocal(host string) bool {
+	ip, err := netip.ParseAddr(host)
+	return host == "localhost" || (err == nil && ip.IsLoopback())
+}
+
+// Route 找出一個網址現在接到哪裡。host 可以帶 port。
+func (r *Registry) Route(host string) Route {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	host, port := hostPort(host)
+	if isLocal(host) {
+		for _, p := range r.ports() {
+			if p.Number == port {
+				return Route{Found, p.Target}
+			}
+		}
+		return Route{Kind: Missing}
+	}
+	label, name, ok := split(host)
+	if !ok {
+		return Route{Kind: Missing}
+	}
+	p, copy, fixed, ok := r.owner(name)
+	if !ok {
+		return Route{Kind: Missing}
+	}
+	i := slices.IndexFunc(p.Servers, func(s Server) bool { return s.Label == label })
+	switch {
+	case i < 0:
+		return Route{Kind: Missing}
+	case p.Off:
+		return Route{Kind: Off}
+	}
+	s := p.Servers[i]
+	own := slices.ContainsFunc(r.of(p.ID), func(x Running) bool { return x.Place.Copy == copy && x.Place.Server == s.Path })
+	if s.Away && !(fixed && copy != "" && own) { // 分支自己有開的話，分支的網址用自己的
+		return Route{Found, s.remote()}
+	}
+	starting := func(copy, server string) bool { _, ok := r.job(p.ID, copy, server); return ok }
+	if fixed && !r.alive(p.ID, copy) {
+		if starting(copy, "") {
+			return Route{Kind: Starting}
+		}
+		return Route{Kind: Stopped}
+	}
+	if x, ok := r.pick(p, copy, s, !fixed); ok {
+		return Route{Found, r.Target(x)}
+	}
+	if starting(copy, s.Path) || starting("", s.Path) {
+		return Route{Kind: Starting}
+	}
+	return Route{Kind: Stopped}
+}
+
+// Ports 是要接手的平常 port。
+func (r *Registry) Ports() []Port {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.ports()
+}
+
+func (r *Registry) ports() []Port {
+	var out []Port
+	for _, p := range r.data.Projects {
+		if p.Off {
+			continue
+		}
+		copy, chosen := r.current(p)
+		for _, s := range p.Servers {
+			entry := Port{Number: s.Port, wanted: true, project: p.ID}
+			if s.Away {
+				entry.Target = s.remote()
+			} else {
+				x, ok := r.pick(p, copy, s, false)
+				if !ok {
+					continue
+				}
+				usual := x.Port == s.Port
+				switch {
+				case usual && x.everywhere() && r.shares: // 為了 https 和自動轉址
+				case !usual && chosen: // 為了讓平常的 port 接到選的那一份
+				case !usual && x.Given && x.Place.Copy == "": // 主資料夾從 DevDomain 啟動，用的是臨時的 port
+				default:
+					// 沒選過就不佔住平常的 port，不然主資料夾的 server 會開不起來
+					continue
+				}
+				entry.Target, entry.wanted, entry.from = r.Target(x), !usual, x
+			}
+			if p.Redirect && s.Label == "" {
+				entry.Redirect = p.Name + ".localhost"
+			}
+			out = append(out, entry)
+		}
+	}
+	// 兩個專案平常用同一個 port 時，真的開在那個 port 的優先
+	slices.SortStableFunc(out, func(a, b Port) int {
+		if a.wanted != b.wanted {
+			if a.wanted {
+				return 1
+			}
+			return -1
+		}
+		return a.Number - b.Number
+	})
+	seen := map[int]bool{}
+	return slices.DeleteFunc(out, func(p Port) bool {
+		again := seen[p.Number]
+		seen[p.Number] = true
+		return again
+	})
+}
+
+// Origin 換成那個頁面平常的網址。後端通常只認得平常的網址。
+func (r *Registry) Origin(origin string) string {
+	u, err := url.Parse(origin)
+	if err != nil {
+		return origin
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	host, port := hostPort(u.Host)
+	usual := func(port int) string { return "http://localhost:" + strconv.Itoa(port) }
+	if isLocal(host) {
+		for _, p := range r.data.Projects {
+			if slices.ContainsFunc(p.Servers, func(s Server) bool { return s.Port == port }) {
+				return origin
+			}
+		}
+		for _, x := range r.running() {
+			if x.Port != port {
+				continue
+			}
+			if _, s, ok := r.owned(x); ok {
+				return usual(s.Port)
+			}
+		}
+		return origin
+	}
+	label, name, ok := split(host)
+	p, _, _, found := r.owner(name)
+	i := slices.IndexFunc(p.Servers, func(s Server) bool { return s.Label == label })
+	if !ok || !found || i < 0 {
+		return origin
+	}
+	return usual(p.Servers[i].Port)
+}
+
+func domain(label, name string) string {
+	if label != "" {
+		name = label + "." + name
+	}
+	return name + ".localhost"
+}
+
+func copyDomain(p Project, copy string) string {
+	if copy == "" {
+		copy = mainKey
+	}
+	return p.Name + "-" + copy
+}
+
+// Rewrites 是某個頁面裡，localhost:port 要改送到哪個網域。
+func (r *Registry) Rewrites(host string) map[string]string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := map[string]string{}
+	host, _ = hostPort(host)
+	_, name, ok := split(host)
+	own, _, _, found := r.owner(name)
+	if !ok || !found {
+		return out
+	}
+	add := func(port int, domain string) {
+		for _, h := range []string{"localhost", "127.0.0.1", "[::1]"} {
+			key := h + ":" + strconv.Itoa(port)
+			if _, taken := out[key]; !taken {
+				out[key] = domain
+			}
+		}
+	}
+	// 先放自己的，兩個專案平常用同一個 port 時才會連到自己的
+	for _, s := range own.Servers {
+		add(s.Port, domain(s.Label, name))
+	}
+	for _, p := range r.data.Projects {
+		if p.Off || p.ID == own.ID {
+			continue
+		}
+		for _, s := range p.Servers {
+			add(s.Port, domain(s.Label, p.Name))
+		}
+	}
+	for _, x := range r.running() {
+		if p, s, ok := r.owned(x); ok && !p.Off {
+			add(x.Port, domain(s.Label, copyDomain(p, x.Place.Copy)))
+		}
+	}
+	return out
+}

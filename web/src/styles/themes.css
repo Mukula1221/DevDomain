@@ -1,0 +1,91 @@
+/* 色系。中性色六種都一樣，只換色相（--hue）和濃淡（--tint）。
+   主色要另外選，因為每種顏色在同樣的亮度下能多鮮豔不一樣。lib/themes.test.ts 會檢查對比夠不夠。 */
+
+:root,
+[data-color='blue'] {
+  --hue: 270;
+  --tint: 1;
+
+  --ground: light-dark(#ffffff, oklch(0.172 calc(0.028 * var(--tint)) var(--hue)));
+  --raised: light-dark(#ffffff, oklch(0.222 calc(0.038 * var(--tint)) var(--hue)));
+  --zone: light-dark(oklch(0.965 calc(0.017 * var(--tint)) var(--hue)), oklch(0.227 calc(0.042 * var(--tint)) var(--hue)));
+  --zone-strong: light-dark(oklch(0.929 calc(0.034 * var(--tint)) var(--hue)), oklch(0.284 calc(0.059 * var(--tint)) var(--hue)));
+  --ink: light-dark(oklch(0.177 calc(0.034 * var(--tint)) var(--hue)), oklch(0.96 calc(0.019 * var(--tint)) var(--hue)));
+  --ink-soft: light-dark(oklch(0.434 calc(0.043 * var(--tint)) var(--hue)), oklch(0.776 calc(0.046 * var(--tint)) var(--hue)));
+  --rule: light-dark(oklch(0.899 calc(0.031 * var(--tint)) var(--hue)), oklch(0.335 calc(0.069 * var(--tint)) var(--hue)));
+  --rule-strong: light-dark(oklch(0.682 calc(0.049 * var(--tint)) var(--hue)), oklch(0.576 calc(0.07 * var(--tint)) var(--hue)));
+  --idle: light-dark(oklch(0.743 calc(0.037 * var(--tint)) var(--hue)), oklch(0.497 calc(0.069 * var(--tint)) var(--hue)));
+
+  /* 只有藍色要在這裡，外觀選單上的色塊才不會跟著目前的色系變。
+     brand 是文字和線條，fill 是按鈕的底色，band 是最上面那一塊 */
+  --brand: light-dark(#1240e0, #7f9bff);
+  --brand-fill: light-dark(#1240e0, #3157ec);
+  --brand-fill-hover: light-dark(#0c30b3, #3a60f0);
+  --on-fill: #ffffff;
+  --band: light-dark(#1240e0, #1b3cbd);
+  --on-band: #ffffff;
+  --band-idle: light-dark(oklch(0.45 calc(0.047 * var(--tint)) var(--hue)), oklch(0.38 calc(0.048 * var(--tint)) var(--hue)));
+  --lamp: #8df0bf;
+
+  /* 狀態的顏色有意義，不跟著色系變 */
+  --ok: light-dark(#0a7347, #55d79d);
+  --warn: light-dark(#955300, #f2b35e);
+  --bad: light-dark(#bf2a1a, #ff8d7c);
+  --bad-fill: light-dark(#bf2a1a, #b83425);
+}
+
+:root {
+  color-scheme: light dark;
+}
+:root[data-mode='light'] {
+  color-scheme: light;
+}
+:root[data-mode='dark'] {
+  color-scheme: dark;
+}
+
+[data-color='violet'] {
+  --hue: 300;
+  --brand: light-dark(oklch(0.47 0.24 296), oklch(0.77 0.13 300));
+  --brand-fill: light-dark(oklch(0.47 0.24 296), oklch(0.53 0.21 296));
+  --brand-fill-hover: light-dark(oklch(0.4 0.21 296), oklch(0.56 0.2 296));
+  --band: light-dark(oklch(0.45 0.23 296), oklch(0.4 0.18 296));
+}
+
+[data-color='amber'] {
+  --hue: 75;
+  --tint: 0.6;
+  --brand: light-dark(oklch(0.49 0.11 62), oklch(0.83 0.14 80));
+  --brand-fill: light-dark(oklch(0.81 0.16 76), oklch(0.81 0.16 76));
+  --brand-fill-hover: light-dark(oklch(0.76 0.16 72), oklch(0.86 0.15 82));
+  --on-fill: #2a1a02;
+  --band: light-dark(oklch(0.81 0.16 76), oklch(0.43 0.09 65));
+  --on-band: light-dark(#2a1a02, #ffffff);
+  --lamp: light-dark(#0a6b41, #8df0bf);
+}
+
+[data-color='teal'] {
+  --hue: 195;
+  --tint: 0.7;
+  --brand: light-dark(oklch(0.47 0.09 192), oklch(0.81 0.12 186));
+  --brand-fill: light-dark(oklch(0.48 0.09 192), oklch(0.5 0.09 192));
+  --brand-fill-hover: light-dark(oklch(0.41 0.08 192), oklch(0.53 0.095 192));
+  --band: light-dark(oklch(0.47 0.09 192), oklch(0.38 0.07 192));
+}
+
+[data-color='rose'] {
+  --hue: 350;
+  --tint: 0.7;
+  --brand: light-dark(oklch(0.5 0.21 357), oklch(0.78 0.13 355));
+  --brand-fill: light-dark(oklch(0.51 0.21 357), oklch(0.52 0.2 357));
+  --brand-fill-hover: light-dark(oklch(0.44 0.18 357), oklch(0.55 0.2 357));
+  --band: light-dark(oklch(0.5 0.21 357), oklch(0.41 0.16 357));
+}
+
+[data-color='graphite'] {
+  --tint: 0.2;
+  --brand: light-dark(oklch(0.38 0.02 270), oklch(0.84 0.02 270));
+  --brand-fill: light-dark(oklch(0.34 0.02 270), oklch(0.48 0.025 270));
+  --brand-fill-hover: light-dark(oklch(0.26 0.02 270), oklch(0.53 0.025 270));
+  --band: light-dark(oklch(0.31 0.015 270), oklch(0.28 0.012 270));
+}

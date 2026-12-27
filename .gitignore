@@ -1,0 +1,10 @@
+node_modules/
+web/dist/*
+!web/dist/.gitkeep
+/host/
+/sites/*
+!/sites/README.txt
+.env
+*.log
+/test/tmp/
+/dist/

@@ -1,0 +1,50 @@
+# 啟動：devdomain up。直接用 docker compose up -d --build 也可以，但是沒有自動接上專案的功能。
+# 要改 port 或換成 cmd 版，用環境變數，或在這個資料夾放一個 .env 檔。說明看 README。
+name: ${DEVDOMAIN_NAME:-devdomain}
+
+services:
+  devdomain:
+    build:
+      context: .
+      args:
+        VERSION: 0.5.0
+        HOST_OS: ${DEVDOMAIN_HOST_OS:-}
+        HOST_ARCH: ${DEVDOMAIN_HOST_ARCH:-}
+    image: devdomain:0.5.0
+    container_name: ${DEVDOMAIN_NAME:-devdomain}
+    restart: unless-stopped
+    environment:
+      DEVDOMAIN_MODE: ${DEVDOMAIN_MODE:-ui}
+      DEVDOMAIN_HTTP_PORT: ${DEVDOMAIN_HTTP_PORT:-80}
+      DEVDOMAIN_HTTPS_PORT: ${DEVDOMAIN_HTTPS_PORT:-443}
+      DEVDOMAIN_UI_PORT: ${DEVDOMAIN_UI_PORT:-8900}
+      DEVDOMAIN_HOST: ${DEVDOMAIN_HOST:-}
+      DEVDOMAIN_HOST_PORT: ${DEVDOMAIN_HOST_PORT:-8901}
+      DEVDOMAIN_HOST_TOKEN: ${DEVDOMAIN_HOST_TOKEN:-}
+      DEVDOMAIN_PROXY: ${DEVDOMAIN_PROXY:-}
+      TZ: ${TZ:-Asia/Taipei}
+    # 只綁 127.0.0.1，同一個網路的其他電腦連不進來。
+    ports:
+      - "127.0.0.1:${DEVDOMAIN_HTTP_PORT:-80}:${DEVDOMAIN_HTTP_PORT:-80}"
+      - "127.0.0.1:${DEVDOMAIN_HTTPS_PORT:-443}:${DEVDOMAIN_HTTPS_PORT:-443}"
+      - "127.0.0.1:${DEVDOMAIN_HTTPS_PORT:-443}:${DEVDOMAIN_HTTPS_PORT:-443}/udp"
+      - "127.0.0.1:${DEVDOMAIN_UI_PORT:-8900}:${DEVDOMAIN_UI_PORT:-8900}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - data:/data
+      - ./sites:/srv:ro
+    read_only: true
+    tmpfs:
+      - /run/devdomain:mode=1777
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    sysctls:
+      # 讓一般使用者身分也能佔用 80 和 443。只影響這個 container。
+      net.ipv4.ip_unprivileged_port_start: 0
+
+volumes:
+  data:

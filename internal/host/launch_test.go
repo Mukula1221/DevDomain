@@ -1,0 +1,389 @@
+package host
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"devdomain/internal/host/registry"
+	"devdomain/internal/host/scan"
+)
+
+// self 是啟動測試用 server 的指令。server 開在 PORT 指定的 port。
+func self(label string) string {
+	if runtime.GOOS == "windows" {
+		return `set HOST_HELPER=given&& set HOST_LABEL=` + label + `&& "` + os.Args[0] + `"`
+	}
+	return "HOST_HELPER=given HOST_LABEL=" + label + " '" + os.Args[0] + "'"
+}
+
+// usualPort 挑一個當成平常的 port。避開系統臨時分配的範圍，不然會被測試自己的連線借走。
+func usualPort(t *testing.T) int {
+	t.Helper()
+	for range 100 {
+		port := 20000 + rand.IntN(10000)
+		if l, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(port)); err == nil {
+			l.Close()
+			return port
+		}
+	}
+	t.Fatal("找不到空的 port")
+	return 0
+}
+
+// remembered 讓 DevDomain 先認得 shop 這個專案，前端和後端都填好啟動指令。
+func remembered(t *testing.T) (k *kit, main, branch string) {
+	t.Helper()
+	root, main, branch := shop(t)
+	k = serve(t, root)
+	k.send("PUT", "settings", map[string]string{"rememberAfter": "0s", "checkEvery": "200ms"})
+	web, api := launch(t, "http", filepath.Join(main, "web"), "once"), launch(t, "http", filepath.Join(main, "api"), "once")
+	k.until("認出兩個 server", 5*time.Second, func() bool { p := k.state().Projects; return len(p) == 1 && len(p[0].Servers) == 2 })
+	web.kill()
+	api.kill()
+	k.until("停掉", 5*time.Second, func() bool { return len(k.state().Projects[0].Copies) == 0 })
+	k.edit(func(p *registry.Project) {
+		p.Servers[0].Port, p.Servers[0].Command = usualPort(t), self("web")
+		p.Servers[1].Port, p.Servers[1].Command = usualPort(t), self("api")
+	})
+	return k, main, branch
+}
+
+func (k *kit) send(method, path string, body any) {
+	k.t.Helper()
+	if err := NewClient(k.o).send(method, path, body, nil); err != nil {
+		k.t.Fatalf("%s %s：%v", method, path, err)
+	}
+}
+
+func (k *kit) shop() registry.ProjectState { k.t.Helper(); return k.state().Projects[0] }
+
+func (k *kit) edit(change func(*registry.Project)) {
+	k.t.Helper()
+	p := k.shop().Project
+	change(&p)
+	k.send("PUT", "project", p)
+}
+
+// states 是目前每一份的每個 server 的狀態，例如 main/web=running。
+func (k *kit) states() string {
+	k.t.Helper()
+	var out []string
+	for _, c := range k.shop().Copies {
+		for _, s := range c.Servers {
+			who := ""
+			if s.Ours {
+				who = "*"
+			}
+			out = append(out, c.Key+"/"+s.Path+"="+s.State+who)
+		}
+	}
+	return strings.Join(out, " ")
+}
+
+func (k *kit) usual(port int) string {
+	res, err := (&http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}).Get("http://127.0.0.1:" + strconv.Itoa(port) + "/")
+	if err != nil {
+		return "連不到"
+	}
+	defer res.Body.Close()
+	b := make([]byte, 64)
+	n, _ := res.Body.Read(b)
+	return strings.TrimSpace(string(b[:n]))
+}
+
+func TestLaunch(t *testing.T) {
+	k, _, _ := remembered(t)
+	p := k.shop()
+	k.send("POST", "start", map[string]any{"project": p.ID, "copy": "main"})
+	if got := k.states(); got != "main/web=starting* main/api=starting*" {
+		t.Errorf("剛啟動時的狀態是 %s", got)
+	}
+	k.until("兩個都開好", 10*time.Second, func() bool { return k.states() == "main/web=running* main/api=running*" })
+	if a, b := k.get("shop.localhost", "/"), k.get("api.shop.localhost", "/"); a != "web /" || b != "api /" {
+		t.Errorf("網域接到 %q 和 %q", a, b)
+	}
+	if a, b := k.usual(p.Servers[0].Port), k.usual(p.Servers[1].Port); a != "web /" || b != "api /" {
+		t.Errorf("平常的 port 接到 %q 和 %q", a, b)
+	}
+	if err := NewClient(k.o).send("POST", "start", map[string]any{"project": p.ID, "copy": "main"}, nil); err == nil {
+		t.Error("都在跑了還能啟動")
+	}
+
+	var log logAnswer
+	if err := NewClient(k.o).send("GET", "log?project="+p.ID+"&server=web&copy=main", nil, &log); err != nil {
+		t.Fatal(err)
+	}
+	if len(log.Runs) != 1 || !log.Runs[0].Active || log.Runs[0].Copy != "main" || log.Runs[0].Title != "主資料夾" || log.Run != log.Runs[0].ID || !strings.Contains(log.Text, "執行 ") || log.Next == 0 {
+		t.Errorf("log 不對：%+v", log)
+	}
+	var more logAnswer
+	if err := NewClient(k.o).send("GET", fmt.Sprintf("log?project=%s&server=web&run=%s&after=%d", p.ID, log.Run, log.Next), nil, &more); err != nil || more.Text != "" || more.From != log.Next {
+		t.Errorf("接著讀不能重複給：%+v %v", more, err)
+	}
+
+	old := k.pid("web")
+	k.send("POST", "restart", map[string]any{"project": p.ID, "copy": "main", "servers": []string{"web"}})
+	k.until("重新啟動", 10*time.Second, func() bool { return k.states() == "main/web=running* main/api=running*" })
+	if now := k.pid("web"); now == old || now == 0 {
+		t.Errorf("前端沒有真的重開：%d → %d", old, now)
+	}
+
+	k.send("POST", "stop", map[string]any{"project": p.ID, "copy": "main"})
+	if got := k.states(); got != "" || k.usual(p.Servers[0].Port) != "連不到" {
+		t.Errorf("停止之後還有 %q，平常的 port 是 %q", got, k.usual(p.Servers[0].Port))
+	}
+	if f := k.shop().Failures; len(f) != 0 {
+		t.Errorf("自己停的不能算失敗：%+v", f)
+	}
+	if err := NewClient(k.o).send("POST", "restart", map[string]any{"project": p.ID, "copy": "main"}, nil); err == nil {
+		t.Error("沒有在跑的不能重新啟動")
+	}
+	if err := NewClient(k.o).send("GET", "log?project="+p.ID+"&server=web&copy=main", nil, &log); err != nil || len(log.Runs) != 2 || log.Runs[0].Active {
+		t.Errorf("停掉之後 log 還要在：%+v %v", log.Runs, err)
+	}
+	k.send("DELETE", "project/"+p.ID, nil)
+	if left, _ := os.ReadDir(filepath.Join(k.o.Dir, "logs")); len(left) != 0 {
+		t.Errorf("移除專案時 log 要一起刪掉，還有 %v", left)
+	}
+}
+
+// pid 從 server 開的 port 找出是哪個程式。
+func (k *kit) pid(server string) int {
+	k.t.Helper()
+	sockets, err := scan.Sockets()
+	if err != nil {
+		k.t.Fatal(err)
+	}
+	label := map[string]string{"web": "shop.localhost", "api": "api.shop.localhost"}[server]
+	port, _ := strconv.Atoi(k.get(label, "/port"))
+	for _, s := range sockets {
+		if int(s.Addr.Port()) == port {
+			return s.PID
+		}
+	}
+	return 0
+}
+
+func TestGivenPortWins(t *testing.T) {
+	k, _, _ := remembered(t)
+	k.edit(func(p *registry.Project) {
+		set := "HOST_HELPER=many HOST_LABEL=real EXTRA_PORT=" + strconv.Itoa(usualPort(t)) + " '" + os.Args[0] + "'"
+		if runtime.GOOS == "windows" {
+			set = "set HOST_HELPER=many&& set HOST_LABEL=real&& set EXTRA_PORT=" + strconv.Itoa(usualPort(t)) + `&& "` + os.Args[0] + `"`
+		}
+		p.Servers[0].Command = set
+	})
+	p := k.shop()
+	k.send("POST", "start", map[string]any{"project": p.ID, "servers": []string{"web"}})
+	k.until("真正的 server", 10*time.Second, func() bool { return k.get("shop.localhost", "/") == "real /" })
+	if got := k.shop().Copies[0].Servers[0].Ports; !slices.Equal(got, []int{p.Servers[0].Port}) || k.usual(p.Servers[0].Port) != "real /" {
+		t.Errorf("只能算給的 port 那一個，畫面上是 %v", got)
+	}
+}
+
+func TestLaunchMissing(t *testing.T) {
+	k, main, _ := remembered(t)
+	own := launch(t, "http", filepath.Join(main, "api"), "studio") // 像是用 Visual Studio 開的
+	k.until("後端出現", 5*time.Second, func() bool { return k.states() == "main/api=running" })
+	p := k.shop()
+	k.send("POST", "start", map[string]any{"project": p.ID, "copy": "main"})
+	k.until("前端開好", 10*time.Second, func() bool { return k.states() == "main/web=running* main/api=running" })
+	k.send("POST", "stop", map[string]any{"project": p.ID, "copy": "main", "ours": true})
+	if got := k.states(); got != "main/api=running" || k.get("api.shop.localhost", "/") != "studio /" {
+		t.Errorf("不能動到自己開的後端：%s", got)
+	}
+	if _, alive := scan.Started(own.pid); !alive {
+		t.Error("自己開的後端被停掉了")
+	}
+}
+
+func TestLaunchBranch(t *testing.T) {
+	k, main, _ := remembered(t)
+	launch(t, "http", filepath.Join(main, "web"), "studio")
+	k.until("主資料夾出現", 5*time.Second, func() bool { return k.get("shop.localhost", "/") == "studio /" })
+	p := k.shop()
+	k.send("POST", "start", map[string]any{"project": p.ID, "copy": "fix-cart", "use": true})
+	if now := k.shop().Now; now != "fix-cart" {
+		t.Errorf("要先選起來，現在用 %s", now)
+	}
+	k.until("切過去", 10*time.Second, func() bool { return k.get("shop.localhost", "/") == "web /" })
+	if a, b := k.get("shop-main.localhost", "/"), k.usual(p.Servers[0].Port); a != "studio /" || b != "web /" {
+		t.Errorf("主資料夾的網址是 %q，平常的 port 是 %q", a, b)
+	}
+}
+
+func TestLaunchFails(t *testing.T) {
+	k, _, _ := remembered(t)
+	k.edit(func(p *registry.Project) { p.Servers[1].Command = "echo cannot compile&& exit 3" })
+	p := k.shop()
+	k.send("POST", "start", map[string]any{"project": p.ID, "copy": "main"})
+	k.until("說明失敗", 10*time.Second, func() bool { return len(k.shop().Failures) == 1 && k.states() == "main/web=running*" })
+	f := k.shop().Failures[0]
+	if f.Path != "api" || f.Copy != "main" || f.Code != 3 || f.Ran || !slices.Contains(f.Lines, "cannot compile") {
+		t.Errorf("失敗的說明不對：%+v", f)
+	}
+	k.send("DELETE", "failure/"+f.Job, nil)
+	if n := len(k.shop().Failures); n != 0 {
+		t.Errorf("關掉之後還有 %d 個", n)
+	}
+}
+
+func TestLaunchNeedsPackages(t *testing.T) {
+	k, main, _ := remembered(t)
+	k.edit(func(p *registry.Project) { p.Servers[0].Command = "npm run dev" })
+	p := k.shop()
+	k.send("POST", "start", map[string]any{"project": p.ID, "servers": []string{"web"}})
+	if f := k.shop().Failures; len(f) != 1 || !strings.Contains(f[0].Lines[0], "npm install") || !strings.Contains(f[0].Lines[0], filepath.Join(main, "web")) {
+		t.Errorf("要說明在哪裡執行什麼：%+v", f)
+	}
+}
+
+func TestQuitStopsServers(t *testing.T) {
+	k, main, _ := remembered(t)
+	own := launch(t, "http", filepath.Join(main, "api"), "studio")
+	k.send("POST", "start", map[string]any{"project": k.shop().ID, "servers": []string{"web"}})
+	k.until("都開好", 10*time.Second, func() bool { return k.states() == "main/web=running* main/api=running" })
+	ours := k.pid("web")
+	if err := Stop(k.o); err != nil {
+		t.Fatal(err)
+	}
+	if _, alive := scan.Started(ours); alive || ours == 0 {
+		t.Errorf("從 DevDomain 啟動的 %d 沒有一起停", ours)
+	}
+	if _, alive := scan.Started(own.pid); !alive {
+		t.Error("自己開的不能停")
+	}
+}
+
+func TestAttach(t *testing.T) {
+	k, main, _ := remembered(t)
+	usual := k.shop().Servers[0].Port
+	attach := func(pid int, folder, as string, port int) (attached, error) {
+		var out attached
+		err := NewClient(k.o).send("POST", "attach", map[string]any{"pid": pid, "folder": folder, "project": as, "port": port}, &out)
+		return out, err
+	}
+	got, err := attach(os.Getpid(), filepath.Join(main, "web"), "", 0)
+	if err != nil || got.Port == 0 || got.Usual != usual || got.Domain != "shop.localhost" {
+		t.Fatalf("接上專案得到 %+v %v", got, err)
+	}
+	t.Setenv("PORT", strconv.Itoa(got.Port))
+	c := launch(t, "given", filepath.Join(main, "web"), "terminal") // 底下開的程式就算
+	k.until("平常的 port 也會通", 10*time.Second, func() bool { return k.usual(usual) == "terminal /" })
+	if got := k.states(); got != "main/web=running" {
+		t.Errorf("在自己終端機開的，看不到 log，狀態是 %s", got)
+	}
+	if again, err := attach(os.Getpid(), filepath.Join(main, "web"), "", got.Port); err != nil || again.Port != got.Port {
+		t.Errorf("再接一次要用同一個 port：%+v %v", again, err)
+	}
+	c.kill()
+
+	outside := t.TempDir() // 沒有在 git 裡
+	if _, err := attach(os.Getpid(), outside, "", 0); err == nil || !strings.Contains(err.Error(), "--as") {
+		t.Errorf("認不出專案時要說明怎麼指定：%v", err)
+	}
+	if _, err := attach(os.Getpid(), outside, "nope", 0); err == nil || !strings.Contains(err.Error(), "shop") {
+		t.Errorf("找不到專案時要列出有哪些：%v", err)
+	}
+	if got, err := attach(os.Getpid(), outside, "api.shop", 0); err != nil || got.Usual != k.shop().Servers[1].Port {
+		t.Errorf("指定專案的後端得到 %+v %v", got, err)
+	}
+}
+
+func TestAttachLate(t *testing.T) {
+	k, main, _ := remembered(t)
+	usual := k.shop().Servers[0].Port
+	launch(t, "http", filepath.Join(main, "web"), "terminal") // devdomain run 還開著時，devdomain-host 重開過
+	k.until("先看到 server", 5*time.Second, func() bool { return k.states() == "main/web=running" })
+	if got := k.usual(usual); got != "連不到" {
+		t.Fatalf("自己開在別的 port 的，不能佔住平常的 port：%q", got)
+	}
+	k.send("POST", "attach", map[string]any{"pid": os.Getpid(), "folder": filepath.Join(main, "web"), "port": 1})
+	k.until("平常的 port 接回來", 5*time.Second, func() bool { return k.usual(usual) == "terminal /" })
+}
+
+func TestFailRightAway(t *testing.T) {
+	k, _, _ := remembered(t)
+	k.edit(func(p *registry.Project) { p.Servers[0].Command, p.Servers[1].Command = "exit 1", "exit 1" })
+	id := k.shop().ID
+	for range 10 {
+		k.send("POST", "start", map[string]any{"project": id})
+		k.until("兩個都說明失敗", 5*time.Second, func() bool { p := k.shop(); return len(p.Failures) == 2 && len(p.Copies) == 0 })
+	}
+}
+
+func TestGivenPortAvoidsUsual(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	seen := 0
+	port, err := findPort(func(int) bool { seen++; return seen < 4 })
+	if err != nil || port == 0 || seen != 4 {
+		t.Errorf("有人要用的 port 要跳過：%d %d %v", port, seen, err)
+	}
+}
+
+// 啟動 shop 時，設定好的 search 也要一起開。
+func TestLaunchTogether(t *testing.T) {
+	root, main, _ := shop(t)
+	search := filepath.Join(root, "search")
+	for file, body := range map[string]string{".git/HEAD": "ref: refs/heads/main\n", "web/package.json": "{}"} {
+		path := filepath.Join(search, filepath.FromSlash(file))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	k := serve(t, root)
+	k.send("PUT", "settings", map[string]string{"rememberAfter": "0s", "checkEvery": "200ms"})
+	for _, c := range []child{launch(t, "http", filepath.Join(main, "web"), "a"), launch(t, "http", filepath.Join(search, "web"), "b")} {
+		defer c.kill()
+	}
+	project := func(name string) registry.ProjectState {
+		for _, p := range k.state().Projects {
+			if p.Name == name {
+				return p
+			}
+		}
+		return registry.ProjectState{}
+	}
+	k.until("認出兩個專案", 5*time.Second, func() bool { return project("shop").ID != "" && project("search").ID != "" })
+	for _, name := range []string{"shop", "search"} {
+		k.send("POST", "stop", map[string]any{"project": project(name).ID})
+	}
+	k.until("都停掉", 5*time.Second, func() bool { return len(project("shop").Copies)+len(project("search").Copies) == 0 })
+	set := func(name string, change func(*registry.Project)) {
+		p := project(name).Project
+		change(&p)
+		k.send("PUT", "project", p)
+	}
+	set("shop", func(p *registry.Project) { p.Servers[0].Port, p.Servers[0].Command = usualPort(t), self("shop") })
+	k.want(0, []string{"server", "edit", "shop", "with=search"}, "已修改")
+	k.want(1, []string{"server", "edit", "shop", "with=nope"}, "找不到「nope」這個專案")
+
+	k.want(0, []string{"server", "start", "shop"}, "好了", "search 沒有一起啟動：不知道怎麼啟動")
+	k.send("POST", "stop", map[string]any{"project": project("shop").ID})
+	set("search", func(p *registry.Project) { p.Servers[0].Port, p.Servers[0].Command = usualPort(t), self("search") })
+	k.want(0, []string{"server", "start", "shop"}, "也一起啟動：search")
+	k.until("search 也開好", 10*time.Second, func() bool { return k.get("search.localhost", "/") == "search /" })
+	k.send("POST", "stop", map[string]any{"project": project("search").ID})
+	k.send("POST", "stop", map[string]any{"project": project("shop").ID})
+	k.send("POST", "start", map[string]any{"project": project("shop").ID, "servers": []string{"web"}})
+	if len(project("search").Copies) != 0 {
+		t.Error("只指定啟動某個 server 時，不要去開別的專案")
+	}
+}

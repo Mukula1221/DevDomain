@@ -1,0 +1,659 @@
+// 對真的 container 跑的整體測試。用獨立的 container、volume 和 port，不會動到平常用的那一套。
+// 執行：node test/e2e.mjs（要先建好 image：devdomain up --build）
+import assert from 'node:assert/strict'
+import { execFile, execFileSync, spawn } from 'node:child_process'
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import http from 'node:http'
+import https from 'node:https'
+import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
+const engine = process.env.DEVDOMAIN_ENGINE ?? ['docker', 'podman'].find((e) => {
+  try {
+    execFileSync(e, ['ps'], { stdio: 'ignore' })
+    return true
+  } catch {
+    return false
+  }
+})
+const ports = { http: 18080, https: 18443, ui: 18900, host: 18901 }
+const windows = process.platform === 'win32'
+// Docker 直接裝在 Linux 上時，container 連不到這台電腦的 127.0.0.1。手動新增的網域，server 要開在 Docker 橋接網路的位址
+const native = process.platform === 'linux' && engine === 'docker'
+const listen = native ? execFileSync('docker', ['network', 'inspect', 'bridge', '-f', '{{(index .IPAM.Config 0).Gateway}}'], { encoding: 'utf8' }).trim() : '127.0.0.1'
+// 這個資料夾底下是測試用的專案。devdomain-host 只認這裡，不會碰到正在用的 server。
+const work = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devdomain-e2e-')))
+const token = crypto.randomBytes(24).toString('hex')
+const name = 'devdomain-e2e'
+const ui = `http://localhost:${ports.ui}`
+const run = promisify(execFile)
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+function compose(mode, ...args) {
+  const env = { ...process.env, DEVDOMAIN_MODE: mode, DEVDOMAIN_HTTP_PORT: `${ports.http}`, DEVDOMAIN_HTTPS_PORT: `${ports.https}`, DEVDOMAIN_UI_PORT: `${ports.ui}`, DEVDOMAIN_HOST_PORT: `${ports.host}`, DEVDOMAIN_HOST_TOKEN: token }
+  return run(engine, ['compose', '-p', name, '-f', path.join(root, 'compose.yaml'), '-f', path.join(root, 'test', 'compose.e2e.yaml'), ...args], { env })
+}
+const cli = async (...args) => (await run(engine, ['exec', name, 'devdomain', ...args])).stdout
+const inside = async (script) => (await run(engine, ['exec', name, 'sh', '-c', script])).stdout.trim()
+
+async function until(what, test, ms = 30_000) {
+  const end = Date.now() + ms
+  let last
+  while (Date.now() < end) {
+    try {
+      const value = await test()
+      if (value) return value
+    } catch (e) {
+      last = e
+    }
+    await sleep(150)
+  }
+  throw new Error(`等不到${what}${last ? `：${last.message}` : ''}`)
+}
+
+async function api(method, url, body, headers = {}) {
+  const res = await fetch(ui + url, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: body && JSON.stringify(body) })
+  const text = await res.text()
+  let parsed = text
+  try {
+    parsed = JSON.parse(text)
+  } catch {}
+  return { status: res.status, body: parsed }
+}
+const state = async () => (await api('GET', '/api/state')).body
+const ready = () => until('服務啟動', async () => (await state()).service?.state === 'running')
+
+let ca
+const lookup = (_host, options, done) => (options.all ? done(null, [{ address: '127.0.0.1', family: 4 }]) : done(null, '127.0.0.1', 4))
+
+/** 送請求給網域。https 會真的檢查憑證是不是 DevDomain 的根憑證簽的。 */
+function open(url, { headers = {}, method = 'GET', onResponse } = {}) {
+  return new Promise((resolve, reject) => {
+    const mod = url.startsWith('https') ? https : http
+    const req = mod.request(url, { ca, lookup, method, headers, agent: false, timeout: 10_000 }, (res) => {
+      if (onResponse) return resolve(onResponse(res, req))
+      let text = ''
+      res.setEncoding('utf8').on('data', (d) => (text += d)).on('end', () => resolve({ status: res.statusCode, headers: res.headers, text }))
+    })
+    req.on('error', reject).on('timeout', () => req.destroy(new Error(`逾時：${url}`))).end()
+  })
+}
+const at = (domain, rest = '/') => `https://${domain}:${ports.https}${rest}`
+
+// 模擬的開發 server：回報收到什麼，也支援 WebSocket 和持續推送。
+function devServer(label, host = listen, port = 0) {
+  const server = http.createServer((req, res) => {
+    if (req.url === '/events') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+      res.write('data: first\n\n')
+      return
+    }
+    res.setHeader('Content-Type', 'application/json')
+    res.end(JSON.stringify({ label, url: req.url, host: req.headers.host, proto: req.headers['x-forwarded-proto'] }))
+  })
+  server.on('upgrade', (req, socket) => {
+    const accept = crypto.createHash('sha1').update(`${req.headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64')
+    socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`)
+    socket.on('data', (d) => socket.write(d)).on('error', () => {})
+  })
+  return new Promise((resolve, reject) => server.on('error', reject).listen(port, host, () => resolve({ port: server.address().port, close: () => (server.close(), server.closeAllConnections()) })))
+}
+// devdomain-host 從 container 複製出來，用獨立的資料夾和 port。
+const program = path.join(work, 'host', windows ? 'devdomain-host.exe' : 'devdomain-host')
+const hostEnv = {
+  ...process.env, DEVDOMAIN_HOST_DIR: path.dirname(program), DEVDOMAIN_HOST_PORT: `${ports.host}`, DEVDOMAIN_HTTPS_PORT: `${ports.https}`, DEVDOMAIN_HOST_ONLY: work,
+  ...(native ? { DEVDOMAIN_HOST_LISTEN: `127.0.0.1,${listen}` } : {}),
+}
+const host = async (...args) => (await run(program, args, { env: hostEnv })).stdout
+async function installHost() {
+  fs.mkdirSync(path.dirname(program), { recursive: true })
+  fs.writeFileSync(path.join(path.dirname(program), 'token'), token)
+  await run(engine, ['cp', `${name}:/opt/devdomain/host/devdomain-host`, program]).catch(() => {
+    throw new Error('image 裡沒有這台電腦的 devdomain-host，先執行 devdomain up --build')
+  })
+  if (!windows) fs.chmodSync(program, 0o755)
+}
+
+// 測試用的開發 server，放進專案裡用 node 啟動。長連線出錯時整個結束，跟沒有處理錯誤的開發 server 一樣。
+const serverCode = `import http from 'node:http'
+import crypto from 'node:crypto'
+const [label, host, port] = process.argv.slice(2)
+const server = http.createServer((req, res) => {
+  if (req.url === '/page') return res.setHeader('Content-Type', 'text/html'), res.end('<!doctype html><head><title>x</title></head>')
+  if (req.url === '/pid') return res.end(String(process.pid))
+  if (req.url === '/strict' && req.headers.origin !== 'http://localhost:' + process.env.FRONT) return res.writeHead(403), res.end()
+  res.end(label)
+})
+server.on('upgrade', (req, socket) => {
+  const accept = crypto.createHash('sha1').update(req.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64')
+  socket.write('HTTP/1.1 101 Switching Protocols\\r\\nUpgrade: websocket\\r\\nConnection: Upgrade\\r\\nSec-WebSocket-Accept: ' + accept + '\\r\\n\\r\\n')
+  socket.on('data', (d) => socket.write(d))
+})
+server.listen(+port, host, () => console.log('ready', label))
+`
+const folders = (name) => ({ main: path.join(work, name), branch: path.join(work, `${name}.worktrees`, 'fix-cart') })
+const project = folders('cart')
+/** 建一個有前端、後端和一個 worktree 的 git 專案。 */
+function makeProject({ main, branch }, web = {}) {
+  const write = (file, text) => (fs.mkdirSync(path.dirname(file), { recursive: true }), fs.writeFileSync(file, text))
+  write(path.join(main, 'web', 'package.json'), JSON.stringify({ type: 'module', devDependencies: { vite: '8' }, ...web }))
+  write(path.join(main, 'web', 'server.mjs'), serverCode)
+  write(path.join(main, 'api', 'Cart.Api.csproj'), '<Project/>')
+  write(path.join(main, 'api', 'server.mjs'), serverCode)
+  const git = (...args) => execFileSync('git', ['-C', main, '-c', 'user.name=e2e', '-c', 'user.email=e2e@localhost', ...args], { stdio: 'ignore' })
+  git('init', '-b', 'develop')
+  git('add', '.')
+  git('commit', '-m', 'init')
+  git('worktree', 'add', branch, '-b', 'fix/cart')
+  for (const folder of [main, branch]) fs.mkdirSync(path.join(folder, 'web', 'node_modules')) // 套件裝好了才能從 DevDomain 啟動
+}
+
+const launched = new Set()
+let frontPort
+async function launch(folder, label, address, port) {
+  const child = spawn(process.execPath, ['server.mjs', label, address, `${port}`], { cwd: folder, env: { ...process.env, FRONT: `${frontPort}` }, stdio: ['ignore', 'pipe', 'pipe'] })
+  const server = { port, alive: true, errors: '', stop: () => new Promise((r) => (server.alive ? child.once('exit', r).kill('SIGKILL') : r())) }
+  child.on('exit', () => ((server.alive = false), launched.delete(server)))
+  child.stderr.on('data', (d) => (server.errors += d))
+  launched.add(server)
+  await Promise.race([new Promise((r) => child.stdout.once('data', r)), new Promise((r) => child.once('exit', r))])
+  if (!server.alive) throw new Error(`${label} 開不起來：${server.errors}`)
+  return server
+}
+
+/** 直接連平常的 port，跟瀏覽器打開 http://localhost:3000 一樣。 */
+const usual = (port, rest = '/', headers = {}) => open(`http://localhost:${port}${rest}`, { headers })
+const text = async (url, options) => (await open(url, options)).text
+
+/** 開一條 WebSocket，回傳還有沒有連著。 */
+function socketTo(url) {
+  return new Promise((resolve, reject) => {
+    const req = (url.startsWith('https') ? https : http).request(url, { ca, lookup, agent: false, headers: { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==' } })
+    req.on('upgrade', (_res, socket) => (socket.on('error', () => {}), resolve(socket))).on('error', reject).end()
+  })
+}
+
+async function freePort() {
+  const s = net.createServer().listen(0, '127.0.0.1')
+  await new Promise((r) => s.on('listening', r))
+  const { port } = s.address()
+  await new Promise((r) => s.close(r))
+  return port
+}
+
+let failed = 0
+async function step(title, work) {
+  const start = Date.now()
+  try {
+    await work()
+    console.log(`  ok  ${title} (${((Date.now() - start) / 1000).toFixed(1)}s)`)
+  } catch (e) {
+    failed++
+    console.log(`FAIL  ${title}\n      ${String(e.stack ?? e).split('\n').slice(0, 6).join('\n      ')}`)
+  }
+}
+
+let defaults
+const site = (domain, target, over = {}) => ({ ...structuredClone(defaults), domains: [domain], targets: target ? [`localhost:${target}`] : [], ...over })
+const create = async (s) => {
+  const { status, body } = await api('POST', '/api/sites', { site: s })
+  assert.equal(status, 200, JSON.stringify(body))
+  return body
+}
+
+console.log(`用 ${engine} 測試`)
+await compose('ui', 'down', '-v').catch(() => {})
+const front = await devServer('front')
+const back = await devServer('back')
+try {
+  await compose('ui', 'up', '-d')
+  await step('全新啟動：使用最新穩定版，並偵測到本機位址', async () => {
+    await ready()
+    const s = await until('版本和本機位址', async () => {
+      const now = await state()
+      return now.caddy.latest && (now.app.hostDetected || native) && now
+    })
+    assert.equal(s.caddy.current, s.caddy.latest)
+    assert.equal(s.config.sites.length, 0)
+    assert.equal(s.app.listenHint, listen, '建議的位址要連得到，而且不能開給整個網路')
+    defaults = s.defaults.site
+    ca = await (await fetch(`${ui}/api/cert/root.crt`)).text()
+    assert.match(ca, /BEGIN CERTIFICATE/)
+  })
+
+  let shop
+  await step('新增網域後馬上就能用 https 打開', async () => {
+    shop = await create(site('shop', front.port, { rules: [{ ...structuredClone(defaults), path: '/api', stripPrefix: true, targets: [`localhost:${back.port}`] }] }))
+    const r = JSON.parse((await open(at('shop.localhost', '/a?b=1'))).text)
+    assert.deepEqual(r, { label: 'front', url: '/a?b=1', host: `shop.localhost:${ports.https}`, proto: 'https' })
+  })
+
+  await Promise.all([
+    step('路徑規則轉到另一個 server，並去掉路徑', async () => {
+      const r = JSON.parse((await open(at('shop.localhost', '/api/users'))).text)
+      assert.equal(r.label, 'back')
+      assert.equal(r.url, '/users')
+    }),
+    step('http 自動轉到 https，port 沒有漏掉', async () => {
+      const r = await open(`http://shop.localhost:${ports.http}/x`)
+      assert.equal(r.status, 308)
+      assert.equal(r.headers.location, at('shop.localhost', '/x'))
+    }),
+    step('WebSocket 可以來回傳資料（熱更新會用到）', async () => {
+      const echoed = await new Promise((resolve, reject) => {
+        const req = https.request(at('shop.localhost', '/hmr'), { ca, lookup, agent: false, headers: { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==' } })
+        req.on('upgrade', (_res, socket) => {
+          socket.once('data', (d) => (socket.destroy(), resolve(d.toString())))
+          socket.write('ping')
+        })
+        req.on('response', (res) => reject(new Error(`沒有升級，回應 ${res.statusCode}`))).on('error', reject).end()
+        setTimeout(() => reject(new Error('逾時')), 5000)
+      })
+      assert.equal(echoed, 'ping')
+    }),
+    step('持續推送的資料不會被卡住', async () => {
+      const first = await open(at('shop.localhost', '/events'), {
+        headers: { 'Accept-Encoding': 'gzip' },
+        onResponse: (res, req) => new Promise((resolve, reject) => {
+          res.once('data', (d) => (req.destroy(), resolve(d.length)))
+          setTimeout(() => reject(new Error('兩秒內沒收到')), 2000)
+        }),
+      })
+      assert.ok(first > 0)
+    }),
+    step('別的網站不能偷偷操作管理畫面', async () => {
+      assert.equal((await api('POST', '/api/service/pause', {}, { Origin: 'https://evil.test' })).status, 403)
+      const rebind = await new Promise((resolve, reject) => http.get(`${ui}/api/state`, { headers: { Host: 'evil.test' } }, (res) => (res.resume(), resolve(res.statusCode))).on('error', reject))
+      assert.equal(rebind, 403)
+      assert.equal((await state()).config.paused, false)
+    }),
+    step('對外的 port 只開給這台電腦，container 不是 root、檔案唯讀', async () => {
+      const { stdout } = await run(engine, ['port', name])
+      assert.ok(stdout.trim().split('\n').every((l) => l.includes('127.0.0.1:')), stdout)
+      assert.equal(await inside('id -u'), '1000')
+      assert.equal(await inside('touch /opt/x 2>/dev/null && echo writable || echo readonly'), 'readonly')
+      assert.equal(await inside("grep CapEff /proc/1/status | awk '{print $2}'"), '0000000000000000')
+    }),
+    step('管理畫面本身也能用 https 打開', async () => {
+      const r = await open(at('devdomain.localhost'))
+      assert.equal(r.status, 200)
+      assert.match(r.text, /<title>DevDomain<\/title>/)
+    }),
+  ])
+
+  // 這一項會改設定。Caddy 切換設定的瞬間會中斷正在建立的連線，所以不能跟其他項目同時跑。
+  await step('改別的網域時，熱更新的連線不會斷', async () => {
+    const other = await create(site('other', back.port))
+    const socket = await new Promise((resolve, reject) => {
+      const req = https.request(at('shop.localhost', '/hmr'), { ca, lookup, agent: false, headers: { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==' } })
+      req.on('upgrade', (_res, s) => resolve(s)).on('error', reject).end()
+    })
+    let closed = false
+    socket.on('close', () => (closed = true)).on('error', () => {})
+    assert.equal((await api('DELETE', `/api/sites/${other.id}`)).status, 200)
+    await sleep(2500)
+    assert.equal(closed, false)
+    const echoed = new Promise((r) => socket.once('data', (d) => r(d.toString())))
+    socket.write('still here')
+    assert.equal(await echoed, 'still here')
+    socket.destroy()
+  })
+
+  await step('開發 server 沒開時顯示提示頁，開了就恢復', async () => {
+    const port = await freePort()
+    await create(site('later', port))
+    const down = await open(at('later.localhost'), { headers: { Accept: 'text/html' } })
+    assert.equal(down.status, 502)
+    assert.match(down.text, new RegExp(`localhost:${port} 沒有回應`))
+    const late = await devServer('late', listen, port)
+    try {
+      await until('恢復', async () => (await open(at('later.localhost'))).status === 200, 5000)
+    } finally {
+      late.close()
+    }
+    await until('畫面顯示連不到', async () => (await state()).reach[`localhost:${port}`] === 'refused', 10_000)
+  })
+
+  await step('Caddy 不接受的設定不會存，原本的網域照常運作', async () => {
+    const bad = { ...shop, options: { ...shop.options, custom: 'header X-A 1\nnope' } }
+    const { status, body } = await api('PUT', `/api/sites/${shop.id}`, { site: bad })
+    assert.equal(status, 422)
+    assert.deepEqual([body.problems[0].field, body.problems[0].message], ['options.custom', '第 2 行：Caddy 不認得「nope」'])
+    assert.equal((await open(at('shop.localhost'))).status, 200)
+  })
+
+  await step('暫停、啟動，單筆和全部', async () => {
+    await api('POST', `/api/sites/${shop.id}/pause`)
+    const paused = await open(at('shop.localhost'), { headers: { Accept: 'text/html' } })
+    assert.equal(paused.status, 503)
+    assert.match(paused.text, /shop\.localhost 暫停中/)
+    assert.equal((await api('PUT', `/api/sites/${shop.id}`, { site: shop })).status, 409, '別的地方改過了要提醒')
+    await api('POST', `/api/sites/${shop.id}/start`)
+    await api('POST', '/api/service/pause')
+    assert.equal((await open(at('shop.localhost'))).status, 503)
+    await api('POST', '/api/service/start')
+    assert.equal((await open(at('shop.localhost'))).status, 200)
+  })
+
+  await step('選好的顏色和看過的分類會記住，網頁送出來就是那個顏色', async () => {
+    const saved = await api('PATCH', '/api/preferences', { color: 'violet', mode: 'dark', view: { logs: 'messages' } })
+    assert.equal(saved.status, 200)
+    assert.match(await (await fetch(`${ui}/logs`)).text(), /<html data-mode="dark" data-color="violet" data-view="[^"]*messages/)
+    assert.equal((await api('PATCH', '/api/preferences', { color: 'plaid' })).status, 422)
+  })
+
+  await step('重設之後可以還原，憑證不變', async () => {
+    const before = (await state()).cert.sha256
+    await api('POST', '/api/reset', { all: true })
+    assert.equal((await state()).config.sites.length, 0)
+    const history = (await api('GET', '/api/history')).body
+    assert.equal(history[0].label, '全部重設')
+    await api('POST', `/api/history/${history[1].id}/restore`)
+    assert.equal((await open(at('shop.localhost'))).status, 200)
+    assert.equal((await state()).cert.sha256, before)
+  })
+
+  await step('重新啟動 Caddy 之後網域還在', async () => {
+    assert.equal((await api('POST', '/api/service/restart')).status, 200)
+    assert.equal((await open(at('shop.localhost'))).status, 200)
+  })
+
+  let web, back2, branch, cart
+  const refreshCart = async () => (cart = (await state()).host.state.projects.find((p) => p.name === 'cart'))
+
+  await step('開發 server 開起來，網域自動出現', async () => {
+    makeProject(project)
+    await installHost()
+    await host('start')
+    await until('連上 devdomain-host', async () => (await state()).host.online)
+    assert.equal((await state()).host.state.projects.length, 0, '只能認到測試用的專案')
+    frontPort = await freePort()
+    web = await launch(path.join(project.main, 'web'), 'main-web', '0.0.0.0', frontPort)
+    back2 = await launch(path.join(project.main, 'api'), 'main-api', '127.0.0.1', await freePort())
+    await until('網域', async () => (await text(at('cart.localhost'))) === 'main-web' && (await text(at('api.cart.localhost'))) === 'main-api', 8000)
+    await refreshCart()
+    assert.deepEqual([cart.copies.length, cart.copies[0].branch, cart.servers.map((s) => s.port)], [1, 'develop', [web.port, back2.port]])
+    assert.match(await host('server'), /cart\s+● 主資料夾/)
+    assert.deepEqual(cart.copies[0].servers.map((s) => s.open), [true, false], '前端開在 0.0.0.0，要看得出同一個網路的人也連得到')
+  })
+
+  await step('後端只認平常的網址，從 https 網域呼叫會成功', async () => {
+    const page = at('cart.localhost', '')
+    const r = await open(at('api.cart.localhost', '/strict'), { headers: { Origin: page } })
+    assert.deepEqual([r.status, r.text, r.headers['access-control-allow-origin']], [200, 'main-api', page])
+    assert.equal((await open(at('api.cart.localhost', '/strict'), { headers: { Origin: 'https://evil.test' } })).status, 403)
+    assert.match(await text(at('cart.localhost', '/page'), { headers: { 'Sec-Fetch-Dest': 'document' } }), /<head><script src="\/\.devdomain\/connect\.js"><\/script><title>/)
+    assert.ok((await text(at('cart.localhost', '/.devdomain/connect.js'))).includes(`"localhost:${back2.port}":"api.cart.localhost:${ports.https}"`))
+  })
+
+  if (windows) {
+    await step('平常的 port：同一個 port 也能用 https，打開自動轉址之後會轉到 https 網域', async () => {
+      assert.equal(await text(`https://localhost:${web.port}/`), 'main-web')
+      const nav = { 'Sec-Fetch-Mode': 'navigate' }
+      assert.equal((await usual(web.port, '/', nav)).status, 200, '預設不轉')
+      await refreshCart()
+      assert.equal((await api('PUT', '/api/host/project', { ...cart, redirect: true })).status, 200)
+      const r = await usual(web.port, '/a?b=1', nav)
+      assert.deepEqual([r.status, r.headers.location], [307, at('cart.localhost', '/a?b=1')])
+      assert.equal((await usual(web.port)).text, 'main-web', '程式呼叫不能轉')
+      await api('PUT', '/api/host/project', { ...cart, redirect: false })
+      assert.equal((await usual(web.port, '/', nav)).status, 200, '關掉之後馬上恢復')
+    })
+  }
+
+  await step('切換分支，網址和平常的 port 都不變', async () => {
+    branch = await launch(path.join(project.branch, 'web'), 'branch-web', '0.0.0.0', await freePort())
+    await until('分支的網域', async () => (await text(at('cart-fix-cart.localhost'))) === 'branch-web', 8000)
+    assert.equal(await text(at('cart.localhost')), 'main-web', '不能自己切過去')
+    await refreshCart()
+    assert.equal((await api('POST', '/api/host/use', { project: cart.id, copy: 'fix-cart' })).status, 200)
+    assert.equal(await text(at('cart.localhost')), 'branch-web')
+    assert.equal(await text(at('api.cart.localhost')), 'main-api', '分支沒開後端，用主資料夾的')
+    assert.equal(await text(at('cart-main.localhost')), 'main-web')
+    if (windows) assert.equal((await usual(web.port)).text, 'branch-web')
+    await branch.stop()
+    await until('回到主資料夾', async () => (await text(at('cart.localhost'))) === 'main-web', 1500)
+    if (windows) assert.equal((await usual(web.port)).text, 'main-web')
+    await host('server', 'use', 'cart')
+  })
+
+  await step('開發 server 停掉馬上重開，port 不會被佔住', async () => {
+    for (const [folder, label, address, old] of [['web', 'main-web', '0.0.0.0', web], ['api', 'main-api', '127.0.0.1', back2]]) {
+      await old.stop()
+      const again = await launch(path.join(project.main, folder), label, address, old.port)
+      if (folder === 'web') web = again
+      else back2 = again
+    }
+    await until('恢復', async () => (await text(at('cart.localhost'))) === 'main-web' && (await text(at('api.cart.localhost'))) === 'main-api', 8000)
+  })
+
+  await step('停掉 devdomain-host 和 container，開發 server 不會跟著掛掉', async () => {
+    const sockets = [await socketTo(at('cart.localhost', '/hmr')), await socketTo(at('api.cart.localhost', '/hmr'))]
+    if (windows) sockets.push(await socketTo(`http://localhost:${web.port}/hmr`))
+    await host('stop')
+    await sleep(500)
+    assert.deepEqual([web.alive, back2.alive, web.errors + back2.errors], [true, true, ''])
+    const r = await open(at('cart.localhost'), { headers: { Accept: 'text/html' } })
+    assert.deepEqual([r.status, r.headers['x-devdomain-page']], [502, 'nohost'])
+    assert.equal((await state()).host.online, false)
+    assert.equal((await usual(web.port)).text, 'main-web', '平常的 port 要還給開發 server')
+
+    await host('start')
+    await until('恢復', async () => (await text(at('cart.localhost'))) === 'main-web', 8000)
+    sockets.push(await socketTo(at('cart.localhost', '/hmr')))
+    await run(engine, ['restart', '-t', '3', name])
+    await ready()
+    assert.deepEqual([web.alive, web.errors], [true, ''])
+    for (const s of sockets) s.destroy()
+    await until('恢復', async () => (await text(at('cart.localhost'))) === 'main-web', 8000)
+  })
+
+  // 從 DevDomain 啟動的 server。用另一個專案，跟上面自己開的分開
+  const desk = folders('desk')
+  let deskPorts
+  const deskNow = async () => (await state()).host.state.projects.find((p) => p.name === 'desk')
+  const states = async () => (await deskNow()).copies.flatMap((c) => c.servers.map((s) => `${c.key}/${s.path}=${s.state}`)).join(' ')
+  const started = (label) => `"${process.execPath}" server.mjs ${label} 127.0.0.1 {port}`
+  const act = async (action, body) => {
+    const r = await api('POST', `/api/host/${action}`, { project: (await deskNow()).id, ...body })
+    assert.equal(r.status, 200, JSON.stringify(r.body))
+    return r.body
+  }
+  const change = async (edit) => {
+    const p = await deskNow()
+    edit(p.servers)
+    assert.equal((await api('PUT', '/api/host/project', p)).status, 200)
+  }
+  const running = (pid) => {
+    try {
+      return process.kill(pid, 0)
+    } catch {
+      return false
+    }
+  }
+
+  await step('devdomain run：在自己的終端機啟動，用空的 port，並接上專案', async () => {
+    deskPorts = [await freePort(), await freePort()]
+    // 平常的 port 寫在檔案裡，不然會用 3000，可能影響到正在開發的 server
+    makeProject(desk, { scripts: { dev: `node server.mjs -p ${deskPorts[0]}` } })
+    const runHere = (folder, label) => {
+      const child = spawn(program, ['run', process.execPath, 'server.mjs', label, '127.0.0.1', '{port}'], { cwd: path.join(desk.main, folder), env: hostEnv, stdio: ['ignore', 'pipe', 'pipe'] })
+      const run = { said: '', stop: () => child.kill(), code: new Promise((r) => child.once('exit', (code) => r(code))) }
+      child.stderr.on('data', (d) => (run.said += d))
+      return run
+    }
+    const [front, back] = [runHere('web', 'terminal'), runHere('api', 'terminal-api')]
+    await until('網域', async () => (await text(at('desk.localhost'))) === 'terminal' && (await text(at('api.desk.localhost'))) === 'terminal-api', 8000)
+    await until('平常的 port', async () => (await usual(deskPorts[0])).text === 'terminal', 3000)
+    assert.deepEqual([front.said.includes(at('desk.localhost', '')), back.said.includes(at('api.desk.localhost', ''))], [true, true], front.said + back.said)
+    const [web, api] = await Promise.all(['desk.localhost', 'api.desk.localhost'].map(async (d) => Number(await text(at(d, '/pid')))))
+    process.kill(api, 'SIGKILL')
+    assert.notEqual(await back.code, 0, 'server 結束，指令也要跟著結束')
+    if (windows) process.kill(web, 'SIGKILL') // Windows 的停止通知只能從終端機送
+    else front.stop()
+    assert.equal(await front.code, windows ? 1 : 143, '停掉指令，server 也要跟著結束')
+    assert.equal(running(web), false)
+    await until('都停掉', async () => (await deskNow()).copies.length === 0, 5000)
+    assert.equal((await deskNow()).servers.length, 2, '自己用 run 開的要馬上記住')
+  })
+
+  await step('從網頁啟動：網域、平常的 port 都會通，看得到 log，停止之後都不在', async () => {
+    await change(([web, back]) => {
+      web.command = started('desk-web')
+      Object.assign(back, { command: started('desk-api'), port: deskPorts[1] })
+    })
+    const got = await act('start', { copy: 'main' })
+    assert.deepEqual(got.started, ['web', 'api'])
+    await until('都開好', async () => (await states()) === 'main/web=running main/api=running', 10_000)
+    assert.deepEqual([await text(at('desk.localhost')), await text(at('api.desk.localhost'))], ['desk-web', 'desk-api'])
+    assert.deepEqual([(await usual(deskPorts[0])).text, (await usual(deskPorts[1])).text], ['desk-web', 'desk-api'])
+    assert.equal(await text(`https://localhost:${deskPorts[0]}/`), 'desk-web', '同一個 port 也能用 https')
+    const { body: log } = await api('GET', `/api/host/log?project=${(await deskNow()).id}&server=web&copy=main`)
+    assert.match(log.text, /ready desk-web/)
+    assert.equal(log.runs[0].active, true)
+    const pids = await Promise.all(['desk.localhost', 'api.desk.localhost'].map(async (d) => Number(await text(at(d, '/pid')))))
+    await act('stop', { copy: 'main', ours: true })
+    assert.deepEqual([await states(), ...pids.map(running)], ['', false, false])
+    assert.equal(web.alive && back2.alive, true, '自己開的不能受影響')
+  })
+
+  await step('用指令啟動分支：不會自己切換，加 --use 才會；失敗時說明原因', async () => {
+    assert.match(await host('server', 'start', 'desk'), /前端 好了/)
+    fs.writeFileSync(path.join(desk.branch, 'web', 'server.mjs'), serverCode.replace("res.end(label)", "res.end('branch of ' + label)"))
+    assert.match(await host('server', 'start', 'desk', 'fix-cart', '--only', 'web'), /desk-fix-cart\.localhost/)
+    assert.equal(await text(at('desk.localhost')), 'desk-web')
+    await host('server', 'use', 'desk', 'fix-cart')
+    assert.deepEqual([await text(at('desk.localhost')), (await usual(deskPorts[0])).text, await text(at('api.desk.localhost'))], ['branch of desk-web', 'branch of desk-web', 'desk-api'])
+    assert.match(await host('server', 'logs', 'desk', 'fix-cart', '--only', 'web'), /ready desk-web/)
+    await host('server', 'stop', 'desk', 'fix-cart')
+    await host('server', 'stop', 'desk', '--only', 'api')
+    await change(([, back]) => (back.command = 'echo cannot compile&& exit 3'))
+    const failed = await host('server', 'start', 'desk', '--only', 'api').then(() => null, (e) => e)
+    assert.equal(failed?.code, 1)
+    assert.match(failed.stderr, /結束代碼 3[^]*cannot compile/)
+    const [failure] = (await deskNow()).failures
+    assert.deepEqual([failure.path, failure.code, failure.lines], ['api', 3, ['cannot compile']])
+    assert.equal((await api('DELETE', `/api/host/failure/${failure.job}`)).status, 200)
+    assert.equal((await deskNow()).failures.length, 0)
+  })
+
+  await step('改用別台主機：平常的 port 和網域都轉過去，關掉就恢復', async () => {
+    const strict = http.createServer((req, res) => res.end(`${req.headers.host} ${req.url} ${req.headers['x-forwarded-host'] ?? ''}`))
+    await new Promise((r) => strict.listen(0, '127.0.0.1', r))
+    try {
+      const there = `127.0.0.1:${strict.address().port}`
+      await change(([, back]) => Object.assign(back, { command: started('desk-api'), remote: `http://${there}/far`, away: true }))
+      assert.equal((await usual(deskPorts[1], '/a?b=1')).text, `${there} /far/a?b=1 `)
+      const page = at('desk.localhost', '')
+      const r = await open(at('api.desk.localhost', '/a'), { headers: { Origin: page } })
+      assert.deepEqual([r.text, r.headers['access-control-allow-origin']], [`${there} /far/a `, page])
+      strict.close()
+      strict.closeAllConnections()
+      const down = await open(at('api.desk.localhost'), { headers: { Accept: 'text/html' } })
+      assert.equal(down.status, 502)
+      assert.match(down.text, new RegExp(`連不上 ${there}`))
+      await change(([, back]) => (back.away = false))
+      assert.match(await host('server', 'start', 'desk', '--only', 'api'), /後端 好了/)
+      assert.equal((await usual(deskPorts[1])).text, 'desk-api')
+    } finally {
+      strict.close()
+    }
+  })
+
+  await step('強制結束 devdomain-host：從它啟動的 server 跟著收掉，重開之後可以再啟動', async () => {
+    const pids = await Promise.all(['desk.localhost', 'api.desk.localhost'].map(async (d) => Number(await text(at(d, '/pid')))))
+    assert.deepEqual(pids.map(running), [true, true])
+    const listening = windows ? execFileSync('netstat', ['-ano', '-p', 'tcp'], { encoding: 'utf8' }) : execFileSync('sh', ['-c', `ss -ltnp 2>/dev/null || lsof -nP -iTCP:${ports.host} -sTCP:LISTEN`], { encoding: 'utf8' })
+    const row = listening.split('\n').find((l) => l.includes(`127.0.0.1:${ports.host} `) && /LISTEN/i.test(l))
+    process.kill(Number(windows ? row.trim().split(/\s+/).at(-1) : (row.match(/pid=(\d+)/)?.[1] ?? row.trim().split(/\s+/)[1])), 'SIGKILL')
+    await until('server 收掉', () => !pids.some(running), 8000)
+    await host('start')
+    await until('連上', async () => (await state()).host.online)
+    await act('start', { copy: 'main' })
+    await until('都開好', async () => (await states()) === 'main/web=running main/api=running', 10_000)
+    const again = Number(await text(at('desk.localhost', '/pid')))
+    assert.match(await host('stop'), /2 個 server/)
+    assert.equal(running(again), false, '正常關閉也要一起停')
+    await host('start')
+    await until('連上', async () => (await state()).host.online)
+  })
+
+  await step('更新到最新版，再換回上一版（真的從 GitHub 下載）', async () => {
+    const latest = (await state()).caddy.latest
+    const old = process.env.DEVDOMAIN_OLD_CADDY ?? 'v2.11.8'
+    assert.notEqual(old, latest)
+    const arch = (await inside('uname -m')) === 'aarch64' ? 'arm64' : 'amd64'
+    await inside(`cd /data/devdomain/bin && mkdir ${old} && wget -q -O - https://github.com/caddyserver/caddy/releases/download/${old}/caddy_${old.slice(1)}_linux_${arch}.tar.gz | tar xz -C ${old} caddy && sed -i 's/"active": "[^"]*"/"active": "${old}"/' ../versions.json && rm -rf ${latest}`)
+    await api('POST', '/api/service/restart')
+    await until(`換成 ${old}`, async () => {
+      const s = await state()
+      return s.caddy.current === old && s.caddy.newer && s.service.state === 'running'
+    })
+    const change = async (version) => {
+      assert.equal((await api('POST', '/api/update/apply', { version })).status, 202)
+      const done = await until('更新結束', async () => {
+        const { update } = await state()
+        return ['done', 'failed'].includes(update?.step) && update
+      }, 120_000)
+      assert.equal(done.step, 'done', done.error)
+      assert.equal((await state()).caddy.current, version)
+      assert.match(await inside(`$(ls -d /proc/[0-9]*/exe | while read e; do readlink $e; done | grep /caddy$) version`), new RegExp(`^${version.replaceAll('.', '\\.')}`))
+      assert.equal((await open(at('shop.localhost'))).status, 200)
+    }
+    await change(latest)
+    assert.equal((await state()).caddy.previous, old)
+    await change(old)
+    await change(latest)
+  })
+
+  await step('換成 cmd 版：設定都在，管理畫面關閉，只剩 Caddy 一個程式', async () => {
+    await compose('cmd', 'up', '-d')
+    await until('cmd 版啟動', async () => (await open(at('shop.localhost'))).status === 200)
+    await assert.rejects(fetch(ui))
+    assert.equal(await inside('cat /proc/1/comm'), 'caddy')
+    assert.equal(await text(at('cart.localhost')), 'main-web', '自動接上的專案也要能用')
+    assert.match(await cli('status'), /cmd 版/)
+    assert.match(await host('server', 'start', 'desk', '--only', 'api'), /後端 好了/)
+    assert.equal(await text(at('api.desk.localhost')), 'desk-api', '沒有網頁也能啟動')
+  })
+
+  await step('cmd 版的指令：新增、暫停、啟動、重新啟動', async () => {
+    assert.match(await cli('add', 'tool', `${back.port}`), /已新增/)
+    assert.equal(JSON.parse((await open(at('tool.localhost'))).text).label, 'back')
+    await cli('pause', 'tool')
+    const paused = await open(at('tool.localhost'), { headers: { Accept: 'text/html' } })
+    assert.match(paused.text, /devdomain start tool\.localhost/)
+    await cli('start', 'tool')
+    const boot = await inside('stat -c %Y /proc/1')
+    assert.match(await cli('restart'), /重新啟動/)
+    await until('container 重新啟動', async () => (await inside('stat -c %Y /proc/1')) !== boot)
+    await until('網域恢復', async () => (await open(at('tool.localhost'))).status === 200)
+  })
+
+  await step('移除 container 再建立，設定和憑證都還在', async () => {
+    await compose('ui', 'down')
+    await compose('ui', 'up', '-d')
+    await ready()
+    const s = await state()
+    assert.deepEqual(s.config.sites.map((x) => x.domains[0]).sort(), ['later.localhost', 'shop.localhost', 'tool.localhost'])
+    assert.equal((await open(at('tool.localhost'))).status, 200, '根憑證沒變，才會通過檢查')
+    assert.deepEqual([s.preferences.color, s.preferences.view.logs], ['violet', 'messages'], '重設和重新建立都不能影響偏好')
+  })
+} finally {
+  if (failed) console.log((await run(engine, ['logs', '--tail', '30', name]).catch((e) => e)).stderr)
+  if (!process.env.KEEP) {
+    await host('stop').catch(() => {}) // 前面就失敗時，可能還沒有這支程式
+    for (const s of launched) await s.stop()
+    fs.rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+    await compose('ui', 'down', '-v').catch((e) => console.log(e.message))
+  }
+  front.close()
+  back.close()
+}
+console.log(failed ? `\n${failed} 項失敗` : '\n全部通過')
+process.exit(failed ? 1 : 0)

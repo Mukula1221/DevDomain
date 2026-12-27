@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="data:," />
+    <title>{{placeholder "http.vars.dd_target"}} 沒有回應</title>
+    <style>
+      :root { color-scheme: light dark; --line: light-dark(#1240e0, #7f9bff); --bad: light-dark(#bf2a1a, #ff8d7c); }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100vh; display: grid; place-content: center; padding: 32px 24px; background: light-dark(#fff, #0b0f1c); color: light-dark(#0b1020, #eef1ff); font: 17px/1.6 'PingFang TC', 'Microsoft JhengHei UI', 'Noto Sans TC', system-ui, sans-serif; }
+      main { width: min(640px, calc(100vw - 48px)); }
+      .route { display: flex; align-items: center; margin-bottom: 36px; font-weight: 600; }
+      .route b { font-weight: 600; overflow-wrap: anywhere; }
+      .node { flex: none; width: 24px; height: 24px; margin: 0 10px 0 0; border: 5px solid var(--line); border-radius: 50%; }
+      .wire { flex: 1 0 48px; height: 5px; margin-left: 14px; background: linear-gradient(var(--line), var(--line)) 0 / calc(100% - 50px) 100% no-repeat, repeating-linear-gradient(90deg, transparent 0 6px, var(--bad) 6px 13px) 100% / 46px 100% no-repeat; }
+      .route .off { margin-left: -2px; border-color: var(--bad); }
+      h1 { margin: 0 0 10px; font-size: clamp(26px, 5vw, 36px); line-height: 1.25; }
+      p { margin: 0 0 12px; }
+      code { padding: 2px 8px; border-radius: 6px; background: light-dark(#eff3ff, #1e2847); font: 0.92em 'Cascadia Code', ui-monospace, Menlo, Consolas, monospace; white-space: nowrap; }
+      a { color: var(--line); text-underline-offset: 3px; }
+      [hidden] { display: none; }
+      @media (max-width: 560px) { .route { flex-wrap: wrap; gap: 6px 0; } .wire { flex-basis: 100%; margin: 0; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="route" aria-hidden="true">
+        <span class="node"></span><b>{{.Host | html}}</b><span class="wire"></span><span class="node off"></span><b>{{placeholder "http.vars.dd_target"}}</b>
+      </div>
+      <h1>{{placeholder "http.vars.dd_target"}} 沒有回應</h1>
+      <div id="closed">
+        <p>網域是通的，但是開發 server 還沒開。開好之後，這一頁會自己重新整理。</p>
+      </div>
+      <div id="wrong-address" hidden>
+        <p>開發 server 有開，但是開在 DevDomain 連不到的位址。重新啟動 server，加上 <code>--host {{placeholder "http.vars.dd_listen"}}</code> 就會通。</p>
+        <p>例如 Vite：<code>npm run dev -- --host {{placeholder "http.vars.dd_listen"}}</code></p>
+      </div>
+      {{if ne (env "DEVDOMAIN_MODE") "cmd"}}<p><a href="http://localhost:{{env "DEVDOMAIN_UI_PORT" | default "8900"}}/">打開 DevDomain</a></p>{{end}}
+    </main>
+    <script>
+      const target = '{{placeholder "http.vars.dd_target"}}'
+      const later = () => setTimeout(check, 2000)
+
+      // 開發 server 一開好就重新整理。這種檢查不會寫進連線記錄。
+      async function check() {
+        if (document.hidden) return later()
+        try {
+          const res = await fetch(location.href, { headers: { Accept: 'text/plain', 'X-DevDomain-Check': '1' }, cache: 'no-store' })
+          if (![502, 503, 504].includes(res.status)) return location.reload()
+        } catch {
+          // Caddy 正在重新啟動時會連不到，下次再試
+        }
+        later()
+      }
+      later()
+
+      // 瀏覽器連得到、DevDomain 連不到，代表 server 開在別的位址。
+      if (/^localhost:\d+$/.test(target)) {
+        fetch('http://' + target + '/', { mode: 'no-cors', cache: 'no-store' }).then(
+          () => {
+            document.getElementById('closed').hidden = true
+            document.getElementById('wrong-address').hidden = false
+          },
+          () => {},
+        )
+      }
+    </script>
+  </body>
+</html>

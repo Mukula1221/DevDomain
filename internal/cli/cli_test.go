@@ -1,0 +1,237 @@
+package cli
+
+import (
+	"bytes"
+	"fmt"
+	"net/http"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"devdomain/internal/config"
+	"devdomain/internal/hostaddr"
+	"devdomain/internal/testkit"
+)
+
+type shell struct {
+	t   *testing.T
+	app *App
+}
+
+func open(t *testing.T, github http.Handler) *shell {
+	t.Helper()
+	t.Parallel()
+	e := testkit.Open(t, github)
+	testkit.Start(t, e)
+	return &shell{t, &App{Engine: e, Version: "0.0.0"}}
+}
+
+func (s *shell) run(stdin string, args ...string) (code int, out, errOut string) {
+	var o, e bytes.Buffer
+	s.app.In, s.app.Out, s.app.Err = strings.NewReader(stdin), &o, &e
+	code = s.app.Run(s.t.Context(), args)
+	return code, o.String(), e.String()
+}
+
+func (s *shell) ok(args ...string) string {
+	s.t.Helper()
+	code, out, errOut := s.run("", args...)
+	if code != 0 {
+		s.t.Fatalf("devdomain %s 失敗（%d）：%s%s", strings.Join(args, " "), code, out, errOut)
+	}
+	return out
+}
+
+func (s *shell) fails(code int, want string, args ...string) {
+	s.t.Helper()
+	got, out, errOut := s.run("", args...)
+	if got != code || !strings.Contains(errOut, want) {
+		s.t.Errorf("devdomain %s 得到 %d %q %q；要的是 %d 和「%s」", strings.Join(args, " "), got, out, errOut, code, want)
+	}
+}
+
+func (s *shell) site(key string) config.Site {
+	s.t.Helper()
+	x, err := s.app.Engine.Site(key)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	return x
+}
+
+func contains(t *testing.T, text string, wants ...string) {
+	t.Helper()
+	for _, w := range wants {
+		if !strings.Contains(text, w) {
+			t.Errorf("少了「%s」：\n%s", w, text)
+		}
+	}
+}
+
+func TestEverydayCommands(t *testing.T) {
+	s := open(t, nil)
+	closed := fmt.Sprint(testkit.FreePort(t))
+	contains(t, s.ok("list"), "還沒有任何網域")
+	contains(t, s.ok("add", "shop", closed, "name=購物網站"), "已新增 https://shop.localhost", "localhost:"+closed, "--host "+hostaddr.ListenHint(false))
+	contains(t, s.ok("rule", "shop", "/api", "5000"), "/api 現在會轉到 localhost:5000")
+	s.ok("add", "hello", "type=respond", "body=hi")
+
+	list := s.ok("ls")
+	contains(t, list, "✕ 連不到", "● 正常", "https://shop.localhost", "/api", "購物網站", "固定回應 200")
+	if strings.Contains(list, "\x1b[") {
+		t.Error("不是終端機時不能有顏色碼")
+	}
+
+	s.ok("pause", "shop")
+	if !s.site("shop").Paused {
+		t.Error("沒有暫停")
+	}
+	contains(t, s.ok("list"), "○ 暫停")
+	s.ok("start", "購物網站")
+	s.ok("pause")
+	contains(t, s.ok("status"), "全部暫停中", "2 個")
+	contains(t, s.ok("start", "shop"), "全部暫停中")
+	s.ok("start")
+	s.ok("rule", "shop", "/api", "off")
+	if n := len(s.site("shop").Rules); n != 0 {
+		t.Errorf("還有 %d 條規則", n)
+	}
+	contains(t, s.ok("rm", "shop"), "已刪除 購物網站")
+	s.ok("restore", "2")
+	contains(t, s.ok("list"), "https://shop.localhost")
+	contains(t, s.ok("history"), "刪除 購物網站", "還原到", "（目前）")
+	contains(t, s.ok("restart"), "已重新啟動")
+	contains(t, s.ok("cert"), "BEGIN CERTIFICATE")
+	contains(t, s.ok("cert", "--info"), "DevDomain Local CA", "SHA-1")
+	contains(t, s.ok("caddyfile"), "https://shop.localhost {")
+	contains(t, s.ok("version"), "0.0.0", "v2.")
+	contains(t, s.ok("help"), "add <網域> <目標>", "reset [--all]")
+}
+
+func TestMistakesAreExplained(t *testing.T) {
+	s := open(t, nil)
+	s.fails(2, "沒有「fly」這個指令", "fly")
+	s.fails(2, "用法：devdomain add", "add")
+	s.fails(1, "還沒有任何網域", "pause", "shop")
+	s.ok("add", "shop", "5173")
+	s.fails(1, "目前有：shop.localhost", "pause", "nope")
+	s.fails(1, "已經用在「shop.localhost」", "add", "shop", "5174")
+	s.fails(1, "還沒填目標", "add", "empty")
+	s.fails(1, "可以用的有", "edit", "shop", "colour=red")
+	s.fails(1, "https 只能填 redirect、both、off", "edit", "shop", "https=maybe")
+	s.fails(1, "compress 只能填 on 或 off", "edit", "shop", "compress=大概")
+	s.fails(1, "要寫成 參數=值", "edit", "shop", "compress")
+	s.fails(1, "第 1 行：Caddy 不認得「nope」", "edit", "shop", "custom=nope")
+	s.fails(1, "沒有編號 99", "restore", "99")
+	s.fails(1, "沒有上一版", "update", "rollback")
+	s.fails(1, "這不是 DevDomain 匯出的設定檔", "import")
+}
+
+// 每一個參數都要能用指令改，而且改完讀回來是一樣的。
+func TestEveryParameterCanBeSet(t *testing.T) {
+	s := open(t, nil)
+	s.ok("add", "shop", "5173")
+	values := map[string]string{
+		"name": "新名字", "domains": "shop.localhost,www.shop.localhost", "type": "proxy", "targets": "localhost:5173,localhost:5174", "scheme": "https",
+		"folder": "docs", "spa": "true", "browse": "true", "redirectTo": "https://a.localhost", "redirectCode": "308", "keepPath": "false",
+		"body": "hi", "status": "201", "contentType": "text/html",
+		"https": "both", "minTLS": "tls1.3", "hostHeader": "custom", "hostHeaderValue": "example.com", "verifyTarget": "off", "balance": "first",
+		"dialTimeout": "9s", "responseTimeout": "30s", "streamCloseDelay": "1m", "compress": "false", "cors": "true", "corsOrigins": "https://a.localhost",
+		"maxBody": "10MB", "requestHeaders": "X-A: 1; +X-B: 2; -X-C", "responseHeaders": "X-D: 4", "username": "dev", "accessLog": "false", "custom": "header X-E 5",
+	}
+	x := s.site("shop")
+	for _, p := range params(&x) {
+		if _, ok := values[p.name]; !ok {
+			t.Errorf("測試漏了參數 %s", p.name)
+		}
+	}
+	args := []string{"edit", "shop", "password=secret"}
+	for k, v := range values {
+		args = append(args, k+"="+v)
+	}
+	s.ok(args...)
+	x = s.site("shop")
+	for _, p := range params(&x) {
+		if p.String() != values[p.name] {
+			t.Errorf("%s 讀回來是 %q，要的是 %q", p.name, p.String(), values[p.name])
+		}
+	}
+	contains(t, s.ok("edit", "shop"), "dialTimeout", "9s", "可以填 redirect、both、off")
+
+	s.ok("settings", "logKeep=5", "protocols=h1,h2", "updateCheckHours=0")
+	contains(t, s.ok("settings"), "logKeep", "h1,h2")
+	s.fails(1, "logKeep 要填數字", "settings", "logKeep=很多")
+}
+
+func TestStdinResetAndTransfer(t *testing.T) {
+	s := open(t, nil)
+	s.ok("add", "shop", "5173")
+	if code, _, e := s.run("\ufeffheader X-A 1\nheader X-B 2\n", "edit", "shop", "custom=-"); code != 0 {
+		t.Fatal(e)
+	}
+	if got := s.site("shop").Options.Custom; got != "header X-A 1\nheader X-B 2" {
+		t.Errorf("得到 %q", got)
+	}
+	exported := s.ok("export")
+	if code, _, _ := s.run("n\n", "reset", "--all"); code != 1 {
+		t.Error("沒有答應就不能重設")
+	}
+	s.site("shop")
+	if code, _, e := s.run("y\n", "reset", "--all"); code != 0 {
+		t.Fatal(e)
+	}
+	contains(t, s.ok("list"), "還沒有任何網域")
+	if code, out, e := s.run("\ufeff"+exported, "import"); code != 0 || !strings.Contains(out, "已匯入 1 個網域") {
+		t.Fatal(out, e)
+	}
+	file := filepath.Join(t.TempDir(), "a.json")
+	s.ok("export", file)
+	contains(t, s.ok("import", file), "已匯入 1 個網域")
+	s.fails(1, "no such file", "import", "/no/such/file")
+	s.ok("settings", "logKeep=9")
+	s.ok("reset", "--yes")
+	if c, _ := s.app.Engine.Store.Load(); c.Settings.LogKeep != 3 || len(c.Sites) != 1 {
+		t.Errorf("得到 %+v", c)
+	}
+}
+
+func TestUpdateReminder(t *testing.T) {
+	s := open(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/tag/v99.0.0", http.StatusFound)
+	}))
+	contains(t, s.ok("update"), "有新版 Caddy v99.0.0", "devdomain update apply")
+	contains(t, s.ok("list"), "有新版 Caddy v99.0.0")
+	s.ok("update", "skip")
+	if strings.Contains(s.ok("list"), "v99.0.0") {
+		t.Error("略過之後不能再提醒")
+	}
+}
+
+func TestLogsFilterByDomain(t *testing.T) {
+	s := open(t, nil)
+	s.ok("add", "a", "type=respond", "https=off")
+	s.ok("add", "*.b", "type=respond", "https=off")
+	for _, host := range []string{"a.localhost", "x.b.localhost"} {
+		req, _ := http.NewRequest("GET", fmt.Sprintf("http://127.0.0.1:%d/from-%s", s.app.Engine.HTTPPort, host), nil)
+		req.Host = host
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+	}
+	var all string
+	for range 50 {
+		if all = s.ok("logs"); strings.Contains(all, "/from-x.b.localhost") {
+			break
+		}
+	}
+	contains(t, all, "/from-a.localhost", "/from-x.b.localhost", "200", "GET")
+	only := s.ok("logs", "*.b.localhost", "-n", "5")
+	if strings.Contains(only, "/from-a.") || !strings.Contains(only, "/from-x.b.") {
+		t.Errorf("得到 %s", only)
+	}
+	s.fails(2, "-n 後面要寫筆數", "logs", "-n", "x")
+	contains(t, s.ok("logs", "--caddy"), "INFO")
+	s.fails(2, "不能跟網域一起用", "logs", "a", "--caddy")
+}

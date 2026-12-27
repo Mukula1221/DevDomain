@@ -1,0 +1,273 @@
+// Package runner 啟動開發 server、看著它們，並記下印出來的內容。
+package runner
+
+import (
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"devdomain/internal/host/scan"
+)
+
+// Spec 是要啟動什麼。
+type Spec struct {
+	Project, Copy, Server string
+	Folder                string // 在哪個資料夾執行
+	Command               string
+	Env                   []string // 另外加的環境變數
+	Port                  int      // 給它用的 port
+	Log                   string   // log 放在哪個資料夾
+}
+
+func (s Spec) same(x Spec) bool {
+	return s.Project == x.Project && s.Copy == x.Copy && s.Server == x.Server
+}
+
+// Limits 是使用者在設定裡改得到的數值。
+type Limits struct {
+	Wait time.Duration // 停止時最多等多久
+	Runs int           // log 保留幾次
+	Size int64         // 每次最多幾個 byte
+}
+
+// Job 是一次啟動。失敗的會留著，直到再啟動一次或使用者關掉。
+type Job struct {
+	Spec
+	ID       string
+	Run      string // log 是哪一次
+	PID      int    // 包在 server 外面的 hold，server 在它底下
+	Stopping bool
+	Failed   bool
+	Ready    bool // 曾經打得開
+	Code     int  // 結束代碼
+	Lines    []string
+}
+
+type job struct {
+	Job
+	wait time.Duration
+	hold io.Closer // hold 的標準輸入，關掉就會停
+	log  *logFile
+	done chan struct{}
+}
+
+type Runner struct {
+	changed func()
+
+	mu     sync.Mutex
+	jobs   []*job
+	logs   map[string]*logFile // 這次開起來之後寫過的，讀到一半的人才接得下去
+	closed bool
+}
+
+// New 的 changed 會在 server 自己結束時呼叫。
+func New(changed func()) *Runner { return &Runner{changed: changed, logs: map[string]*logFile{}} }
+
+var errClosed = errors.New("DevDomain 正在關閉")
+
+const failureLines = 8
+
+// Start 啟動一個 server，不會等到它準備好。
+func (r *Runner) Start(s Spec, l Limits) (Job, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		return Job{}, errClosed
+	}
+	if slices.ContainsFunc(r.jobs, func(j *job) bool { return !j.Failed && j.same(s) }) {
+		return Job{}, errors.New("已經啟動了")
+	}
+	if info, err := os.Stat(s.Folder); err != nil || !info.IsDir() {
+		return Job{}, fmt.Errorf("找不到資料夾 %s", s.Folder)
+	}
+	env, err := environment()
+	if err != nil {
+		return Job{}, err
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return Job{}, err
+	}
+	copy := s.Copy
+	if copy == "" {
+		copy = "main"
+	}
+	log, err := create(s.Log, copy, l, func(path string) bool {
+		return slices.ContainsFunc(r.jobs, func(j *job) bool { return !j.Failed && j.log.path == path })
+	})
+	if err != nil {
+		return Job{}, fmt.Errorf("log 開不起來：%w", err)
+	}
+	started := false
+	defer func() {
+		if !started {
+			log.finish("")
+		}
+	}()
+	if err := log.note("在 %s 執行 %s", s.Folder, s.Command); err != nil {
+		return Job{}, fmt.Errorf("log 寫不進去：%w", err)
+	}
+	log.header = log.size
+
+	cmd := exec.Command(exe, "hold", l.Wait.String(), s.Command)
+	cmd.Dir, cmd.Env = s.Folder, append(env, s.Env...)
+	hide(cmd)
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return Job{}, err
+	}
+	out, in, err := os.Pipe()
+	if err != nil {
+		return Job{}, err
+	}
+	cmd.Stdout, cmd.Stderr = in, in
+	err = cmd.Start()
+	in.Close()
+	if err != nil {
+		out.Close()
+		return Job{}, fmt.Errorf("開不起來：%w", err)
+	}
+	started = true
+	run := strings.TrimSuffix(filepath.Base(log.path), ".log")
+	j := &job{Job: Job{Spec: s, ID: rand.Text()[:10], Run: run, PID: cmd.Process.Pid}, wait: l.Wait, hold: stdin, log: log, done: make(chan struct{})}
+	r.forgetFailed(s)
+	r.jobs = append(r.jobs, j)
+	r.logs[log.path] = log
+	go r.watch(j, cmd, out)
+	return j.Job, nil
+}
+
+// watch 記下印出來的內容，等到 server 結束。
+func (r *Runner) watch(j *job, cmd *exec.Cmd, out *os.File) {
+	copied := make(chan struct{})
+	go func() {
+		io.Copy(j.log, out)
+		io.Copy(io.Discard, out) // 寫不進檔案時也要繼續讀，不然 server 會卡住
+		close(copied)
+	}()
+	cmd.Wait() // 結束代碼不是 0 也會回傳錯誤，下面看代碼就好
+	select {
+	case <-copied:
+	case <-time.After(time.Second): // 有些工具會留下背景程式，它們沒關掉輸出就等不到結尾
+	}
+	out.Close()
+
+	r.mu.Lock()
+	last := "已停止"
+	if j.Stopping {
+		r.jobs = slices.DeleteFunc(r.jobs, func(x *job) bool { return x == j })
+	} else {
+		j.Failed, j.Code, j.Lines = true, ExitCode(cmd.ProcessState), j.log.tail(failureLines)
+		last = fmt.Sprintf("自己結束了，結束代碼 %d", j.Code)
+	}
+	r.mu.Unlock()
+	j.log.finish(last) // 少了最後一行不影響使用
+	r.changed()        // 要在 done 之前。Stop 回來的時候，別人看到的狀態才會是新的
+	close(j.done)
+}
+
+func (r *Runner) forgetFailed(s Spec) {
+	r.jobs = slices.DeleteFunc(r.jobs, func(j *job) bool { return j.Failed && j.same(s) })
+}
+
+// Fail 記下一次還沒開始就知道會失敗的啟動。
+func (r *Runner) Fail(s Spec, message string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.forgetFailed(s)
+	r.jobs = append(r.jobs, &job{Job: Job{Spec: s, ID: rand.Text()[:10], Failed: true, Lines: []string{message}}})
+}
+
+// Stop 停掉這幾個 server，等到都結束才回來。
+func (r *Runner) Stop(ids ...string) {
+	r.mu.Lock()
+	var stopping []*job
+	for _, j := range r.jobs {
+		if slices.Contains(ids, j.ID) && !j.Failed {
+			stopping = append(stopping, j)
+			if !j.Stopping {
+				j.Stopping = true
+				j.hold.Close()
+			}
+		}
+	}
+	r.mu.Unlock()
+	if len(stopping) > 0 {
+		r.changed()
+	}
+	for _, j := range stopping {
+		select {
+		case <-j.done:
+		case <-time.After(j.wait + 5*time.Second): // hold 自己會處理時間到的情況，這裡是怕連它都卡住
+			scan.Kill(j.PID)
+			<-j.done
+		}
+	}
+}
+
+// Ready 記下 server 已經打得開。之後才結束的話，要說是自己停掉，不是啟動失敗。
+func (r *Runner) Ready(id string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, j := range r.jobs {
+		if j.ID == id {
+			j.Ready = true
+		}
+	}
+}
+
+// Clear 關掉失敗的說明。
+func (r *Runner) Clear(id string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.jobs = slices.DeleteFunc(r.jobs, func(j *job) bool { return j.ID == id && j.Failed })
+}
+
+func (r *Runner) Jobs() []Job {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]Job, len(r.jobs))
+	for i, j := range r.jobs {
+		out[i] = j.Job
+	}
+	return out
+}
+
+// Read 讀某一次的 log。after 是上次讀到哪裡，0 代表從最後一段開始。
+func (r *Runner) Read(folder, run string, after int64, limit int) (Chunk, error) {
+	if !slices.ContainsFunc(Runs(folder), func(x Run) bool { return x.ID == run }) {
+		return Chunk{}, errors.New("找不到這次的 log，可能已經清掉了")
+	}
+	path := filepath.Join(folder, run+".log")
+	r.mu.Lock()
+	log := r.logs[path]
+	r.mu.Unlock()
+	if log == nil { // 上次開著的時候留下來的
+		info, err := os.Stat(path)
+		if err != nil {
+			return Chunk{}, err
+		}
+		log = &logFile{path: path, size: info.Size()}
+	}
+	return log.read(after, limit), nil
+}
+
+// Close 停掉全部的 server。之後不能再啟動。
+func (r *Runner) Close() {
+	r.mu.Lock()
+	r.closed = true
+	var ids []string
+	for _, j := range r.jobs {
+		ids = append(ids, j.ID)
+	}
+	r.mu.Unlock()
+	r.Stop(ids...)
+}

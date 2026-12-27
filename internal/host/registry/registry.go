@@ -1,0 +1,558 @@
+// Package registry 記住有哪些專案，決定每個網址現在接到哪一份。
+package registry
+
+import (
+	"bytes"
+	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"devdomain/internal/config"
+	"devdomain/internal/fsutil"
+	"devdomain/internal/host/project"
+	"devdomain/internal/host/scan"
+)
+
+const (
+	schema = 1
+	// mainKey 是主資料夾對外的名稱，用在網址和指令：shop-main.localhost。
+	mainKey = "main"
+	// reserved 是管理畫面自己的網域。
+	reserved = "devdomain"
+)
+
+// Server 是專案裡一個會開 port 的程式。
+type Server struct {
+	Path  string `json:"path"`  // 在專案裡的資料夾
+	Label string `json:"label"` // 網址前面那一段，空白代表直接用專案的網域
+	Front bool   `json:"front"`
+	Port  int    `json:"port"` // 平常的 port
+	Sure  bool   `json:"sure"` // port 是檔案裡寫的或使用者填的，不是猜的
+
+	Command string `json:"command"` // 啟動指令，空白代表自動判斷
+	Skip    bool   `json:"skip"`    // 啟動專案時不要一起啟動，例如後端都用 Visual Studio 開
+
+	Remote  string `json:"remote"`  // 別台主機的網址
+	Away    bool   `json:"away"`    // 現在改用別台主機
+	AnyCert bool   `json:"anyCert"` // 不檢查別台主機的憑證
+}
+
+// Project 是記住的專案。只記不會變的事，分支和正在跑的 server 都是當場查的。
+type Project struct {
+	ID       string   `json:"id"`
+	Folder   string   `json:"folder"`
+	Name     string   `json:"name"` // 網域名稱，不含 .localhost
+	Redirect bool     `json:"redirect"`
+	Off      bool     `json:"off"`
+	With     []string `json:"with"` // 啟動時要一起啟動的專案，用編號記
+	Servers  []Server `json:"servers"`
+}
+
+func (p Project) server(path string) int {
+	return slices.IndexFunc(p.Servers, func(s Server) bool { return s.Path == path })
+}
+
+type Settings struct {
+	CheckEvery string `json:"checkEvery"` // 多久檢查一次
+	KeepChoice string `json:"keepChoice"` // 選的那一份停掉多久之後，換回主資料夾
+	// RememberAfter 是第一次看到的 server 要跑多久才記住。跑測試時短暫開的不用留在清單上。
+	RememberAfter string `json:"rememberAfter"`
+
+	StopWait string `json:"stopWait"` // 停止時最多等多久，再來就強制關掉
+	LogRuns  int    `json:"logRuns"`  // 每個 server 的 log 保留幾次
+	LogSize  string `json:"logSize"`  // 每次最多多大
+}
+
+func DefaultSettings() Settings {
+	return Settings{CheckEvery: "1s", KeepChoice: "30s", RememberAfter: "10s", StopWait: "10s", LogRuns: 5, LogSize: "5MB"}
+}
+
+// filled 把沒填的補上預設值。
+func (s Settings) filled() Settings {
+	d := DefaultSettings()
+	s.StopWait, s.LogRuns, s.LogSize = cmp.Or(s.StopWait, d.StopWait), cmp.Or(s.LogRuns, d.LogRuns), cmp.Or(s.LogSize, d.LogSize)
+	return s
+}
+
+type saved struct {
+	Schema   int       `json:"schema"`
+	Settings Settings  `json:"settings"`
+	Projects []Project `json:"projects"`
+}
+
+// Running 是一個正在跑的 server。
+type Running struct {
+	Process scan.Process
+	Place   project.Place
+	Look    project.Look
+	Addrs   []netip.Addr
+	Port    int
+	TLS     bool
+	Job     string // 從 DevDomain 啟動的編號，自己開的是空白
+	Given   bool   // port 是 DevDomain 給的臨時 port，不是平常的
+}
+
+type choice struct {
+	copy string
+	seen time.Time // 最後一次看到這一份還在跑
+}
+
+type assignment struct {
+	started int64
+	project string
+	server  string
+}
+
+type Registry struct {
+	file   string
+	shares bool // 別的程式開在所有位址時，還能不能再開 127.0.0.1 的同一個 port。只有 Windows 可以
+	now    func() time.Time
+
+	diskMu sync.Mutex
+	disk   map[string]onDisk // 上次讀專案資料夾的結果，用專案的編號找
+	diskAt time.Time
+
+	mu       sync.RWMutex
+	data     saved
+	seen     []Running // 認得出專案的
+	loose    []Running // 認不出專案的
+	jobs     []Job     // 從 DevDomain 啟動的，照啟動的順序
+	assigned map[int]assignment
+	picked   map[string]choice
+	blocked  map[int]bool
+	fresh    map[freshKey]time.Time // 剛出現、還沒跑夠久的 server
+	written  []byte                 // 上次寫進檔案的內容
+}
+
+type freshKey struct{ project, server string }
+
+func Open(file string) (*Registry, error) {
+	r := &Registry{
+		file: file, shares: runtime.GOOS == "windows", now: time.Now,
+		data:     saved{Schema: schema, Settings: DefaultSettings(), Projects: []Project{}},
+		assigned: map[int]assignment{}, picked: map[string]choice{}, blocked: map[int]bool{}, fresh: map[freshKey]time.Time{},
+	}
+	b, err := os.ReadFile(file)
+	if errors.Is(err, fs.ErrNotExist) {
+		return r, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("讀不到專案的設定：%w", err)
+	}
+	data := r.data
+	if err := json.Unmarshal(b, &data); err != nil {
+		// 專案會自己重新出現，不用讓使用者卡在這裡。原本的檔案留著，還救得回來
+		if err := os.WriteFile(file+".broken", b, 0o600); err != nil {
+			return nil, fmt.Errorf("專案的設定壞了，也備份不了：%w", err)
+		}
+		return r, nil
+	}
+	r.data, r.written = data, b
+	return r, nil
+}
+
+// save 把該記住的寫回檔案，沒有改變就不寫。呼叫前要先拿到鎖。
+func (r *Registry) save() error {
+	keep := r.data
+	keep.Projects = []Project{}
+	for _, p := range r.data.Projects {
+		p.Servers = slices.DeleteFunc(slices.Clone(p.Servers), func(s Server) bool {
+			_, fresh := r.fresh[freshKey{p.ID, s.Path}]
+			return fresh
+		})
+		if len(p.Servers) > 0 {
+			keep.Projects = append(keep.Projects, p)
+		}
+	}
+	b, err := json.MarshalIndent(keep, "", "  ")
+	if err != nil || bytes.Equal(b, r.written) {
+		return err
+	}
+	if err := fsutil.WriteFile(r.file, b, 0o600); err != nil {
+		return fmt.Errorf("專案的設定存不進去：%w", err)
+	}
+	r.written = b
+	return nil
+}
+
+func idOf(folder string) string {
+	if runtime.GOOS == "windows" {
+		folder = strings.ToLower(folder)
+	}
+	sum := sha256.Sum256([]byte(filepath.ToSlash(folder)))
+	return hex.EncodeToString(sum[:4])
+}
+
+func (r *Registry) index(id string) int {
+	return slices.IndexFunc(r.data.Projects, func(p Project) bool { return p.ID == id })
+}
+
+// Set 換成最新一次查到的結果。沒看過的專案和 server 會自動記住。
+func (r *Registry) Set(running, unknown []Running) error {
+	fronts := r.lookForFronts(running)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.seen, r.loose = running, unknown
+	for _, x := range running {
+		r.learn(x, fronts[x.Place.Main])
+	}
+	r.settle()
+	now := r.now()
+	keep, _ := config.ParseDuration(r.data.Settings.KeepChoice) // 存進來時檢查過了
+	for id, c := range r.picked {
+		switch {
+		case r.up(id, c.copy):
+			r.picked[id] = choice{c.copy, now}
+		case now.Sub(c.seen) >= keep:
+			delete(r.picked, id)
+		}
+	}
+	return r.save()
+}
+
+// settle 決定剛出現的 server 要不要記住：跑得夠久就記住，太快停掉就當作沒出現過。
+func (r *Registry) settle() {
+	enough, _ := config.ParseDuration(r.data.Settings.RememberAfter) // 存進來時檢查過了
+	for key, since := range r.fresh {
+		alive := slices.ContainsFunc(r.seen, func(x Running) bool { return idOf(x.Place.Main) == key.project && x.Place.Server == key.server })
+		if long := r.now().Sub(since) >= enough; alive && !long {
+			continue
+		} else if !long {
+			i := r.index(key.project)
+			p := &r.data.Projects[i]
+			if p.Servers = slices.DeleteFunc(p.Servers, func(s Server) bool { return s.Path == key.server }); len(p.Servers) == 0 {
+				r.data.Projects = slices.Delete(r.data.Projects, i, i+1)
+			}
+		}
+		delete(r.fresh, key)
+	}
+}
+
+// lookForFronts 找出新專案裡有沒有前端。要讀很多資料夾，所以在拿到鎖之前先做。
+func (r *Registry) lookForFronts(running []Running) map[string]bool {
+	r.mu.RLock()
+	var mains []string
+	for _, x := range running {
+		i := r.index(idOf(x.Place.Main))
+		if (i < 0 || r.data.Projects[i].server(x.Place.Server) < 0) && !slices.Contains(mains, x.Place.Main) {
+			mains = append(mains, x.Place.Main)
+		}
+	}
+	r.mu.RUnlock()
+	out := map[string]bool{}
+	for _, main := range mains {
+		out[main] = project.HasFront(main)
+	}
+	return out
+}
+
+// common 是開發工具預設用的 port。
+var common = map[int]bool{1234: true, 3000: true, 4000: true, 4200: true, 4321: true, 5000: true, 5173: true, 6006: true, 8000: true, 8080: true, 8081: true, 8888: true, 9000: true}
+
+// learn 加入沒看過的專案和 server。
+func (r *Registry) learn(x Running, hasFront bool) {
+	id := idOf(x.Place.Main)
+	i := r.index(id)
+	if i < 0 {
+		name := project.Slug(filepath.Base(x.Place.Main))
+		r.data.Projects = append(r.data.Projects, Project{ID: id, Folder: x.Place.Main, Name: r.unused(name), Servers: []Server{}})
+		i = len(r.data.Projects) - 1
+	}
+	p := &r.data.Projects[i]
+	if j := p.server(x.Place.Server); j >= 0 {
+		s := &p.Servers[j]
+		// 第一次看到的可能是臨時開的，例如為了避開衝突換過的 port
+		if !s.Sure && x.Place.Copy == "" && !common[s.Port] && common[x.Port] {
+			s.Port = x.Port
+		}
+		return
+	}
+	port, sure := x.Look.Port, true
+	if port == 0 {
+		port, sure = x.Port, false
+		if x.Given {
+			port = project.DefaultPort(filepath.Join(x.Place.Root, filepath.FromSlash(x.Place.Server)))
+		}
+	}
+	p.Servers = append(p.Servers, Server{Path: x.Place.Server, Label: label(*p, x, hasFront), Front: x.Look.Front, Port: port, Sure: sure})
+	// 誰先被發現不一定，固定前端在最前面，畫面才不會每次不一樣
+	slices.SortFunc(p.Servers, func(a, b Server) int {
+		if a.Front != b.Front {
+			if a.Front {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a.Path, b.Path)
+	})
+	if !x.Given { // 用 devdomain run 開的是使用者自己要的，馬上記住
+		r.fresh[freshKey{id, x.Place.Server}] = r.now()
+	}
+}
+
+// label 決定網址前面要不要多一段。前端直接用專案的網域，專案沒有前端時給第一個看到的 server。
+func label(p Project, x Running, hasFront bool) string {
+	labels, others := []string{}, []string{}
+	for _, s := range p.Servers {
+		labels = append(labels, s.Label)
+		if s.Label != "" {
+			others = append(others, s.Path)
+		}
+	}
+	if !slices.Contains(labels, "") && (x.Look.Front || !hasFront) {
+		return ""
+	}
+	return numbered(project.Label(x.Place.Server, others), func(name string) bool { return slices.Contains(labels, name) })
+}
+
+func (r *Registry) unused(name string) string {
+	return numbered(name, func(name string) bool {
+		return name == reserved || slices.ContainsFunc(r.data.Projects, func(p Project) bool { return p.Name == name })
+	})
+}
+
+// numbered 名稱被用掉時，後面加上 -2、-3。
+func numbered(name string, taken func(string) bool) string {
+	for n, out := 2, name; ; n++ {
+		if !taken(out) {
+			return out
+		}
+		out = name + "-" + strconv.Itoa(n)
+	}
+}
+
+// SetBlocked 記住哪些平常的 port 接不了手，畫面要說明是誰佔住。
+func (r *Registry) SetBlocked(ports map[int]bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.blocked = ports
+}
+
+var errGone = errors.New("找不到這個專案，可能已經移除了")
+
+// Use 切換到某一份。copy 是 worktree 的名稱，main 或空白是主資料夾。
+func (r *Registry) Use(id, copy string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.index(id) < 0 {
+		return errGone
+	}
+	copy = CopyName(copy)
+	if !r.up(id, copy) {
+		return fmt.Errorf("%s 沒有在跑，先把 server 開起來", titleOf(copy))
+	}
+	r.picked[id] = choice{copy, r.now()}
+	return nil
+}
+
+var (
+	nameRE  = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,28}[a-z0-9])?$`)
+	nameTip = "只能用英文、數字和 -，最多 30 個字"
+)
+
+// Save 修改專案的設定。資料夾、server 的位置和類型不能改，以記住的為準。
+func (r *Registry) Save(next Project) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	i := r.index(next.ID)
+	if i < 0 {
+		return errGone
+	}
+	p := r.data.Projects[i]
+	p.Servers = slices.Clone(p.Servers)
+	p.Name = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(next.Name)), ".localhost")
+	p.Redirect, p.Off = next.Redirect, next.Off
+	p.With = []string{}
+	for _, id := range next.With {
+		if id != p.ID && r.index(id) >= 0 && !slices.Contains(p.With, id) {
+			p.With = append(p.With, id)
+		}
+	}
+
+	var ps config.Problems
+	report := func(field, message string) {
+		ps = append(ps, config.Problem{Site: p.ID, Field: field, Message: message})
+	}
+	switch {
+	case !nameRE.MatchString(p.Name):
+		report("name", "網域"+nameTip)
+	case p.Name == reserved:
+		report("name", "devdomain.localhost 是管理畫面自己要用的，請換一個")
+	default:
+		for j, other := range r.data.Projects {
+			if j != i && other.Name == p.Name {
+				report("name", fmt.Sprintf("%s.localhost 已經用在 %s", p.Name, other.Folder))
+			}
+		}
+	}
+	used := map[string]bool{}
+	for j := range p.Servers {
+		s := &p.Servers[j]
+		if k := next.server(s.Path); k >= 0 {
+			s.Sure = s.Sure || s.Port != next.Servers[k].Port
+			n := next.Servers[k]
+			s.Label, s.Port = strings.ToLower(strings.TrimSpace(n.Label)), n.Port
+			s.Command, s.Skip = strings.TrimSpace(n.Command), n.Skip
+			s.Remote, s.Away, s.AnyCert = strings.TrimSpace(n.Remote), n.Away, n.AnyCert
+		}
+		at := fmt.Sprintf("servers[%d].", j)
+		switch {
+		case used[s.Label] && s.Label == "":
+			report(at+"label", "還沒填網域")
+		case used[s.Label]:
+			report(at+"label", fmt.Sprintf("「%s」已經用在別的 server", s.Label))
+		case s.Label != "" && !nameRE.MatchString(s.Label):
+			report(at+"label", "網域"+nameTip)
+		}
+		used[s.Label] = true
+		if s.Port < 1 || s.Port > 65535 {
+			report(at+"port", "port 要在 1 到 65535 之間")
+		}
+		if message := s.remoteProblem(); message != "" {
+			report(at+"remote", message)
+		}
+	}
+	if len(ps) > 0 {
+		return ps
+	}
+	r.data.Projects[i] = p
+	for _, s := range p.Servers {
+		delete(r.fresh, freshKey{p.ID, s.Path}) // 使用者改過的一定要記住
+	}
+	return r.save()
+}
+
+// Forget 從清單移除。之後又開了 server，會用預設值重新出現。
+func (r *Registry) Forget(id string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	i := r.index(id)
+	if i < 0 {
+		return errGone
+	}
+	for _, s := range r.data.Projects[i].Servers {
+		delete(r.fresh, freshKey{id, s.Path})
+	}
+	r.data.Projects = slices.Delete(r.data.Projects, i, i+1)
+	for j, p := range r.data.Projects {
+		r.data.Projects[j].With = slices.DeleteFunc(slices.Clone(p.With), func(x string) bool { return x == id })
+	}
+	delete(r.picked, id)
+	return r.save()
+}
+
+func (r *Registry) SaveSettings(s Settings) error {
+	s = s.filled()
+	var ps config.Problems
+	for _, x := range []struct {
+		field, value string
+		min, max     time.Duration
+		message      string
+	}{
+		{"checkEvery", s.CheckEvery, 200 * time.Millisecond, time.Minute, "要在 200ms 到 1m 之間，例如 1s"},
+		{"keepChoice", s.KeepChoice, 0, time.Hour, "最多 1h，例如 30s"},
+		{"rememberAfter", s.RememberAfter, 0, 10 * time.Minute, "最多 10m，例如 10s"},
+		{"stopWait", s.StopWait, 0, 5 * time.Minute, "最多 5m，例如 10s"},
+	} {
+		if d, err := config.ParseDuration(x.value); err != nil || d < x.min || d > x.max {
+			ps = append(ps, config.Problem{Field: "host." + x.field, Message: x.message})
+		}
+	}
+	if s.LogRuns < 1 || s.LogRuns > 100 {
+		ps = append(ps, config.Problem{Field: "host.logRuns", Message: "要在 1 到 100 之間"})
+	}
+	if n, err := config.ParseSize(s.LogSize); err != nil || n < 100_000 || n > 1_000_000_000 {
+		ps = append(ps, config.Problem{Field: "host.logSize", Message: "要在 100KB 到 1GB 之間，例如 5MB"})
+	}
+	if len(ps) > 0 {
+		return ps
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.data.Settings = s
+	return r.save()
+}
+
+// CheckEvery 是多久檢查一次。
+func (r *Registry) CheckEvery() time.Duration {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	d, err := config.ParseDuration(r.data.Settings.CheckEvery)
+	if err != nil || d <= 0 {
+		return time.Second
+	}
+	return d
+}
+
+// Assign 把認不出專案的 server 指定給某個專案。程式結束就忘記。
+func (r *Registry) Assign(pid int, id, server string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	i := r.index(id)
+	if i < 0 {
+		return errGone
+	}
+	if r.data.Projects[i].server(server) < 0 {
+		return errors.New("這個專案沒有這個 server")
+	}
+	for _, x := range r.loose {
+		if x.Process.PID == pid {
+			r.assigned[pid] = assignment{x.Process.Started, id, server}
+			return nil
+		}
+	}
+	return errors.New("這個 server 已經停了")
+}
+
+// running 是目前全部算得上某個專案的 server，包含使用者自己指定的。
+func (r *Registry) running() []Running {
+	out := slices.Clone(r.seen)
+	for _, x := range r.loose {
+		if a, ok := r.assignmentOf(x); ok {
+			x.Place = project.Place{Main: r.data.Projects[r.index(a.project)].Folder, Copy: strconv.Itoa(x.Port), Server: a.server}
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+func (r *Registry) assignmentOf(x Running) (assignment, bool) {
+	a, ok := r.assigned[x.Process.PID]
+	return a, ok && a.started == x.Process.Started && r.index(a.project) >= 0
+}
+
+// owned 找出一個正在跑的 server 屬於哪個專案。使用者剛移除專案時會找不到。
+func (r *Registry) owned(x Running) (Project, Server, bool) {
+	i := r.index(idOf(x.Place.Main))
+	if i < 0 {
+		return Project{}, Server{}, false
+	}
+	p := r.data.Projects[i]
+	j := p.server(x.Place.Server)
+	if j < 0 {
+		return Project{}, Server{}, false
+	}
+	return p, p.Servers[j], true
+}
+
+func (r *Registry) of(id string) []Running {
+	return slices.DeleteFunc(r.running(), func(x Running) bool { return idOf(x.Place.Main) != id })
+}
+
+func (r *Registry) alive(id, copy string) bool {
+	return slices.ContainsFunc(r.of(id), func(x Running) bool { return x.Place.Copy == copy })
+}

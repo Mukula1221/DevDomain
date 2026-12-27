@@ -1,0 +1,356 @@
+package host
+
+import (
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+
+	"devdomain/internal/host/project"
+	"devdomain/internal/host/registry"
+	"devdomain/internal/host/runner"
+	"devdomain/internal/host/scan"
+	"devdomain/internal/reply"
+)
+
+// launched 是用 DevDomain 給的 port 開起來的 server。底下開的程式都算同一個。
+type launched struct {
+	job     string // runner 的編號。用 devdomain run 開的是空白
+	port    int
+	started int64
+	place   project.Place
+}
+
+// syncJobs 把 runner 的狀態告訴 registry。
+func (a *agent) syncJobs() {
+	a.syncing.Lock() // 兩邊同時做的話，舊的可能蓋掉新的，畫面就一直停在「啟動中」
+	defer a.syncing.Unlock()
+	jobs := a.runner.Jobs()
+	out := make([]registry.Job, len(jobs))
+	active := map[string]bool{}
+	for i, j := range jobs {
+		out[i] = registry.Job{ID: j.ID, Project: j.Project, Copy: j.Copy, Server: j.Server, Stopping: j.Stopping, Failed: j.Failed, Ready: j.Ready, Logged: j.Run != "", Code: j.Code, Lines: j.Lines}
+		active[j.ID] = !j.Failed
+	}
+	a.registry.SetJobs(out)
+	a.mu.Lock()
+	for pid, l := range a.launched {
+		if l.job != "" && !active[l.job] {
+			delete(a.launched, pid)
+		}
+	}
+	a.mu.Unlock()
+}
+
+// findPort 找一個空的 port。只在 127.0.0.1 上找，Windows 才不會跳出防火牆詢問。
+func findPort(taken func(port int) bool) (int, error) {
+	var held []net.Listener // 先拿著不能用的，才不會一直拿到同一個
+	defer func() {
+		for _, l := range held {
+			l.Close()
+		}
+	}()
+	for range 200 {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			return 0, fmt.Errorf("找不到空的 port：%w", err)
+		}
+		held = append(held, l)
+		port := l.Addr().(*net.TCPAddr).Port
+		if taken(port) {
+			continue
+		}
+		if v6, err := net.Listen("tcp", "[::1]:"+strconv.Itoa(port)); err == nil {
+			v6.Close()
+		} else if other, err := net.Listen("tcp", "[::1]:0"); err == nil { // 這台有 IPv6，只是這個 port 被用掉了
+			other.Close()
+			continue
+		}
+		return port, nil
+	}
+	return 0, errors.New("找不到空的 port")
+}
+
+func (a *agent) freePort() (int, error) {
+	given := map[int]bool{} // 剛給出去、還沒開起來的
+	for _, j := range a.runner.Jobs() {
+		given[j.Port] = true
+	}
+	return findPort(func(port int) bool { return given[port] || a.registry.Usual(port) })
+}
+
+// launch 啟動這幾個 server。開不起來的會列在失敗裡，回傳有沒有任何一個開起來。
+func (a *agent) launch(list []registry.Start) (any bool) {
+	a.round.Lock() // 還沒記下是誰開的之前，不能去檢查
+	defer a.round.Unlock()
+	wait, runs, size := a.registry.Limits()
+	for _, s := range list {
+		spec := runner.Spec{Project: s.Project, Copy: s.Copy, Server: s.Server, Folder: s.Folder, Log: filepath.Join(a.o.path("logs"), s.Log)}
+		if message := project.NotInstalled(s.Folder, s.Root, s.Command); message != "" {
+			a.runner.Fail(spec, message)
+			continue
+		}
+		port, err := a.freePort()
+		if err != nil {
+			a.runner.Fail(spec, err.Error())
+			continue
+		}
+		ready := project.Prepare(s.Folder, s.Command, port, s.Usual)
+		spec.Command, spec.Env, spec.Port = ready.Command, ready.Env, port
+		job, err := a.runner.Start(spec, runner.Limits{Wait: wait, Runs: runs, Size: size})
+		if err != nil {
+			a.runner.Fail(spec, err.Error())
+			continue
+		}
+		at, _ := scan.Started(job.PID)
+		a.mu.Lock()
+		a.launched[job.PID] = launched{job.ID, port, at, s.Place}
+		a.mu.Unlock()
+		any = true
+	}
+	a.syncJobs()
+	return any
+}
+
+// chosen 是使用者要操作哪一份的哪幾個 server。沒寫 server 就是全部。
+type chosen struct {
+	Project, Copy string
+	Servers       []string
+}
+
+// jobs 找出從 DevDomain 啟動、還在跑的。
+func (a *agent) jobs(c chosen) (ids, servers []string) {
+	copy := registry.CopyName(c.Copy)
+	for _, j := range a.runner.Jobs() {
+		if !j.Failed && j.Project == c.Project && j.Copy == copy && (len(c.Servers) == 0 || slices.Contains(c.Servers, j.Server)) {
+			ids, servers = append(ids, j.ID), append(servers, j.Server)
+		}
+	}
+	return ids, servers
+}
+
+// startAnswer 除了最新的狀態，還有這次啟動了哪些 server。
+type startAnswer struct {
+	State
+	Started []string `json:"started"`
+	Also    []string `json:"also"`    // 一起啟動的其他專案
+	Skipped []string `json:"skipped"` // 應該要一起啟動，但是開不了的，寫了原因
+}
+
+// together 找出要一起啟動的其他專案。已經在跑的，或是開關關掉的，不用理。
+func (a *agent) together(id string) (list []registry.Start, also, skipped []string) {
+	projects := a.registry.State().Projects
+	for _, other := range a.registry.Together(id) {
+		i := slices.IndexFunc(projects, func(p registry.ProjectState) bool { return p.ID == other })
+		if i < 0 || len(projects[i].Missing) == 0 {
+			continue
+		}
+		p := projects[i]
+		if got, err := a.registry.Plan(p.ID, p.Now, nil); err != nil {
+			skipped = append(skipped, p.Name+" 沒有一起啟動："+err.Error())
+		} else {
+			list, also = append(list, got...), append(also, p.Name)
+		}
+	}
+	return list, also, skipped
+}
+
+func (a *agent) answerStart(list []registry.Start) startAnswer {
+	out := startAnswer{Started: []string{}, Also: []string{}, Skipped: []string{}}
+	for _, s := range list {
+		out.Started = append(out.Started, s.Server)
+	}
+	a.apply()
+	out.State = a.state()
+	return out
+}
+
+func (a *agent) start(r *http.Request) (any, error) {
+	var b struct {
+		chosen
+		Use      bool // 開好之後切換過去
+		Together bool // 指定了 server，也要開一起啟動的專案。沒有指定時一定會開
+	}
+	if err := reply.Read(r, &b); err != nil {
+		return nil, err
+	}
+	list, err := a.registry.Plan(b.Project, b.Copy, b.Servers)
+	if err != nil {
+		return nil, refused(err)
+	}
+	var others []registry.Start
+	var also, skipped []string
+	if b.Together || len(b.Servers) == 0 {
+		others, also, skipped = a.together(b.Project)
+	}
+	if a.launch(slices.Concat(others, list)) && b.Use {
+		if err := a.registry.Use(b.Project, b.Copy); err != nil {
+			return nil, refused(err)
+		}
+	}
+	answer := a.answerStart(list)
+	answer.Also, answer.Skipped = append(answer.Also, also...), append(answer.Skipped, skipped...)
+	return answer, nil
+}
+
+func (a *agent) restart(r *http.Request) (any, error) {
+	var b chosen
+	if err := reply.Read(r, &b); err != nil {
+		return nil, err
+	}
+	ids, servers := a.jobs(b)
+	if len(ids) == 0 {
+		return nil, reply.Because(http.StatusConflict, "沒有從 DevDomain 啟動的 server 可以重新啟動")
+	}
+	a.runner.Stop(ids...)
+	if err := a.refresh(); err != nil { // 還記著舊的話，會以為已經在跑
+		return nil, err
+	}
+	list, err := a.registry.Plan(b.Project, b.Copy, servers)
+	if err != nil {
+		return nil, refused(err)
+	}
+	a.launch(list)
+	return a.answerStart(list), nil
+}
+
+// stop 停掉某個專案的一份，或某一個 server。只停得了畫面上列出來的。
+func (a *agent) stop(r *http.Request) error {
+	var b struct {
+		chosen
+		PID  int
+		Ours bool // 只停從 DevDomain 啟動的
+	}
+	if err := reply.Read(r, &b); err != nil {
+		return err
+	}
+	pids := a.registry.PIDs(b.Project, b.Copy, b.Servers)
+	ids, _ := a.jobs(b.chosen)
+	if b.PID != 0 {
+		if !a.registry.Knows(b.PID) {
+			return reply.Because(http.StatusConflict, "找不到這個 server，可能已經停了")
+		}
+		pids, ids = []int{b.PID}, nil
+	}
+	var others []int
+	a.mu.Lock()
+	for _, pid := range pids {
+		if e := a.known[pid]; e != nil && e.job != "" {
+			ids = append(ids, e.job)
+		} else if !b.Ours {
+			others = append(others, pid)
+		}
+	}
+	a.mu.Unlock()
+	a.runner.Stop(ids...)
+	for _, pid := range others {
+		if err := scan.Kill(pid); err != nil {
+			return reply.Because(http.StatusConflict, fmt.Sprintf("停不掉，可能是用別的身分開的：%v", err))
+		}
+	}
+	return a.refresh()
+}
+
+// logRun 是一次啟動留下的 log。
+type logRun struct {
+	runner.Run
+	Title  string `json:"title"`
+	Active bool   `json:"active"` // 還在跑，之後還會有新的內容
+}
+
+type logAnswer struct {
+	Runs []logRun `json:"runs"` // 新的在前面
+	Run  string   `json:"run"`
+	runner.Chunk
+}
+
+const logPart = 256 << 10
+
+func (a *agent) log(r *http.Request) (any, error) {
+	q := r.URL.Query()
+	folder, err := a.registry.Logs(q.Get("project"), q.Get("server"))
+	if err != nil {
+		return nil, refused(err)
+	}
+	folder = filepath.Join(a.o.path("logs"), folder)
+	active := map[string]bool{}
+	for _, j := range a.runner.Jobs() {
+		if !j.Failed && j.Log == folder {
+			active[j.Run] = true
+		}
+	}
+	out := logAnswer{Runs: []logRun{}, Run: q.Get("run")}
+	for _, run := range runner.Runs(folder) {
+		if out.Run == "" && (q.Get("copy") == "" || q.Get("copy") == run.Copy) {
+			out.Run = run.ID
+		}
+		out.Runs = append(out.Runs, logRun{run, registry.CopyTitle(run.Copy), active[run.ID]})
+	}
+	if out.Run == "" {
+		return out, nil
+	}
+	after, _ := strconv.ParseInt(q.Get("after"), 10, 64) // 沒寫或看不懂就從最後一段開始
+	if out.Chunk, err = a.runner.Read(folder, out.Run, after, logPart); err != nil {
+		return nil, refused(err)
+	}
+	return out, nil
+}
+
+// meetAgain 重新認一次某個程式底下的 server。devdomain-host 重開過的話，會先看到 server，之後才知道是誰開的。
+func (a *agent) meetAgain(root int) {
+	a.round.Lock()
+	defer a.round.Unlock()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for pid := range a.known {
+		if _, under := scan.Under(pid, map[int]bool{root: true}); under {
+			delete(a.known, pid)
+		}
+	}
+	a.poke()
+}
+
+// attached 是 devdomain run 要用的資料。
+type attached struct {
+	Port   int    `json:"port"`  // 給它用的 port
+	Usual  int    `json:"usual"` // 平常的 port
+	Domain string `json:"domain"`
+	Copy   string `json:"copy"`
+}
+
+// attach 讓使用者自己在終端機開的程式接上專案。
+func (a *agent) attach(r *http.Request) (any, error) {
+	var b struct {
+		PID, Port       int
+		Folder, Project string
+	}
+	if err := reply.Read(r, &b); err != nil {
+		return nil, err
+	}
+	at, alive := scan.Started(b.PID)
+	if !alive {
+		return nil, reply.Because(http.StatusConflict, "這個程式已經結束了")
+	}
+	place, err := a.registry.Locate(b.Folder, strings.TrimSuffix(strings.ToLower(b.Project), ".localhost"))
+	if err != nil {
+		return nil, refused(err)
+	}
+	if b.Port == 0 {
+		if b.Port, err = a.freePort(); err != nil {
+			return nil, err
+		}
+	}
+	a.mu.Lock()
+	_, again := a.launched[b.PID]
+	a.launched[b.PID] = launched{port: b.Port, started: at, place: place}
+	a.mu.Unlock()
+	if !again {
+		a.meetAgain(b.PID)
+	}
+	usual, domain := a.registry.Describe(place)
+	return attached{b.Port, usual, domain, registry.CopyTitle(place.Copy)}, nil
+}

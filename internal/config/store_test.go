@@ -1,0 +1,130 @@
+package config
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func openStore(t *testing.T) *Store {
+	t.Helper()
+	s, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock := time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { clock = clock.Add(time.Second); return clock }
+	return s
+}
+
+func save(t *testing.T, s *Store, label string, edit func(*Config)) Config {
+	t.Helper()
+	c, err := s.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	edit(&c)
+	if err := s.Save(c, label); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestLoadWithoutFileReturnsDefault(t *testing.T) {
+	c, err := openStore(t).Load()
+	if err != nil || len(c.Sites) != 0 || c.Settings.CAName == "" {
+		t.Errorf("得到 %+v, %v", c, err)
+	}
+}
+
+func TestSaveThenLoad(t *testing.T) {
+	s := openStore(t)
+	save(t, s, "新增 shop.localhost", func(c *Config) { c.Sites = append(c.Sites, site("shop.localhost", "localhost:5173")) })
+	got, err := s.Load()
+	if err != nil || len(got.Sites) != 1 || got.Sites[0].Domains[0] != "shop.localhost" || !got.Sites[0].Options.Compress {
+		t.Errorf("得到 %+v, %v", got.Sites, err)
+	}
+}
+
+func TestOldFileGetsDefaultsForNewFields(t *testing.T) {
+	s := openStore(t)
+	old := `{"schema":1,"sites":[{"id":"a","domains":["shop.localhost"],"type":"proxy","targets":["localhost:5173"],"options":{"compress":false}}]}`
+	if err := os.WriteFile(filepath.Join(s.dir, "config.json"), []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := s.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := c.Sites[0].Options
+	if o.Compress || o.DialTimeout != "3s" || o.HTTPS != HTTPSRedirect || c.Settings.HistoryKeep != 50 {
+		t.Errorf("得到 %+v / %+v", o, c.Settings)
+	}
+}
+
+func TestBrokenFileIsNotTreatedAsEmpty(t *testing.T) {
+	s := openStore(t)
+	path := filepath.Join(s.dir, "config.json")
+	if err := os.WriteFile(path, []byte(`{"sites": [`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Load(); !errors.Is(err, ErrBroken) {
+		t.Errorf("得到 %v", err)
+	}
+}
+
+func TestSaveFailureKeepsOldFile(t *testing.T) {
+	s := openStore(t)
+	save(t, s, "第一次", func(c *Config) { c.Paused = true })
+	history := filepath.Join(s.dir, "history")
+	if err := os.RemoveAll(history); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(history, nil, 0o600); err != nil { // 資料夾變成檔案，變更紀錄寫不進去
+		t.Fatal(err)
+	}
+	if err := s.Save(Default(), "第二次"); err == nil {
+		t.Fatal("應該報錯")
+	}
+	c, err := s.Load()
+	if err != nil || !c.Paused {
+		t.Errorf("原本的設定應該還在：%+v, %v", c, err)
+	}
+}
+
+func TestHistoryKeepsNewestAndCanGoBack(t *testing.T) {
+	s := openStore(t)
+	labels := []string{"一", "二", "三", "四", "五"}
+	for i, l := range labels {
+		save(t, s, l, func(c *Config) {
+			c.Settings.HistoryKeep = 3
+			c.Settings.LogKeep = i + 1
+		})
+	}
+	h, err := s.History()
+	if err != nil || len(h) != 3 || h[0].Label != "五" || h[2].Label != "三" {
+		t.Fatalf("得到 %+v, %v", h, err)
+	}
+	c, err := s.At(h[1].ID)
+	if err != nil || c.Settings.LogKeep != 4 {
+		t.Errorf("得到 LogKeep=%d, %v", c.Settings.LogKeep, err)
+	}
+	if _, err := s.At("../config"); !errors.Is(err, ErrNoEntry) {
+		t.Errorf("不能讀到別的檔案：%v", err)
+	}
+}
+
+func TestFirstChangeRecordsWhatWasThereBefore(t *testing.T) {
+	s := openStore(t)
+	save(t, s, "新增", func(c *Config) { c.Paused = true })
+	h, _ := s.History()
+	if len(h) != 2 || h[0].Label != "新增" {
+		t.Fatalf("得到 %+v", h)
+	}
+	c, err := s.At(h[1].ID)
+	if err != nil || c.Paused {
+		t.Errorf("第一筆應該是改之前的設定：%+v, %v", c, err)
+	}
+}

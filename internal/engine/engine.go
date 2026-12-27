@@ -1,0 +1,551 @@
+// Package engine 把設定、Caddy 和版本管理串起來。網頁和指令都只呼叫這裡，兩邊的結果才會一樣。
+package engine
+
+import (
+	"context"
+	"crypto/tls"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"devdomain/internal/caddy"
+	"devdomain/internal/caddyfile"
+	"devdomain/internal/config"
+	"devdomain/internal/fsutil"
+	"devdomain/internal/hostaddr"
+	"devdomain/internal/versions"
+)
+
+var (
+	ErrStale = errors.New("這筆網域在別的地方改過了，請重新打開再改")
+	ErrGone  = errors.New("找不到這筆網域，可能已經刪掉了")
+)
+
+type Options struct {
+	DataDir   string // 使用者的資料，放在 volume
+	RunDir    string // 執行時才有的 socket
+	PagesDir  string
+	SitesDir  string
+	SeedCaddy string // image 裡附的 Caddy
+
+	HTTPPort  int
+	HTTPSPort int
+	UIPort    int
+	UI        bool
+
+	HostOverride string
+	HostPort     int    // devdomain-host 開在哪個 port
+	HostToken    string // 跟 devdomain-host 說話要帶的密碼。空白代表沒有自動接上的功能
+	Source       versions.Source
+}
+
+type Engine struct {
+	Options
+	Store    *config.Store
+	Versions *versions.Manager
+	Admin    *caddy.Admin
+}
+
+func Open(o Options) (*Engine, error) {
+	store, err := config.OpenStore(filepath.Join(o.DataDir, "devdomain"))
+	if err != nil {
+		return nil, err
+	}
+	vers, err := versions.Open(filepath.Join(o.DataDir, "devdomain"), o.SeedCaddy, o.Source)
+	if err != nil {
+		return nil, err
+	}
+	e := &Engine{Options: o, Store: store, Versions: vers}
+	if err := os.MkdirAll(e.LogDir(), 0o700); err != nil {
+		return nil, fmt.Errorf("建立記錄檔資料夾失敗：%w", err)
+	}
+	e.Admin = caddy.NewAdmin(e.socket())
+	return e, nil
+}
+
+func (e *Engine) LogDir() string        { return filepath.Join(e.DataDir, "devdomain", "logs") }
+func (e *Engine) CaddyfilePath() string { return filepath.Join(e.DataDir, "devdomain", "Caddyfile") }
+func (e *Engine) RootCertPath() string {
+	return filepath.Join(e.DataDir, "caddy", "pki", "authorities", "local", "root.crt")
+}
+
+// CaddyEnv 是執行 Caddy 時的環境變數。憑證跟著 XDG_DATA_HOME 存進 volume。
+func (e *Engine) CaddyEnv() []string {
+	return append(os.Environ(), "XDG_DATA_HOME="+e.DataDir, "XDG_CONFIG_HOME="+e.RunDir)
+}
+
+func (e *Engine) socket() string   { return filepath.Join(e.RunDir, "caddy.sock") }
+func (e *Engine) hostFile() string { return filepath.Join(e.DataDir, "devdomain", "host-address") }
+
+func (e *Engine) ports() config.Ports {
+	return config.Ports{HTTP: e.HTTPPort, HTTPS: e.HTTPSPort, UI: e.UIPort}
+}
+
+// HostAddress 是連回使用者電腦的位址。順序：設定裡自己填的、啟動時指定的、自動偵測到的。
+func (e *Engine) HostAddress(s config.Settings) (addr string, detected bool) {
+	if s.HostAddress != "" {
+		return s.HostAddress, false
+	}
+	if e.HostOverride != "" {
+		return e.HostOverride, false
+	}
+	b, err := os.ReadFile(e.hostFile())
+	if addr := strings.TrimSpace(string(b)); err == nil && addr != "" {
+		return addr, true
+	}
+	return hostaddr.Fallback, false
+}
+
+// RememberHost 記住偵測到的位址。跟原本不一樣時回傳 true，要重新套用設定才會生效。
+func (e *Engine) RememberHost(addr string) (changed bool, err error) {
+	old, err := os.ReadFile(e.hostFile())
+	if err == nil && strings.TrimSpace(string(old)) == addr {
+		return false, nil
+	}
+	return true, fsutil.WriteFile(e.hostFile(), []byte(addr+"\n"), 0o600)
+}
+
+func (e *Engine) env(s config.Settings) caddyfile.Env {
+	addr, detected := e.HostAddress(s)
+	port := e.HostPort
+	if e.HostToken == "" {
+		port = 0
+	}
+	return caddyfile.Env{
+		HostPort: port,
+		HostAddr: addr, ListenHint: hostaddr.ListenHint(detected), HTTPPort: e.HTTPPort, HTTPSPort: e.HTTPSPort, UIPort: e.UIPort, UI: e.UI,
+		LogDir: e.LogDir(), PagesDir: e.PagesDir, SitesDir: e.SitesDir, AdminSocket: e.socket(),
+	}
+}
+
+func (e *Engine) Render(c config.Config) caddyfile.Output {
+	return caddyfile.Render(c, e.env(c.Settings))
+}
+
+// PreviewSite 回傳這筆網域會產生的 Caddyfile，還不會儲存。
+func (e *Engine) PreviewSite(c config.Config, site config.Site) string {
+	one := config.Config{Settings: c.Settings, Sites: []config.Site{site}}
+	config.Normalize(&one)
+	return caddyfile.RenderSite(one.Sites[0], c.Paused, e.env(c.Settings))
+}
+
+// PrepareCaddyfile 寫出 Caddy 啟動時要讀的檔案。
+// 設定檔壞掉時沿用上次的檔案，網域才不會跟著全部斷掉，使用者也還進得去還原。
+func (e *Engine) PrepareCaddyfile() error {
+	c, err := e.Store.Load()
+	if errors.Is(err, config.ErrBroken) {
+		if _, statErr := os.Stat(e.CaddyfilePath()); statErr == nil {
+			return nil
+		}
+		c, err = config.Default(), nil
+	}
+	if err != nil {
+		return err
+	}
+	return fsutil.WriteFile(e.CaddyfilePath(), []byte(e.Render(c).Text), 0o600)
+}
+
+// Change 改設定並馬上套用。Caddy 不接受的話什麼都不會變。
+func (e *Engine) Change(ctx context.Context, label string, edit func(*config.Config) error) error {
+	unlock, err := e.Store.Lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	old, err := e.Store.Load()
+	if err != nil {
+		return err
+	}
+	next := old.Clone()
+	if err := edit(&next); err != nil {
+		return err
+	}
+	return e.commit(ctx, old, next, label)
+}
+
+func (e *Engine) commit(ctx context.Context, old, next config.Config, label string) error {
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+
+	config.Normalize(&next)
+	if ps := config.Validate(next, e.ports()); len(ps) > 0 {
+		return ps
+	}
+	out := e.Render(next)
+	running, err := e.apply(ctx, out)
+	if err != nil {
+		return err
+	}
+	err = e.Store.Save(next, label)
+	if err == nil {
+		err = fsutil.WriteFile(e.CaddyfilePath(), []byte(out.Text), 0o600)
+	}
+	if err != nil {
+		if running {
+			err = errors.Join(err, e.Admin.Load(ctx, e.Render(old).Text))
+		}
+		return err
+	}
+	if running {
+		e.waitForCerts(ctx, newDomains(old, next))
+	}
+	return nil
+}
+
+// apply 讓 Caddy 換成新設定。Caddy 沒在跑時改用執行檔檢查，等下次啟動再生效。
+func (e *Engine) apply(ctx context.Context, out caddyfile.Output) (running bool, err error) {
+	err = e.Admin.Load(ctx, out.Text)
+	if errors.Is(err, caddy.ErrDown) {
+		bin, _ := e.Versions.Active()
+		return false, caddy.Explain(caddy.Validate(ctx, bin, e.CaddyEnv(), out.Text), out)
+	}
+	return err == nil, caddy.Explain(err, out)
+}
+
+// Reapply 重新套用目前的設定，用在本機位址改變之後。
+func (e *Engine) Reapply(ctx context.Context) error {
+	unlock, err := e.Store.Lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	c, err := e.Store.Load()
+	if err != nil {
+		return err
+	}
+	out := e.Render(c)
+	if _, err := e.apply(ctx, out); err != nil {
+		return err
+	}
+	return fsutil.WriteFile(e.CaddyfilePath(), []byte(out.Text), 0o600)
+}
+
+func httpsDomains(c config.Config) []string {
+	var out []string
+	for _, s := range c.Sites {
+		if s.Options.HTTPS != config.HTTPSOff {
+			out = append(out, s.Domains...)
+		}
+	}
+	return out
+}
+
+func newDomains(old, next config.Config) []string {
+	had := httpsDomains(old)
+	return slices.DeleteFunc(httpsDomains(next), func(d string) bool { return slices.Contains(had, d) })
+}
+
+// waitForCerts 等新網域的憑證簽好。不等的話，使用者新增完馬上打開會看到連線錯誤。
+func (e *Engine) waitForCerts(ctx context.Context, domains []string) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	var wg sync.WaitGroup
+	for _, d := range domains {
+		wg.Go(func() {
+			dialer := tls.Dialer{Config: &tls.Config{
+				ServerName:         strings.Replace(d, "*", "x", 1),
+				InsecureSkipVerify: true, // 只看憑證準備好了沒，不傳任何資料
+			}}
+			for ctx.Err() == nil {
+				conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(e.HTTPSPort)))
+				if err == nil {
+					conn.Close()
+					return
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+		})
+	}
+	wg.Wait()
+}
+
+// SiteInput 是使用者送來的一筆網域。Password 是新密碼的原文，算成雜湊之後就丟掉。
+type SiteInput struct {
+	config.Site
+	Password string
+	Position *int // 復原刪除時，放回原本的位置
+}
+
+// SaveSite 新增或修改一筆網域。ID 空白代表新增。
+func (e *Engine) SaveSite(ctx context.Context, in SiteInput) (config.Site, error) {
+	site := in.Site
+	if in.Password != "" {
+		bin, _ := e.Versions.Active()
+		hash, err := caddy.HashPassword(ctx, bin, in.Password)
+		if err != nil {
+			return site, fmt.Errorf("密碼存不進去：%w", err)
+		}
+		site.Options.PasswordHash = hash
+	}
+	adding := site.ID == ""
+	label := "修改 "
+	if adding {
+		site.ID, site.Rev = config.NewID(), 0
+		label = "新增 "
+	}
+	named := config.Config{Sites: []config.Site{site}}.Clone()
+	config.Normalize(&named)
+	label += named.Sites[0].Title()
+
+	err := e.Change(ctx, label, func(c *config.Config) error {
+		if adding {
+			at := len(c.Sites)
+			if in.Position != nil {
+				at = min(max(*in.Position, 0), len(c.Sites))
+			}
+			site.Rev = 1
+			c.Sites = slices.Insert(c.Sites, at, site)
+			return nil
+		}
+		i := c.SiteIndex(site.ID)
+		if i < 0 {
+			return ErrGone
+		}
+		if c.Sites[i].Rev != site.Rev {
+			return ErrStale
+		}
+		site.Rev++
+		c.Sites[i] = site
+		return nil
+	})
+	if err != nil {
+		return site, err
+	}
+	return e.Site(site.ID)
+}
+
+func (e *Engine) Site(key string) (config.Site, error) {
+	c, err := e.Store.Load()
+	if err != nil {
+		return config.Site{}, err
+	}
+	if i := c.SiteIndex(key); i >= 0 {
+		return c.Sites[i], nil
+	}
+	return config.Site{}, ErrGone
+}
+
+func (e *Engine) DeleteSite(ctx context.Context, key string) error {
+	s, err := e.Site(key)
+	if err != nil {
+		return err
+	}
+	return e.Change(ctx, "刪除 "+s.Title(), func(c *config.Config) error {
+		i := c.SiteIndex(s.ID)
+		if i < 0 {
+			return ErrGone
+		}
+		c.Sites = slices.Delete(c.Sites, i, i+1)
+		return nil
+	})
+}
+
+func (e *Engine) PauseSite(ctx context.Context, key string, paused bool) error {
+	s, err := e.Site(key)
+	if err != nil {
+		return err
+	}
+	return e.Change(ctx, verb(paused)+" "+s.Title(), func(c *config.Config) error {
+		i := c.SiteIndex(s.ID)
+		if i < 0 {
+			return ErrGone
+		}
+		c.Sites[i].Paused = paused
+		c.Sites[i].Rev++
+		return nil
+	})
+}
+
+func (e *Engine) PauseAll(ctx context.Context, paused bool) error {
+	return e.Change(ctx, "全部"+verb(paused), func(c *config.Config) error {
+		c.Paused = paused
+		return nil
+	})
+}
+
+func verb(paused bool) string {
+	if paused {
+		return "暫停"
+	}
+	return "啟動"
+}
+
+func (e *Engine) SaveSettings(ctx context.Context, s config.Settings) error {
+	return e.Change(ctx, "修改設定", func(c *config.Config) error {
+		c.Settings = s
+		return nil
+	})
+}
+
+// ResetSettings 把整體設定換回預設值，網域留著。
+func (e *Engine) ResetSettings(ctx context.Context) error {
+	return e.Change(ctx, "重設設定", func(c *config.Config) error {
+		c.Settings = config.DefaultSettings()
+		return nil
+	})
+}
+
+// ResetAll 清掉所有網域和設定。憑證不動，不然每台電腦要重新信任一次。
+func (e *Engine) ResetAll(ctx context.Context) error {
+	return e.replace(ctx, "全部重設", config.Default())
+}
+
+func (e *Engine) Restore(ctx context.Context, id string) error {
+	history, err := e.Store.History()
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(history, func(h config.Entry) bool { return h.ID == id })
+	if i < 0 {
+		return config.ErrNoEntry
+	}
+	c, err := e.Store.At(id)
+	if err != nil {
+		return err
+	}
+	return e.replace(ctx, fmt.Sprintf("還原到 %s（%s）", history[i].At.Local().Format("01/02 15:04"), originalLabel(history[i].Label)), c)
+}
+
+// originalLabel 還原「還原過的紀錄」時，只留最原本的說明，不然名稱會一層包一層。
+func originalLabel(label string) string {
+	for strings.HasPrefix(label, "還原到 ") {
+		_, inner, ok := strings.Cut(label, "（")
+		if !ok {
+			break
+		}
+		label = strings.TrimSuffix(inner, "）")
+	}
+	return label
+}
+
+func (e *Engine) Import(ctx context.Context, c config.Config) error {
+	seen := map[string]bool{}
+	for i := range c.Sites {
+		if id := c.Sites[i].ID; id == "" || seen[id] {
+			c.Sites[i].ID = config.NewID()
+		}
+		seen[c.Sites[i].ID] = true
+	}
+	return e.replace(ctx, "匯入設定", c)
+}
+
+// replace 換掉整份設定。目前的設定檔壞掉時也能用，不然就沒辦法還原了。
+func (e *Engine) replace(ctx context.Context, label string, next config.Config) error {
+	unlock, err := e.Store.Lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	old, err := e.Store.Load()
+	if errors.Is(err, config.ErrBroken) {
+		old, err = config.Default(), nil
+	}
+	if err != nil {
+		return err
+	}
+	// 版本號要比目前的大，開著的編輯視窗才會發現內容換過了。
+	for i := range next.Sites {
+		if j := old.SiteIndex(next.Sites[i].ID); j >= 0 {
+			next.Sites[i].Rev = max(next.Sites[i].Rev, old.Sites[j].Rev) + 1
+		}
+	}
+	return e.commit(ctx, old, next, label)
+}
+
+// StopLaterCommand 是 Restart 在 cmd 版用的內部指令，不給使用者直接執行。
+const StopLaterCommand = "stop-later"
+
+// Restart 讓 Caddy 結束。看守的程式（或 container 的重啟設定）會馬上再開起來。
+func (e *Engine) Restart(ctx context.Context) error {
+	if e.UI {
+		return e.Admin.Stop(ctx)
+	}
+	// cmd 版裡 Caddy 一結束，container 和正在執行的指令都會跟著消失，使用者會看到一段錯誤訊息。
+	// 所以留一個小程式在背景晚一點再停，讓這個指令先正常結束。
+	if !e.Admin.Running(ctx) {
+		return caddy.ErrDown
+	}
+	later := exec.Command("/proc/self/exe", StopLaterCommand)
+	later.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	return later.Start()
+}
+
+// StopLater 等一下再讓 Caddy 結束，給 StopLaterCommand 用。
+func (e *Engine) StopLater(ctx context.Context) error {
+	time.Sleep(time.Second)
+	return e.Admin.Stop(ctx)
+}
+
+// Update 下載並換成指定的版本。新版不接受目前的設定時，留在原本的版本。
+func (e *Engine) Update(ctx context.Context, version string, progress func(done, total int64)) error {
+	if err := e.Versions.Install(ctx, version, progress); err != nil {
+		return err
+	}
+	bin, err := e.Versions.Binary(version)
+	if err != nil {
+		return err
+	}
+	c, err := e.Store.Load()
+	if err != nil {
+		return err
+	}
+	out := e.Render(c)
+	if err := caddy.Explain(caddy.Validate(ctx, bin, e.CaddyEnv(), out.Text), out); err != nil {
+		return fmt.Errorf("Caddy %s 不接受目前的設定，先留在原本的版本。%w", version, err)
+	}
+	if err := e.Versions.Switch(version); err != nil {
+		return err
+	}
+	if err := e.Restart(ctx); err != nil && !errors.Is(err, caddy.ErrDown) {
+		return err
+	}
+	return nil
+}
+
+// Reach 檢查所有目標連不連得到，回傳「目標 → 結果」。暫停的不檢查。
+func (e *Engine) Reach(ctx context.Context, c config.Config) map[string]string {
+	host, _ := e.HostAddress(c.Settings)
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	out := map[string]string{}
+	add := func(a config.Action) {
+		if a.Type != config.TypeProxy {
+			return
+		}
+		for _, raw := range a.Targets {
+			t, err := config.ParseTarget(raw)
+			if _, seen := out[t.String()]; err != nil || seen {
+				continue
+			}
+			out[t.String()] = ""
+			wg.Go(func() {
+				state := hostaddr.Check(ctx, t, host)
+				mu.Lock()
+				defer mu.Unlock()
+				out[t.String()] = state
+			})
+		}
+	}
+	mu.Lock()
+	for _, s := range c.Sites {
+		if c.Paused || s.Paused {
+			continue
+		}
+		add(s.Action)
+		for _, r := range s.Rules {
+			add(r.Action)
+		}
+	}
+	mu.Unlock()
+	wg.Wait()
+	return out
+}

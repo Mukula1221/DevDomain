@@ -1,0 +1,264 @@
+// Package supervisor 在有介面的版本裡看守 Caddy：負責啟動，意外結束就重開。
+package supervisor
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os/exec"
+	"sync"
+	"syscall"
+	"time"
+
+	"devdomain/internal/caddy"
+	"devdomain/internal/caddyfile"
+	"devdomain/internal/engine"
+)
+
+// Caddy 目前的狀態。
+const (
+	Preparing  = "preparing"  // 第一次啟動，正在準備 Caddy
+	Starting   = "starting"   // 正在啟動
+	Running    = "running"    // 正常
+	Restarting = "restarting" // 意外結束，等一下會重開
+)
+
+type Status struct {
+	State   string `json:"state"`
+	Message string `json:"message"` // 起不來的原因
+	Notice  string `json:"notice"`  // 換版本失敗、已經退回時的說明
+	Done    int64  `json:"done"`    // 下載了多少 bytes
+	Total   int64  `json:"total"`
+}
+
+type Supervisor struct {
+	e             *engine.Engine
+	log           io.Writer
+	healthTimeout time.Duration
+	firstRetry    time.Duration
+	maxRetry      time.Duration
+
+	mu     sync.Mutex
+	status Status
+	starts int // 成功啟動過幾次，用來分辨是不是重新啟動完成了
+}
+
+func New(e *engine.Engine, log io.Writer) *Supervisor {
+	return &Supervisor{
+		e: e, log: log,
+		healthTimeout: 20 * time.Second, firstRetry: time.Second, maxRetry: 30 * time.Second,
+		status: Status{State: Preparing},
+	}
+}
+
+func (s *Supervisor) Status() Status {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.status
+}
+
+func (s *Supervisor) set(edit func(*Status)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	edit(&s.status)
+}
+
+// Progress 更新下載進度，給畫面顯示。
+func (s *Supervisor) Progress(done, total int64) {
+	s.set(func(st *Status) { st.Done, st.Total = done, total })
+}
+
+// ClearNotice 在使用者看過說明、或開始另一次更新時呼叫。
+func (s *Supervisor) ClearNotice() { s.set(func(st *Status) { st.Notice = "" }) }
+
+// Run 會一直執行到 ctx 結束。結束前會先讓 Caddy 正常關閉。
+func (s *Supervisor) Run(ctx context.Context) {
+	wait := s.firstRetry
+	for ctx.Err() == nil {
+		err := s.e.Versions.EnsureFirst(ctx, s.Progress)
+		if err == nil {
+			break
+		}
+		s.fail(ctx, err.Error(), &wait)
+	}
+	wait = s.firstRetry
+	for ctx.Err() == nil {
+		s.set(func(st *Status) { st.State = Starting })
+		if err := s.e.PrepareCaddyfile(); err != nil {
+			s.fail(ctx, err.Error(), &wait)
+			continue
+		}
+		began := time.Now()
+		_, launched := s.e.Versions.Active()
+		err := s.runOnce(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		// 更新時會先關掉舊版，那時新版還沒試過，不能算失敗。
+		if _, active := s.e.Versions.Active(); s.e.Versions.OnTrial() && launched == active {
+			s.revert(err)
+			continue
+		}
+		if err == nil { // 使用者按了重新啟動
+			wait = s.firstRetry
+			continue
+		}
+		if time.Since(began) > time.Minute {
+			wait = s.firstRetry
+		}
+		s.fail(ctx, err.Error(), &wait)
+	}
+}
+
+func (s *Supervisor) fail(ctx context.Context, reason string, wait *time.Duration) {
+	fmt.Fprintf(s.log, "Caddy 起不來，%s 後再試：%s\n", *wait, reason)
+	s.set(func(st *Status) { st.State, st.Message = Restarting, reason })
+	select {
+	case <-ctx.Done():
+	case <-time.After(*wait):
+	}
+	*wait = min(*wait*2, s.maxRetry)
+}
+
+func (s *Supervisor) revert(cause error) {
+	_, bad := s.e.Versions.Active()
+	if err := s.e.Versions.Revert(); err != nil {
+		cause = errors.Join(cause, err)
+	}
+	_, good := s.e.Versions.Active()
+	notice := fmt.Sprintf("Caddy %s 起不來，已經換回 %s", bad, good)
+	if cause != nil {
+		notice += "。原因：" + cause.Error()
+	}
+	fmt.Fprintln(s.log, notice)
+	s.set(func(st *Status) { st.Notice = notice })
+}
+
+// runOnce 啟動一次 Caddy 並等到結束。正常結束回傳 nil。
+func (s *Supervisor) runOnce(ctx context.Context) error {
+	bin, version := s.e.Versions.Active()
+	cmd := exec.Command(bin, "run", "--config", s.e.CaddyfilePath(), "--adapter", "caddyfile")
+	cmd.Env = s.e.CaddyEnv()
+	recent := &tail{limit: 16 << 10}
+	cmd.Stderr = io.MultiWriter(s.log, recent)
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("Caddy %s 不能執行：%w", version, err)
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
+
+	stop := func() {
+		cmd.Process.Signal(syscall.SIGTERM)
+		select {
+		case <-exited:
+		case <-time.After(8 * time.Second): // container 停止時最多只等 10 秒
+			cmd.Process.Kill()
+			<-exited
+		}
+	}
+	why := func(err error) error {
+		if err == nil {
+			return nil
+		}
+		if msg := caddy.LastError(recent.String()); msg != "" {
+			return caddy.Explain(&caddy.ConfigError{Message: msg}, caddyfile.Output{})
+		}
+		return fmt.Errorf("Caddy 意外結束（%w）", err)
+	}
+
+	tick := time.NewTicker(50 * time.Millisecond)
+	defer tick.Stop()
+	deadline := time.After(s.healthTimeout)
+	for healthy := false; !healthy; {
+		select {
+		case err := <-exited:
+			return why(errors.Join(err, errIfNil(err)))
+		case <-ctx.Done():
+			stop()
+			return nil
+		case <-deadline:
+			stop()
+			return fmt.Errorf("等了 %s 還沒啟動完成", s.healthTimeout)
+		case <-tick.C:
+			healthy = s.e.Admin.Running(ctx)
+		}
+	}
+	if s.e.Versions.OnTrial() {
+		if err := s.e.Versions.Confirm(); err != nil {
+			fmt.Fprintf(s.log, "清理舊版 Caddy 時出錯：%v\n", err)
+		}
+	}
+	s.mu.Lock()
+	s.status.State, s.status.Message, s.status.Done, s.status.Total = Running, "", 0, 0
+	s.starts++
+	s.mu.Unlock()
+	fmt.Fprintf(s.log, "Caddy %s 已經啟動\n", version)
+
+	select {
+	case err := <-exited:
+		return why(err)
+	case <-ctx.Done():
+		stop()
+		return nil
+	}
+}
+
+// errIfNil 把「還沒啟動完成就正常結束」也當成失敗，不然會無限重開。
+func errIfNil(err error) error {
+	if err == nil {
+		return errors.New("還沒啟動完成就結束了")
+	}
+	return nil
+}
+
+// Starts 是到目前為止成功啟動過幾次。
+func (s *Supervisor) Starts() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.starts
+}
+
+// WaitRunning 等到 Caddy 正常運作、而且新版已經確認或退回。
+func (s *Supervisor) WaitRunning(ctx context.Context) error { return s.WaitStarted(ctx, 0) }
+
+// WaitStarted 跟 WaitRunning 一樣，但是要比 since 之後多啟動過一次。
+// 叫 Caddy 停止之後，舊的還會撐一下才結束，只看「有沒有在跑」會把舊的當成新的。
+func (s *Supervisor) WaitStarted(ctx context.Context, since int) error {
+	tick := time.NewTicker(50 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		if s.Starts() > since && s.Status().State == Running && !s.e.Versions.OnTrial() && s.e.Admin.Running(ctx) {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return errors.New("等太久了，Caddy 還沒啟動完成")
+		case <-tick.C:
+		}
+	}
+}
+
+// tail 只留最後一段輸出，用來找出結束的原因。
+type tail struct {
+	mu    sync.Mutex
+	buf   bytes.Buffer
+	limit int
+}
+
+func (t *tail) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.buf.Write(p)
+	if extra := t.buf.Len() - t.limit; extra > 0 {
+		t.buf.Next(extra)
+	}
+	return len(p), nil
+}
+
+func (t *tail) String() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.buf.String()
+}

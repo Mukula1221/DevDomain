@@ -1,0 +1,141 @@
+# 這份檔案由 DevDomain 產生。直接改會在下次儲存時被蓋掉。
+{
+	admin unix//run/devdomain/caddy.sock
+	persist_config off
+	skip_install_trust
+	http_port 80
+	https_port 443
+	grace_period 2s
+	cert_issuer internal {
+		lifetime 12h
+	}
+	pki {
+		ca local {
+			name `DevDomain Local CA`
+			intermediate_lifetime 7d
+		}
+	}
+	log default {
+		output stderr
+		format console {
+			level_format upper
+		}
+		level INFO
+	}
+	log dd_runtime {
+		output file /data/devdomain/logs/caddy.log {
+			roll_size 5MB
+			roll_keep 3
+		}
+		format json
+		level INFO
+		exclude http.log.access admin.api
+	}
+	servers {
+		protocols h1 h2 h3
+		timeouts {
+			read_header 1m
+			idle 5m
+		}
+	}
+}
+
+(dd_log) {
+	log {
+		output file /data/devdomain/logs/access.log {
+			roll_size 5MB
+			roll_keep 3
+		}
+		format filter {
+			wrap json
+			fields {
+				request>headers delete
+				request>tls delete
+				resp_headers delete
+			}
+		}
+	}
+}
+
+(dd_unreachable) {
+	@dd_check header X-DevDomain-Check *
+	log_skip @dd_check
+	handle_errors 502 503 504 {
+		vars dd_listen 127.0.0.1
+		header Cache-Control no-store
+		@dd_html header Accept *text/html*
+		handle @dd_html {
+			root * /opt/devdomain/pages
+			rewrite * /unreachable.html
+			templates
+			file_server {
+				status {err.status_code}
+			}
+		}
+		handle {
+			respond `DevDomain: {vars.dd_target} 沒有回應` {err.status_code}
+		}
+	}
+}
+
+(dd_paused) {
+	@dd_check header X-DevDomain-Check *
+	log_skip @dd_check
+	vars dd_scope {args[0]}
+	header Cache-Control no-store
+	@dd_html header Accept *text/html*
+	handle @dd_html {
+		root * /opt/devdomain/pages
+		rewrite * /paused.html
+		templates
+		file_server {
+			status 503
+		}
+	}
+	handle {
+		respond `DevDomain: {host} 暫停中` 503
+	}
+}
+
+# 管理畫面和憑證檢查
+https://devdomain.localhost {
+	handle /.devdomain/trust {
+		header Access-Control-Allow-Origin *
+		header Cache-Control no-store
+		respond 204
+	}
+	handle {
+		reverse_proxy 127.0.0.1:8900
+	}
+}
+
+# 購物網站
+https://shop.localhost {
+	import dd_log
+	encode zstd gzip
+	route {
+		@dd_rule1 path /api /api/*
+		handle @dd_rule1 {
+			uri strip_prefix /api
+			vars dd_target localhost:5000
+			reverse_proxy http://192.168.127.254:5000 {
+				header_up Host {hostport}
+				stream_close_delay 24h
+				transport http {
+					dial_timeout 3s
+				}
+			}
+		}
+		handle {
+			vars dd_target localhost:5173
+			reverse_proxy http://192.168.127.254:5173 {
+				header_up Host {hostport}
+				stream_close_delay 24h
+				transport http {
+					dial_timeout 3s
+				}
+			}
+		}
+	}
+	import dd_unreachable
+}

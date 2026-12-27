@@ -1,0 +1,63 @@
+// 在獨立的 Linux 裡實際執行 devdomain.sh，再跑一次整體測試。在 Windows 和 macOS 上也能確認 Linux 沒有壞掉。
+// 會開一個有特權的 container，裡面裝自己的 Docker，碰不到這台電腦的其他 container。測完全部刪掉。
+// 執行：node test/linux.mjs。加 --keep 會留著下次用，不用重新下載和建立 image。
+import { execFileSync, spawnSync } from 'node:child_process'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
+const name = 'devdomain-linux'
+const engine = process.env.DEVDOMAIN_ENGINE ?? ['docker', 'podman'].find((e) => spawnSync(e, ['ps']).status === 0)
+const call = (...args) => execFileSync(engine, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const remove = () => {
+  spawnSync(engine, ['rm', '-f', name])
+  if (!process.argv.includes('--keep')) for (const what of [['volume', 'rm', name], ['rmi', name]]) spawnSync(engine, what)
+}
+
+/** 在那台 Linux 裡執行，回傳結束代碼和印出來的內容。 */
+function sh(script) {
+  const r = spawnSync(engine, ['exec', name, 'bash', '-c', `cd /root/DevDomain && ${script}`], { encoding: 'utf8' })
+  return { code: r.status, text: r.stdout + r.stderr }
+}
+
+let failed = 0
+function step(title, script, ok) {
+  const start = Date.now()
+  const got = sh(script)
+  const good = got.code === 0 && ok.test(got.text)
+  if (!good) failed++
+  console.log(good ? `  ok  ${title} (${((Date.now() - start) / 1000).toFixed(1)}s)` : `FAIL  ${title}（結束代碼 ${got.code}）\n${got.text.split('\n').slice(-30).join('\n')}`)
+}
+
+const page = "curl -s -o /dev/null -w '%{http_code}' https://devdomain.localhost"
+const demo = `rm -rf /tmp/demo && mkdir -p /tmp/demo/web && cd /tmp/demo && git init -q && cd web && echo '{"scripts":{"dev":"node server.mjs"}}' > package.json
+echo 'import http from "node:http"; http.createServer((q, s) => s.end("demo")).listen(+process.argv[2], "127.0.0.1")' > server.mjs
+/root/DevDomain/devdomain.sh run node server.mjs {port} & pid=$!
+for i in $(seq 40); do [ "$(curl -sk https://demo.localhost)" = demo ] && break; sleep 0.25; done
+curl -sk https://demo.localhost; kill $pid; wait $pid; echo " 結束代碼 $?，還有 $(pgrep -f '^node server.mjs' | wc -l) 個在跑"`
+
+try {
+  spawnSync(engine, ['rm', '-f', name])
+  call('build', '-q', '-t', name, '-f', path.join(root, 'test', 'linux.Dockerfile'), path.join(root, 'test'))
+  call('run', '-d', '--privileged', '--name', name, '-v', `${root}:/src:ro`, '-v', `${name}:/var/lib/docker`, name)
+  for (let i = 0; spawnSync(engine, ['exec', name, 'docker', 'info']).status !== 0; i++) {
+    if (i === 60) throw new Error(`那台 Linux 的 Docker 開不起來：\n${call('logs', '--tail', '20', name)}`)
+    await sleep(500)
+  }
+  call('exec', name, 'sh', '-c', 'mkdir -p /root/DevDomain && tar cf - -C /src --exclude=./host --exclude=./.git --exclude=./web/node_modules . | tar xf - -C /root/DevDomain')
+  step('devdomain.sh doctor：還沒啟動時說明要做什麼', './devdomain.sh doctor; true', /DevDomain 沒有在跑\n +執行 .\/devdomain.sh up/)
+  // 加了 --keep 時會留著上次的 image，版本號沒變就不會自己重建
+  step('devdomain.sh up：建立 image 並啟動', "./devdomain.sh up --build && curl -s -o /dev/null -w '管理畫面 %{http_code}' http://localhost:8900", /管理畫面 200/)
+  step('trust 之後不會有憑證警告，untrust 之後恢復', `${page}; ./devdomain.sh trust && ${page} && ./devdomain.sh untrust && ! ${page}`, /^000[^]*200[^]*000$/)
+  step('devdomain.sh run：接上專案，停掉指令 server 也會停', demo, /^[^]*demo 結束代碼 143，還有 0 個在跑/)
+  step('devdomain.sh doctor：都正常', './devdomain.sh trust >/dev/null 2>&1; ./devdomain.sh doctor', /信任憑證[^]*會自動接上專案/)
+  step('devdomain.sh down：全部停掉', './devdomain.sh down; echo "剩下 $(docker ps -q | wc -l) 個 container、$(pgrep -f "^/root/DevDomain/host/devdomain-host" | wc -l) 個程式"', /剩下 0 個 container、0 個程式/)
+  step('devdomain.sh install 再 uninstall：什麼都不留', 'mkdir -p ~/.local/bin && export PATH="$HOME/.local/bin:$PATH"; ./devdomain.sh install >/dev/null 2>&1; (cd /tmp && devdomain server --json) || exit 1; ./devdomain.sh uninstall --yes && [ ! -e ~/.local/bin/devdomain ] && echo "剩下 $(docker ps -aq | wc -l) 個 container、$(docker volume ls -q | grep -c devdomain) 個 volume、$(docker images -q devdomain | wc -l) 個 image，$(ls -d host 2>/dev/null | wc -l) 個 host"', /剩下 0 個 container、0 個 volume、0 個 image，0 個 host/)
+  step('再建立一次 image，給下面的整體測試用', './devdomain.sh up && ./devdomain.sh down', /Removed/)
+  if (spawnSync(engine, ['exec', '-w', '/root/DevDomain', name, 'node', 'test/e2e.mjs'], { stdio: 'inherit' }).status !== 0) failed++
+} finally {
+  remove()
+}
+console.log(failed ? `Linux 上有 ${failed} 項失敗` : 'Linux 上全部通過')
+process.exit(failed ? 1 : 0)

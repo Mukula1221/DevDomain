@@ -1,0 +1,297 @@
+export type ActionType = 'proxy' | 'files' | 'redirect' | 'respond'
+
+export interface Action {
+  type: ActionType
+  targets: string[]
+  scheme: string
+  folder: string
+  spa: boolean
+  browse: boolean
+  redirectTo: string
+  redirectCode: number
+  keepPath: boolean
+  body: string
+  status: number
+  contentType: string
+}
+
+export interface Rule extends Action {
+  path: string
+  stripPrefix: boolean
+}
+
+export interface HeaderRule {
+  op: 'set' | 'add' | 'remove'
+  name: string
+  value: string
+}
+
+export interface Options {
+  https: 'redirect' | 'both' | 'off'
+  minTLS: string
+  hostHeader: 'auto' | 'keep' | 'target' | 'custom'
+  hostHeaderValue: string
+  verifyTarget: 'auto' | 'on' | 'off'
+  balance: string
+  dialTimeout: string
+  responseTimeout: string
+  streamCloseDelay: string
+  compress: boolean
+  cors: boolean
+  corsOrigins: string[]
+  maxBody: string
+  requestHeaders: HeaderRule[]
+  responseHeaders: HeaderRule[]
+  username: string
+  passwordHash: string
+  accessLog: boolean
+  custom: string
+}
+
+export interface Site extends Action {
+  id: string
+  rev: number
+  name: string
+  domains: string[]
+  paused: boolean
+  rules: Rule[]
+  options: Options
+}
+
+export interface Settings {
+  protocols: string[]
+  readHeaderTimeout: string
+  readBodyTimeout: string
+  writeTimeout: string
+  idleTimeout: string
+  maxHeaderSize: string
+  gracePeriod: string
+  caName: string
+  certLifetime: string
+  intermediateLifetime: string
+  logLevel: string
+  logMaxSize: string
+  logKeep: number
+  historyKeep: number
+  updateCheckHours: number
+  hostAddress: string
+  globalOptions: string
+  extraCaddyfile: string
+}
+
+export interface Config {
+  schema: number
+  paused: boolean
+  settings: Settings
+  sites: Site[]
+}
+
+export type Reach = 'ok' | 'refused' | 'timeout' | 'unresolved'
+
+export interface CaddyStatus {
+  current: string
+  previous: string
+  latest: string
+  newer: boolean
+  skipped: boolean
+  checkedAt: string
+  checkError: string
+  notesUrl: string
+}
+
+export interface UpdateState {
+  version: string
+  step: 'downloading' | 'switching' | 'done' | 'failed'
+  done: number
+  total: number
+  error: string
+}
+
+export interface CertInfo {
+  name: string
+  sha1: string
+  sha256: string
+  notAfter: string
+}
+
+export interface ProjectServer {
+  path: string
+  /** 網域前面那一段，空白代表直接用專案的網域。 */
+  label: string
+  front: boolean
+  /** 平常的 port。 */
+  port: number
+  sure: boolean
+  /** 啟動指令，空白代表自動判斷。 */
+  command: string
+  /** 啟動專案時不要一起啟動。 */
+  skip: boolean
+  /** 別台主機的網址。away 是現在有沒有改用它。 */
+  remote: string
+  away: boolean
+  anyCert: boolean
+}
+
+/** 正在跑的一份：主資料夾或某個 worktree。 */
+export interface ProjectCopy {
+  key: string
+  title: string
+  branch: string
+  domain: string
+  servers: RunningServer[]
+}
+
+export interface RunningServer {
+  path: string
+  ports: number[]
+  state: 'running' | 'starting' | 'stopping'
+  /** 從 DevDomain 啟動的，看得到 log。 */
+  ours: boolean
+  /** 開在所有位址，同一個網路的人也連得到。 */
+  open: boolean
+}
+
+/** 從 DevDomain 啟動，但是自己結束的 server。 */
+export interface Failure {
+  job: string
+  copy: string
+  title: string
+  path: string
+  /** 曾經打得開，後來才結束。 */
+  ran: boolean
+  code: number
+  lines: string[]
+  log: boolean
+}
+
+export interface Project {
+  id: string
+  folder: string
+  name: string
+  title: string
+  redirect: boolean
+  off: boolean
+  /** 啟動時要一起啟動的專案，用 id 記。 */
+  with: string[]
+  servers: ProjectServer[]
+  /** 目前使用哪一份，主資料夾是 main。 */
+  now: string
+  picked: boolean
+  copies: ProjectCopy[]
+  conflicts: { port: number; by: string; pid: number }[]
+  failures: Failure[]
+  /** 可以啟動的每一份，不管有沒有在跑。 */
+  folders: { key: string; title: string; branch: string }[]
+  /** 自動判斷的啟動指令，用 server 的 path 找。 */
+  guesses: Record<string, string>
+  /** 按「啟動」會開起來的 server，用 path 對應。 */
+  missing: string[]
+}
+
+export interface Preferences {
+  mode: 'auto' | 'light' | 'dark'
+  color: 'blue' | 'violet' | 'amber' | 'teal' | 'rose' | 'graphite'
+  /** 各個畫面自己記的東西，例如上次看的分類。 */
+  view: Record<string, string>
+}
+
+export interface HostSettings {
+  checkEvery: string
+  keepChoice: string
+  /** 只能在 projects.json 改，畫面照原樣送回去。 */
+  rememberAfter: string
+  stopWait: string
+  logRuns: number
+  logSize: string
+}
+
+/** 一次啟動留下的 log。 */
+export interface ServerRun {
+  id: string
+  copy: string
+  title: string
+  started: string
+  active: boolean
+}
+
+export interface ServerLogPart {
+  runs: ServerRun[]
+  run: string
+  /** 跟要求的位置不一樣時，代表接不上，要整段換掉。 */
+  from: number
+  next: number
+  text: string
+}
+
+export interface HostState {
+  version: string
+  elevated: boolean
+  settings: HostSettings
+  projects: Project[]
+  unknown: { pid: number; port: number; command: string }[]
+}
+
+export interface AppState {
+  app: {
+    version: string
+    httpPort: number
+    httpsPort: number
+    uiPort: number
+    hostAddress: string
+    hostDetected: boolean
+    listenHint: string
+    trustUrl: string
+  }
+  service: {
+    state: 'preparing' | 'starting' | 'running' | 'restarting'
+    message: string
+    notice: string
+    done: number
+    total: number
+  }
+  caddy: CaddyStatus
+  update: UpdateState | null
+  cert: CertInfo | null
+  config: Config | null
+  reach: Record<string, Reach>
+  preferences: Preferences
+  error: ErrorBody | null
+  defaults: { site: Site; settings: Settings }
+  /** 自動接上的專案，由使用者電腦上的 devdomain-host 提供。 */
+  host: { enabled: boolean; online: boolean; state: HostState | null }
+}
+
+export interface Problem {
+  site: string
+  field: string
+  message: string
+}
+
+export interface ErrorBody {
+  code: string
+  message: string
+  problems?: Problem[]
+}
+
+export interface HistoryEntry {
+  id: string
+  at: string
+  label: string
+  sites: number
+}
+
+export interface LogEntry {
+  time: string
+  host: string
+  method: string
+  uri: string
+  status: number
+  millis: number
+  size: number
+}
+
+export interface MessageEntry {
+  time: string
+  level: string
+  text: string
+}

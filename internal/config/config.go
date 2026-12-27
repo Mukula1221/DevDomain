@@ -1,0 +1,294 @@
+// Package config 定義 DevDomain 的設定：有哪些網域、各自要做什麼，還有整體參數。
+package config
+
+import (
+	"crypto/rand"
+	"encoding/json"
+	"strings"
+)
+
+const (
+	SchemaVersion = 1
+
+	// ReservedDomain 留給管理畫面和憑證檢查使用。
+	ReservedDomain = "devdomain.localhost"
+
+	defaultSuffix = ".localhost"
+)
+
+// 網域的類型。
+const (
+	TypeProxy    = "proxy"
+	TypeFiles    = "files"
+	TypeRedirect = "redirect"
+	TypeRespond  = "respond"
+)
+
+// https 的處理方式。
+const (
+	HTTPSRedirect = "redirect"
+	HTTPSBoth     = "both"
+	HTTPSOff      = "off"
+)
+
+// 傳給目標的 Host 標頭。
+const (
+	HostAuto   = "auto"
+	HostKeep   = "keep"
+	HostTarget = "target"
+	HostCustom = "custom"
+)
+
+// 要不要檢查目標的 https 憑證。
+const (
+	VerifyAuto = "auto"
+	VerifyOn   = "on"
+	VerifyOff  = "off"
+)
+
+type Config struct {
+	Schema   int      `json:"schema"`
+	Paused   bool     `json:"paused"`
+	Settings Settings `json:"settings"`
+	Sites    []Site   `json:"sites"`
+}
+
+// Site 是一筆網域設定。Rev 每次儲存加一，用來發現「別的地方同時改了同一筆」。
+type Site struct {
+	ID      string   `json:"id"`
+	Rev     int      `json:"rev"`
+	Name    string   `json:"name"`
+	Domains []string `json:"domains"`
+	Paused  bool     `json:"paused"`
+	Action
+	Rules   []Rule  `json:"rules"`
+	Options Options `json:"options"`
+}
+
+// Rule 讓某個路徑底下的請求做不一樣的事。
+type Rule struct {
+	Path        string `json:"path"`
+	StripPrefix bool   `json:"stripPrefix"`
+	Action
+}
+
+// Action 是收到請求之後要做的事。只有跟 Type 有關的欄位會生效，其他欄位留著，
+// 使用者在畫面上切換類型再切回來時，填過的內容才不會不見。
+type Action struct {
+	Type string `json:"type"`
+
+	Targets []string `json:"targets"`
+	Scheme  string   `json:"scheme"`
+
+	Folder string `json:"folder"`
+	SPA    bool   `json:"spa"`
+	Browse bool   `json:"browse"`
+
+	RedirectTo   string `json:"redirectTo"`
+	RedirectCode int    `json:"redirectCode"`
+	KeepPath     bool   `json:"keepPath"`
+
+	Body        string `json:"body"`
+	Status      int    `json:"status"`
+	ContentType string `json:"contentType"`
+}
+
+type HeaderRule struct {
+	Op    string `json:"op"` // set、add、remove
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+type Options struct {
+	HTTPS  string `json:"https"`
+	MinTLS string `json:"minTLS"`
+
+	HostHeader       string `json:"hostHeader"`
+	HostHeaderValue  string `json:"hostHeaderValue"`
+	VerifyTarget     string `json:"verifyTarget"`
+	Balance          string `json:"balance"`
+	DialTimeout      string `json:"dialTimeout"`
+	ResponseTimeout  string `json:"responseTimeout"`
+	StreamCloseDelay string `json:"streamCloseDelay"`
+
+	Compress    bool     `json:"compress"`
+	CORS        bool     `json:"cors"`
+	CORSOrigins []string `json:"corsOrigins"`
+	MaxBody     string   `json:"maxBody"`
+
+	RequestHeaders  []HeaderRule `json:"requestHeaders"`
+	ResponseHeaders []HeaderRule `json:"responseHeaders"`
+
+	Username     string `json:"username"`
+	PasswordHash string `json:"passwordHash"`
+
+	AccessLog bool   `json:"accessLog"`
+	Custom    string `json:"custom"`
+}
+
+type Settings struct {
+	Protocols         []string `json:"protocols"`
+	ReadHeaderTimeout string   `json:"readHeaderTimeout"`
+	ReadBodyTimeout   string   `json:"readBodyTimeout"`
+	WriteTimeout      string   `json:"writeTimeout"`
+	IdleTimeout       string   `json:"idleTimeout"`
+	MaxHeaderSize     string   `json:"maxHeaderSize"`
+	GracePeriod       string   `json:"gracePeriod"`
+
+	CAName               string `json:"caName"`
+	CertLifetime         string `json:"certLifetime"`
+	IntermediateLifetime string `json:"intermediateLifetime"`
+
+	LogLevel   string `json:"logLevel"`
+	LogMaxSize string `json:"logMaxSize"`
+	LogKeep    int    `json:"logKeep"`
+
+	HistoryKeep      int `json:"historyKeep"`
+	UpdateCheckHours int `json:"updateCheckHours"`
+
+	// HostAddress 是 container 連回本機的位址。空白代表自動偵測。
+	HostAddress string `json:"hostAddress"`
+
+	GlobalOptions  string `json:"globalOptions"`
+	ExtraCaddyfile string `json:"extraCaddyfile"`
+}
+
+func Default() Config {
+	return Config{Schema: SchemaVersion, Settings: DefaultSettings(), Sites: []Site{}}
+}
+
+func DefaultSettings() Settings {
+	return Settings{
+		Protocols:            []string{"h1", "h2", "h3"},
+		ReadHeaderTimeout:    "1m",
+		IdleTimeout:          "5m",
+		GracePeriod:          "2s",
+		CAName:               "DevDomain Local CA",
+		CertLifetime:         "12h",
+		IntermediateLifetime: "7d",
+		LogLevel:             "INFO",
+		LogMaxSize:           "5MB",
+		LogKeep:              3,
+		HistoryKeep:          50,
+		UpdateCheckHours:     24,
+	}
+}
+
+func NewSite() Site {
+	return Site{
+		Domains: []string{},
+		Action:  NewAction(),
+		Rules:   []Rule{},
+		Options: DefaultOptions(),
+	}
+}
+
+func NewAction() Action {
+	return Action{
+		Type:         TypeProxy,
+		Targets:      []string{},
+		Scheme:       "http",
+		RedirectCode: 302,
+		KeepPath:     true,
+		Status:       200,
+		ContentType:  "text/plain; charset=utf-8",
+	}
+}
+
+func DefaultOptions() Options {
+	return Options{
+		HTTPS:        HTTPSRedirect,
+		HostHeader:   HostAuto,
+		VerifyTarget: VerifyAuto,
+		Balance:      "random",
+		DialTimeout:  "3s",
+		// 熱更新用的連線一斷，正在開發的頁面就會整頁重新載入，所以改設定時先留著舊連線。
+		StreamCloseDelay: "24h",
+		Compress:         true,
+		CORSOrigins:      []string{},
+		RequestHeaders:   []HeaderRule{},
+		ResponseHeaders:  []HeaderRule{},
+		AccessLog:        true,
+	}
+}
+
+// 讀 JSON 時從預設值開始填，舊版設定檔少了新欄位也讀得進來。
+
+func (s *Site) UnmarshalJSON(b []byte) error {
+	type plain Site
+	v := plain(NewSite())
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	*s = Site(v)
+	return nil
+}
+
+func (r *Rule) UnmarshalJSON(b []byte) error {
+	type plain Rule
+	v := plain(Rule{Action: NewAction()})
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	*r = Rule(v)
+	return nil
+}
+
+func (c *Config) UnmarshalJSON(b []byte) error {
+	type plain Config
+	v := plain(Default())
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	*c = Config(v)
+	return nil
+}
+
+// Clone 回傳完全獨立的一份，改了不會影響原本的。
+func (c Config) Clone() Config {
+	b, err := json.Marshal(c)
+	if err != nil {
+		panic(err) // 結構裡只有基本型別，不會發生
+	}
+	var out Config
+	if err := json.Unmarshal(b, &out); err != nil {
+		panic(err)
+	}
+	return out
+}
+
+// SiteIndex 用 ID 或任一個網域找出是第幾筆，找不到回傳 -1。
+func (c Config) SiteIndex(key string) int {
+	for i, s := range c.Sites {
+		if s.ID == key {
+			return i
+		}
+	}
+	domain, err := NormalizeDomain(key)
+	if err != nil {
+		return -1
+	}
+	for i, s := range c.Sites {
+		for _, d := range s.Domains {
+			if d == domain {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+// Title 是畫面和訊息裡稱呼這筆網域的名字。
+func (s Site) Title() string {
+	if s.Name != "" {
+		return s.Name
+	}
+	if len(s.Domains) > 0 {
+		return s.Domains[0]
+	}
+	return "還沒取名的網域"
+}
+
+func NewID() string {
+	return strings.ToLower(rand.Text()[:8])
+}

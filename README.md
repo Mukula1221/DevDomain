@@ -1,0 +1,318 @@
+# DevDomain
+
+在自己的電腦上，用 `https://shop.localhost` 這種網址打開開發中的網站。
+
+照平常的方式把開發 server 開起來，DevDomain 會認出是哪個專案，`https://專案名稱.localhost` 馬上打得開。認得之後，也可以直接在網頁上啟動、停止、看 log。用 git worktree 同時做好幾個分支時，在畫面上切換就好，網址不會變。
+
+https 和憑證由 container 裡的 [Caddy](https://caddyserver.com/)（一套會自動處理 https 的網頁伺服器）處理，不會裝到你的電腦上。
+
+![網域清單](docs/images/sites.png)
+
+## 需要什麼
+
+Docker 或 Podman，其中一個就好，而且要能用 `compose`。Docker Desktop 和 Podman Desktop 都可以。
+
+**執行 DevDomain 之前，Docker 或 Podman 要先開著。** 打開 Docker Desktop 就會啟動。Podman 在 Windows 和 macOS 上，打開 Podman Desktop 不一定會啟動，要另外執行：
+
+```powershell
+podman machine start
+```
+
+## 開始用
+
+**Windows**：雙擊 `install.cmd`。第一次要建立 image，大約幾分鐘。Windows 會問要不要安裝憑證，按「是」，不需要系統管理員權限。裝好會自己打開管理畫面。
+
+**macOS 和 Linux**：在這個資料夾打開終端機，執行 `./devdomain.sh install`。
+
+接著照平常的方式把專案的開發 server 開起來，Visual Studio、`npm run dev` 都可以。專案會自己出現在管理畫面上，點網域就能用 https 打開。
+
+之後要打開管理畫面：
+
+- Windows：點右下角時鐘旁邊的圖示，或從開始功能表打開「DevDomain」。
+- macOS 和 Linux：打開 <https://devdomain.localhost>。
+
+**有問題的話**，先看管理畫面的「說明」頁，會檢查環境並說明怎麼修。畫面打不開時，在這個資料夾打開終端機執行：
+
+```powershell
+.\devdomain doctor
+```
+
+這份文件的指令都用 Windows 的寫法，macOS 和 Linux 把 `.\devdomain` 換成 `./devdomain.sh`。
+
+## 右下角的小圖示
+
+在 Windows 上，`.\devdomain up` 之後圖示會出現在時鐘旁邊。點一下會跳出清單：
+
+| 項目 | 點下去 |
+|---|---|
+| 打開 DevDomain | 打開管理畫面 |
+| 在跑的專案 | 打開專案的網域。右邊寫目前使用哪一份 |
+| 啟動專案 | 把還沒開的 server 開起來，好了會跳通知 |
+| 關掉 DevDomain | 跟 `.\devdomain down` 一樣，會先問一次 |
+
+Windows 11 會先把新的圖示收在 `^` 裡，拖出來就會一直顯示。不想看到圖示的話，在 Windows 的「設定 → 個人化 → 工作列」關掉。
+
+從 DevDomain 啟動的 server 自己停掉時，右下角也會跳通知。
+
+macOS 和 Linux 沒有圖示，管理畫面的網址 <https://devdomain.localhost> 一樣不用記 port。
+
+## 外觀
+
+按右上角的調色盤，可以選淺色、深色或跟著系統，還有六種色系：藍、紫羅蘭、琥珀、青綠、玫瑰、石墨。選了會記住，換個瀏覽器打開也一樣。
+
+## 自動接上專案
+
+專案要在 git 裡。網域名稱取自專案資料夾，按「編輯」可以改。這個功能在 Windows 和 Linux 上實際驗證過，macOS 還沒有。
+
+| 網址 | 會打開 |
+|---|---|
+| `https://shop.localhost` | `shop` 的前端 |
+| `https://api.shop.localhost` | `shop` 的後端 |
+| `https://shop-fix-cart.localhost` | `fix-cart` 這個 worktree 的前端 |
+
+**切換分支。** 同一個專案開了好幾份時，畫面右邊會變成選單。選了之後，`https://shop.localhost` 和 `http://localhost:3000` 都會接到那一份，專案的設定檔不用改。已經打開的頁面要重新整理。
+
+**平常的 port。** 就是專案設定檔裡寫的那個 port，例如 3000。第一次會自動判斷，猜錯的話在「編輯」裡改。
+
+**專案名稱旁邊有無線網路的圖示**，代表開發 server 開在所有位址，同一個網路的人也連得到。啟動時加上 `--host 127.0.0.1`（Next.js 是 `-H 127.0.0.1`），就只有這台電腦能連，網域照樣能用。
+
+**自動轉到 https。** 在「編輯」裡打開之後，用瀏覽器打開 `http://localhost:3000` 會自動轉到 `https://shop.localhost`。專案要登入的話，先在登入服務登記 https 的網址。
+
+**CORS。** 從 https 網域呼叫後端時會自動處理。正式環境還是要由專案自己設定。
+
+**認不出專案的 server** 會列在最下面，可以自己指定是哪個專案。常見的原因：
+
+- server 是用系統管理員身分開的。
+- 編譯結果複製到專案外面才執行。
+- 專案不在 git 裡。
+
+## 從 DevDomain 啟動 server
+
+專案開過一次之後，畫面上就有「啟動」。按下去會開主資料夾還沒開的 server，已經用 Visual Studio 開著的不會重複開。
+
+- **啟動分支，或只開其中一個**：打開「更多操作」，按「選擇要啟動的」。兩個分支可以同時開，DevDomain 會給每個 server 一個空的 port。
+- **看 log**：在「連線記錄」頁的「server log」。自己開的 server，log 在它自己的視窗裡。
+- **啟動指令**：自動判斷，`package.json` 用 `npm run dev`，ASP.NET Core 用 `dotnet run`。其他的在「編輯」填，用 `{port}` 代表 port，例如 `python app.py --port {port}`。
+- **後端固定用 Visual Studio 開**：在「編輯」把後端的「啟動專案時一起啟動」關掉。
+- **常常要一起開的專案**：在「編輯」勾選「一起啟動的專案」，按一次「啟動」就全部開好。
+- 關掉 DevDomain 時，從這裡啟動的 server 會一起停。
+
+也可以在自己的終端機啟動。`devdomain run` 會給 server 一個空的 port，並接上專案，其他跟直接執行一樣：
+
+```powershell
+devdomain run npm run dev
+```
+
+安裝之後，任何資料夾都能用 `devdomain` 指令。
+
+指令裡有引號或特殊符號時，整行用引號包起來。
+
+## 給 AI 工具用
+
+用 AI 工具同時做好幾個分支時，它常常自己挑一個 port 開 server，或改掉專案的設定檔。DevDomain 附了一份說明，教它用固定的網址開 server，也不會動到你正在看的畫面。
+
+Claude Code：把 `skills/devdomain` 整個資料夾複製到 `~/.claude/skills`。
+
+其他工具可以讀 `devdomain server --json`，裡面有每個專案、每個分支的網址和 port。
+
+## 改用別台主機
+
+本機不想開某個服務，要用測試環境的時候，在「編輯」填「別台主機的網址」再打開。那個 server 平常的 port 和網域都會轉過去，其他專案設定檔裡的 `localhost:5200` 不用改，CORS 也會處理。
+
+要登入的服務不適合這樣用，登入的 cookie 通常只認自己的網域。
+
+## 自己新增網域
+
+目標在另一台電腦、在 container 裡，或是要設定路徑規則、標頭這些細節時，用「自己新增的網域」。例如填 `shop` 和 `5173`，之後打開 `https://shop.localhost`，看到的就是跑在 `localhost:5173` 的網站。跟自動接上的專案同名時，用自己新增的。
+
+自己新增的網域，開發 server 要開在 `127.0.0.1`，DevDomain 才連得到。Vite 和 Angular 預設開在 `localhost`，在 Windows 上常常只聽 IPv6，container 連不進去。啟動時多加一個參數就好：
+
+```powershell
+npm run dev -- --host 127.0.0.1
+```
+
+畫面顯示「server 有開，但是連不到」，就是這個情況，旁邊的「怎麼修」有說明。
+
+在 Linux 上直接安裝 Docker（不是 Docker Desktop）的話，要改成 `--host 172.17.0.1`，也就是 Docker 橋接網路的位址。不要用 `0.0.0.0`，同一個網路的人也會連得到。
+
+## 兩種版本
+
+| | 有介面的版本 | cmd 版 |
+|---|---|---|
+| 啟動 | `.\devdomain up` | `.\devdomain up --cmd` |
+| 操作 | 網頁和指令都可以 | 只用指令 |
+| 記憶體 | 約 20 MB | 約 17 MB |
+
+記憶體是在 Windows 的 Podman 上量的，沒有連線的時候。`devdomain-host` 在你的電腦上另外用約 20 MB，從它啟動的 server 每個再多約 11 MB。兩種版本用同一份設定，隨時可以切換。
+
+## 指令
+
+```powershell
+.\devdomain up                         # 啟動
+.\devdomain down                       # 關掉，設定會留著
+.\devdomain open                       # 打開管理畫面
+.\devdomain trust                      # 讓這台電腦信任憑證
+.\devdomain add shop 5173              # 新增網域
+.\devdomain rule shop /api 5000        # /api 轉到另一個 server
+.\devdomain list                       # 列出網域，看目標連不連得到
+.\devdomain pause shop                 # 暫停一個網域，不寫網域就是全部
+.\devdomain start shop                 # 啟動
+.\devdomain edit shop                  # 列出這個網域可以改的參數
+.\devdomain edit shop compress=off     # 修改參數
+.\devdomain logs shop -f               # 持續看連線記錄
+.\devdomain server                     # 列出自動接上的專案
+.\devdomain server start shop          # 啟動，等到打得開才結束。失敗會印出原因
+.\devdomain server start shop fix-cart # 啟動 fix-cart 這個分支，加 --use 會切換過去
+.\devdomain server stop shop           # 停掉
+.\devdomain server restart shop        # 重新啟動
+.\devdomain server logs shop -f        # 持續看 server 印出來的內容
+.\devdomain server use shop fix-cart   # 切換到 fix-cart，不寫分支就是主資料夾
+.\devdomain server edit shop           # 列出這個專案可以改的參數
+.\devdomain server rm shop             # 從清單移除沒有在跑的專案
+.\devdomain run npm run dev            # 在目前的終端機啟動，並接上專案
+.\devdomain check                      # 檢查每個目標，說明怎麼修
+.\devdomain history                    # 變更紀錄
+.\devdomain restore 2                  # 還原到第 2 筆
+.\devdomain doctor                     # 檢查哪裡有問題，說明怎麼修
+.\devdomain help                       # 全部的指令
+```
+
+`server` 的 `start`、`stop`、`restart`、`logs` 加上 `--only api`，只處理其中一個 server。
+
+`custom` 可以直接寫 Caddyfile 語法。內容很多行時，從檔案送進去：
+
+```powershell
+Get-Content extra.txt | .\devdomain edit shop custom=-
+```
+
+## 更新 Caddy
+
+第一次啟動會用當時最新的穩定版。之後每天檢查一次，有新版時畫面上會通知，按「更新」才會換。用指令的話是 `.\devdomain update` 和 `.\devdomain update apply`。
+
+更新前會先核對官方的檢查碼，再用新版檢查目前的設定。新版起不來時，會自動換回原本的版本。
+
+## 換 port 和其他環境設定
+
+80、443 或 8900 被別的程式佔用時，把 `.env.example` 複製成 `.env`，改掉裡面的值，再執行一次 `.\devdomain up`。
+
+| 名稱 | 預設值 | 說明 |
+|---|---|---|
+| `DEVDOMAIN_HTTP_PORT` | `80` | http 的 port |
+| `DEVDOMAIN_HTTPS_PORT` | `443` | https 的 port。改掉之後網址要帶 port，例如 `https://shop.localhost:8443` |
+| `DEVDOMAIN_UI_PORT` | `8900` | 管理畫面的 port |
+| `DEVDOMAIN_HOST_PORT` | `8901` | `devdomain-host` 的 port。這個程式在你的電腦上跑，負責認出開發 server |
+| `DEVDOMAIN_HOST` | 自動偵測 | container 連回這台電腦的位址 |
+| `DEVDOMAIN_PROXY` | 不使用 | 下載 Caddy 時走的 proxy |
+
+同時裝了 Docker 和 Podman 時，可以用環境變數 `DEVDOMAIN_ENGINE` 指定要用哪一個。
+
+## 資料放在哪裡
+
+| 資料 | 位置 |
+|---|---|
+| 設定、變更紀錄、憑證、下載的 Caddy | Docker 或 Podman 的 volume，名稱是 `devdomain_data` |
+| 資料夾網站的檔案 | 這個資料夾裡的 `sites` |
+| `devdomain-host`、專案的設定、server log | 這個資料夾裡的 `host` |
+
+**volume 裡有根憑證的私鑰。** 拿到私鑰的人，可以偽造你的電腦會信任的網站，所以不要把 volume 給別人。「匯出設定」的檔案不含私鑰，可以分享。
+
+備份或搬到另一台電腦：
+
+```powershell
+.\devdomain export backup.json
+.\devdomain import backup.json
+```
+
+## 移除
+
+**Windows**：雙擊 `uninstall.cmd`。**macOS 和 Linux**：執行 `./devdomain.sh uninstall`。
+
+會先問一次，再移除設定、憑證、image、開始功能表的捷徑，還有這台電腦對憑證的信任。最後刪掉這個資料夾就好，專案不會動到。
+
+## 常見問題
+
+**打開網域還是有憑證警告。** 把瀏覽器全部關掉再打開。Firefox 要 120 版以上，才會使用系統的憑證清單（[說明](https://support.mozilla.org/en-US/kb/automatically-trust-third-party-certificates)）。
+
+**公司的電腦可以用嗎？** 信任憑證會在你的帳號底下加一張根憑證。公司可能會監控或禁止，先確認政策再做。沒有信任憑證也能用，只是瀏覽器會跳警告。
+
+**切換分支時說 port 被佔住。** 後端只開在 `127.0.0.1` 時，DevDomain 接不過來，要先停掉佔住的那一份。畫面上有「停掉」可以按。
+
+**按「啟動」說還沒安裝套件。** 新的 worktree 沒有 `node_modules`，照說明在那個資料夾執行一次，再按「再試一次」。
+
+**從 DevDomain 啟動之後，Visual Studio 說 port 被佔用。** 平常的 port 已經由 DevDomain 拿著。先在畫面上按「停止」，再從 Visual Studio 開。
+
+**啟動的時候卡住，log 停在一個問題。** 需要在終端機回答問題的指令，改用 `devdomain run`。
+
+**分支的網址不能登入。** 登入服務通常只認登記過的網址。先切換到那個分支，再從平常的網址登入。
+
+**關掉 DevDomain 之後開發 server 也停了。** 要用 `.\devdomain down` 關。從工作管理員強制結束 `devdomain-host`，有些開發 server 會因為連線突然中斷而停掉。
+
+**自己新增的網域可以不用 `.localhost` 結尾嗎？** 可以，例如 `shop.test`。但是要自己加進 hosts 檔，而且需要系統管理員權限。編輯畫面會給可以複製的指令。
+
+**Safari 打不開 `.localhost`。** macOS 26 之前的 Safari 不一定認得（[WebKit 的討論](https://bugs.webkit.org/show_bug.cgi?id=160504)）。在 `/etc/hosts` 加一行 `127.0.0.1 shop.localhost`，或是改用 Chrome、Firefox。
+
+**用 `curl` 連會出錯。** Windows 內建的 `curl` 會去查憑證有沒有被撤銷，但是自己簽的憑證查不到。加上 `--ssl-no-revoke` 就可以。
+
+**電腦重開機之後，網域打不開，圖示也不見了。** 先開 Docker 或 Podman（Podman 用 `podman machine start`），再從開始功能表打開「DevDomain」，或執行 `.\devdomain up`。設定和憑證都還在，從 DevDomain 啟動的 server 要再按一次「啟動」。
+
+**Node 程式找不到 `api.localhost`。** 認得 `.localhost` 的是瀏覽器，不是 Windows。在 Windows 上，Node 程式要連本機網域的話，要在 hosts 檔加一行 `127.0.0.1 api.localhost`，需要系統管理員權限。比較簡單的做法是讓程式直接連 `http://localhost:5000`。
+
+**Node 程式連本機網域出現憑證錯誤。** 舊版的 Node 不看系統的憑證清單。啟動時加上 `--use-system-ca`。
+
+**.NET 程式第一次連本機網域要等 20 秒左右。** .NET 會先試 IPv6，而 WSL 的 mirrored 網路模式不支援。執行程式之前，把環境變數 `DOTNET_SYSTEM_NET_DISABLEIPV6` 設成 `1`。瀏覽器只會慢 0.3 秒，而且只有第一次連線。
+
+**開發 server 說不認得這個網域。** 編輯網域，在「進階 → 連線」把「傳給目標的 Host」改成「改成目標位址」。
+
+**目標是另一個 container。** 讓兩個 container 在同一個 network，目標填「container 名稱:port」。
+
+**手機可以連嗎？** 目前不行。所有 port 都只開給這台電腦。
+
+## 開發
+
+```
+cmd/              程式進入點，devdomain 在 container 裡跑，devdomain-host 在你的電腦上跑
+internal/         設定、產生 Caddyfile、控制 Caddy、更新、API、指令
+internal/host/    devdomain-host：認出 server、切換分支、接手 port、啟動 server、右下角的小圖示
+web/              網頁介面（React）
+pages/            「暫停中」和「開發 server 沒有回應」的提示頁
+scripts/          Windows 指令的實際內容
+tools/            檢查版本號、打包、產生 Release 的說明
+skills/           給 Claude Code 的說明
+test/             對真的 container 跑的整體測試，在 Linux 上也能跑
+docs/superpowers/ 設計文件和實作計畫
+```
+
+單元測試會啟動真的 Caddy，所以在 container 裡跑：
+
+```powershell
+podman build -t devdomain-dev -f test/Dockerfile .
+podman run --rm -v "${PWD}:/src" devdomain-dev go test ./...
+npm --prefix web test
+```
+
+`internal/host` 有些部分只有 Windows 才跑得到，要編成 Windows 的測試執行檔再執行：
+
+```powershell
+podman run --rm -e GOOS=windows -v "${PWD}:/src" devdomain-dev go test -c -o host/gate.test.exe ./internal/host/gate
+.\host\gate.test.exe
+```
+
+整體測試用獨立的 container 和 port，不會動到正在用的那一套。需要 Node 22 以上：
+
+```powershell
+node test/e2e.mjs
+```
+
+在 Windows 和 macOS 上，也可以確認 Linux 沒有壞掉。下面的指令會開一台獨立的 Linux，在裡面裝 Docker、啟動 DevDomain、跑整體測試，最後全部刪掉。第一次大約 5 分鐘：
+
+```powershell
+node test/linux.mjs
+```
+
+推上 GitHub 之後，每次都會自動跑上面的測試。推 `v0.5.0` 這種標籤會自動打包並建立 Release，步驟在 [CONTRIBUTING.md](CONTRIBUTING.md)。每一版改了什麼在 [CHANGELOG.md](CHANGELOG.md)。
+
+改了 `web/public/icon.svg` 之後，Windows 用的圖示要重做：
+
+```powershell
+podman run --rm -v "${PWD}:/src" -w /src docker.io/library/alpine:3 sh internal/host/tray/icon.sh
+```

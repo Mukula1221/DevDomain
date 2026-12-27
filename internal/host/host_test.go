@@ -1,0 +1,442 @@
+package host
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"devdomain/internal/host/runner"
+	"devdomain/internal/host/scan"
+)
+
+// 測試執行檔重新啟動自己，當成真的開發 server。
+func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == "hold" {
+		os.Exit(runner.Hold(os.Args[2:]))
+	}
+	if len(os.Args) == 2 && os.Args[1] == "serve" { // Start 會把自己放到背景，測試時的自己就是測試執行檔
+		o, err := OptionsFromEnv("0.0.0")
+		if err == nil {
+			err = Serve(context.Background(), o)
+		}
+		if err != nil {
+			panic(err)
+		}
+		return
+	}
+	mode := os.Getenv("HOST_HELPER")
+	if mode == "" {
+		os.Exit(m.Run())
+	}
+	if mode == "many" { // 像是 npm run dev 一次開好幾個程式，每個都有自己的 port
+		child := exec.Command(os.Args[0])
+		child.Env = append(os.Environ(), "HOST_HELPER=http", "HOST_LABEL=extra")
+		if err := child.Start(); err != nil {
+			panic(err)
+		}
+		extra, err := net.Listen("tcp", "127.0.0.1:"+os.Getenv("EXTRA_PORT")) // 自己也多開一個，號碼比較小
+		if err != nil {
+			panic(err)
+		}
+		go http.Serve(extra, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "extra") }))
+		time.Sleep(500 * time.Millisecond) // 真正的 server 比較晚開好
+	}
+	port := "0"
+	if mode == "given" || mode == "many" { // 開在 DevDomain 給的 port
+		port = os.Getenv("PORT")
+	}
+	l, err := net.Listen("tcp", "127.0.0.1:"+port)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(l.Addr().(*net.TCPAddr).Port)
+	switch mode {
+	case "http", "given", "many":
+		panic(http.Serve(l, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/port" {
+				fmt.Fprint(w, l.Addr().(*net.TCPAddr).Port)
+				return
+			}
+			fmt.Fprint(w, os.Getenv("HOST_LABEL"), " ", r.URL.Path)
+		})))
+	case "tcp":
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				panic(err)
+			}
+			fmt.Fprint(c, "hello\n")
+			c.Close()
+		}
+	}
+}
+
+type child struct {
+	pid, port int
+	kill      func()
+}
+
+func launch(t *testing.T, mode, dir, label string) child {
+	t.Helper()
+	cmd := exec.Command(os.Args[0])
+	cmd.Env, cmd.Dir = append(os.Environ(), "HOST_HELPER="+mode, "HOST_LABEL="+label), dir
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	exited := make(chan struct{})
+	c := child{pid: cmd.Process.Pid, kill: func() { cmd.Process.Kill(); <-exited }}
+	t.Cleanup(c.kill)
+	line, err := bufio.NewReader(out).ReadString('\n')
+	go func() { cmd.Wait(); close(exited) }()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.port, err = strconv.Atoi(strings.TrimSpace(line)); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// shop 是有一個 worktree 的專案，前端和後端各一個資料夾。
+func shop(t *testing.T) (root, main, branch string) {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	main, branch = filepath.Join(root, "shop"), filepath.Join(root, "shop.worktrees", "fix-cart")
+	for file, body := range map[string]string{
+		"shop/.git/HEAD":                           "ref: refs/heads/develop\n",
+		"shop/web/package.json":                    `{"dependencies":{"vite":"8"}}`,
+		"shop/api/Shop.Api.csproj":                 "",
+		"shop/.git/worktrees/fix-cart/HEAD":        "ref: refs/heads/fix/cart\n",
+		"shop/.git/worktrees/fix-cart/gitdir":      filepath.ToSlash(root) + "/shop.worktrees/fix-cart/.git\n",
+		"shop.worktrees/fix-cart/.git":             "gitdir: ../../shop/.git/worktrees/fix-cart\n",
+		"shop.worktrees/fix-cart/web/package.json": `{"dependencies":{"vite":"8"}}`,
+	} {
+		path := filepath.Join(root, filepath.FromSlash(file))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root, main, branch
+}
+
+type kit struct {
+	t *testing.T
+	o Options
+}
+
+func freePort(t *testing.T) int {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	return l.Addr().(*net.TCPAddr).Port
+}
+
+var httpsPort = 443
+
+func serve(t *testing.T, only string) *kit {
+	t.Helper()
+	k := &kit{t, Options{Dir: t.TempDir(), Version: "0.0.0", Only: only, Port: freePort(t), HTTPSPort: httpsPort, UIPort: 8900, Listen: []string{"127.0.0.1"}}}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- Serve(ctx, k.o) }()
+	t.Cleanup(func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	})
+	k.until("啟動", 5*time.Second, func() bool { _, err := NewClient(k.o).State(); return err == nil })
+	return k
+}
+
+func (k *kit) until(what string, within time.Duration, ok func() bool) {
+	k.t.Helper()
+	for end := time.Now().Add(within); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		if ok() {
+			return
+		}
+	}
+	k.t.Fatalf("等不到%s", what)
+}
+
+func (k *kit) state() State {
+	k.t.Helper()
+	s, err := NewClient(k.o).State()
+	if err != nil {
+		k.t.Fatal(err)
+	}
+	return s
+}
+
+func (k *kit) get(host, path string) string {
+	k.t.Helper()
+	req, _ := http.NewRequest("GET", "http://127.0.0.1:"+strconv.Itoa(k.o.Port)+path, nil)
+	req.Host = host
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		k.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	return strings.TrimSpace(string(b))
+}
+
+func (k *kit) run(args ...string) (code int, out, failed string) {
+	var a, b bytes.Buffer
+	code = Run(args, k.o, strings.NewReader(""), &a, &b)
+	return code, a.String(), b.String()
+}
+
+func TestDetect(t *testing.T) {
+	root, main, _ := shop(t)
+	k := serve(t, root)
+	c := launch(t, "http", filepath.Join(main, "web"), "front")
+	k.until("專案出現", 4*time.Second, func() bool { return k.get("shop.localhost", "/a") == "front /a" })
+	s := k.state()
+	if len(s.Projects) != 1 || s.Projects[0].Name != "shop" || s.Projects[0].Copies[0].Branch != "develop" || s.Version != "0.0.0" {
+		t.Errorf("狀態不對：%+v", s)
+	}
+	// 檢查間隔拉長，確定是馬上發現 server 結束，不是等到下一次檢查
+	if err := NewClient(k.o).send("PUT", "settings", map[string]string{"checkEvery": "1m", "rememberAfter": "0s"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	c.kill()
+	k.until("專案停掉", time.Second, func() bool { return strings.Contains(k.get("shop.localhost", "/"), "沒有在跑") })
+}
+
+func TestNotHTTP(t *testing.T) {
+	root, main, _ := shop(t)
+	k := serve(t, root)
+	launch(t, "tcp", filepath.Join(main, "web"), "")
+	launch(t, "http", filepath.Join(main, "api"), "back")
+	k.until("後端出現", 4*time.Second, func() bool { return len(k.state().Projects) == 1 })
+	time.Sleep(300 * time.Millisecond)
+	if servers := k.state().Projects[0].Servers; len(servers) != 1 || servers[0].Path != "api" {
+		t.Errorf("不是網站的 port 不能列出來：%+v", servers)
+	}
+}
+
+func TestControlNeedsToken(t *testing.T) {
+	k := serve(t, t.TempDir())
+	for _, token := range []string{"", "wrong"} {
+		req, _ := http.NewRequest("GET", "http://127.0.0.1:"+strconv.Itoa(k.o.Port)+ControlPath+"state", nil)
+		if token != "" {
+			req.Header.Set(TokenHeader, token)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != http.StatusForbidden {
+			t.Errorf("token 是 %q 時得到 %d", token, res.StatusCode)
+		}
+	}
+}
+
+func TestStop(t *testing.T) {
+	root, main, _ := shop(t)
+	k := serve(t, root)
+	// 一出現就記住，停掉之後才看得到還有沒有列著
+	if err := NewClient(k.o).send("PUT", "settings", map[string]string{"rememberAfter": "0s"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	c := launch(t, "http", filepath.Join(main, "web"), "front")
+	k.until("專案出現", 4*time.Second, func() bool { return len(k.state().Projects) == 1 })
+	var body struct{ Message string }
+	if err := NewClient(k.o).send("POST", "stop", map[string]any{"pid": os.Getpid()}, &body); err == nil {
+		t.Fatal("不在清單上的程式不能停")
+	}
+	if err := NewClient(k.o).send("POST", "stop", map[string]any{"project": k.state().Projects[0].ID, "copy": "main"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(k.state().Projects[0].Copies); n != 0 {
+		t.Errorf("停掉之後還列著 %d 份", n)
+	}
+	if conn, err := net.DialTimeout("tcp", "127.0.0.1:"+strconv.Itoa(c.port), time.Second); err == nil {
+		conn.Close()
+		t.Error("server 還在跑")
+	}
+}
+
+func TestCommand(t *testing.T) {
+	root, main, branch := shop(t)
+	k := serve(t, root)
+	front := launch(t, "http", filepath.Join(main, "web"), "main")
+	launch(t, "http", filepath.Join(main, "api"), "api")
+	k.until("主資料夾出現", 4*time.Second, func() bool {
+		return k.get("api.shop.localhost", "/") == "api /" && k.get("shop.localhost", "/") == "main /"
+	})
+	launch(t, "http", filepath.Join(branch, "web"), "branch")
+	k.until("分支出現", 4*time.Second, func() bool { return k.get("shop-fix-cart.localhost", "/") == "branch /" })
+
+	code, out, _ := k.run("server")
+	for _, want := range []string{"shop", "● 主資料夾", "○ fix-cart", "develop", "fix/cart", "前端 " + strconv.Itoa(front.port) + "、後端 ", "https://shop.localhost", "https://shop-fix-cart.localhost"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("沒有印出 %q：\n%s", want, out)
+		}
+	}
+	if code != 0 {
+		t.Errorf("結束代碼是 %d", code)
+	}
+	if code, out, failed := k.run("server", "use", "shop", "fix-cart"); code != 0 || !strings.Contains(out, "現在用 fix-cart。") {
+		t.Errorf("切換沒有成功：%d %s %s", code, out, failed)
+	}
+	if got := k.get("shop.localhost", "/"); got != "branch /" {
+		t.Errorf("切換之後接到 %q", got)
+	}
+	if code, _, _ := k.run("server", "use", "shop"); code != 0 || k.get("shop.localhost", "/") != "main /" {
+		t.Error("不寫分支要換回主資料夾")
+	}
+	for want, args := range map[string][]string{
+		"主資料夾、fix-cart": {"server", "use", "shop", "nope"},
+		"目前有：shop":      {"server", "use", "nope"},
+		"用法：":           {"server", "nope"},
+		"redirect":      {"server", "edit", "shop", "nope=1"},
+		"port 要在":       {"server", "edit", "shop", "port=0"},
+	} {
+		if code, _, failed := k.run(args...); code == 0 || !strings.Contains(failed, want) {
+			t.Errorf("%v 要說明 %q，得到 %d %q", args, want, code, failed)
+		}
+	}
+	port := strconv.Itoa(freePort(t))
+	if code, _, failed := k.run("server", "edit", "shop", "name=store", "redirect=on", "api.name=backend", "api.port="+port); code != 0 {
+		t.Fatalf("改不了設定：%s", failed)
+	}
+	p := k.state().Projects[0]
+	if p.Name != "store" || !p.Redirect || k.get("backend.store.localhost", "/") != "api /" {
+		t.Errorf("設定沒有改到：%+v", p.Project)
+	}
+	if _, out, _ := k.run("server", "edit", "store"); !strings.Contains(out, "backend.port") || !strings.Contains(out, port) {
+		t.Errorf("不寫參數要列出目前的值：\n%s", out)
+	}
+	if code, _, failed := k.run("server", "stop", "store", "fix-cart"); code == 0 || !strings.Contains(failed, "沒有停掉") {
+		t.Errorf("沒有回答 y 就不能停：%d %s", code, failed)
+	}
+	if code, _, failed := k.run("server", "stop", "store", "fix-cart", "--yes"); code != 0 {
+		t.Errorf("停不掉：%s", failed)
+	}
+	if n := len(k.state().Projects[0].Copies); n != 1 {
+		t.Errorf("還有 %d 份在跑，要剩 1 份", n)
+	}
+	if code, _, failed := k.run("server", "rm", "store"); code == 0 || !strings.Contains(failed, "還在跑") {
+		t.Errorf("還在跑的移除了也會馬上出現，要說明：%d %s", code, failed)
+	}
+	k.run("server", "stop", "store", "--yes")
+	if code, _, failed := k.run("server", "rm", "store"); code != 0 || len(k.state().Projects) != 0 {
+		t.Errorf("沒有移除：%d %s", code, failed)
+	}
+}
+
+func TestCommandWhenNotRunning(t *testing.T) {
+	k := &kit{t, Options{Dir: t.TempDir(), Port: freePort(t)}}
+	if code, _, failed := k.run("server"); code == 0 || !strings.Contains(failed, "devdomain up") {
+		t.Errorf("要說明怎麼開起來：%d %q", code, failed)
+	}
+}
+
+func TestShownCommand(t *testing.T) {
+	for command, want := range map[string]string{
+		`"C:\Program Files\dotnet\dotnet.exe" Shop.dll --urls http://127.0.0.1:5000`: "dotnet Shop.dll --urls http://127.0.0.1:5000",
+		"/usr/bin/dotnet Shop.dll --Db:Password=abc --port 1":                        "dotnet Shop.dll --Db:Password=*** --port 1",
+		"dotnet x.dll --api-key abc":                                                 "dotnet x.dll --api-key ***",
+		"dotnet":                                                                     "dotnet",
+	} {
+		if got := shown(scan.Process{Name: "dotnet", Command: command}); got != want {
+			t.Errorf("得到 %q，要的是 %q", got, want)
+		}
+	}
+}
+
+func TestStartInBackground(t *testing.T) {
+	dir, port := t.TempDir(), freePort(t)
+	options := func(httpsPort int, uiPort string) Options {
+		t.Setenv("DEVDOMAIN_HOST_DIR", dir)
+		t.Setenv("DEVDOMAIN_HOST_ONLY", dir)
+		t.Setenv("DEVDOMAIN_HOST_PORT", strconv.Itoa(port))
+		t.Setenv("DEVDOMAIN_HTTPS_PORT", strconv.Itoa(httpsPort))
+		t.Setenv("DEVDOMAIN_UI_PORT", uiPort)
+		o, err := OptionsFromEnv("0.0.0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}
+	o := options(443, "8900")
+	t.Cleanup(func() {
+		if err := Stop(o); err != nil {
+			t.Error(err)
+		}
+	})
+	started := func() int64 {
+		t.Helper()
+		s, err := NewClient(o).State()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.Started
+	}
+	if err := Start(o); err != nil {
+		t.Fatal(err)
+	}
+	first := started()
+	if err := Start(o); err != nil || started() != first {
+		t.Errorf("已經在跑就不用再開一次：%v", err)
+	}
+	if err := Start(options(8443, "8900")); err != nil || started() == first {
+		t.Errorf("換了 port 要重開才會生效：%v", err)
+	}
+	second := started()
+	if err := Start(options(8443, "")); err != nil || started() == second { // 換成 cmd 版，沒有管理畫面
+		t.Errorf("管理畫面不一樣也要重開，不然小圖示會打開舊的：%v", err)
+	}
+	for _, wait := range []time.Duration{0, 1200 * time.Millisecond} { // 馬上就要有，舊的收尾比較慢也不能刪到新的
+		time.Sleep(wait)
+		if _, err := os.Stat(o.infoFile()); err != nil {
+			t.Errorf("記著開在哪個 port 的檔案不見了，之後會找不到它：%v", err)
+		}
+	}
+	port = freePort(t)
+	o = options(8443, "")
+	if err := Start(o); err != nil || NewClient(o).base != "http://127.0.0.1:"+strconv.Itoa(port)+ControlPath {
+		t.Errorf("自己的 port 換了也要重開：%v %s", err, NewClient(o).base)
+	}
+}
+
+func TestOneAtATime(t *testing.T) {
+	k := serve(t, t.TempDir())
+	if err := Serve(t.Context(), k.o); err == nil {
+		t.Error("同一個 port 開了兩次")
+	}
+	if b, err := os.ReadFile(filepath.Join(k.o.Dir, "token")); err != nil || len(strings.TrimSpace(string(b))) < 20 {
+		t.Errorf("token 太短或不見了：%q %v", b, err)
+	}
+	if b, err := json.Marshal(k.state()); err != nil || strings.Contains(string(b), "null") {
+		t.Errorf("空的清單要是 []，網頁才不用另外處理：%s", b)
+	}
+}

@@ -1,0 +1,56 @@
+// devdomain-host 在使用者的電腦上跑，認出開發 server，讓網域自動接上。
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"devdomain/internal/host"
+	"devdomain/internal/host/runner"
+)
+
+// version 在打包時填入。
+var version = "dev"
+
+func main() {
+	if len(os.Args) > 1 && os.Args[1] == "hold" { // 包在每個 server 外面的那一層
+		os.Exit(runner.Hold(os.Args[2:]))
+	}
+	o, err := host.OptionsFromEnv(version)
+	if err != nil {
+		fail(err)
+	}
+	action := ""
+	if len(os.Args) > 1 {
+		action = os.Args[1]
+	}
+	switch action {
+	case "serve":
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		defer stop()
+		err = host.Serve(ctx, o)
+	case "start":
+		err = host.Start(o)
+	case "stop":
+		err = host.Stop(o)
+	case "version":
+		fmt.Println(version)
+	case "run":
+		os.Exit(host.RunHere(os.Args[2:], o, os.Stderr))
+	case "help":
+		fmt.Println(host.Usage)
+	default:
+		os.Exit(host.Run(os.Args[1:], o, os.Stdin, os.Stdout, os.Stderr))
+	}
+	if err != nil {
+		fail(err)
+	}
+}
+
+func fail(err error) {
+	fmt.Fprintln(os.Stderr, err)
+	os.Exit(1)
+}

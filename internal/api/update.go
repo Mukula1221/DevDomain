@@ -1,0 +1,155 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"sync"
+	"time"
+
+	"devdomain/internal/reply"
+)
+
+// 更新的步驟。
+const (
+	stepDownload = "downloading"
+	stepSwitch   = "switching"
+	stepDone     = "done"
+	stepFailed   = "failed"
+)
+
+type updateState struct {
+	Version string `json:"version"`
+	Step    string `json:"step"`
+	Done    int64  `json:"done"`
+	Total   int64  `json:"total"`
+	Error   string `json:"error"`
+}
+
+// updateJob 記錄正在進行的更新。下載要一段時間，所以放背景做，畫面自己來問進度。
+type updateJob struct {
+	mu    sync.Mutex
+	state *updateState
+}
+
+func (j *updateJob) get() *updateState {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.state == nil {
+		return nil
+	}
+	copied := *j.state
+	return &copied
+}
+
+func (st *updateState) running() bool {
+	return st != nil && (st.Step == stepDownload || st.Step == stepSwitch)
+}
+
+// start 開始一次更新。已經有一個在跑時回傳 false，連點兩下才不會跑兩次。
+func (j *updateJob) start(version string) bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.state.running() {
+		return false
+	}
+	j.state = &updateState{Version: version, Step: stepDownload}
+	return true
+}
+
+func (j *updateJob) set(edit func(*updateState)) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	edit(j.state)
+}
+
+func (j *updateJob) clear() {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if !j.state.running() {
+		j.state = nil
+	}
+}
+
+func (s *Server) updateAction(w http.ResponseWriter, r *http.Request) error {
+	switch r.PathValue("action") {
+	case "check":
+		status, err := s.Engine.Versions.Check(r.Context())
+		if err != nil {
+			return reply.Because(http.StatusBadGateway, err.Error())
+		}
+		reply.JSON(w, http.StatusOK, status)
+		return nil
+	case "skip":
+		var b struct{ Version string }
+		if err := reply.Read(r, &b); err != nil {
+			return err
+		}
+		if err := s.Engine.Versions.Skip(b.Version); err != nil {
+			return err
+		}
+		return ok(w)
+	case "apply":
+		var b struct{ Version string }
+		if err := reply.Read(r, &b); err != nil {
+			return err
+		}
+		return s.startUpdate(w, b.Version)
+	default:
+		return reply.Because(http.StatusNotFound, "沒有這個動作")
+	}
+}
+
+func (s *Server) startUpdate(w http.ResponseWriter, version string) error {
+	status := s.Engine.Versions.Status()
+	if version != status.Latest && version != status.Previous {
+		return reply.Because(http.StatusBadRequest, "只能換成最新版或上一版")
+	}
+	if !s.update.start(version) {
+		return reply.Because(http.StatusConflict, "正在更新，請等這次做完")
+	}
+	s.Supervisor.ClearNotice()
+	go func() {
+		// 使用者關掉分頁也要把更新做完，所以不跟著請求結束。
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+		defer cancel()
+		err := s.runUpdate(ctx, version)
+		s.update.set(func(st *updateState) {
+			st.Step = stepDone
+			if err != nil {
+				st.Step, st.Error = stepFailed, err.Error()
+			}
+		})
+	}()
+	reply.JSON(w, http.StatusAccepted, s.update.get())
+	return nil
+}
+
+func (s *Server) runUpdate(ctx context.Context, version string) error {
+	before := s.Supervisor.Starts()
+	err := s.Engine.Update(ctx, version, func(done, total int64) {
+		s.update.set(func(st *updateState) {
+			st.Done, st.Total = done, total
+			if total > 0 && done >= total {
+				st.Step = stepSwitch
+			}
+		})
+	})
+	if err != nil {
+		return err
+	}
+	s.update.set(func(st *updateState) { st.Step = stepSwitch })
+	wait, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	if err := s.Supervisor.WaitStarted(wait, before); err != nil {
+		return err
+	}
+	if _, now := s.Engine.Versions.Active(); now != version {
+		if notice := s.Supervisor.Status().Notice; notice != "" {
+			s.Supervisor.ClearNotice() // 同一件事只在更新結果說一次
+			return fmt.Errorf("%s", notice)
+		}
+		return fmt.Errorf("Caddy %s 起不來，已經換回 %s", version, now)
+	}
+	return nil
+}
