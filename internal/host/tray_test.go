@@ -263,6 +263,29 @@ func TestTrayStartNeedsPackages(t *testing.T) {
 	}
 }
 
+func TestTrayPrimary(t *testing.T) {
+	c, _, opened := onPaper(t, serve(t, t.TempDir()))
+	page, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer page.Close()
+	c.o.UIPort = page.Addr().(*net.TCPAddr).Port
+	c.primary()()
+	if want := "http://localhost:" + strconv.Itoa(c.o.UIPort); len(*opened) != 1 || (*opened)[0] != want {
+		t.Errorf("要打開 %s，得到 %v", want, *opened)
+	}
+	c.closing.Store(true)
+	if c.primary() != nil {
+		t.Error("正在關掉時要跳清單，才看得到說明")
+	}
+	c.closing.Store(false)
+	c.o.UIPort = 0
+	if c.primary() != nil {
+		t.Error("cmd 版沒有網頁可以打開，要跳清單")
+	}
+}
+
 func TestTrayOpen(t *testing.T) {
 	k := serve(t, t.TempDir())
 	c, p, opened := onPaper(t, k)

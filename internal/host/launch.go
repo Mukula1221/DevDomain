@@ -14,6 +14,7 @@ import (
 	"devdomain/internal/host/registry"
 	"devdomain/internal/host/runner"
 	"devdomain/internal/host/scan"
+	"devdomain/internal/host/sdk"
 	"devdomain/internal/host/view"
 	"devdomain/internal/reply"
 )
@@ -84,8 +85,32 @@ func (a *agent) freePort() (int, error) {
 	return findPort(func(port int) bool { return given[port] || a.registry.Usual(port) })
 }
 
+// ready 是啟動之前先查好的事。problem 是不能啟動的原因。
+type ready struct {
+	sdk.Ready
+	problem string
+}
+
+func (a *agent) prepare(s registry.Start) (out ready) {
+	if out.problem = project.NotInstalled(s.Folder, s.Root, s.Command); out.problem != "" {
+		return out
+	}
+	base, err := runner.Environment()
+	if err == nil {
+		out.Ready, err = sdk.Prepare(a.ctx, base, sdk.Launch{Folder: s.Folder, Root: s.Root, Command: s.Command, Env: s.Env})
+	}
+	if err != nil {
+		out.problem = err.Error()
+	}
+	return out
+}
+
 // launch 啟動這幾個 server。開不起來的會列在失敗裡，回傳有沒有任何一個開起來。
 func (a *agent) launch(list []registry.Start, by string) (any bool) {
+	picked := make([]ready, len(list))
+	for i, s := range list { // 要執行好幾個工具來問版本，不能佔著鎖
+		picked[i] = a.prepare(s)
+	}
 	a.round.Lock() // 還沒記下是誰開的之前，不能去檢查
 	defer a.round.Unlock()
 	wait, runs, size := a.registry.Limits()
@@ -93,9 +118,12 @@ func (a *agent) launch(list []registry.Start, by string) (any bool) {
 	if by != "" {
 		note = "（" + registry.Before(by) + "啟動的）"
 	}
-	for _, s := range list {
+	for i, s := range list {
 		spec := runner.Spec{Project: s.Project, Copy: s.Copy, Server: s.Server, Folder: s.Folder, Log: filepath.Join(a.o.path("logs"), s.Log), Note: note}
-		if message := project.NotInstalled(s.Folder, s.Root, s.Command); message != "" {
+		if using := picked[i].Using; using != "" {
+			spec.Note = "（用 " + using + "）" + note
+		}
+		if message := picked[i].problem; message != "" {
 			a.runner.Fail(spec, message)
 			continue
 		}
@@ -104,8 +132,8 @@ func (a *agent) launch(list []registry.Start, by string) (any bool) {
 			a.runner.Fail(spec, err.Error())
 			continue
 		}
-		ready := project.Prepare(s.Folder, s.Command, port, s.Usual)
-		spec.Command, spec.Env, spec.Port = ready.Command, ready.Env, port
+		line := project.Prepare(s.Folder, s.Command, port, s.Usual)
+		spec.Command, spec.Env, spec.Port = line.Command, append(line.Env, picked[i].Env...), port
 		job, err := a.runner.Start(spec, runner.Limits{Wait: wait, Runs: runs, Size: size})
 		if err != nil {
 			a.runner.Fail(spec, err.Error())

@@ -250,6 +250,31 @@ func TestLaunchNeedsPackages(t *testing.T) {
 	}
 }
 
+// 專案要的版本這台電腦沒有時，直接說缺什麼。
+func TestLaunchNeedsVersion(t *testing.T) {
+	k, main, _ := remembered(t)
+	if err := os.WriteFile(filepath.Join(main, "api", ".nvmrc"), []byte("1.2.3"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	k.edit(func(p *registry.Project) { p.Servers[1].Command = "node server.mjs" })
+	p := k.shop()
+	k.send("POST", "start", map[string]any{"project": p.ID, "copy": "main"})
+	k.until("另一個照樣開起來", 10*time.Second, func() bool { return k.states() == "main/web=running*" })
+	if f := k.shop().Failures; len(f) != 1 || f[0].Path != "api" || f[0].Log || !strings.Contains(f[0].Lines[0], "要 Node 1.2.3（.nvmrc）") {
+		t.Errorf("要說明缺什麼：%+v", f)
+	}
+}
+
+func TestLaunchWithVariables(t *testing.T) {
+	k, _, _ := remembered(t)
+	k.edit(func(p *registry.Project) {
+		p.Servers[0].Command = strings.Replace(self("web"), "HOST_LABEL=web", "HOST_LABEL="+map[bool]string{true: "%SHOP_NAME%", false: "$SHOP_NAME"}[runtime.GOOS == "windows"], 1)
+		p.Servers[0].Env = "SHOP_NAME=mine"
+	})
+	k.send("POST", "start", map[string]any{"project": k.shop().ID, "servers": []string{"web"}})
+	k.until("用到自己填的環境變數", 10*time.Second, func() bool { return k.get("shop.localhost", "/") == "mine /" })
+}
+
 func TestQuitStopsServers(t *testing.T) {
 	k, main, _ := remembered(t)
 	own := launch(t, "http", filepath.Join(main, "api"), "studio")

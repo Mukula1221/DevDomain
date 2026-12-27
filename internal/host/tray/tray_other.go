@@ -7,7 +7,7 @@ import "errors"
 // Tray 在 macOS 和 Linux 上什麼都不做。
 type Tray struct{}
 
-func New(string, func() []Item) *Tray { return &Tray{} }
+func New(string, func() []Item, func() func()) *Tray { return &Tray{} }
 
 func (t *Tray) Show() error { return nil }
 

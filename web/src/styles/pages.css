@@ -660,6 +660,9 @@ main > .versions {
 .group-title {
   margin: 48px 0 14px;
 }
+.group-title:first-of-type {
+  margin-top: 28px;
+}
 .names .text-btn {
   margin-left: 8px;
   font-size: inherit;

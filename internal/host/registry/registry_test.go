@@ -472,6 +472,7 @@ func TestSaveRejects(t *testing.T) {
 		"name  ":           func(p *Project) { p.Name = "devdomain" },
 		"servers[0].port":  func(p *Project) { p.Servers[0].Port = 70000 },
 		"servers[1].label": func(p *Project) { p.Servers[1].Label = "" },
+		"servers[0].env":   func(p *Project) { p.Servers[0].Env = "JAVA_HOME" },
 	} {
 		err := edit(t, r, "shop", change)
 		var problems config.Problems

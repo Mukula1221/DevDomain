@@ -14,9 +14,9 @@ var (
 	destroyBlock = userenv.NewProc("DestroyEnvironmentBlock")
 )
 
-// environment 跟從檔案總管打開程式一樣，不沿用執行 devdomain up 的終端機。
+// Environment 是啟動 server 時原本的環境變數，跟從檔案總管打開程式一樣。不沿用執行 devdomain up 的終端機。
 // 從編輯器或 AI 工具的終端機執行時，會多帶幾十個變數，裡面可能有 token。
-func environment() ([]string, error) {
+func Environment() ([]string, error) {
 	process, err := syscall.GetCurrentProcess()
 	if err != nil {
 		return nil, err

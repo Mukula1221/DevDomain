@@ -25,7 +25,7 @@ type Spec struct {
 	Env                   []string // 另外加的環境變數
 	Port                  int      // 給它用的 port
 	Log                   string   // log 放在哪個資料夾
-	Note                  string   // 加在 log 第一行後面，例如是誰啟動的
+	Note                  string   // 加在 log 第一行後面，例如用了哪個版本、是誰啟動的
 }
 
 func (s Spec) same(x Spec) bool {
@@ -90,7 +90,7 @@ func (r *Runner) Start(s Spec, l Limits) (Job, error) {
 	if info, err := os.Stat(s.Folder); err != nil || !info.IsDir() {
 		return Job{}, fmt.Errorf("找不到資料夾 %s", s.Folder)
 	}
-	env, err := environment()
+	env, err := Environment()
 	if err != nil {
 		return Job{}, err
 	}

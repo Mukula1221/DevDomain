@@ -198,7 +198,7 @@ export function LogsPage() {
           onChange={setView}
         />
         {view === 'requests' && (
-          <Select aria-label="網域" value={siteId} options={[['', '全部網域'], ...projects.map((p) => [projectSite(p.id), `${p.name}.localhost`] as const), ...sites.map((s) => [s.id, s.name || s.domains[0]!] as const)]} onChange={setSiteId} />
+          <Select aria-label="網域" value={siteId} options={[['', '全部網域'], ...sites.map((s) => [s.id, s.name || s.domains[0]!] as const), ...projects.map((p) => [projectSite(p.id), `${p.name}.localhost`] as const)]} onChange={setSiteId} />
         )}
         {view === 'server' && (
           <ServerLogPicker

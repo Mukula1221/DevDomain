@@ -1,7 +1,10 @@
 package registry
 
 import (
+	"errors"
+	"io/fs"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"slices"
 	"time"
@@ -28,6 +31,7 @@ type ProjectState struct {
 	// Guesses 是自動判斷的啟動指令，用 server 的 path 找
 	Guesses map[string]string `json:"guesses"`
 	Missing []string          `json:"missing"` // 按「啟動」會開起來的 server
+	Gone    bool              `json:"gone"`    // 專案的資料夾不見了，可能刪掉、移走，或外接硬碟沒有插
 }
 
 // Folder 是專案的主資料夾或某個 worktree。
@@ -102,6 +106,7 @@ func titleOf(copy string) string {
 type onDisk struct {
 	folders []Folder
 	guesses map[string]string
+	gone    bool
 }
 
 // lookAgain 是隔多久才重讀專案的資料夾。一個專案要讀好幾個檔案，畫面幾秒就問一次，但是分支和啟動指令很少變。
@@ -127,8 +132,11 @@ func (r *Registry) look() map[string]onDisk {
 			out[p.ID] = d
 			continue
 		}
-		d := onDisk{[]Folder{}, map[string]string{}}
+		d := onDisk{folders: []Folder{}, guesses: map[string]string{}}
 		copies := project.Copies(p.Folder)
+		if _, err := os.Stat(p.Folder); len(copies) == 0 && errors.Is(err, fs.ErrNotExist) { // 只有 worktree 的專案，本來就沒有主資料夾
+			d.gone = true
+		}
 		for _, c := range copies {
 			d.folders = append(d.folders, Folder{keyOf(c.Copy), titleOf(c.Copy), c.Branch})
 		}
@@ -170,9 +178,9 @@ func (r *Registry) State() State {
 		}
 		d := disk[p.ID]
 		if d.guesses == nil { // 剛剛才出現的專案，下次就會有
-			d = onDisk{[]Folder{}, map[string]string{}}
+			d = onDisk{folders: []Folder{}, guesses: map[string]string{}}
 		}
-		state := ProjectState{Project: p, Picked: chosen, Now: keyOf(copy), Copies: r.copies(p, held, d.folders), Conflicts: r.conflicts(p), Failures: r.failures(p), Folders: d.folders, Guesses: d.guesses}
+		state := ProjectState{Project: p, Picked: chosen, Now: keyOf(copy), Copies: r.copies(p, held, d.folders), Conflicts: r.conflicts(p), Failures: r.failures(p), Folders: d.folders, Guesses: d.guesses, Gone: d.gone}
 		if base := filepath.Base(p.Folder); project.Slug(base) != p.Name {
 			state.Title = base
 		}

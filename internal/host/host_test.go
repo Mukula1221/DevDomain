@@ -269,6 +269,40 @@ func TestNewPortIsLeftAlone(t *testing.T) {
 	}
 }
 
+// 測試常常會開假的主機，不是網站。已經在清單上的、用 devdomain run 開的照舊。
+func TestTestServersAreIgnored(t *testing.T) {
+	root, main, _ := shop(t)
+	folder := filepath.Join(main, "tests", "Fake")
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(folder, "Fake.csproj"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	k := serve(t, root)
+	k.send("PUT", "settings", map[string]string{"rememberAfter": "0s", "checkEvery": "200ms", "askAfter": "0s"})
+	fake := launch(t, "once", folder, "")
+	launch(t, "http", filepath.Join(main, "web"), "front")
+	k.until("前端出現", 5*time.Second, func() bool { return len(k.state().Projects) == 1 })
+	time.Sleep(500 * time.Millisecond)
+	if servers := k.shop().Servers; len(servers) != 1 || servers[0].Path != "web" {
+		t.Errorf("測試程式不能列出來：%+v", servers)
+	}
+	conn, err := net.DialTimeout("tcp", "127.0.0.1:"+strconv.Itoa(fake.port), time.Second)
+	if err != nil {
+		t.Fatalf("連都不能去連，唯一一次連線被用掉了：%v", err)
+	}
+	conn.Close()
+
+	given := launch(t, "http", folder, "fake")
+	k.send("POST", "attach", map[string]any{"pid": given.pid, "port": given.port, "folder": folder})
+	k.until("自己指定的要接上", 5*time.Second, func() bool { return len(k.shop().Servers) == 2 })
+	given.kill()
+	k.until("停掉", 5*time.Second, func() bool { return !strings.Contains(k.states(), "Fake") })
+	launch(t, "http", folder, "fake")
+	k.until("已經在清單上的照舊", 5*time.Second, func() bool { return strings.Contains(k.states(), "main/tests/Fake=running") })
+}
+
 func TestNewPortAppearsOnceItStays(t *testing.T) {
 	root, main, _ := shop(t)
 	k := serve(t, root)
@@ -377,6 +411,12 @@ func TestCommand(t *testing.T) {
 	}
 	if _, out, _ := k.run("server", "edit", "store"); !strings.Contains(out, "backend.port") || !strings.Contains(out, port) {
 		t.Errorf("不寫參數要列出目前的值：\n%s", out)
+	}
+	if code, _, failed := k.run("server", "edit", "store", "backend.env=A=1", "backend.env=B=x=y", "backend.env=A="); code != 0 || k.state().Projects[0].Servers[1].Env != "B=x=y" {
+		t.Errorf("環境變數一次改一個：%d %s %+v", code, failed, k.state().Projects[0].Servers[1])
+	}
+	if code, _, failed := k.run("server", "edit", "store", "env=JAVA_HOME"); code == 0 || !strings.Contains(failed, "env=名稱=內容") {
+		t.Errorf("寫錯要說明怎麼寫：%d %s", code, failed)
 	}
 	if code, _, failed := k.run("server", "stop", "store", "fix-cart"); code == 0 || !strings.Contains(failed, "沒有停掉") {
 		t.Errorf("沒有回答 y 就不能停：%d %s", code, failed)

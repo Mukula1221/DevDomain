@@ -41,7 +41,7 @@ podman machine start
 
 ## 右下角的小圖示
 
-在 Windows 上，`.\devdomain up` 之後圖示會出現在時鐘旁邊。點一下會跳出清單：
+在 Windows 上，`.\devdomain up` 之後圖示會出現在時鐘旁邊。左鍵打開管理畫面，右鍵跳出清單：
 
 | 項目 | 點下去 |
 |---|---|
@@ -76,6 +76,10 @@ macOS 和 Linux 沒有圖示，管理畫面的網址 <https://devdomain.localhos
 
 **剛開好的 server 要等 3 秒左右才會出現。** DevDomain 要連過去才知道是不是網站，太早連會干擾只接一次連線的程式，例如測試。開在平常的 port，或從 DevDomain 啟動的不用等。
 
+**看過的專案會一直留在清單上。** 跑超過 10 秒就會記住，停掉、重開機、更新 DevDomain 都還在。不要的話，在「更多操作」按「從清單移除」，之後又開了 server 會重新出現。專案資料夾刪掉或移走時，會顯示「找不到資料夾」，旁邊有「移除」。
+
+**跑測試時開的 server 不會列出來**，例如放在 `test`、`tests` 資料夾裡的，或用到 xUnit、NUnit、MSTest 的專案。真的要列出來的話，用 `devdomain run` 開一次。
+
 **專案名稱旁邊有無線網路的圖示**，代表開發 server 開在所有位址，同一個網路的人也連得到。啟動時加上 `--host 127.0.0.1`（Next.js 是 `-H 127.0.0.1`），就只有這台電腦能連，網域照樣能用。
 
 **自動轉到 https。** 在「編輯」裡打開之後，用瀏覽器打開 `http://localhost:3000` 會自動轉到 `https://shop.localhost`。專案要登入的話，先在登入服務登記 https 的網址。
@@ -95,6 +99,15 @@ macOS 和 Linux 沒有圖示，管理畫面的網址 <https://devdomain.localhos
 - **啟動分支，或只開其中一個**：打開「更多操作」，按「選擇要啟動的」。兩個分支可以同時開，DevDomain 會給每個 server 一個空的 port。
 - **看 log**：在「連線記錄」頁的「server log」。自己開的 server，log 在它自己的視窗裡。
 - **啟動指令**：自動判斷，`package.json` 用 `npm run dev`，ASP.NET Core 用 `dotnet run`。其他的在「編輯」填，用 `{port}` 代表 port，例如 `python app.py --port {port}`。
+- **SDK 和 Node 的版本**：照專案寫的自動挑，只影響這一次啟動，不會改專案的檔案。用了哪個版本寫在 server log 的第一行。
+
+  | 專案 | 看哪個檔案 | 從哪裡挑 |
+  |---|---|---|
+  | .NET | `global.json` | 這台電腦上每一套 dotnet，包含裝在使用者資料夾裡的 |
+  | Node | `.nvmrc`、`.node-version`、`package.json` 的 `volta` | nvm、fnm、volta 裝好的 |
+  | Python | `.venv`、`venv` | 專案自己的虛擬環境 |
+
+- **環境變數**：在「編輯」填，一行一個，例如 `JAVA_HOME=C:\jdk-21`。Java、PHP、Ruby 可以這樣指定版本。要加資料夾到 PATH 的話，寫 `PATH=C:\jdk-21\bin;%PATH%`，自己填了 PATH 就不會再自動挑版本。會用文字檔存在這台電腦，不要放密碼。
 - **後端固定用 Visual Studio 開**：在「編輯」把後端的「啟動專案時一起啟動」關掉。
 - **常常要一起開的專案**：在「編輯」勾選「一起啟動的專案」，按一次「啟動」就全部開好。
 - 關掉 DevDomain 時，從這裡啟動的 server 會一起停。
@@ -266,6 +279,8 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 **切換分支時說 port 被佔住。** 後端只開在 `127.0.0.1` 時，DevDomain 接不過來，要先停掉佔住的那一份。畫面上有「停掉」可以按。
 
 **按「啟動」說還沒安裝套件。** 新的 worktree 沒有 `node_modules`，照說明在那個資料夾執行一次，再按「再試一次」。
+
+**按「啟動」說這個專案要某個版本。** 這台電腦沒有專案要的 SDK 或 Node。照說明裝好，再按「再試一次」。想用現在的版本試試看的話，用 `devdomain run` 開，或把 `.nvmrc`、`global.json` 改成你有的版本。
 
 **從 DevDomain 啟動之後，Visual Studio 說 port 被佔用。** 平常的 port 已經由 DevDomain 拿著。先在畫面上按「停止」，再從 Visual Studio 開。
 

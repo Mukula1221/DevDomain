@@ -75,6 +75,7 @@ var (
 	setWindowPos      = user32.NewProc("SetWindowPos")
 	messageBox        = user32.NewProc("MessageBoxW")
 	systemParameters  = user32.NewProc("SystemParametersInfoW")
+	doubleClickTime   = user32.NewProc("GetDoubleClickTime")
 	setThreadDPI      = user32.NewProc("SetThreadDpiAwarenessContext")
 	dpiOfWindow       = user32.NewProc("GetDpiForWindow")
 	metricsForDPI     = user32.NewProc("GetSystemMetricsForDpi")
@@ -143,13 +144,15 @@ type notice struct {
 type Tray struct {
 	tip     string
 	items   func() []Item
+	primary func() func()
 	window  uintptr
 	small   uintptr // 工作列上的圖示
 	large   uintptr // 通知裡的圖示
 	restart uint32  // 工作列重新建立時收到的訊息
 	retries int
-	open    bool // 清單開著
-	showing bool // 有通知還在畫面上
+	open    bool      // 清單開著
+	did     time.Time // 上次做 primary 的時間
+	showing bool      // 有通知還在畫面上
 	shown   time.Time
 	last    notice
 	done    chan struct{}
@@ -170,9 +173,10 @@ var procedure = sync.OnceValue(func() uintptr {
 	})
 })
 
-// New 準備一個圖示，要 Show 才會出現。items 在點下去的時候才呼叫，看到的才是當時的狀態。
-func New(tip string, items func() []Item) *Tray {
-	return &Tray{tip: tip, items: items, done: make(chan struct{})}
+// New 準備一個圖示，要 Show 才會出現。右鍵跳出 items，左鍵做 primary 回傳的事，回傳 nil 就一樣跳清單。
+// 兩個都在點下去的時候才呼叫，看到的才是當時的狀態。
+func New(tip string, items func() []Item, primary func() func()) *Tray {
+	return &Tray{tip: tip, items: items, primary: primary, done: make(chan struct{})}
 }
 
 // Show 把圖示放到右下角。工作列還沒準備好時會回傳錯誤，之後會自己再試。
@@ -295,7 +299,14 @@ func (t *Tray) handle(message uint32, wParam, lParam uintptr) bool {
 	switch message {
 	case fromIcon:
 		switch lParam & 0xffff {
-		case ninSelect, ninKeySelect, wmContextMenu:
+		case ninSelect, ninKeySelect:
+			if do := t.primary(); do == nil {
+				t.popUp(int32(int16(wParam)), int32(int16(wParam>>16)))
+			} else if time.Since(t.did) > again() { // 連點兩下，或按 Enter 時，會連續收到兩次
+				t.did = time.Now()
+				go do()
+			}
+		case wmContextMenu:
 			t.popUp(int32(int16(wParam)), int32(int16(wParam>>16)))
 		case ninNoticeClick:
 			click := t.last.click
@@ -329,6 +340,12 @@ func (t *Tray) handle(message uint32, wParam, lParam uintptr) bool {
 		return false
 	}
 	return true
+}
+
+// again 是連點兩下最久隔多久，使用者可以在 Windows 的滑鼠設定改。
+func again() time.Duration {
+	ms, _, _ := doubleClickTime.Call()
+	return time.Duration(ms) * time.Millisecond
 }
 
 func (t *Tray) popUp(x, y int32) {

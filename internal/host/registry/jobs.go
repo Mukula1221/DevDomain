@@ -60,6 +60,7 @@ type Start struct {
 	Title   string
 	Folder  string // server 的資料夾
 	Command string
+	Env     string // 使用者自己填的環境變數
 	Usual   int    // 平常的 port
 	Log     string // log 放在哪裡，相對於放 log 的資料夾
 }
@@ -113,7 +114,7 @@ func (r *Registry) Plan(id, copy string, servers []string) ([]Start, error) {
 	var skipped error
 	for _, s := range wanted {
 		folder := filepath.Join(root, filepath.FromSlash(s.Path))
-		start := Start{Place: copies[i], Project: id, Title: p.ServerTitle(s), Folder: folder, Command: s.Command, Usual: s.Port, Log: logFolder(p, s.Path)}
+		start := Start{Place: copies[i], Project: id, Title: p.ServerTitle(s), Folder: folder, Command: s.Command, Env: s.Env, Usual: s.Port, Log: logFolder(p, s.Path)}
 		start.Server = s.Path
 		if info, err := os.Stat(folder); err != nil || !info.IsDir() {
 			skipped = errors.Join(skipped, fmt.Errorf("%s 裡沒有 %s 這個資料夾", root, s.Path))

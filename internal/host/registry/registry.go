@@ -25,6 +25,7 @@ import (
 	"devdomain/internal/fsutil"
 	"devdomain/internal/host/project"
 	"devdomain/internal/host/scan"
+	"devdomain/internal/host/sdk"
 )
 
 const (
@@ -46,6 +47,7 @@ type Server struct {
 	Sure  bool   `json:"sure"` // port 是檔案裡寫的或使用者填的，不是猜的
 
 	Command string `json:"command"` // 啟動指令，空白代表自動判斷
+	Env     string `json:"env"`     // 啟動時另外加的環境變數，一行一個
 	Skip    bool   `json:"skip"`    // 啟動專案時不要一起啟動，例如後端都用 Visual Studio 開
 
 	Remote  string `json:"remote"`  // 別台主機的網址
@@ -272,6 +274,14 @@ func (r *Registry) lookForFronts(running []Running) map[string]bool {
 // common 是開發工具預設用的 port。
 var common = map[int]bool{1234: true, 3000: true, 4000: true, 4200: true, 4321: true, 5000: true, 5173: true, 6006: true, 8000: true, 8080: true, 8081: true, 8888: true, 9000: true}
 
+// Lists 看這個 server 是不是已經在清單上。
+func (r *Registry) Lists(at project.Place) bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	i := r.index(idOf(at.Main))
+	return i >= 0 && r.data.Projects[i].server(at.Server) >= 0
+}
+
 // learn 加入沒看過的專案和 server。
 func (r *Registry) learn(x Running, hasFront bool) {
 	id := idOf(x.Place.Main)
@@ -415,7 +425,7 @@ func (r *Registry) Save(next Project) error {
 			s.Sure = s.Sure || s.Port != next.Servers[k].Port
 			n := next.Servers[k]
 			s.Label, s.Port = strings.ToLower(strings.TrimSpace(n.Label)), n.Port
-			s.Command, s.Skip = strings.TrimSpace(n.Command), n.Skip
+			s.Command, s.Env, s.Skip = strings.TrimSpace(n.Command), strings.TrimSpace(strings.ReplaceAll(n.Env, "\r\n", "\n")), n.Skip
 			s.Remote, s.Away, s.AnyCert = strings.TrimSpace(n.Remote), n.Away, n.AnyCert
 		}
 		at := fmt.Sprintf("servers[%d].", j)
@@ -430,6 +440,9 @@ func (r *Registry) Save(next Project) error {
 		used[s.Label] = true
 		if s.Port < 1 || s.Port > 65535 {
 			report(at+"port", "port 要在 1 到 65535 之間")
+		}
+		if err := sdk.Check(s.Env); err != nil {
+			report(at+"env", err.Error())
 		}
 		if message := s.remoteProblem(); message != "" {
 			report(at+"remote", message)

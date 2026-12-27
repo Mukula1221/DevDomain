@@ -132,6 +132,9 @@ func TestMissingPageListsDomains(t *testing.T) {
 			t.Errorf("少了 %s：\n%s", link, r.body)
 		}
 	}
+	if own, auto := strings.Index(r.body, ">shop.localhost"), strings.Index(r.body, ">auto.localhost"); own > auto {
+		t.Error("自己新增的要排在前面，跟「網域」頁一樣")
+	}
 	for _, no := range []string{"paused.localhost", "wild.localhost"} {
 		if strings.Contains(r.body, no) {
 			t.Errorf("%s 打不開，不用列", no)

@@ -316,7 +316,7 @@ func TestCleanEnvironment(t *testing.T) {
 	if text := k.log("web"); !strings.Contains(text, want) {
 		t.Errorf("要有 %q：\n%s", want, text)
 	}
-	env, err := environment()
+	env, err := Environment()
 	if err != nil || slices.ContainsFunc(env, func(s string) bool { return strings.HasPrefix(s, "DEVDOMAIN_") }) {
 		t.Errorf("DevDomain 自己的變數不能傳下去：%v", err)
 	}

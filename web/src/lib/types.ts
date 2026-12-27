@@ -124,6 +124,8 @@ export interface ProjectServer {
   sure: boolean
   /** 啟動指令，空白代表自動判斷。 */
   command: string
+  /** 啟動時另外加的環境變數，一行一個。 */
+  env: string
   /** 啟動專案時不要一起啟動。 */
   skip: boolean
   /** 別台主機的網址。away 是現在有沒有改用它。 */
@@ -186,6 +188,8 @@ export interface Project {
   guesses: Record<string, string>
   /** 按「啟動」會開起來的 server，用 path 對應。 */
   missing: string[]
+  /** 專案的資料夾不見了，可能刪掉、移走，或外接硬碟沒有插。 */
+  gone: boolean
 }
 
 export interface Preferences {

@@ -37,7 +37,7 @@ type corner struct {
 // showIcon 在右下角放圖示。放不上去也不影響其他功能。
 func showIcon(ctx context.Context, o Options) *corner {
 	c := &corner{ctx: ctx, o: o, client: NewClient(o), browse: tray.Open}
-	icon := tray.New("DevDomain", c.items)
+	icon := tray.New("DevDomain", c.items, c.primary)
 	c.icon = icon
 	if o.Only != "" { // 整體測試時不放，才不會在使用者的右下角閃來閃去
 		return c
@@ -100,6 +100,14 @@ func (c *corner) items() []tray.Item {
 		return []tray.Item{{Text: "正在關掉"}}
 	}
 	return menuOf(s, actions{home: c.home, quit: c.quit, open: c.open, start: c.start})
+}
+
+// primary 是左鍵要做的事。cmd 版沒有管理畫面，正在關掉時打開也沒用，改成跳清單。
+func (c *corner) primary() func() {
+	if c.o.UIPort == 0 || c.closing.Load() {
+		return nil
+	}
+	return c.home
 }
 
 func (c *corner) home() { c.open("http://localhost:" + strconv.Itoa(c.o.UIPort)) }

@@ -1,13 +1,16 @@
 import { type FormEvent, useState } from 'react'
 import { api } from '../lib/api'
+import { currentOS } from '../lib/browser'
 import { errorsFrom, type FieldErrors, messageOf } from '../lib/problems'
 import { hostOf, serverTitle } from '../lib/projects'
 import type { Project, ProjectServer } from '../lib/types'
 import { Link } from '../router'
 import { useApp } from '../state'
-import { Button, Check, Field, NumberInput, Text } from '../ui/controls'
+import { Button, Check, CodeInput, Field, NumberInput, Text } from '../ui/controls'
 import { Dialog, useDiscard } from '../ui/overlay'
 import { useTrust } from './trust'
+
+const windows = currentOS() === 'windows'
 
 export function ProjectEditor({ initial, others, onClose }: { initial: Project; others: Project[]; onClose: () => void }) {
   const { state, refresh, notify } = useApp()
@@ -99,6 +102,9 @@ export function ProjectEditor({ initial, others, onClose }: { initial: Project; 
                 </Field>
                 <Field label="啟動指令" tip="port 會自動帶進去。要自己決定放在哪裡的話，寫 {port}。" wide error={errors[`servers[${i}].command`]}>
                   {(p) => <Text {...p} className="mono" value={s.command} placeholder={initial.guesses[s.path] || 'python app.py --port {port}'} onChange={(command) => changeServer(i, { command })} />}
+                </Field>
+                <Field label="環境變數" tip={`一行一個，可以引用原本的，例如 ${windows ? '%PATH%' : '$PATH'}。會用文字檔存在這台電腦，不要放密碼。`} wide error={errors[`servers[${i}].env`]}>
+                  {(p) => <CodeInput {...p} value={s.env} placeholder={windows ? 'JAVA_HOME=C:\\jdk-21' : 'JAVA_HOME=/opt/jdk-21'} onChange={(env) => changeServer(i, { env })} />}
                 </Field>
                 {initial.servers.length > 1 && (
                   <div className="field field-wide">

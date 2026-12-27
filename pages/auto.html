@@ -49,7 +49,7 @@
       {{else}}
       <h1>沒有 {{.Host | html}} 這個網域</h1>
       <p>把專案的開發 server 開起來，就會自動有網域。</p>
-      {{with compact (splitList " " (printf "%s %s" (placeholder "http.vars.dd_detail") (placeholder "http.vars.dd_sites")))}}
+      {{with compact (splitList " " (printf "%s %s" (placeholder "http.vars.dd_sites") (placeholder "http.vars.dd_detail")))}}
       <p>目前有這些網域：</p>
       <ul>{{range .}}<li><a href="{{. | html}}/">{{trimPrefix "http://" (trimPrefix "https://" .) | html}}</a></li>{{end}}</ul>
       {{end}}

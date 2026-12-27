@@ -132,12 +132,18 @@ function ProjectRow({ project, config, trips, onEdit }: { project: Project; conf
                 </select>
               ) : (
                 <span className="target" title={now?.branch}>
-                  {now ? now.title : away ? '別台主機' : '沒有在跑'}
+                  {now ? now.title : away ? '別台主機' : project.gone ? '找不到資料夾' : '沒有在跑'}
                 </span>
               )}
               <Power project={project} />
+              {!now && project.gone && (
+                <Button className="btn-small" disabled={isBusy(key)} onClick={() => setRemoving(true)}>
+                  <Trash2 />
+                  移除
+                </Button>
+              )}
             </span>
-            {now ? <Notes project={project} now={now} clash={clash} /> : <small>{portsText(project, undefined) || `平常是 ${project.servers.map((s) => s.port).join('、')}`}</small>}
+            {now ? <Notes project={project} now={now} clash={clash} /> : <small>{portsText(project, undefined) || (project.gone ? project.folder : `平常是 ${project.servers.map((s) => s.port).join('、')}`)}</small>}
           </span>
         </div>
       </div>
@@ -216,13 +222,14 @@ function useSteadyOrder(projects: Project[]): Project[] {
   return projects.toSorted((a, b) => order.current.indexOf(a.id) - order.current.indexOf(b.id))
 }
 
-/** 自動接上的專案。words 是搜尋的字，空白就全部列出來。 */
+/** 自動接上的專案，排在自己新增的網域下面。words 是搜尋的字，空白就全部列出來。 */
 export function Projects({ host, config, trips, words, guided }: { host: HostState; config: Config; trips: Record<string, number>; words: string; guided: boolean }) {
   const [editing, setEditing] = useState<Project | null>(null)
   const inOrder = useSteadyOrder(host.projects)
   const shown = inOrder.filter((p) => !words || [p.name, p.title, ...p.copies.flatMap((c) => [c.title, c.branch])].join(' ').toLowerCase().includes(words))
   return (
     <>
+      <h2 className="group-title">自動接上的專案</h2>
       {host.projects.length === 0 && !guided && <p className="fine">把專案的開發 server 開起來，這裡就會自己出現。</p>}
       {host.elevated && host.projects.length > 0 && <p className="nudge">DevDomain 現在有系統管理員權限，從這裡啟動的 server 也會有。平常用一般的終端機執行 devdomain up 就好。</p>}
       {shown.length > 0 && (

@@ -12,6 +12,7 @@ import (
 
 	"devdomain/internal/config"
 	"devdomain/internal/host/registry"
+	"devdomain/internal/host/sdk"
 	"devdomain/internal/host/view"
 	"devdomain/internal/term"
 )
@@ -165,7 +166,11 @@ func (c *command) list() error {
 				if ports == "" {
 					ports = "平常是 " + view.Join(p.Servers, func(s registry.Server) string { return strconv.Itoa(s.Port) })
 				}
-				rows, colors = append(rows, []string{p.Name, "○ 沒有在跑", ports, "", ""}), append(colors, term.Gray)
+				why := "○ 沒有在跑"
+				if p.Gone {
+					why = "○ 找不到資料夾"
+				}
+				rows, colors = append(rows, []string{p.Name, why, ports, "", ""}), append(colors, term.Gray)
 			}
 			for i, x := range p.Copies {
 				row, color := []string{"", "○ " + x.Title, portsOf(p, x), c.state.URL(x.Domain), x.Branch}, term.Gray
@@ -289,6 +294,14 @@ func (c *command) edit(state registry.ProjectState, args []string) error {
 				return nil
 			}, "平常的 port"},
 			param{prefix + "command", s.Command, setText(&s.Command), guess},
+			param{prefix + "env", strings.ReplaceAll(s.Env, "\n", " "), func(v string) error {
+				name, value, ok := strings.Cut(v, "=")
+				if !ok {
+					return errors.New("要寫成 env=名稱=內容")
+				}
+				s.Env = sdk.Set(s.Env, name, value)
+				return nil
+			}, "啟動時加的環境變數，一次改一個，例如 env=NODE_ENV=development。內容空白就拿掉"},
 			param{prefix + "start", word(together), func(v string) error { err := onOff(&together)(v); s.Skip = !together; return err }, "啟動專案時一起啟動"},
 			param{prefix + "remote", s.Remote, setText(&s.Remote), "別台主機的網址"},
 			param{prefix + "useremote", word(s.Away), onOff(&s.Away), "平常的 port 和網域改接到別台主機"},

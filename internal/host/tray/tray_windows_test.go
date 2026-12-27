@@ -45,6 +45,11 @@ func (d *desk) until(what string, ok func() bool) {
 
 func setUp(t *testing.T, items func() []Item) (*desk, *Tray) {
 	t.Helper()
+	return setUpWith(t, items, func() func() { return nil })
+}
+
+func setUpWith(t *testing.T, items func() []Item, primary func() func()) (*desk, *Tray) {
+	t.Helper()
 	d := &desk{t: t, pick: func(uintptr) uint32 { return 0 }}
 	oldTell, oldChoose, oldEcho := tell, choose, echo
 	tell = func(action uintptr, data *iconData) bool {
@@ -58,7 +63,7 @@ func setUp(t *testing.T, items func() []Item) (*desk, *Tray) {
 	}
 	choose = func(menu, _ uintptr, _, _ int32) uint32 { d.menus++; return d.pick(menu) }
 	echo = 30 * time.Millisecond
-	tray := New("DevDomain", items)
+	tray := New("DevDomain", items, primary)
 	if err := tray.Show(); err != nil {
 		t.Fatal(err)
 	}
@@ -100,6 +105,39 @@ func TestClick(t *testing.T) {
 	if d.menus != 4 {
 		t.Errorf("清單跳了 %d 次，要的是 4 次", d.menus)
 	}
+}
+
+// 左鍵直接做最常用的事，右鍵才跳清單。
+func TestPrimary(t *testing.T) {
+	did := make(chan string, 9)
+	var primary func()
+	d, tray := setUpWith(t, func() []Item { return []Item{{Text: "打開", Do: func() { did <- "清單" }}} }, func() func() { return primary })
+	d.pick = func(uintptr) uint32 { return 1 }
+	expect := func(what string, want ...string) {
+		t.Helper()
+		time.Sleep(50 * time.Millisecond)
+		var got []string
+		for len(did) > 0 {
+			got = append(got, <-did)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s：做了 %v，要的是 %v", what, got, want)
+		}
+	}
+	primary = func() { did <- "網頁" }
+	tray.event(ninSelect)
+	expect("左鍵", "網頁")
+	tray.event(ninSelect)
+	expect("連點的第二下")
+	time.Sleep(again())
+	tray.event(ninKeySelect)
+	tray.event(ninKeySelect) // 按 Enter 時會連續收到兩次
+	expect("Enter", "網頁")
+	tray.event(wmContextMenu)
+	expect("右鍵", "清單")
+	primary = nil // 沒有網頁可以打開
+	tray.event(ninSelect)
+	expect("沒有網頁時的左鍵", "清單")
 }
 
 // 按 Enter 時會連續收到兩次，第二次在清單還開著的時候來。
@@ -211,7 +249,7 @@ func TestClose(t *testing.T) {
 	}
 	tray.Close() // 再關一次也沒關係
 
-	none := New("DevDomain", nil) // 沒有放上去時，其他功能照常
+	none := New("DevDomain", nil, nil) // 沒有放上去時，其他功能照常
 	none.Notify("a", "b", nil)
 	none.Close()
 	if none.Ask("a", "b") {

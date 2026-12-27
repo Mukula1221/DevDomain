@@ -35,12 +35,18 @@ func Command(folder, root string) string {
 		}
 		return ""
 	}
-	for _, pattern := range []string{"*.csproj", "*.fsproj", "*.vbproj"} {
-		if found, _ := filepath.Glob(filepath.Join(escapeGlob(folder), pattern)); len(found) > 0 {
-			return "dotnet run"
-		}
+	if len(dotnetProjects(folder)) > 0 {
+		return "dotnet run"
 	}
 	return ""
+}
+
+func dotnetProjects(folder string) (out []string) {
+	for _, pattern := range []string{"*.csproj", "*.fsproj", "*.vbproj"} {
+		found, _ := filepath.Glob(filepath.Join(escapeGlob(folder), pattern))
+		out = append(out, found...)
+	}
+	return out
 }
 
 // upward 從 folder 往上找到 root，找到就停。
@@ -112,6 +118,16 @@ func program(command string) string {
 		return toolName(all[0])
 	}
 	return ""
+}
+
+// Programs 是一行指令裡執行了哪些程式，例如 cd api && dotnet run 是 cd 和 dotnet。寫了完整路徑的不算。
+func Programs(command string) (out []string) {
+	for _, part := range separators.Split(command, -1) {
+		if all := words(part); len(all) > 0 && !strings.ContainsAny(all[0], `/\`) {
+			out = append(out, toolName(all[0]))
+		}
+	}
+	return out
 }
 
 func toolName(word string) string {

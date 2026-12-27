@@ -1,4 +1,4 @@
-// Package tray 在 Windows 右下角放小圖示，點下去跳出清單。macOS 和 Linux 上不做事。
+// Package tray 在 Windows 右下角放小圖示，左鍵打開管理畫面，右鍵跳出清單。macOS 和 Linux 上不做事。
 package tray
 
 // Item 是清單上的一行。沒有文字的是分隔線。

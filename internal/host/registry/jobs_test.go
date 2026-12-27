@@ -492,6 +492,32 @@ func TestStateMissing(t *testing.T) {
 	}
 }
 
+// 資料夾刪掉，或外接硬碟沒有插。
+func TestFolderGone(t *testing.T) {
+	main := disk(t)
+	r := open(t)
+	now := time.Now()
+	r.now = func() time.Time { return now }
+	set(t, r, server(main, "", "web", 3000, 1))
+	set(t, r)
+	if r.State().project(t, "shop").Gone {
+		t.Fatal("資料夾還在")
+	}
+	if err := os.Rename(main, main+"-moved"); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(lookAgain + time.Second)
+	if p := r.State().project(t, "shop"); !p.Gone || len(p.Missing) > 0 {
+		t.Errorf("要留在清單上，說找不到資料夾，也不能啟動：%+v", p)
+	}
+	if err := os.Rename(main+"-moved", main); err != nil {
+		t.Fatal(err)
+	}
+	if now = now.Add(lookAgain + time.Second); r.State().project(t, "shop").Gone {
+		t.Error("資料夾回來之後要恢復")
+	}
+}
+
 // 讀每個專案的資料夾很花時間，畫面又一直在問，所以短時間內用上次讀到的。
 func TestLookIsRemembered(t *testing.T) {
 	main := disk(t)

@@ -28,6 +28,9 @@ type packageFile struct {
 	Scripts         map[string]string `json:"scripts"`
 	Dependencies    map[string]string `json:"dependencies"`
 	DevDependencies map[string]string `json:"devDependencies"`
+	Volta           struct {
+		Node string `json:"node"`
+	} `json:"volta"`
 }
 
 var portInScript = regexp.MustCompile(`(?:^|\s)(?:-p|--port)[ =]+(\d{2,5})\b|\bPORT=(\d{2,5})\b`)
@@ -50,6 +53,21 @@ func Inspect(folder string) Look {
 func readPackage(folder string) (packageFile, bool) {
 	var p packageFile
 	return p, readJSON(filepath.Join(folder, "package.json"), &p)
+}
+
+// NodeVersion 是這個資料夾寫明要用的 Node 版本，還有寫在哪個檔案。
+func NodeVersion(folder string) (version, file string) {
+	for _, name := range []string{".nvmrc", ".node-version"} {
+		b, _ := os.ReadFile(filepath.Join(folder, name)) // 沒有這個檔案就是空的
+		for line := range strings.Lines(string(b)) {
+			line, _, _ = strings.Cut(line, "#")
+			if line = strings.TrimSpace(line); line != "" {
+				return line, name
+			}
+		}
+	}
+	p, _ := readPackage(folder)
+	return p.Volta.Node, "package.json"
 }
 
 func (p packageFile) front() bool {

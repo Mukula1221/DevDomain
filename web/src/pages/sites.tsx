@@ -294,7 +294,6 @@ export function SitesPage() {
           這個瀏覽器還不信任 DevDomain 的憑證，打開網域會出現警告。<Link to="/cert">現在處理</Link>
         </p>
       )}
-      {host.state && <Projects host={host.state} config={config} trips={trips} words={words} guided={guided} />}
       {host.enabled && <h2 className="group-title">自己新增的網域</h2>}
       <Composer app={app} defaults={defaults.site} onAdded={(s) => setFresh(s.id)} onMore={setEditing} />
       {config.sites.length === 0 ? (
@@ -307,6 +306,7 @@ export function SitesPage() {
         </ul>
       )}
       {config.sites.length > 0 && shown.length === 0 && <p className="empty">沒有符合「{query}」的網域。</p>}
+      {host.state && <Projects host={host.state} config={config} trips={trips} words={words} guided={guided} />}
       {editing && (
         <SiteEditor
           initial={editing}

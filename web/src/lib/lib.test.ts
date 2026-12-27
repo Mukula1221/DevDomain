@@ -43,10 +43,10 @@ describe('網域', () => {
 })
 
 describe('專案', () => {
-  const web: ProjectServer = { path: 'web', label: '', front: true, port: 3000, sure: true, command: '', skip: false, remote: '', away: false, anyCert: false }
+  const web: ProjectServer = { path: 'web', label: '', front: true, port: 3000, sure: true, command: '', env: '', skip: false, remote: '', away: false, anyCert: false }
   const back: ProjectServer = { ...web, path: 'api', label: 'api', front: false, port: 5000 }
   const copy = (key: string, ports: Record<string, number[]>): ProjectCopy => ({ key, title: key, branch: '', domain: '', servers: Object.entries(ports).map(([path, list]) => ({ path, ports: list, state: 'running', ours: false, open: false })) })
-  const project = (over: Partial<Project>): Project => ({ id: 'x', folder: '', name: 'shop', title: '', redirect: false, off: false, with: [], servers: [web, back], now: 'main', picked: false, copies: [], conflicts: [], failures: [], folders: [{ key: 'main', title: '主資料夾', branch: 'develop' }, { key: 'fix-cart', title: 'fix-cart', branch: 'fix/cart' }], guesses: { web: 'npm run dev', api: 'dotnet run' }, missing: [], ...over })
+  const project = (over: Partial<Project>): Project => ({ id: 'x', folder: '', name: 'shop', title: '', redirect: false, off: false, with: [], servers: [web, back], now: 'main', picked: false, copies: [], conflicts: [], failures: [], folders: [{ key: 'main', title: '主資料夾', branch: 'develop' }, { key: 'fix-cart', title: 'fix-cart', branch: 'fix/cart' }], guesses: { web: 'npm run dev', api: 'dotnet run' }, missing: [], gone: false, ...over })
   const started = (c: ProjectCopy, path: string, state: 'running' | 'starting' | 'stopping' = 'running'): ProjectCopy => ({ ...c, servers: [...c.servers.filter((s) => s.path !== path), { path, ports: state === 'starting' ? [] : [3000], state, ours: true, open: false }] })
 
   it('說得出每個 server 是什麼', () => {

@@ -3,8 +3,8 @@ import { checkAll, openServers } from './checks'
 import type { AppState, Project } from './types'
 
 const project = (name: string, open: boolean): Project => ({
-  id: name, folder: '', name, title: '', redirect: false, off: false, with: [], now: 'main', picked: false, conflicts: [], failures: [], folders: [], guesses: {}, missing: [],
-  servers: [{ path: 'web', label: '', front: true, port: 3000, sure: true, command: '', skip: false, remote: '', away: false, anyCert: false }],
+  id: name, folder: '', name, title: '', redirect: false, off: false, with: [], now: 'main', picked: false, conflicts: [], failures: [], folders: [], guesses: {}, missing: [], gone: false,
+  servers: [{ path: 'web', label: '', front: true, port: 3000, sure: true, command: '', env: '', skip: false, remote: '', away: false, anyCert: false }],
   copies: [{ key: 'main', title: '主資料夾', branch: '', domain: '', servers: [{ path: 'web', ports: [3000], state: 'running', ours: false, open }] }],
 })
 const fine = {

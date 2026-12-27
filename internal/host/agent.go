@@ -235,6 +235,9 @@ func (a *agent) meet(pid int) *entry {
 	}
 	if ok {
 		if a.covers(place.Root) {
+			if e.root == 0 && !a.registry.Lists(place) && project.IsTest(place, p) { // 使用者自己指定的，和已經在清單上的照舊
+				return e
+			}
 			e.kind, e.place = mine, place
 			e.look = project.Inspect(filepath.Join(place.Root, filepath.FromSlash(place.Server)))
 		}
