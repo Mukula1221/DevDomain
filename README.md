@@ -240,7 +240,7 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 | 資料夾網站的檔案 | 這個資料夾裡的 `sites` |
 | `devdomain-host`、專案的設定、server log | 這個資料夾裡的 `host` |
 
-**volume 裡有根憑證的私鑰。** 拿到私鑰的人，可以偽造你的電腦會信任的網站，所以不要把 volume 給別人。「匯出設定」的檔案可以分享，裡面沒有私鑰、登入密碼和標頭裡的 token。自己寫的 Caddyfile 指令會照原樣匯出，有寫密碼的話要先刪掉。
+**volume 裡有根憑證的私鑰。** 拿到私鑰的人，可以偽造你的電腦會信任的網站，所以不要把 volume 給別人。「匯出設定」的檔案可以分享，裡面沒有私鑰、登入密碼、標頭裡的 token 和「連回這台電腦的位址」。自己寫的 Caddyfile 指令會照原樣匯出，有寫密碼的話要先刪掉。標頭裡的 token 是看名稱和內容判斷的，例如 `X-Auth`，看不出來的會照原樣匯出。
 
 備份或搬到另一台電腦：
 
@@ -249,7 +249,7 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 .\devdomain import backup.json
 ```
 
-搬到另一台電腦時，登入密碼和標頭裡的 token 要重新填。少了這些的網域會先暫停，按「編輯」填好再啟動。
+搬到另一台電腦時，登入密碼和標頭裡的 token 要重新填。少了這些的網域會先暫停，按「編輯」填好再啟動。「連回這台電腦的位址」不會被匯入的檔案改掉。
 
 ## 移除
 

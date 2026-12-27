@@ -7,9 +7,11 @@ import (
 	"devdomain/internal/mask"
 )
 
-// Shared 是可以給別人的一份：登入的密碼和標頭裡的 token 都拿掉。其他的照原樣，包含自己寫的 Caddyfile 指令。
+// Shared 是可以給別人的一份：登入的密碼、標頭裡的 token 和這台電腦的位址都拿掉。其他的照原樣，包含自己寫的 Caddyfile 指令。
 func (c Config) Shared() Config {
 	out := c.Clone()
+	Normalize(&out)
+	out.Settings.HostAddress = ""
 	for i := range out.Sites {
 		o := &out.Sites[i].Options
 		o.PasswordHash = ""
@@ -26,10 +28,14 @@ func (c Config) Shared() Config {
 // 補不回來的先暫停，不然本來要登入的網站會變成誰都打得開。回傳先暫停的網域。
 func (c *Config) Refill(current Config) []string {
 	waiting := []string{}
+	Normalize(c)
+	c.Settings.HostAddress = current.Settings.HostAddress // localhost 的目標會連到這裡，不能照檔案的
+	// 全域選項可以把請求的記錄送到別台主機，裡面有標頭
+	trusted := c.Settings.GlobalOptions == current.Settings.GlobalOptions
 	for i := range c.Sites {
 		s := &c.Sites[i]
 		// 檔案可能是別人給的，只有網域同名。不比對的話，這台電腦的 token 會送到檔案裡寫的主機
-		if j := current.twin(*s); j >= 0 && s.sendsTo() == current.Sites[j].sendsTo() {
+		if j := current.twin(*s); j >= 0 && trusted && s.sendsTo() == current.Sites[j].sendsTo() {
 			s.Options.refill(current.Sites[j].Options)
 		}
 		if s.Options.incomplete() {

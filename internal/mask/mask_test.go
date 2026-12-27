@@ -42,6 +42,18 @@ func TestText(t *testing.T) {
 		`node app.js --password hunter2 --port 1`:  `node app.js --password <已遮蔽:密鑰> --port 1`,
 		`node app.js --db-pass "p@ss word" --port`: `node app.js --db-pass "<已遮蔽:密鑰>" --port`,
 
+		`psql --no-password --token abc123def`: `psql --no-password --token <已遮蔽:密鑰>`,
+		`加上--password hunter2`:                 `加上--password <已遮蔽:密鑰>`,
+		`args: ["--password hunter2"]`:         `args: ["--password <已遮蔽:密鑰>"]`,
+
+		// JSON 當成文字再印一次，引號前面會有反斜線
+		`body: {\"user\":\"demo\",\"password\":\"hunter2\"}`: `body: {\"user\":\"demo\",\"password\":\"<已遮蔽:密鑰>\"}`,
+		`{\"password\":\"hun\\\"ter2\",\"a\":1}`:             `{\"password\":\"<已遮蔽:密鑰>\",\"a\":1}`,
+		`{\"password\":12345,\"a\":1}`:                       `{\"password\":\"<已遮蔽:密鑰>\",\"a\":1}`,
+		`{\\\"password\\\":\\\"hunter2\\\",\\\"a\\\":1}`:     `{\\\"password\\\":\\\"<已遮蔽:密鑰>\\\",\\\"a\\\":1}`,
+		`{\"Authorization\":\"Basic ZGVtbzpkZW1v\",\"a\":1}`: `{\"Authorization\":\"<已遮蔽:密鑰>\",\"a\":1}`,
+		`{\"cookie\":\"sid=abc; theme=dark\",\"a\":1}`:       `{\"cookie\":\"<已遮蔽:密鑰>\",\"a\":1}`,
+
 		// 看格式
 		"token 是 " + jwt + "。":                                                    "token 是 <已遮蔽:密鑰>。",
 		"key sk-ant-api03-abcdefghijklmnop end":                                   "key <已遮蔽:密鑰> end",
@@ -52,6 +64,7 @@ func TestText(t *testing.T) {
 		"postgres://demo:secret@localhost:5432/shop":                              "postgres://<已遮蔽:帳號密碼>@localhost:5432/shop",
 		"redis://:secret@localhost:6379":                                          "redis://<已遮蔽:帳號密碼>@localhost:6379",
 		"GET /cb?code=4%2F0Abc&state=1&page=2":                                    "GET /cb?code=<已遮蔽:密鑰>&state=1&page=2",
+		"GET /x?csrf=abc123&page=2":                                               "GET /x?csrf=<已遮蔽:密鑰>&page=2",
 		"https://a.localhost/x?page=2&sig=abc%3D#top":                             "https://a.localhost/x?page=2&sig=<已遮蔽:密鑰>#top",
 		"寄給 wang.demo+1@example.com.tw 了":                                         "寄給 <已遮蔽:email> 了",
 		"<demo@example.com>":                                                      "<<已遮蔽:email>>",
@@ -82,6 +95,8 @@ func TestLeavesUsefulText(t *testing.T) {
 		"密碼 password: 不能是空的",
 		`{"errors":{"Password":["The Password field is required."]}}`,
 		`{"password":"The password is too short"}`,
+		`{\"password\":\"The password is too short\"}`,
+		`{\"password\":\"\",\"token\":null}`,
 		"[Parameters=[@password='?' (Size = 4000)]",
 		"password=*****",
 		"bypass: 10.0.0.1",
@@ -95,6 +110,10 @@ func TestLeavesUsefulText(t *testing.T) {
 		"  --password string   登入的密碼",
 		"--password --verbose",
 		"use --password or --password-stdin",
+		"✓ Compiled /reset-password in 812ms",
+		"GET /reset-password HTTP/1.1",
+		"○ /forgot-password 1.2 kB",
+		"POST /api/refresh-token v2 200 in 34ms",
 		"API key is required",
 		"max_tokens: 4096",
 		"tokenType: Bearer",
@@ -151,12 +170,12 @@ func TestLongText(t *testing.T) {
 }
 
 func TestSecretHeader(t *testing.T) {
-	for _, name := range []string{"Authorization", "Proxy-Authorization", "Cookie", "Set-Cookie", "X-Api-Key", "x-functions-key", "X-Auth-Token", "X-Secret"} {
+	for _, name := range []string{"Authorization", "Proxy-Authorization", "Cookie", "Set-Cookie", "X-Api-Key", "x-functions-key", "X-Auth-Token", "X-Secret", "X-Auth", "X-Api-Auth", "X-Session", "X-Signature", "X-Hub-Signature", "X-CSRF", "X-JWT", "Session"} {
 		if !SecretHeader(name, "demo") {
 			t.Errorf("%s 是登入用的", name)
 		}
 	}
-	for _, name := range []string{"X-Debug", "Content-Type", "Access-Control-Allow-Credentials", "Cache-Control"} {
+	for _, name := range []string{"X-Debug", "Content-Type", "Access-Control-Allow-Credentials", "Cache-Control", "WWW-Authenticate", "X-Author", "X-Design", "X-Status-Code"} {
 		if SecretHeader(name, "true") {
 			t.Errorf("%s 不是登入用的", name)
 		}

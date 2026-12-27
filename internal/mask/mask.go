@@ -19,27 +19,34 @@ const (
 	// pass 要自己是一段才算，例如 DB_PASS、smtpPass。bypass、compass 不是密碼
 	passwords = `password|passwd|pwd|passphrase|secret|密碼|(?:\b|[_.:-])pass|(?-i:[a-z\d]Pass)`
 	keys      = `token|credential|session[-_]?id|(?:api|access|account|private|secret|encryption|signing|subscription)[-_]?key`
+	// 太短或太常見，只有單獨是網址參數或標頭的一段時才算，例如 ?sig=、X-Auth
+	short = `o?auth|sig|signature|session|sid|csrf|xsrf|jwt|otp|ticket|assertion|samlresponse`
 
+	// 引號前面有反斜線的，是 JSON 當成文字再印一次。\{2,} 是裡面又包了一層
+	quoted = `"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\\"(?:[^"\\]|\\[^"\\]|\\{2,}.)*\\"|\\{2,}"[^"]*"`
 	// 用引號包起來的，或到空白、標點和中文為止
-	anyValue = `"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\s"',;&(){}\[\]<>\p{Han}\x{3000}-\x{303F}\x{FF00}-\x{FFEF}]+`
+	anyValue = quoted + `|[^` + stops + `]+`
+	// 指令參數後面的值。- 開頭的是下一個參數
+	nextValue = quoted + `|[^-` + stops + `][^` + stops + `]*`
+	stops     = `\s"',;&(){}\[\]<>\p{Han}\x{3000}-\x{303F}\x{FF00}-\x{FFEF}`
 )
 
 var (
 	privateKey = regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\z)`)
 	inAddress  = regexp.MustCompile(`(?i)\b([a-z][a-z0-9+.-]*://)[^\s/:@"'<>]*:[^\s/@"'<>]+@`)
 	wellKnown  = regexp.MustCompile(`\b(?:e(?:yJ|w0K)[\w-]{8,}\.[\w-]{8,}(?:\.[\w-]*)?|sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|glpat-[\w-]{16,}|npm_\w{30,}|xox[abeprs]-[\w-]{10,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,})`)
-	header     = regexp.MustCompile(`(?i)\b((?:proxy-)?authorization["']?\s*[:=]\s*)(["']?)((?:(?:basic|bearer|negotiate|ntlm|token|apikey)\s+[^\s"',;\\]+)|(?:digest|aws4-hmac-sha256)\s[^\r\n]*|[^\s"',;\\]+)`)
-	cookie     = regexp.MustCompile(`(?i)\b((?:set-)?cookie["']?\s*:\s*["']?)([^\r\n"'\\]+)`)
+	header     = regexp.MustCompile(`(?i)\b((?:proxy-)?authorization\\*["']?\s*[:=]\s*)(\\*["']?)((?:(?:basic|bearer|negotiate|ntlm|token|apikey)\s+[^\s"',;\\]+)|(?:digest|aws4-hmac-sha256)\s[^\r\n]*|[^\s"',;\\]+)`)
+	cookie     = regexp.MustCompile(`(?i)\b((?:set-)?cookie\\*["']?\s*:\s*\\*["']?)([^\r\n"'\\]+)`)
 	bearer     = regexp.MustCompile(`(?i)\b(bearer\s+)([\w.~+/=-]{16,})`)
-	named      = regexp.MustCompile(`(?i)([\w.:-]*(?:(` + passwords + `)|` + keys + `))(["']?)(\s*[:=：＝]\s*)(` + anyValue + `)`)
-	option     = regexp.MustCompile(`(?i)(--?[\w-]*(?:(` + passwords + `)|` + keys + `)[ \t]+)(` + anyValue + `)`) // --password abc
-	inQuery    = regexp.MustCompile(`(?i)([?&](?:code|key|sig|signature|auth|ticket|otp|session|sid|assertion|samlresponse)=)[^&\s"'#<>]+`)
+	named      = regexp.MustCompile(`(?i)([\w.:-]*(?:(` + passwords + `)|` + keys + `))(\\*["']?)(\s*[:=：＝]\s*)(` + anyValue + `)`)
+	option     = regexp.MustCompile(`(?i)((?:^|[^\w/.-])--?[\w-]*(?:(` + passwords + `)|` + keys + `)[ \t]+)(` + nextValue + `)`) // --password abc，不是 /reset-password abc
+	inQuery    = regexp.MustCompile(`(?i)([?&](?:code|key|` + short + `)=)[^&\s"'#<>]+`)
 	email      = regexp.MustCompile(`\b([\w.%+-]+)@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})\b`)
 	phone      = regexp.MustCompile(`(?:\+886[ -]?9|\b09)\d{2}[ -]?\d{3}[ -]?\d{3}\b`)
 	identity   = regexp.MustCompile(`\b[A-Z][1289]\d{8}\b`)
 	card       = regexp.MustCompile(`\b(?:\d{4}[ -]?){3}\d{4}\b|\b3[47]\d{2}[ -]?\d{6}[ -]?\d{5}\b`)
 
-	secretName = regexp.MustCompile(`(?i)(?:` + passwords + `|` + keys + `|authorization|cookie|[-_]key)$`)
+	secretName = regexp.MustCompile(`(?i)(?:` + passwords + `|` + keys + `|authorization|cookie|[-_]key|(?:^|[-_])(?:` + short + `))$`)
 
 	inCommand = regexp.MustCompile(`(?i)((?:password|passwd|pwd|secret|token|api[-_]?key|(?:\b|[_-])pass\b)[^\s=:]*(?:[=:]\s*|\s+))\S+`)
 	version   = regexp.MustCompile(`^\d+(?:\.\d|x\.)`) // vite@7.0.1、icon@2x.png
@@ -71,17 +78,12 @@ func Text(s string) string {
 	})
 	s = each(named, s, func(m []string) string {
 		value := hide(m[5], m[2] != "")
-		if value == Secret && m[3] == `"` { // JSON 的數字，換成文字要加引號
-			value = `"` + value + `"`
+		if value == Secret && strings.HasSuffix(m[3], `"`) { // JSON 的數字，換成文字要加引號
+			value = m[3] + value + m[3]
 		}
 		return m[1] + m[3] + m[4] + value
 	})
-	s = each(option, s, func(m []string) string {
-		if m[3][0] == '-' { // 沒有給值，後面是下一個參數
-			return m[0]
-		}
-		return m[1] + hide(m[3], m[2] != "")
-	})
+	s = each(option, s, func(m []string) string { return m[1] + hide(m[3], m[2] != "") })
 	s = inQuery.ReplaceAllString(s, "$1"+Secret)
 	s = each(email, s, func(m []string) string {
 		if m[1] == "git" || version.MatchString(m[2]) {
@@ -138,8 +140,9 @@ func each(re *regexp.Regexp, s string, change func(m []string) string) string {
 // hide 換掉一個值，引號留著。看起來不是密碼的照原樣。
 func hide(value string, password bool) string {
 	text, quote := value, ""
-	if value[0] == '"' || value[0] == '\'' {
-		text, quote = value[1:len(value)-1], value[:1]
+	if i := strings.IndexAny(value, `"'`); i >= 0 {
+		quote = value[:i+1] // 包含前面的反斜線
+		text = strings.TrimSuffix(value[i+1:], quote)
 	}
 	if !isSecret(text, password) {
 		return value

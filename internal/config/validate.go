@@ -325,6 +325,9 @@ func tidyHeaders(in []HeaderRule) []HeaderRule {
 		if h.Op == "" {
 			h.Op = "set"
 		}
+		if h.Op == "remove" { // 改成移除之前填的內容。編輯畫面看不到，留著會跟著匯出
+			h.Value = ""
+		}
 		if h.Name == "" && h.Value == "" {
 			continue
 		}

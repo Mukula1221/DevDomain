@@ -184,7 +184,7 @@ AI 看到的說明用中文寫，後面加一句英文的使用時機。AI 工�
 
 **遮掉哪些**
 
-- 欄位名稱像 password、pass、密碼、secret、token、cookie、authorization、api key 的值。`--password abc` 這種指令的參數也算，server log 第一行會寫啟動指令。
+- 欄位名稱像 password、pass、密碼、secret、token、cookie、authorization、api key 的值。`--password abc` 這種指令的參數也算，server log 第一行會寫啟動指令。JSON 當成文字再印一次、引號前面有反斜線的也算。
 - 有固定格式的：Bearer、JWT、私鑰、常見的 API key、連線字串裡的密碼、網址裡的帳號密碼、email、台灣手機、身分證字號、信用卡號。
 - 網址參數：參數名稱像 `token`、`code`、`key`、`session`、`password` 的值。
 - 遮掉的地方寫成 `<已遮蔽:密鑰>`、`<已遮蔽:email>` 這種格式。使用者在管理畫面看到的還是原文。
