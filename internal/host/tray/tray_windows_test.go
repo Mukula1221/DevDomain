@@ -1,6 +1,7 @@
 package tray
 
 import (
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -13,6 +14,8 @@ import (
 var (
 	sendMessage   = user32.NewProc("SendMessageW")
 	isWindow      = user32.NewProc("IsWindow")
+	isVisible     = user32.NewProc("IsWindowVisible")
+	windowLong    = user32.NewProc("GetWindowLongPtrW")
 	menuString    = user32.NewProc("GetMenuStringW")
 	menuState     = user32.NewProc("GetMenuState")
 	menuItemCount = user32.NewProc("GetMenuItemCount")
@@ -254,5 +257,28 @@ func TestClose(t *testing.T) {
 	none.Close()
 	if none.Ask("a", "b") {
 		t.Error("沒有圖示時不能當成同意")
+	}
+}
+
+// 選資料夾的視窗會跟著 cover 開的那個，它不在最上層的話，就會被瀏覽器蓋住。
+func TestCover(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	const popup, extended, topmost = 0x80000000, ^uintptr(19), 0x8
+	kind, _ := syscall.UTF16PtrFromString("Static")
+	browser, _, _ := createWindow.Call(0, uintptr(unsafe.Pointer(kind)), 0, popup, 300, 200, 640, 480, 0, 0, 0, 0)
+	defer destroyWindow.Call(browser)
+	hidden := cover(browser)
+	defer destroyWindow.Call(hidden)
+	dialog, _, _ := createWindow.Call(0, uintptr(unsafe.Pointer(kind)), 0, popup, 0, 0, 10, 10, hidden, 0, 0, 0)
+	defer destroyWindow.Call(dialog)
+	if style, _, _ := windowLong.Call(dialog, extended); style&topmost == 0 {
+		t.Error("沒有跟著固定在最上層")
+	}
+	if got, want := place(hidden), place(browser); got != want {
+		t.Errorf("要跟瀏覽器在同一個位置，才會開在同一個螢幕，得到 %v，要是 %v", got, want)
+	}
+	if shown, _, _ := isVisible.Call(hidden); shown != 0 {
+		t.Error("畫面上會多一個空的視窗")
 	}
 }

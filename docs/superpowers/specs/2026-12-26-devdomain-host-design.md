@@ -156,6 +156,7 @@ devdomain run --as shop npm start         不在專案資料夾裡時，指定�
 ### 名稱
 
 - 專案名稱是主資料夾的名稱，換成小寫，不能用在網址的字改成 `-`。跟別的專案同名時，後面加上 `-2`。
+- `package.json` 用到 Next.js、Vite 這類前端套件的是前端，其他都算後端。〔Claude 定〕只看檔案就分得出來，不用執行專案的程式。名單在 `internal/host/project/look.go`。
 - 前端用專案的網域。專案裡沒有前端時，第一個看到的 server 用專案的網域。
 - 其他 server 只有一個時叫 `api`。有好幾個時，取資料夾名稱裡彼此不同的那一段，例如 `Shop.Control.Api` 和 `Shop.Runtime.Api` 分別叫 `control` 和 `runtime`。
 
