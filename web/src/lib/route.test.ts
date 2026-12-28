@@ -119,6 +119,14 @@ describe('有還沒存的修改時，離開之前先問', () => {
     expect([route.current().path, leave !== null]).toEqual(['/settings', true])
   })
 
+  it('已經問過的不再問一次，例如刪掉正在改的那一個', () => {
+    expect(route.hasUnsaved()).toBe(false)
+    route.hold()
+    expect(route.hasUnsaved()).toBe(true)
+    route.navigate('/overview', { replace: true, discard: true })
+    expect([route.current().path, browser.address(), leave]).toEqual(['/overview', '/overview', null])
+  })
+
   it('退回來之後，上一頁和下一頁還是照順序', async () => {
     const release = route.hold()
     browser.back()

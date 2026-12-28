@@ -33,15 +33,6 @@ export function IconButton({ label, children, className = '', ...rest }: ButtonH
   )
 }
 
-/** title 是按下去會怎樣，滑過去才看得到。 */
-export function Switch({ checked, label, title, busy, disabled, onChange }: { checked: boolean; label: string; title: string; busy?: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
-  return (
-    <button type="button" role="switch" className="switch" aria-checked={checked} aria-label={label} title={title} aria-busy={busy || undefined} disabled={disabled || busy} onClick={() => onChange(!checked)}>
-      <span />
-    </button>
-  )
-}
-
 /** 名詞需要解釋時，滑過去或用鍵盤移過去才顯示。 */
 function Term({ tip, children }: { tip?: string; children: ReactNode }) {
   const id = useId()

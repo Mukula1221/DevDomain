@@ -1,186 +1,19 @@
-/* 線路圖：一條線從網域接到 server */
-
-.map {
-  --thick: 5px;
-  --node: 26px;
-  --gap: 18px;
-  display: grid;
-  gap: var(--gap);
-  padding: 22px 24px;
-  border-radius: 14px;
-  background: var(--zone);
-}
-.line {
-  --line: var(--brand);
-  display: grid;
-  grid-template-columns: var(--node) minmax(0, max-content) minmax(40px, 1fr) var(--node) minmax(0, 26%) 104px;
-  align-items: center;
-}
-.end {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  place-items: center;
-  width: var(--node);
-  height: var(--node);
-  border: 3px solid var(--line);
-  border-radius: 50%;
-  background: var(--ground);
-  color: var(--line);
-}
-.end svg {
-  width: 13px;
-  height: 13px;
-  stroke-width: 2.8;
-}
-.end:first-child {
-  background: var(--line);
-  color: var(--ground);
-}
-.wire + .end:empty {
-  border-width: var(--thick);
-  scale: 0.82;
-}
-.from,
-.to {
-  display: grid;
-  overflow-wrap: anywhere;
-}
-.from {
-  margin-inline: 10px 14px;
-  font-weight: 600;
-}
-.from a {
-  color: var(--ink);
-  text-decoration: none;
-}
-.from a:hover {
-  text-decoration: underline;
-}
-.from small,
-.to small {
-  font-weight: 400;
-}
-.to {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 8px;
-  margin-inline: 10px 14px;
-  font-variant-numeric: tabular-nums;
-}
-.wire {
-  position: relative;
-  height: var(--thick);
-  margin-right: -3px;
-  border-radius: var(--thick) 0 0 var(--thick);
-  background: var(--line);
-  overflow: hidden;
-}
-/* 有連線經過時，線上會有一段光跑過去 */
-.wire i {
-  position: absolute;
-  inset-block: 0;
-  left: -56px;
-  width: 56px;
-  background: linear-gradient(90deg, transparent, light-dark(#ffffff, #eef1ff) 60%);
-  animation: ride 0.9s cubic-bezier(0.45, 0.05, 0.35, 1) forwards;
-}
-@keyframes ride {
-  to {
-    left: 100%;
-  }
-}
+/* 只有正在變的和失敗的才寫字 */
 .state {
-  justify-self: end;
+  flex: none;
   color: var(--ink-soft);
   font-size: 14px;
   white-space: nowrap;
 }
-.line[data-tone='on'] .state {
-  color: var(--ok);
-}
-.line[data-tone='bad'] .state {
+.state[data-tone='bad'] {
   color: var(--bad);
-}
-
-.line:is([data-tone='off'], [data-tone='paused']) {
-  --line: var(--idle);
-}
-.line:is([data-tone='off'], [data-tone='paused']) .wire {
-  background: repeating-linear-gradient(90deg, var(--line) 0 9px, transparent 9px 15px);
-}
-.line:is([data-tone='off'], [data-tone='paused']) :is(.from a, .from, .to b) {
-  color: var(--ink-soft);
-}
-:is(.line, .run)[data-tone='moving'] .wire {
-  background: repeating-linear-gradient(90deg, var(--line) 0 9px, transparent 9px 15px) 0 / 30px 100%;
-  animation: flow 0.5s linear infinite;
-}
-@keyframes flow {
-  to {
-    background-position-x: 15px;
-  }
-}
-.line[data-tone='bad'] .wire {
-  background:
-    linear-gradient(var(--line), var(--line)) 0 / calc(100% - 46px) 100% no-repeat,
-    repeating-linear-gradient(90deg, transparent 0 6px, var(--bad) 6px 13px) 100% / 42px 100% no-repeat;
-}
-.line[data-tone='bad'] .wire + .end {
-  border-color: var(--bad);
-  color: var(--bad);
-}
-
-/* 路徑規則從上面那條線分出來 */
-.line[data-branch] .end:first-child {
-  align-self: stretch;
-  z-index: 0;
-  height: auto;
-  border: 0;
-  background: none;
-}
-.line[data-branch] .end:first-child::before {
-  content: '';
-  position: absolute;
-  left: calc(50% - var(--thick) / 2);
-  right: -4px;
-  top: calc(-50% - var(--gap));
-  bottom: calc(50% - var(--thick) / 2);
-  border: solid var(--line);
-  border-width: 0 0 var(--thick) var(--thick);
-  border-bottom-left-radius: 14px;
-}
-/* 往上多一點，蓋住上一個轉彎 */
-.line[data-branch] + .line[data-branch] .end:first-child::before {
-  top: calc(-50% - var(--gap) - 14px);
-}
-.line[data-branch] .from {
-  font-family: var(--mono);
-  font-size: 14px;
 }
 
 .note {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
   max-width: 82ch;
 }
-.note svg {
-  align-self: center;
-}
-/* 專案裡的線路圖，每個網域後面有「設定」 */
-.map[data-settings] .line {
-  grid-template-columns: var(--node) minmax(0, max-content) minmax(40px, 1fr) var(--node) minmax(0, 26%) 104px 38px;
-  min-height: 30px;
-}
-.line > .icon-btn {
-  justify-self: end;
-  width: 30px;
-  height: 30px;
-}
-/* 提醒跟著線路圖，不用隔太遠 */
-.map ~ .note {
+/* 提醒跟著下面的清單，不用隔太遠 */
+.note + * {
   margin-top: -14px;
 }
 
@@ -222,63 +55,6 @@
   display: grid;
   gap: 10px;
 }
-.runs {
-  --thick: 4px;
-  --node: 16px;
-  display: grid;
-  /* 右邊固定寬度，啟動途中 log 一直換，線才不會跟著跳 */
-  grid-template-columns: minmax(0, max-content) var(--node) minmax(40px, 1fr) var(--node) minmax(0, 290px) auto;
-}
-.run {
-  --line: var(--brand);
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
-  align-items: center;
-  min-height: 60px;
-  padding-block: 8px;
-}
-.run + .run {
-  border-top: 1px solid var(--rule);
-}
-.run-name,
-.idle-name {
-  color: var(--ink);
-  font-weight: 600;
-  text-decoration: none;
-}
-:is(.run-name, .idle-name):hover {
-  text-decoration: underline;
-}
-.run-name {
-  margin-right: 16px;
-  overflow-wrap: anywhere;
-}
-.run-to {
-  display: grid;
-  margin-inline: 12px 18px;
-  font-variant-numeric: tabular-nums;
-}
-.run-to :is(small, code) {
-  overflow: hidden;
-  color: var(--ink-soft);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.run-actions,
-.idle-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-/* 每一列共同的按鈕靠右對齊，多出來的在最左邊 */
-.run-actions {
-  justify-content: flex-end;
-}
-.run-actions .icon-btn {
-  width: 30px;
-  height: 30px;
-}
 .zone-head {
   display: flex;
   align-items: center;
@@ -286,206 +62,190 @@
   gap: 16px;
   margin-bottom: 12px;
 }
-.idle {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
-  gap: 8px;
-}
-.idle li {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 50px;
-  padding: 6px 8px 6px 16px;
+
+.rows,
+.branches {
   border: 1px solid var(--rule);
   border-radius: 12px;
 }
-.idle-name {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+:is(.rows, .branches) > li + li {
+  border-top: 1px solid var(--rule);
 }
-.idle small {
-  flex: none;
-  max-width: 45%;
-  overflow: hidden;
-  font-variant-numeric: tabular-nums;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+:is(.rows, .branches) > li:first-child {
+  border-start-start-radius: 11px;
+  border-start-end-radius: 11px;
 }
-.idle-actions {
-  gap: 0;
+:is(.rows, .branches) > li:last-child {
+  border-end-start-radius: 11px;
+  border-end-end-radius: 11px;
 }
-/* 跟勾選框一樣寬，名稱才對得齊 */
-.idle .dot {
-  margin-inline: 3.5px;
-}
-/* 方塊很小，旁邊也要按得到 */
-.tick {
-  display: grid;
-  margin: -14px -8px -14px -14px;
-  padding: 14px 8px 14px 14px;
-  cursor: pointer;
-}
-
-/* 專案，一個一張卡 */
-
-.cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
-  gap: 10px;
-}
-.cards li {
+.rows li {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 14px;
-  min-height: 72px;
-  padding: 10px 8px 10px 18px;
-  border: 1px solid var(--rule);
-  border-radius: 12px;
+  gap: 12px;
+  min-height: 52px;
+  padding: 7px 10px 7px 16px;
 }
-.cards li:hover {
-  border-color: var(--rule-strong);
+.rows li:hover {
   background: var(--zone);
 }
-.card-text {
-  flex: 1;
-  display: grid;
+/* 跟勾選框一樣寬，兩區的名稱才對得齊 */
+.rows .dot {
+  margin-inline: 3.5px;
 }
-.cards :is(.card-name, small) {
+.row-name {
+  flex: none;
+  max-width: 45%;
   overflow: hidden;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.cards li > small {
-  flex: none;
-  max-width: 40%;
-}
-.card-name {
-  color: var(--ink);
-  font-size: 16px;
-  font-weight: 600;
-  text-decoration: none;
-}
-/* 整張卡都點得到，按鈕要在上面 */
-.card-name::after {
+/* 整列都點得到，按鈕和勾選框要在上面 */
+.row-name::after {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: 11px;
 }
-.card-name:focus-visible {
+.row-name:focus-visible {
   outline: 0;
 }
-.card-name:focus-visible::after {
+.row-name:focus-visible::after {
   outline: 2px solid var(--brand);
-  outline-offset: 2px;
+  outline-offset: -3px;
 }
-.cards .idle-actions {
-  position: relative;
+.row-text {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
 }
-
-/* 專案裡的每個伺服器一列 */
-
-.servers ul {
-  display: grid;
-  grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr) auto auto auto;
-  column-gap: 14px;
-  border: 1px solid var(--rule);
-  border-radius: 12px;
-}
-.servers li {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
-  align-items: center;
-  min-height: 54px;
-  padding: 7px 8px 7px 16px;
-}
-.servers li + li {
-  border-top: 1px solid var(--rule);
-}
-.server-name {
-  display: grid;
-  margin-right: 10px;
-}
-.servers :is(b, small, code) {
+.row-text :is(small, code),
+.branch-name :is(b, small),
+.branch-text > code {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.servers code {
+:is(.row-text, .branch-text) > code {
   color: var(--ink-soft);
 }
-.server-port {
-  font-variant-numeric: tabular-nums;
-}
-.servers .state {
-  min-width: 72px;
-}
-.state[data-tone='on'] {
-  color: var(--ok);
-}
-.state[data-tone='bad'] {
-  color: var(--bad);
-}
-
-/* 每個分支一列 */
-
-.copies ul {
-  border: 1px solid var(--rule);
-  border-radius: 12px;
-}
-.copies li {
-  display: grid;
-  grid-template-columns: 12px minmax(120px, 1fr) minmax(0, auto) auto;
-  align-items: center;
-  gap: 4px 14px;
-  min-height: 52px;
-  padding: 7px 8px 7px 16px;
-}
-.copies li + li {
-  border-top: 1px solid var(--rule);
-}
-.copies li:first-child {
-  border-start-start-radius: 11px;
-  border-start-end-radius: 11px;
-}
-.copies li:last-child {
-  border-end-start-radius: 11px;
-  border-end-end-radius: 11px;
-}
-.copies li[data-now] {
-  background: var(--brand-soft);
-}
-.copy-name {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 10px;
-  overflow-wrap: anywhere;
-}
-.copy-ports {
-  color: var(--ink-soft);
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-}
-.copy-actions {
+.row-actions {
+  position: relative;
+  flex: none;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   gap: 6px;
 }
-.copy-actions .icon-btn {
+.row-actions .icon-btn,
+.branch-servers .icon-btn {
   width: 30px;
   height: 30px;
 }
-.copy-actions .icon-btn svg {
-  width: 15px;
-  height: 15px;
+:is(.row-actions, .branch-servers) .icon-btn svg {
+  width: 14px;
+  height: 14px;
 }
+/* 方塊很小，旁邊也要按得到 */
+.tick {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  margin: -14px -12px -14px -16px;
+  padding: 14px 12px 14px 16px;
+  cursor: pointer;
+}
+
+/* 專案裡一個分支一列，下面是會打開它的網址 */
+
+.branches > li {
+  display: grid;
+  gap: 1px;
+  padding: 9px 10px 11px 16px;
+}
+.branches > li[data-used] {
+  background: var(--brand-soft);
+}
+.branch-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+}
+.branch-name {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.branch-name b {
+  flex: 0 1 auto;
+}
+.branch-name small {
+  flex: 1 1 0;
+}
+.branch-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 1px 18px;
+  padding-left: 24px;
+}
+.branches > li > .branch-text:empty {
+  display: none;
+}
+.branch-text > code {
+  flex-basis: 100%;
+}
+.addresses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px 18px;
+}
+.addresses a {
+  color: var(--ink-soft);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.addresses a:hover {
+  text-decoration: underline;
+}
+/* 跟著使用中的分支換的 */
+.addresses a[data-follows] {
+  color: var(--ink);
+  font-weight: 600;
+}
+/* 還沒開，打開只會看到說明 */
+.branches li[data-tone='off'] > .branch-text a {
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+.addresses small {
+  margin-left: 6px;
+}
+.branch-servers {
+  display: grid;
+  grid-template-columns: 12px minmax(0, max-content) minmax(0, 1fr) auto;
+  column-gap: 12px;
+  margin-left: 24px;
+}
+.branch-servers > li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: 36px;
+  padding-block: 3px;
+}
+.branch-servers .branch-text {
+  padding-left: 10px;
+}
+
 .chip {
   flex: none;
   padding: 2px 10px;
@@ -611,6 +371,9 @@
 .form section > .segmented {
   margin-bottom: 18px;
 }
+.form section > .fields + .fields {
+  margin-top: 18px;
+}
 
 /* 開始使用：三個步驟接成一條線 */
 
@@ -733,6 +496,26 @@
 }
 section.card {
   padding: 18px 20px 20px;
+}
+.card > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 32px;
+  margin-bottom: 10px;
+}
+.card > header .icon-btn {
+  width: 32px;
+  height: 32px;
+}
+.links {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.links small {
+  margin-left: 8px;
 }
 .versions {
   display: grid;
@@ -892,87 +675,33 @@ section.card {
   color: var(--ink-soft);
 }
 
-@media (max-width: 1100px) {
-  .copies li {
+@media (max-width: 760px) {
+  .rows li {
+    flex-wrap: wrap;
+  }
+  .row-name {
+    max-width: 70%;
+  }
+  .rows .row-actions {
+    margin-left: auto;
+  }
+  .branch-head {
+    flex-wrap: wrap;
+  }
+  .branch-head .row-actions {
+    margin-left: auto;
+  }
+  /* 網址移到名稱下面 */
+  .branch-servers {
     grid-template-columns: 12px minmax(0, 1fr) auto;
   }
-  .copy-actions {
+  .branch-servers .branch-text {
+    grid-row: 2;
     grid-column: 2 / -1;
-    flex-wrap: wrap;
-    justify-content: flex-start;
-  }
-}
-
-/* 窄的時候線改成直的，上面是網域，下面是 server */
-@media (max-width: 760px) {
-  .map[data-settings] .line {
-    grid-template-columns: var(--node) minmax(0, 1fr) auto auto;
-  }
-  .servers ul {
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-  }
-  .servers li > :is(code, a, .copy-actions) {
-    grid-column: 2 / -1;
-    justify-self: start;
-    max-width: 100%;
-  }
-  .servers li > .server-port {
-    grid-area: 1 / 3;
-  }
-  .servers li > .state {
-    grid-area: 1 / 4;
-  }
-  .map {
-    padding: 18px;
-  }
-  .line {
-    grid-template-columns: var(--node) minmax(0, 1fr) auto;
-  }
-  .wire {
-    grid-column: 1;
-    justify-self: center;
-    width: var(--thick);
-    height: 18px;
-    margin: -2px 0;
-    border-radius: 0;
-  }
-  .line[data-tone] .wire {
-    background: var(--line);
-  }
-  .wire i {
-    display: none;
-  }
-  .wire + .end {
-    grid-column: 1;
-  }
-  .from {
-    grid-column: 2 / -1;
-    margin-right: 0;
-  }
-  .line[data-branch] .end:first-child {
-    align-self: center;
-    height: var(--node);
-    border: var(--thick) solid var(--line);
-    scale: 0.6;
-  }
-  .line[data-branch] .end:first-child::before {
-    display: none;
+    padding-left: 0;
   }
   .failure .grow {
     flex-basis: 100%;
-  }
-  .runs {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .run :is(.end, .wire) {
-    display: none;
-  }
-  .run-to {
-    margin-left: 0;
-  }
-  .run-actions {
-    justify-content: flex-start;
-    margin-top: 8px;
   }
   .history li {
     grid-template-columns: minmax(0, 1fr) auto;

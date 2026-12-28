@@ -2,9 +2,10 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import { api, ApiError, OfflineError } from './lib/api'
 import { browserTrusts } from './lib/browser'
 import { groupsOf, type Lists } from './lib/groups'
-import { isSettling, type Item, itemsOf, itemStarted, launchUrl, shortName, steady, type Stray } from './lib/items'
+import { isSettling, type Item, itemsOf, itemStarted, launchUrl, steady, type Stray } from './lib/items'
 import { poll } from './lib/poll'
 import { fixOf, messageOf } from './lib/problems'
+import { after, serverTitle } from './lib/projects'
 import type { AppState, ErrorBody } from './lib/types'
 import { animate, navigate } from './router'
 
@@ -89,8 +90,9 @@ function settle(waiting: Launch[], { state, own, auto }: View, ready: (name: str
     if (states.includes('starting')) return true
     if (project && states.length > 0 && states.every((s) => s === 'running')) {
       const item = itemStarted([...own, ...auto], id, servers)
-      const name = item?.site ? shortName(item.domain) : project.name // 使用者自己取的網域，不一定跟專案同名
-      ready(copy === project.now ? name : `${name} 的 ${up!.title}`, launchUrl(item?.project ?? project, copy, servers, item, state!.app.httpsPort))
+      const some = servers.length < project.servers.length ? project.servers.filter((s) => servers.includes(s.path)).map((s) => serverTitle(project, s)).join('、') : ''
+      const which = copy === project.now ? some : up!.title
+      ready(project.name + (which && ` 的${after(which)}`), launchUrl(item?.project ?? project, copy, servers, item, state!.app.httpsPort))
     }
     return false
   })

@@ -1,8 +1,8 @@
 import { type MouseEvent, type ReactNode, type Ref, useEffect, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
-import { current, hold, navigate, onPaint, subscribe } from './lib/route'
+import { current, hasUnsaved, hold, navigate, onPaint, subscribe } from './lib/route'
 
-export { navigate }
+export { hasUnsaved, navigate }
 
 const still = window.matchMedia('(prefers-reduced-motion: reduce)')
 

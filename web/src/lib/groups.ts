@@ -27,6 +27,9 @@ export function groupsOf({ own, auto }: { own: Item[]; auto: Item[] }, state: Ap
   return { groups, loose: own.filter((i) => !i.project) }
 }
 
+/** 總覽的一列：一個專案，或一個沒有專案的網域。 */
+export const rowsOf = ({ groups, loose }: Lists): Group[] => [...groups, ...loose.map((item) => ({ item, domains: [item] }))]
+
 /** 可以調整順序的單位，內容是網域的編號：先是每個專案，再來是沒有專案的網域。專案的網域都沒有存過時不能調整。 */
 export const orderOf = ({ groups, loose }: Lists): string[][] => [...groups.map((g) => g.domains).filter((all) => all.some((d) => d.site)), ...loose.map((i) => [i])].map((all) => all.flatMap((d) => d.site?.id ?? []))
 
@@ -73,11 +76,4 @@ export function removalOf(item: Item, { own, groups }: { own: Item[]; groups: Gr
     running: doomed.map((c) => ({ copy: c.copy, servers: c.servers.map((s) => s.path) })),
     others: doomed.some((c) => c.servers.some((s) => !s.ours)),
   }
-}
-
-/** 伺服器的完整路徑，照那台電腦的寫法。 */
-export function serverFolder({ folder }: Pick<Project, 'folder'>, { path }: Pick<ProjectServer, 'path'>): string {
-  if (path === '.') return folder
-  const slash = folder.includes('\\') ? '\\' : '/'
-  return [folder, ...path.split('/')].join(slash)
 }

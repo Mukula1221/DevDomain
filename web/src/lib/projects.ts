@@ -1,4 +1,18 @@
+import { rebase } from './draft'
 import type { Project, ProjectCopy, ProjectServer, RunningServer } from './types'
+
+/** 專案的設定可以改的欄位。狀態一直在變，不能混在草稿裡。 */
+export const editable = ({ name, redirect, with: together, servers }: Project) => ({ name, redirect, with: together, servers })
+type Editable = ReturnType<typeof editable>
+
+/** 改到一半時，從「更多操作」改用別台主機，或別的地方改過這個專案，草稿要跟著換。伺服器用路徑對應，各自合併。 */
+export const followProject = (draft: Editable, before: Editable, after: Editable): Editable => ({
+  ...rebase(draft, before, after),
+  servers: after.servers.map((s) => {
+    const [mine, old] = [draft, before].map((d) => d.servers.find((x) => x.path === s.path))
+    return mine && old ? rebase(mine, old, s) : s
+  }),
+})
 
 /** 伺服器的稱呼。只有一個就叫伺服器，有好幾個時用資料夾名稱，一樣的寫完整的路徑。規則跟背景程式的 ServerTitle 一樣。 */
 export function serverTitle(project: Pick<Project, 'servers' | 'all' | 'folder'>, server: ProjectServer): string {
@@ -40,22 +54,34 @@ export function runningServer(project: Project, path: string): RunningServer | u
   return of(project.now) ?? of('main')
 }
 
-/** 說明每個 server 開在哪裡。還在啟動、停止中、改用別台主機的也寫出來。 */
-export function portsText(project: Project, copy: Pick<ProjectCopy, 'servers'> | undefined): string {
-  return project.servers
-    .flatMap((server) => {
-      const name = project.servers.length > 1 ? serverTitle(project, server) : ''
-      if (server.away) return [`${before(name)}用 ${hostOf(server.remote)}`]
-      return (copy?.servers ?? [])
-        .filter((s) => s.path === server.path)
-        .map((s) => [name, { running: s.ports.join('、'), starting: '啟動中', stopping: '停止中' }[s.state]].filter(Boolean).join(' '))
-    })
-    .join('、')
-}
-
 /** 按「啟動」會開起來的 server。暫停中的專案，背景程式不會列出缺哪些，自己算。 */
 export const missing = (project: Project): ProjectServer[] =>
   project.servers.filter((s) => project.missing.includes(s.path) || (project.off && !s.skip && !s.away && !runningServer(project, s.path)))
+
+/** 沒有任何分支在用專案的網址。正在停的不算。 */
+export const isIdle = (project: Project) => !project.copies.some((c) => c.servers.some((s) => s.state !== 'stopping'))
+
+/** 使用中的伺服器從哪個 port 打得開。平常的 port 接得過來就是平常的，不然是它自己開的那一個。還不知道是 0。 */
+export function openPort(project: Project, server: ProjectServer, running: RunningServer): number {
+  const blocked = project.conflicts.some((c) => c.port === server.port)
+  const usual = running.ports.includes(server.port) || (project.picked && !project.off && !blocked)
+  return (server.port && usual ? server.port : running.ports[0]) ?? 0
+}
+
+/** 總覽寫在專案名稱後面的：哪個分支、開在哪裡。好幾個分支在跑時只寫幾個，要看哪一個的話點進去。 */
+export function whereText(project: Project): string {
+  const [copy, ...more] = project.copies
+  if (more.length > 0) return `${project.copies.length} 個分支`
+  const many = project.servers.length > 1
+  const places = project.servers.flatMap((server) => {
+    const name = many ? before(serverTitle(project, server)) : ''
+    if (server.away) return [`${name}用 ${hostOf(server.remote)}`]
+    const running = copy?.servers.find((s) => s.path === server.path)
+    const port = running ? openPort(project, server, running) : 0
+    return port > 0 ? [many ? name + port : `localhost:${port}`] : []
+  })
+  return [copy && copy.key !== 'main' ? copy.title : '', places.join('、')].filter(Boolean).join('　')
+}
 
 /** 目前使用的那一份，有哪些是從 DevDomain 啟動的。 */
 export const ours = (project: Project): RunningServer[] => (currentCopy(project)?.servers ?? []).filter((s) => s.ours)

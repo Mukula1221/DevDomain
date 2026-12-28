@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { app, project, site } from './fixtures'
 import { itemsOf } from './items'
-import { itemAt, movedTo, parsePlace, tabPath } from './places'
+import { itemAt, movedTo, parsePlace, type Tab, tabPath } from './places'
 
 const { own, auto } = itemsOf(app([site('my-shop', { type: 'project', project: 'x', server: 'web' }), site('nas')], [project(), project({ id: 'y', name: 'blog' })]))
 const items = [...own, ...auto]
@@ -10,10 +10,12 @@ describe('現在在哪一頁', () => {
   it.each([
     ['/', { page: 'home' }],
     ['/overview', { page: 'overview' }],
-    ['/site/a1', { page: 'site', id: 'a1', tab: 'status' }],
+    ['/site/a1', { page: 'site', id: 'a1', tab: 'settings' }],
+    ['/site/a1/requests', { page: 'site', id: 'a1', tab: 'requests' }],
+    ['/site/a1/log', { page: 'site', id: 'a1', tab: 'settings' }],
     ['/project/x/log', { page: 'project', id: 'x', tab: 'log' }],
     ['/auto/x/settings', { page: 'auto', id: 'x', tab: 'settings' }],
-    ['/projects', { page: 'projects' }],
+    ['/projects', { page: 'home' }],
     ['/project/x/nope', { page: 'project', id: 'x', tab: 'status' }],
     ['/project', { page: 'home' }],
     ['/server/9000', { page: 'server', port: 9000 }],
@@ -22,9 +24,9 @@ describe('現在在哪一頁', () => {
     ['/whatever', { page: 'home' }],
   ])('%s', (path, place) => expect(parsePlace(path)).toEqual(place))
 
-  it('狀態用最短的網址', () => {
-    expect(tabPath(own[0]!, 'status')).toBe('/site/s-my-shop')
-    expect(tabPath(own[0]!, 'log')).toBe('/site/s-my-shop/log')
+  it('打開就看到的分頁用最短的網址', () => {
+    expect(['settings', 'requests'].map((t) => tabPath(own[0]!, t as Tab))).toEqual(['/site/s-my-shop', '/site/s-my-shop/requests'])
+    expect(['status', 'settings'].map((t) => tabPath({ path: '/project/x' }, t as Tab))).toEqual(['/project/x', '/project/x/settings'])
   })
 })
 

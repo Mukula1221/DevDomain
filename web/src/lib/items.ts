@@ -1,6 +1,6 @@
-import { before, copyDomain, currentCopy, hostOf, mainServer, missing, narrow, ours, runningServer, serverDomain, serverTitle } from './projects'
-import { describeAction, isLocalTarget, localPorts, siteUrl } from './sites'
-import type { Action, AppState, Project, ProjectServer, Reach, Site } from './types'
+import { before, copyDomain, hostOf, mainServer, missing, narrow, openPort, runningServer, serverDomain, serverTitle } from './projects'
+import { isLocalTarget, localPorts, siteUrl } from './sites'
+import type { Action, AppState, Failure, Project, ProjectServer, Reach, RunningServer, Site } from './types'
 
 /** 狀態的圓點要用哪一種：在跑、正在變、沒有在跑、暫停、有問題。 */
 type Tone = 'on' | 'moving' | 'off' | 'paused' | 'bad'
@@ -17,7 +17,7 @@ export interface Item extends Status {
   path: string
   domain: string
   url: string
-  /** 右邊的小字：用哪個分支，或開在哪個 port。 */
+  /** 右邊的小字，開在哪個 port，例如 :3000。 */
   hint: string
   site?: Site
   /** 接到哪個專案，只看得到這一列管的 server。 */
@@ -37,26 +37,34 @@ export interface Stray {
 
 export const paused: Status = { tone: 'paused', text: '暫停中' }
 
-/** 專案的某個 server 現在的狀態。分支沒開的會用主資料夾的。 */
-export function serverStatus(project: Project, server: ProjectServer): Status {
-  if (server.away) return { tone: 'on', text: `用 ${hostOf(server.remote)}` }
-  const running = runningServer(project, server.path)
+const stopped: Status = { tone: 'off', text: '沒有在跑' }
+
+/** 一個伺服器現在怎樣。failed 是上一次沒開成功。 */
+export function stateOf(running: RunningServer | undefined, failed: Failure | undefined): Status {
   if (running?.state === 'running') return { tone: 'on', text: '在跑' }
   if (running) return { tone: 'moving', text: running.state === 'starting' ? '啟動中' : '停止中' }
-  const failed = project.failures.find((f) => f.copy === project.now && f.path === server.path)
-  if (failed) return { tone: 'bad', text: failed.ran ? '自己停掉了' : '沒有啟動成功' }
-  return { tone: 'off', text: '沒有在跑' }
+  return failed ? { tone: 'bad', text: failed.ran ? '自己停掉了' : '沒有啟動成功' } : stopped
 }
 
-export function projectStatus(project: Project): Status {
-  if (project.off) return paused
-  const all = project.servers.map((s) => ({ ...serverStatus(project, s), title: serverTitle(project, s) }))
-  // 正在變的最想知道，再來是壞掉的。不是每個 server 都這樣時，寫出是哪一個
+/** 好幾個伺服器合起來怎麼說。正在變的最想知道，再來是壞掉的。不是每個都這樣時，寫出是哪一個。 */
+export function sumUp(all: (Status & { title: string })[]): Status {
   for (const tone of ['moving', 'bad', 'on'] as const) {
     const found = all.filter((s) => s.tone === tone)
     if (found.length > 0) return { tone, text: (found.length < all.length ? before(found.map((s) => s.title).join('、')) : '') + found[0]!.text }
   }
-  return { tone: 'off', text: project.gone ? '找不到資料夾' : '沒有在跑' }
+  return stopped
+}
+
+/** 專案的某個 server 現在的狀態。分支沒開的會用主資料夾的。 */
+export function serverStatus(project: Project, server: ProjectServer): Status {
+  if (server.away) return { tone: 'on', text: `用 ${hostOf(server.remote)}` }
+  return stateOf(runningServer(project, server.path), project.failures.find((f) => f.copy === project.now && f.path === server.path))
+}
+
+export function projectStatus(project: Project): Status {
+  if (project.off) return paused
+  const all = sumUp(project.servers.map((s) => ({ ...serverStatus(project, s), title: serverTitle(project, s) })))
+  return all.tone === 'off' && project.gone ? { tone: 'off', text: '找不到資料夾' } : all
 }
 
 /** 目標用 https 或有好幾個時，container 自己連這台電腦，server 開在 ::1 就連不到。 */
@@ -100,13 +108,13 @@ export const isWhole = (item: Item, id: string) => item.whole && item.project?.i
 export const itemStarted = (items: Item[], id: string, servers: string[]): Item | undefined =>
   items.filter((i) => i.project?.id === id && servers.every((path) => i.project!.servers.some((s) => s.path === path))).toSorted((a, b) => a.project!.servers.length - b.project!.servers.length)[0] ?? items.find((i) => isWhole(i, id))
 
-const portOf = (site: Site) => (site.type === 'proxy' && isLocalTarget(site.targets[0] ?? '') ? site.targets[0]!.split(':')[1]! : '')
+const siteHint = (site: Site) => (site.type === 'proxy' && isLocalTarget(site.targets[0] ?? '') ? `:${site.targets[0]!.split(':')[1]}` : '')
 
 export function hintOf(project: Project): string {
-  const now = currentCopy(project)
-  if (!now) return ''
-  if (now.key !== 'main') return now.title
-  return `${runningServer(project, mainServer(project)?.path ?? '')?.ports[0] ?? ''}`
+  const main = mainServer(project)
+  const running = main && runningServer(project, main.path)
+  const port = running && !main.away ? openPort(project, main, running) : 0
+  return port > 0 ? `:${port}` : ''
 }
 
 export function itemsOf(state: AppState): { own: Item[]; auto: Item[]; stray: Stray[] } {
@@ -116,7 +124,7 @@ export function itemsOf(state: AppState): { own: Item[]; auto: Item[]; stray: St
   const own = (config?.sites ?? []).map((site): Item => {
     const { project, whole } = projectOf(site, projects, config!.sites)
     const status = config?.paused || site.paused ? paused : project ? projectStatus(project) : actionStatus(site, reach, known)
-    return { key: whole ? project!.id : site.id, whole, path: `/site/${site.id}`, domain: site.domains[0] ?? '', url: siteUrl(site, app), hint: project ? hintOf(project) : portOf(site), site, project, ...status }
+    return { key: whole ? project!.id : site.id, whole, path: `/site/${site.id}`, domain: site.domains[0] ?? '', url: siteUrl(site, app), hint: project ? hintOf(project) : siteHint(site), site, project, ...status }
   })
   const moved = new Set(own.filter((i) => i.whole).map((i) => i.project!.id))
   const auto = projects
@@ -152,64 +160,11 @@ export const secureUrl = (domain: string, httpsPort: number) => `https://${domai
 /** 清單上只寫 shop，其他結尾才寫完整。 */
 export const shortName = (domain: string) => domain.replace(/\.localhost$/, '')
 
+/** 畫面上怎麼稱呼。整個專案用專案的名稱，不一定跟網域一樣。 */
+export const nameOf = (item: Item) => (item.path.startsWith('/project/') ? item.project!.name : shortName(item.domain))
+
 export const matches = (item: Item, words: string) =>
   [item.domain, item.site?.name, ...(item.site?.domains ?? []), item.hint, item.project?.name, item.project?.title, ...(item.project?.folders ?? []).flatMap((f) => [f.title, f.branch])].join(' ').toLowerCase().includes(words)
-
-/** 線路圖的一條線：從網域或路徑，接到哪個 server。 */
-export interface Line extends Status {
-  key: string
-  from: string
-  /** 從上一條線分出去的路徑規則，沒有自己的網址。 */
-  url?: string
-  /** 同一條線的其他網域。 */
-  also: string[]
-  to: string
-  detail: string
-  /** 這條線接到專案的哪個 server。 */
-  server?: ProjectServer
-}
-
-export function linesOf(item: Item, state: AppState): Line[] {
-  const { app, config, reach } = state
-  const projects = state.host.state?.projects ?? []
-  const lines: Line[] = []
-  const toServer = (project: Project, server: ProjectServer) => ({
-    to: serverTitle(project, server),
-    detail: server.away ? '' : (runningServer(project, server.path)?.ports.join('、') ?? ''),
-    server,
-    ...(project.off ? paused : serverStatus(project, server)),
-  })
-  const target = (a: Action) => {
-    const mine = item.project?.id === a.project && item.project.servers.some((s) => s.path === a.server)
-    const project = mine ? item.project : projects.find((p) => p.id === a.project)
-    const server = project?.servers.find((s) => s.path === a.server)
-    if (a.type === 'project' && project && server) return item.project?.id === project.id ? toServer(project, server) : { ...toServer(project, server), to: `${project.name} 的${serverTitle(project, server)}` }
-    return { to: describeAction(a), detail: '', ...actionStatus(a, reach, state.host.state?.projects) }
-  }
-  const { site, project } = item
-  if (site) {
-    lines.push({ key: site.id, from: item.domain, url: item.url, also: site.domains.slice(1), ...target(site) })
-    for (const r of site.rules) lines.push({ key: site.id + r.path, from: r.path, also: [], ...target(r) })
-  }
-  for (const server of project?.servers ?? []) {
-    const domain = serverDomain(project!, server)
-    if (site?.domains.includes(domain)) continue
-    lines.push({ key: `${project!.id}/${server.path}`, from: domain, url: secureUrl(domain, app.httpsPort), also: [], ...toServer(project!, server) })
-  }
-  return config?.paused || site?.paused ? lines.map((l) => ({ ...l, ...paused })) : lines
-}
-
-/** 一個請求走哪一條線。路徑規則比較長的優先，跟後端一樣。 */
-export function lineOf(item: Item, { host, uri }: { host: string; uri: string }): string | null {
-  const { site, project } = item
-  if (site && ownsHost(site, host)) {
-    const path = uri.replace(/[?#].*$/, '')
-    const rule = site.rules.filter((r) => path === r.path || path.startsWith(`${r.path}/`)).sort((a, b) => b.path.length - a.path.length)[0]
-    return site.id + (rule?.path ?? '')
-  }
-  const server = project?.servers.find((s) => serverDomain(project, s) === host)
-  return server ? `${project!.id}/${server.path}` : null
-}
 
 const ownsHost = (site: Site, host: string) => site.domains.some((d) => d === host || (d.startsWith('*.') && host.endsWith(d.slice(1))))
 
@@ -223,10 +178,10 @@ export function itemOfHost(items: Item[], host: string): Item | undefined {
   )
 }
 
-/** 左邊那一列和標題旁邊的按鈕：還有沒開的就能啟動，從這裡啟動的才能停。 */
+/** 左邊那一列的按鈕：還有沒開的就能啟動，從這裡啟動的才能停。 */
 export function powerOf(project: Project): 'start' | 'stop' | null {
   if (missing(project).length > 0) return 'start'
-  return ours(project).length > 0 ? 'stop' : null
+  return project.copies.some((c) => c.servers.some((s) => s.ours)) ? 'stop' : null
 }
 
 /** 還有目標沒檢查過，或有 server 正在啟動。畫面要問得勤一點，狀態才會早點出來。 */

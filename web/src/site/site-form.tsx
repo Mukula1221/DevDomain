@@ -1,16 +1,16 @@
 import { Plus, Trash2 } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
-import { useDraft, useSubmit } from '../hooks'
+import { useDraft, useEditFocus, useSubmit } from '../hooks'
 import { api } from '../lib/api'
 import { currentOS } from '../lib/browser'
 import { type Item, launchPort } from '../lib/items'
 import { actionLabels, balances, hostModes, httpsModes, optionLabels, tlsVersions, typeNames, verifyModes } from '../lib/labels'
-import { editLaunch, followUp, type Launch, launchOf, linkOf } from '../lib/launch'
+import { noLaunch } from '../lib/launch'
 import { type FieldErrors, messageOf } from '../lib/problems'
 import { mainServer } from '../lib/projects'
-import { domainsNeedingHosts } from '../lib/sites'
+import { domainsNeedingHosts, keepUp } from '../lib/sites'
 import type { Options, Rule, Site } from '../lib/types'
-import { Link, navigate } from '../router'
+import { navigate } from '../router'
 import { useApp } from '../state'
 import { Button, Check, CodeInput, Field, IconButton, Segmented, Select, Text } from '../ui/controls'
 import { HeaderList, TextList } from '../ui/lists'
@@ -257,57 +257,35 @@ interface SiteFormProps {
   suggestions?: (choose: (part: Partial<Site>) => void) => ReactNode
 }
 
-/** 網域的設定。新增和修改、接到專案和只有 port 的，都用同一張表單。 */
+/** 網域的設定。新增和修改、接到專案和只有 port 的，都用同一張表單。只有 port 的可以選資料夾，之後就能從 DevDomain 啟動。 */
 export function SiteForm({ site: saved, adding = false, onCreated, onCancel, suggestions }: SiteFormProps) {
   const { state, refresh, notify } = useApp()
-  const { host } = state!
-  const projects = host.state?.projects
   const defaults = state!.defaults.site
   // 密碼只有要換的時候才填，跟網域分開記
-  const { draft, dirty, set, stored, discard } = useDraft({ site: saved, password: '', launch: launchOf(linkOf(saved, projects)) }, undefined, followUp)
+  const { draft, dirty, set, stored, discard } = useDraft({ site: saved, password: '', launch: noLaunch }, undefined, keepUp)
   const { site, password, launch } = draft
-  const link = linkOf(site, projects)
-  const { form, busy, errors, submit, clear } = useSubmit([saved.id, link?.project.id ?? saved.id])
+  const { form, busy, errors, submit, clear } = useSubmit([saved.id])
   const [previewing, setPreviewing] = useState(false)
-  const home = launchOf(link)
-  const moving = launch.folder.trim() !== home.folder // 換成另一個資料夾
-  const look = useLook(moving ? launch.folder : '')
-  const port = launchPort(site, host)
+  const port = adding ? 0 : launchPort(site, state!.host)
+  const look = useLook(port > 0 ? launch.folder : '')
   const types = useTypes(site.type)
+  useEditFocus(form)
   useEffect(() => {
     if (adding) form.current?.querySelector('input')?.focus({ preventScroll: true })
   }, [adding, form])
-  const change = (part: Partial<Site>) => {
-    const next = { ...site, ...part }
-    const to = linkOf(next, projects)
-    const same = to?.project.id === link?.project.id && to?.server.path === link?.server.path
-    set({ site: next, launch: same ? launch : launchOf(to) })
-  }
-
-  /** 先存伺服器怎麼啟動，再存網域。回傳網域要接到哪裡。 */
-  const saveLaunch = async (): Promise<Site> => {
-    if (adding) return site
-    if (moving && (link || (port > 0 && launch.folder.trim()))) {
-      const { project, server } = await api.host.add({ ...launch, port: link ? 0 : port })
-      return { ...site, type: 'project', project, server }
-    }
-    if (link && !same(launch, home)) {
-      const { command, env, port } = launch
-      const servers = link.project.servers.map((s) => (s === link.server ? { ...s, command, env, port: Number.isNaN(port) ? 0 : port } : s)) // 清空的數字換成 0，讓背景程式說明範圍
-      await api.host.save({ ...link.project, servers })
-    }
-    return site
-  }
+  const change = (part: Partial<Site>) => set({ site: { ...site, ...part } })
   const save = () =>
     submit(async () => {
-      const next = await saveLaunch()
-      // 只改了怎麼啟動的，網域不用再存一次。自動的網域也不用多存一筆
-      const changed = adding || password !== '' || !same(next, saved)
+      // 選了資料夾，就先加進專案，網域改接到那個伺服器
+      const added = port > 0 && launch.folder.trim() ? await api.host.add({ ...launch, port }) : undefined
+      const next: Site = added ? { ...site, type: 'project', project: added.project, server: added.server } : site
+      const changed = adding || password !== '' || !same(next, saved) // 自動的網域沒有改就不用多存一筆
       const body = { site: next, password: password || undefined }
       const result = !changed ? saved : saved.id ? await api.updateSite(body) : await api.createSite(body)
       await stored(refresh)
       notify(`${adding ? '已新增' : '已儲存'} ${result.domains[0]}`)
-      if (changed && !saved.id) onCreated?.(result)
+      if (added) navigate(`/project/${added.project}`) // 接下來要在專案裡面啟動
+      else if (changed && !saved.id) onCreated?.(result)
     })
   const cancel = () => {
     clear()
@@ -315,9 +293,6 @@ export function SiteForm({ site: saved, adding = false, onCreated, onCancel, sug
     else discard()
   }
 
-  const at = link ? `servers[${link.project.servers.indexOf(link.server)}].` : ''
-  const elsewhere = Object.keys(errors).find((e) => e.startsWith('servers[') && !e.startsWith(at)) // 錯在這一頁沒有的伺服器
-  const setLaunch = (part: Partial<Launch>) => set({ launch: editLaunch(launch, part, home) })
   const rest = (
     <>
       <Rules site={site} errors={errors} onChange={(rules) => change({ rules })} make={() => ({ ...structuredClone(defaults), path: '', stripPrefix: false })} />
@@ -325,7 +300,7 @@ export function SiteForm({ site: saved, adding = false, onCreated, onCancel, sug
     </>
   )
   return (
-    <Form form={form} dirty={dirty} adding={adding} busy={busy} errors={elsewhere ? { ...errors, other: errors[elsewhere]! } : errors} onSubmit={() => void save()} onDiscard={cancel}>
+    <Form form={form} dirty={dirty} adding={adding} busy={busy} errors={errors} onSubmit={() => void save()} onDiscard={cancel}>
       <div className="fields">
         <Field label="網域" error={errors.domains}>
           {(p) => <TextList {...p} label="網域" placeholder="shop" add="再加一個網域" values={site.domains} onChange={(domains) => change({ domains })} />}
@@ -342,24 +317,8 @@ export function SiteForm({ site: saved, adding = false, onCreated, onCancel, sug
           <ActionFields value={site} errors={errors} onChange={change} />
         </div>
         {suggestions?.(change)}
+        {port > 0 && <LaunchFields value={launch} look={look} errors={errors} onChange={(part) => set({ launch: { ...launch, ...part } })} optional />}
       </section>
-      {!adding && (link || port > 0) && (
-        <section>
-          <h2>
-            從 DevDomain 啟動
-            {link && <Link to={`/project/${link.project.id}/settings`}>整個專案的設定</Link>}
-          </h2>
-          <LaunchFields
-            value={launch}
-            look={look}
-            guess={link && !moving ? link.project.guesses[link.server.path] : look.found?.command}
-            errors={{ folder: errors.folder, command: errors.command ?? errors[`${at}command`], env: errors.env ?? errors[`${at}env`], port: errors[`${at}port`] }}
-            onChange={setLaunch}
-            port={link !== undefined && !moving}
-            env
-          />
-        </section>
-      )}
       {adding ? <More errors={errors}>{rest}</More> : rest}
       {previewing && <Preview site={site} onClose={() => setPreviewing(false)} />}
     </Form>
@@ -371,5 +330,5 @@ export function DomainForm({ item: { site, project, domain } }: { item: Item }) 
   const { state } = useApp()
   if (site) return <SiteForm site={site} />
   const own: Site = { ...structuredClone(state!.defaults.site), domains: [domain], type: 'project', project: project!.id, server: mainServer(project!)?.path ?? '', paused: project!.off }
-  return <SiteForm site={own} onCreated={(made) => navigate(`/site/${made.id}/settings`, { replace: true, same: true })} />
+  return <SiteForm site={own} onCreated={(made) => navigate(`/site/${made.id}`, { replace: true, same: true })} />
 }

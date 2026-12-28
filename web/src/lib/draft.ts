@@ -17,6 +17,12 @@ export function catchUp<T>(d: Draft<T>, saved: T, follow: (draft: T, before: T, 
   return isDirty(d) ? { draft: follow(d.draft, d.seen, saved), base: saved, seen: saved } : fresh(saved)
 }
 
+/** 別的地方改過、這裡沒動過的欄位換成新的，正在改的留著。不然儲存時會把別的地方改的蓋回去。 */
+export function rebase<T extends object>(draft: T, before: T, after: T): T {
+  const keys = Object.keys(after) as (keyof T)[]
+  return Object.fromEntries(keys.map((k) => [k, same(draft[k], before[k]) ? after[k] : draft[k]])) as T
+}
+
 /** 送出的已經存好了，等讀到最新的內容。 */
 export const sent = <T>(d: Draft<T>): Draft<T> => ({ ...d, base: d.draft })
 

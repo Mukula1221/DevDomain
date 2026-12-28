@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { catchUp, fresh, isDirty, land, sent } from './draft'
+import { catchUp, fresh, isDirty, land, rebase, sent } from './draft'
 
 const v = (rev: number, name: string) => ({ rev, name })
 const typed = (name: string, from = v(1, 'shop')) => ({ ...fresh(from), draft: { ...from, name } })
@@ -23,6 +23,11 @@ describe('草稿', () => {
     const early = catchUp(typed('store'), v(2, 'store')) // 還沒收到回應，就先讀到存好的
     const after = land(sent(early), v(2, 'store'))
     expect(after.draft.rev).toBe(2)
+  })
+
+  it('改到一半時，別的地方改過的欄位跟著換，正在改的留著', () => {
+    const before = { name: 'shop', port: 3000, with: ['a'] }
+    expect(rebase({ ...before, name: '填到一半' }, before, { name: 'store', port: 4000, with: ['a', 'b'] })).toEqual({ name: '填到一半', port: 4000, with: ['a', 'b'] })
   })
 
   it('等的時候又改了別的，不能蓋掉', () => {

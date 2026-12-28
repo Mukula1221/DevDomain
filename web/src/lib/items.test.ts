@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { action, api, app, copy, project, site, started, web } from './fixtures'
-import { isSettling, itemOfHost, itemsOf, itemStarted, launchUrl, lineOf, linesOf, matches, powerOf, projectStatus, steady } from './items'
+import { action, app, copy, project, site, started } from './fixtures'
+import { isSettling, itemOfHost, itemsOf, itemStarted, launchUrl, matches, powerOf, projectStatus, steady } from './items'
 import type { Project, Site } from './types'
 
 const own = (name: string, over: Partial<Site> = {}) => site(name, { type: 'project', project: 'x', server: 'web', ...over })
@@ -30,7 +30,6 @@ describe('左邊的清單', () => {
     const { own: top, auto } = itemsOf(state)
     expect([top.map((i) => i.text), top.map((i) => i.project!.only), auto.length]).toEqual([['沒有在跑', '在跑'], [['web'], ['api']], 0])
     expect(itemOfHost(top, 'api.shop.localhost')!.key).toBe('s-shop-api')
-    expect(linesOf(top[1]!, state).map((l) => [l.from, l.to])).toEqual([['shop-api.localhost', 'api'], ['api.shop.localhost', 'api']])
   })
 
   it('開好的通知，寫的是使用者取的那個網域', () => {
@@ -38,17 +37,16 @@ describe('左邊的清單', () => {
     expect([['web'], ['api'], ['web', 'api']].map((servers) => itemStarted(items, 'x', servers)!.domain)).toEqual(['my-shop.localhost', 'shop-api.localhost', 'my-shop.localhost'])
   })
 
-  it('只接到後端的網域，前端沒開也算在跑，也只停後端', () => {
-    const back = project({ copies: [started(copy('main', { web: [3000], api: [5000] }), 'api')], missing: [] })
-    const [item] = itemsOf(app([own('shop-api', { server: 'api' })], [back])).own
-    expect([item!.text, item!.hint, powerOf(item!.project!)]).toEqual(['在跑', '3000', 'stop'])
-    expect(linesOf(item!, app([own('shop-api', { server: 'api' })], [back])).map((l) => l.from)).toEqual(['shop-api.localhost', 'api.shop.localhost'])
+  it('只接到後端的網域，前端沒開也算在跑', () => {
+    const [item] = itemsOf(app([own('shop-api', { server: 'api' })], [project({ copies: [copy('main', { api: [5000] })] })])).own
+    expect([item!.text, item!.hint]).toEqual(['在跑', ':5000'])
   })
 
-  it('右邊寫 port，用分支時寫是哪個分支', () => {
+  it('右邊一律寫 port，平常的 port 接得過來就寫平常的', () => {
     const hints = (state: Parameters<typeof itemsOf>[0]) => Object.values(itemsOf(state)).flat().map((i) => ('hint' in i ? i.hint : i.port))
-    expect(hints(app([site('a', { targets: ['localhost:8080'] }), site('b', { targets: ['nas:80'] })], [up]))).toEqual(['8080', '', '3000'])
-    expect(hints(app([], [project({ now: 'fix-cart', copies: [copy('fix-cart', { web: [3006] })] })]))).toEqual(['fix-cart'])
+    expect(hints(app([site('a', { targets: ['localhost:8080'] }), site('b', { targets: ['nas:80'] })], [up]))).toEqual([':8080', '', ':3000'])
+    const other = { now: 'fix-cart', copies: [copy('fix-cart', { web: [3006] })] }
+    expect(hints(app([], [project(other), project({ ...other, id: 'y', picked: true }), project({ id: 'z' })]))).toEqual([':3006', ':3000', ''])
   })
 
   it.each([
@@ -103,36 +101,7 @@ describe('左邊的清單', () => {
   })
 })
 
-describe('接到哪裡', () => {
-  const rules = [{ ...site('r').rules[0], ...site('r'), type: 'project' as const, project: 'x', server: 'api', path: '/api', stripPrefix: false }]
-  const state = app([own('my-shop', { rules })], [up])
-  const item = itemsOf(state).own[0]!
-
-  it('先列存過的網域和路徑規則，再列專案自動的網域', () => {
-    expect(linesOf(item, state).map((l) => [l.from, l.url ?? '', l.to, l.detail, l.text])).toEqual([
-      ['my-shop.localhost', 'https://my-shop.localhost', 'web', '3000', '在跑'],
-      ['/api', '', 'api', '5000', '在跑'],
-      ['shop.localhost', 'https://shop.localhost', 'web', '3000', '在跑'],
-      ['api.shop.localhost', 'https://api.shop.localhost', 'api', '5000', '在跑'],
-    ])
-  })
-
-  it('存過的跟自動的是同一個網域時，不會列兩次', () => {
-    const same = app([own('shop')], [up])
-    expect(linesOf(itemsOf(same).own[0]!, same).map((l) => l.from)).toEqual(['shop.localhost', 'api.shop.localhost'])
-  })
-
-  it('一個請求走哪一條線，比較長的路徑優先', () => {
-    const two = { ...item, site: { ...item.site!, rules: [...rules, { ...rules[0]!, path: '/api/v2' }] } }
-    const line = (host: string, uri: string) => lineOf(two, { host, uri })
-    expect(line('my-shop.localhost', '/')).toBe('s-my-shop')
-    expect(line('my-shop.localhost', '/api?x=/api/v2')).toBe('s-my-shop/api')
-    expect(line('my-shop.localhost', '/api/v2/users')).toBe('s-my-shop/api/v2')
-    expect(line('my-shop.localhost', '/apis')).toBe('s-my-shop')
-    expect(line('api.shop.localhost', '/')).toBe('x/api')
-    expect(line('nope.localhost', '/')).toBeNull()
-  })
-
+describe('連線記錄', () => {
   it('連線記錄對得到是哪一列', () => {
     const { own: top, auto } = itemsOf(app([site('wild', { domains: ['*.wild.localhost'] }), site('exact', { domains: ['a.wild.localhost'] })], [up, project({ id: 'y', name: 'shop-admin' })]))
     const find = (host: string) => itemOfHost([...top, ...auto], host)?.key
@@ -145,6 +114,7 @@ describe('啟動', () => {
   it('還有沒開的就能啟動，從這裡啟動的才能停', () => {
     expect(powerOf(project({ missing: ['api'] }))).toBe('start')
     expect(powerOf(project({ copies: [started(copy('main', {}), 'web')] }))).toBe('stop')
+    expect(powerOf(project({ copies: [copy('main', { web: [3000] }), started(copy('fix-cart', {}), 'web')] }))).toBe('stop') // 別的分支也算
     expect(powerOf(up)).toBeNull()
   })
 
@@ -161,11 +131,5 @@ describe('啟動', () => {
     expect(isSettling(app([site('a')]))).toBe(true)
     expect(isSettling(app([site('a')], [], { reach: { 'localhost:5173': 'refused' } }))).toBe(false)
     expect(isSettling(app([site('a', { paused: true })]))).toBe(false)
-  })
-
-  it('有好幾個伺服器時用資料夾名稱分辨', () => {
-    const three = project({ servers: [web, api, { ...api, path: 'jobs', label: 'jobs' }], copies: [copy('main', { web: [3000], jobs: [7000] })] })
-    const state = app([], [three])
-    expect(linesOf(itemsOf(state).auto[0]!, state).map((l) => [l.to, l.text])).toEqual([['web', '在跑'], ['api', '沒有在跑'], ['jobs', '在跑']])
   })
 })

@@ -3,7 +3,7 @@ import { ApiError } from './api'
 import { currentOS } from './browser'
 import { errorsFrom, fieldErrors, fixOf, messageOf } from './problems'
 import { action, api as back, copy, project, site, started, web } from './fixtures'
-import { after, before, missing, narrow, offUsual, ours, portsText, serverTitle, startable } from './projects'
+import { after, before, missing, narrow, offUsual, ours, serverTitle, startable, whereText } from './projects'
 import { completeDomain, describeAction, domainsNeedingHosts, keepUp, proposedDomain, siteUrl } from './sites'
 import { ago, isZeroTime } from './time'
 
@@ -62,10 +62,17 @@ describe('專案', () => {
     expect(`${before('伺服器')}沒有啟動成功`).toBe('伺服器沒有啟動成功')
   })
 
-  it('列出開在哪些 port', () => {
-    expect(portsText(project({}), copy('main', { web: [3000], api: [5000] }))).toBe('web 3000、api 5000')
-    expect(portsText(project({}), copy('main', { web: [3000, 3816] }))).toBe('web 3000、3816')
-    expect(portsText(project({ servers: [web] }), copy('main', { web: [3000] }))).toBe('3000')
+  it('總覽寫得出哪個分支在跑、開在哪裡', () => {
+    const away = { ...back, away: true, remote: 'https://test.example.com/shop' }
+    const branch = copy('fix-cart', { web: [3006] })
+    const say = (over: Parameters<typeof project>[0]) => whereText(project(over))
+    expect(say({ copies: [copy('main', { web: [3000], api: [5000] })] })).toBe('web 3000、api 5000')
+    expect(say({ servers: [web], copies: [copy('main', { web: [3000] })] })).toBe('localhost:3000')
+    expect(say({ servers: [web], copies: [branch] })).toBe('fix-cart　localhost:3006')
+    expect(say({ servers: [web], copies: [branch], picked: true })).toBe('fix-cart　localhost:3000') // 平常的 port 接過來了
+    expect(say({ copies: [copy('main', { web: [3000] }), branch] })).toBe('2 個分支')
+    expect(say({ servers: [web, away], copies: [copy('main', { web: [3000] })] })).toBe('web 3000、api 用 test.example.com')
+    expect([say({ servers: [away] }), say({})]).toEqual(['用 test.example.com', ''])
   })
 
   it('找得出哪些 server 不是開在平常的 port', () => {
@@ -74,15 +81,6 @@ describe('專案', () => {
     expect(offUsual(project({ now: 'fix-cart', picked: true, copies: [branch] }))).toEqual([])
     expect(offUsual(project({ copies: [copy('main', { web: [3000, 3816] })] }))).toEqual([])
     expect(offUsual(project({}))).toEqual([])
-  })
-
-  it('說得出還在啟動、停止中，或改用別台主機', () => {
-    const away = { ...back, away: true, remote: 'https://test.example.com/shop' }
-    expect(portsText(project({}), started(copy('main', { api: [5000] }), 'web', 'starting'))).toBe('web 啟動中、api 5000')
-    expect(portsText(project({}), started(copy('main', {}), 'web', 'stopping'))).toBe('web 停止中')
-    expect(portsText(project({ servers: [web, away] }), copy('main', { web: [3000], api: [5000] }))).toBe('web 3000、api 用 test.example.com')
-    expect(portsText(project({ servers: [away] }), undefined)).toBe('用 test.example.com')
-    expect(portsText(project({}), undefined)).toBe('')
   })
 
   it('找得出目前這一份還缺哪些 server', () => {

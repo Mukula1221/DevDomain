@@ -1,15 +1,14 @@
-import { ArrowDown, ArrowLeftRight, ArrowUp, Copy, CopyPlus, Ellipsis, FolderOpen, RotateCw, Settings, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowLeftRight, ArrowUp, Copy, CopyPlus, Ellipsis, FolderOpen, Pause, Play, RotateCw, Trash2 } from 'lucide-react'
 import { useCopy } from '../hooks'
 import { api } from '../lib/api'
 import { moved, orderOf } from '../lib/groups'
 import type { Item } from '../lib/items'
-import { tabPath } from '../lib/places'
 import { before, hostOf, ours, serverTitle } from '../lib/projects'
 import type { Project } from '../lib/types'
 import { navigate } from '../router'
 import { useApp } from '../state'
 import { Menu, type MenuItem } from '../ui/overlay'
-import { usePower } from './power'
+import { useAway, usePower, useSwitch } from './power'
 import { useRemove } from './remove'
 
 /** 整個專案和沒有專案的網域可以調整順序。專案底下的網域跟著專案走。 */
@@ -30,45 +29,63 @@ function useMoves(item: Item): MenuItem[] {
   ]
 }
 
+/** 整個專案才有的：啟動和資料夾的事都不在網域頁。 */
+function useProjectItems(project: Project | undefined, url: string): { common: MenuItem[]; folders: MenuItem[] } {
+  const { run } = useApp()
+  const copy = useCopy()
+  const power = usePower(project ?? nobody)
+  const flip = useAway(project)
+  if (!project) return { common: [], folders: [] }
+  const several = project.folders.length > 1
+  return {
+    common: [
+      { label: '複製網址', icon: <Copy />, run: () => void copy(url, '已複製網址') },
+      ...(ours(project).length > 0 ? [{ label: '重新啟動', icon: <RotateCw />, run: () => void power.restart() }] : []),
+      // 改用之後，那一列旁邊就有「改回這台電腦」
+      ...project.servers
+        .filter((s) => s.remote && !s.away)
+        .map((s) => ({ label: `${project.servers.length > 1 ? before(serverTitle(project, s)) : ''}改用 ${hostOf(s.remote)}`, icon: <ArrowLeftRight />, run: () => flip(s) })),
+    ],
+    folders: project.folders.map((f) => ({
+      label: !several ? '打開資料夾' : f.key === 'main' ? '打開主資料夾' : `打開 ${f.title} 的資料夾`,
+      icon: <FolderOpen />,
+      run: () => void run('open', () => api.host.open(project.id, f.key)),
+    })),
+  }
+}
+
 interface ItemMenuProps {
   /** 一個網域，或整個專案。 */
   item: Item
-  /** 同一頁有好幾個時，唸出是哪一個的。 */
   name?: string
-  /** 旁邊沒有「設定」可以按時，放進選單裡。 */
-  settings?: boolean
 }
 
-/** 「更多操作」。網域和專案的標題旁邊，還有總覽和「專案」頁的每一個都有。 */
-export function ItemMenu({ item, name, settings }: ItemMenuProps) {
-  const { run, isBusy } = useApp()
-  const copy = useCopy()
-  const { site, project } = item
+/** 標題旁邊的「更多操作」，不是每天會按的都在這裡。 */
+export function ItemMenu({ item, name }: ItemMenuProps) {
+  const { state, groups, isBusy } = useApp()
+  const { site } = item
+  const group = groups.find((g) => g.item.key === item.key)
+  const project = group?.item.project
+  const { common, folders } = useProjectItems(project, item.url)
   const moves = useMoves(item)
+  const flip = useSwitch()
   const { ask, dialog } = useRemove(item)
-  const key = `project:${project?.id}`
-  const away = (project?.servers ?? [])
-    .filter((s) => s.remote)
-    .map((s) => {
-      const which = project!.servers.length > 1 ? before(serverTitle(project!, s)) : ''
-      const flip = () => api.host.save({ ...project!, servers: project!.servers.map((x) => (x.path === s.path ? { ...x, away: !x.away } : x)) })
-      return { label: s.away ? `${which}改回這台電腦` : `${which}改用 ${hostOf(s.remote)}`, icon: <ArrowLeftRight />, run: () => void run(key, flip) }
-    })
-  const power = usePower(project ?? nobody)
+  const off = item.tone === 'paused'
+  const sites = group?.domains.flatMap((d) => d.site ?? [])
   return (
     <>
       <Menu
         label={name ? `${before(name)}的更多操作` : '更多操作'}
-        disabled={isBusy(key)}
+        disabled={isBusy(`project:${item.project?.id}`)}
         items={[
           [
-            ...(settings ? [{ label: '設定', icon: <Settings />, run: () => navigate(tabPath(item, 'settings')) }] : []),
-            { label: '複製網址', icon: <Copy />, run: () => void copy(item.url, '已複製網址') },
-            ...(project?.folders.length ? [{ label: '打開資料夾', icon: <FolderOpen />, run: () => void run('open', () => api.host.open(project.id, project.now)) }] : []),
-            ...(project && ours(project).length > 0 ? [{ label: '重新啟動', icon: <RotateCw />, run: () => void power.restart() }] : []),
-            ...away,
+            // 全部暫停時，只恢復一個沒有用
+            ...(state?.config?.paused ? [] : [{ label: off ? '恢復網域' : '暫停網域', icon: off ? <Play /> : <Pause />, run: () => void flip(item, off, sites) }]),
+            ...common,
+            ...(site && !project ? [{ label: '複製一份', icon: <CopyPlus />, run: () => navigate(`/new?from=${site.id}`) }] : []),
           ],
-          [...(site ? [{ label: '複製一份', icon: <CopyPlus />, run: () => navigate(`/new?from=${site.id}`) }] : []), ...moves],
+          folders,
+          moves,
           [{ label: '刪除', icon: <Trash2 />, danger: true, run: ask }],
         ]}
       >
@@ -79,5 +96,5 @@ export function ItemMenu({ item, name, settings }: ItemMenuProps) {
   )
 }
 
-/** 沒有接到專案時，讓 hook 照樣可以呼叫。 */
+/** 不是整個專案時，讓 hook 照樣可以呼叫。 */
 const nobody = { id: '', now: 'main', servers: [], copies: [], missing: [] } as unknown as Project

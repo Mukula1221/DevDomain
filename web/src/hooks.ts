@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { type RefObject, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { copyText } from './lib/browser'
 import { catchUp, fresh, isDirty, land, sent } from './lib/draft'
-import { type Live, requests, type Row } from './lib/live'
+import type { Live, Row } from './lib/live'
 import { errorsFrom, type FieldErrors, messageOf } from './lib/problems'
-import type { LogEntry } from './lib/types'
 import { useSearch, useUnsaved } from './router'
 import { useApp } from './state'
 
@@ -14,31 +13,19 @@ export function useLive<T>(live: Live<T>, on = true): Row<T>[] | null {
   return useSyncExternalStore(on ? live.subscribe : nothing, live.get)
 }
 
-/** 打開這個畫面之後，每條線經過幾次連線，用來讓光跑過去。keyOf 說這一次是走哪一條。 */
-export function useTrips(keyOf: (entry: LogEntry) => string | null | undefined): Record<string, number> {
-  const rows = useLive(requests)
-  const [trips, setTrips] = useState<Record<string, number>>({})
-  const seen = useRef<number | null>(null)
-  const latest = useRef(keyOf)
-  latest.current = keyOf
-  useEffect(() => {
-    if (!rows) return
-    const since = seen.current
-    seen.current = rows[0]?.id ?? 0
-    if (since === null) return // 打開畫面之前的不算
-    const keys = rows.filter((r) => r.id > since).map((r) => latest.current(r)).filter((k) => k != null)
-    if (keys.length > 0) setTrips((old) => keys.reduce((all, k) => ({ ...all, [k]: (all[k] ?? 0) + 1 }), old))
-  }, [rows])
-  return trips
-}
-
 export function useCopy() {
   const { notify } = useApp()
   return async (text: string, done = '已複製') => ((await copyText(text)) ? notify(done) : notify('複製不了，請自己選取文字', 'bad'))
 }
 
-/** 從錯誤訊息的按鈕過來時，要改專案的哪一項。 */
-export const useEdit = () => new URLSearchParams(useSearch()).get('edit')
+/** 從別的地方的按鈕過來填東西時，網址的 edit 是哪一格，直接把游標放過去。 */
+export function useEditFocus(form: RefObject<HTMLFormElement | null>) {
+  const edit = new URLSearchParams(useSearch()).get('edit')
+  useEffect(() => {
+    const place = [...(form.current?.querySelectorAll<HTMLElement>('[data-edit]') ?? [])].find((e) => e.dataset.edit === edit)
+    ;(place?.querySelector('input') ?? place)?.focus()
+  }, [edit, form])
+}
 
 /** 表單的草稿。別的地方改了：這裡沒在編輯就跟著更新，正在編輯就先不動。離開之前有沒存的會先問。
  * follow 是正在編輯時，要把哪些新的內容併進草稿。 */

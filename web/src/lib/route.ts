@@ -41,6 +41,9 @@ export function hold(within = '') {
 }
 const loses = (path: string) => [...unsaved.values()].some((within) => !within || !path.startsWith(within))
 
+/** 現在的畫面有沒有還沒存的修改。 */
+export const hasUnsaved = () => unsaved.size > 0
+
 function arrive(next: number, top = true) {
   at = next
   paint(() => {
@@ -50,14 +53,15 @@ function arrive(next: number, top = true) {
   })
 }
 
-/** replace 是換掉目前這一頁，按上一頁不會再回來。same 是同一頁換成新的網址，捲到哪裡就留在哪裡。 */
-export function navigate(to: string, { replace = false, same = false } = {}) {
+/** replace 是換掉目前這一頁，按上一頁不會再回來。same 是同一頁換成新的網址，捲到哪裡就留在哪裡。
+ * discard 是還沒存的修改不要了，已經問過使用者，不用再問一次。 */
+export function navigate(to: string, { replace = false, same = false, discard = false } = {}) {
   const go = () => {
     if (replace) history.replaceState({ at }, '', to)
     else history.pushState({ at: at + 1 }, '', to)
     arrive(replace ? at : at + 1, !same)
   }
-  if (loses(to)) ask(go)
+  if (!discard && loses(to)) ask(go)
   else go()
 }
 

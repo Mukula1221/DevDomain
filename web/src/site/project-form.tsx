@@ -1,27 +1,36 @@
-import { useEffect } from 'react'
-import { useDraft, useEdit, useSubmit } from '../hooks'
+import { Plus, Trash2 } from 'lucide-react'
+import { useDraft, useEditFocus, useSubmit } from '../hooks'
 import { api } from '../lib/api'
-import { hostOf, serverTitle } from '../lib/projects'
-import type { Project, ProjectServer } from '../lib/types'
+import type { Group } from '../lib/groups'
+import type { Item } from '../lib/items'
+import { after, editable, followProject, hostOf, serverTitle } from '../lib/projects'
+import type { ProjectServer } from '../lib/types'
 import { Link } from '../router'
 import { useApp } from '../state'
-import { Check, Field, Text } from '../ui/controls'
+import { Check, Field, IconButton, Text } from '../ui/controls'
 import { Form } from '../ui/page'
 import { CommandField, EnvField, PortField } from './launch-fields'
+import { useRemove } from './remove'
 
-/** 可以改的欄位。狀態一直在變，不能混在草稿裡。 */
-const editable = ({ name, redirect, with: together, servers }: Project) => ({ name, redirect, with: together, servers })
+function RemoveServer({ item, server }: { item: Item; server: ProjectServer }) {
+  const { ask, dialog } = useRemove(item, server)
+  return (
+    <>
+      <IconButton label={`刪除${after(serverTitle(item.project!, server))}`} onClick={ask}>
+        <Trash2 />
+      </IconButton>
+      {dialog}
+    </>
+  )
+}
 
-/** 整個專案的設定：名稱、每個伺服器的網域和怎麼啟動、要一起啟動哪些專案。 */
-export function ProjectForm({ project }: { project: Project }) {
+/** 整個專案的設定：名稱、有哪些網域、每個伺服器怎麼啟動、要一起啟動哪些專案。 */
+export function ProjectForm({ group: { item, domains } }: { group: Group }) {
+  const project = item.project!
   const { state, trusted, refresh, notify } = useApp()
-  const { draft, dirty, set, stored, discard } = useDraft(editable(project))
+  const { draft, dirty, set, stored, discard } = useDraft(editable(project), undefined, followProject)
   const { form, busy, errors, submit, clear } = useSubmit([project.id])
-  const edit = useEdit()
-  useEffect(() => {
-    const place = [...(form.current?.querySelectorAll<HTMLElement>('[data-edit]') ?? [])].find((e) => e.dataset.edit === edit)
-    ;(place?.querySelector('input') ?? place)?.focus()
-  }, [edit, form])
+  useEditFocus(form)
   const others = (state?.host.state?.projects ?? []).filter((p) => p.id !== project.id)
   const change = (i: number, part: Partial<ProjectServer>) => set({ servers: draft.servers.map((s, j) => (j === i ? { ...s, ...part } : s)) })
   const main = draft.servers.find((_, i) => project.servers[i]?.label === '')
@@ -60,15 +69,33 @@ export function ProjectForm({ project }: { project: Project }) {
           </div>
         )}
       </div>
+      <section>
+        <h2>網域</h2>
+        <ul className="links">
+          {domains.map((d) => (
+            <li key={d.key}>
+              <Link to={d.path}>{d.domain}</Link>
+              {d.tone === 'paused' && <small>暫停中</small>}
+            </li>
+          ))}
+        </ul>
+        <Link className="btn btn-quiet add" to={`/new?project=${project.id}`}>
+          <Plus />
+          新增網域
+        </Link>
+      </section>
       {draft.servers.map((s, i) => {
         const before = project.servers[i]
         if (!before) return null
         const at = `servers[${i}].`
         return (
           <section className="card" key={s.path}>
-            <h2>
-              {serverTitle(project, before)} {s.path !== '.' && <small>{s.path}</small>}
-            </h2>
+            <header>
+              <h2>
+                {serverTitle(project, before)} {!['.', serverTitle(project, before)].includes(s.path) && <small>{s.path}</small>}
+              </h2>
+              {project.servers.length > 1 && <RemoveServer item={item} server={before} />}
+            </header>
             <div className="fields">
               {(project.servers.length > 1 || before.label) && (
                 <Field label="自動的網域" tip="不填就直接用專案的網域，只能有一個不填。" error={errors[`${at}label`]}>
@@ -104,6 +131,10 @@ export function ProjectForm({ project }: { project: Project }) {
           </section>
         )
       })}
+      <Link className="btn btn-quiet add" to={`/new?add=${project.id}`}>
+        <Plus />
+        新增伺服器
+      </Link>
       {others.length > 0 && (
         <fieldset className="field">
           <legend>

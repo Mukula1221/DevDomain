@@ -10,7 +10,6 @@ import { HelpPage } from './pages/help'
 import { LogsPage } from './pages/logs'
 import { NewPage, StrayPage } from './pages/new'
 import { OverviewPage } from './pages/overview'
-import { ProjectsPage } from './pages/projects'
 import { SettingsPage } from './pages/settings'
 import { Welcome } from './pages/welcome'
 import { Link, navigate, usePath, useSearch } from './router'
@@ -51,11 +50,13 @@ function Page({ place, item, group, empty }: { place: Place; item: Item | undefi
     case 'home':
     case 'overview':
       return empty ? <Welcome /> : <OverviewPage />
-    case 'projects':
-      return <ProjectsPage />
+    case 'project':
+      if (group) return <ProjectDetail key={group.item.key} group={group} tab={place.tab} />
+      break
+    case 'site':
+    case 'auto':
+      if (item) return <Detail key={item.key} item={item} tab={place.tab} />
   }
-  if (group) return <ProjectDetail key={group.item.key} group={group} tab={place.tab} />
-  if (item) return <Detail key={item.key} item={item} tab={place.tab} />
   return (
     <>
       <title>DevDomain</title>

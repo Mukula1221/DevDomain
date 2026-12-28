@@ -9,7 +9,7 @@ import type { Project, ServerRun } from '../lib/types'
 import { useSearch } from '../router'
 import { Select } from '../ui/controls'
 import { Empty, Loading } from '../ui/page'
-import { Power } from './power'
+import { StartMissing, usePower } from './power'
 import { LogToolbar } from './requests'
 
 const KEEP = 400_000 // 畫面上最多留幾個字，太多會變慢。完整的在檔案裡
@@ -104,6 +104,7 @@ function Console({ text, words, run }: { text: string; words: string; run: strin
 /** 從 DevDomain 啟動的 server 印出來的內容。 */
 export function ServerLog({ project }: { project: Project }) {
   const search = useSearch()
+  const power = usePower(project)
   const [server, setServer] = useState(() => new URLSearchParams(search).get('server') || (project.failures[0]?.path ?? mainServer(project)?.path ?? ''))
   const [run, setRun] = useState('')
   const [live, setLive] = useState(true)
@@ -142,7 +143,7 @@ export function ServerLog({ project }: { project: Project }) {
       ) : runs.length === 0 ? (
         <Empty>
           <p>還沒有 log。從這裡啟動的伺服器才有，自己開的在它自己的視窗裡。</p>
-          <Power project={project} />
+          {!project.off && <StartMissing project={project} power={power} />}
         </Empty>
       ) : (
         <Console text={text} words={query.trim().toLowerCase()} run={reading.run} />

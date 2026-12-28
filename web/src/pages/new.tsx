@@ -67,7 +67,7 @@ function NewProject({ port, to }: { port: number; to: string | null }) {
     })
   return (
     <Form form={form} dirty adding submit={open ? '新增' : '新增並啟動'} busy={busy} errors={errors} onSubmit={() => taken || void add()} onDiscard={() => navigate('/')}>
-      <LaunchFields value={draft} look={look} guess={found?.command} errors={errors} onChange={(part) => setDraft((old) => ({ ...old, ...part }))} />
+      <LaunchFields value={draft} look={look} errors={errors} onChange={(part) => setDraft((old) => ({ ...old, ...part }))} />
       {found?.project === '' && (
         <div className="fields">
           <Field label="網域" error={errors.name ?? errors.domains}>
@@ -82,7 +82,7 @@ function NewProject({ port, to }: { port: number; to: string | null }) {
       )}
       {taken && (
         <p className="error">
-          {domain} 已經用了。換一個名稱，或到<Link to={`${taken.path}/settings`}>這個網域的設定</Link>填「從 DevDomain 啟動」。
+          {domain} 已經用了。換一個名稱，或到<Link to={`${taken.path}?edit=folder`}>這個網域的設定</Link>填「資料夾」。
         </p>
       )}
       {found?.project && (

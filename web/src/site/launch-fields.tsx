@@ -42,19 +42,17 @@ export function useLook(text: string): Look {
 interface Props {
   value: Launch
   look: Look
-  /** 自動判斷的啟動指令，不填就用這個。 */
-  guess: string | undefined
   errors: { [name in keyof Launch]?: string | undefined }
-  /** 要不要填平常的 port 和環境變數。新增專案時先不用。 */
-  port?: boolean
-  env?: boolean
+  /** 不一定要填的，選好資料夾才問啟動指令。 */
+  optional?: boolean
   onChange: (part: Partial<Launch>) => void
 }
 
-/** 要從 DevDomain 啟動的是哪個資料夾、用什麼指令。新增專案和網域的設定用同一組。 */
-export function LaunchFields({ value, look, guess, errors, port, env, onChange }: Props) {
+/** 要從 DevDomain 啟動的是哪個資料夾、用什麼指令。新增專案和只填了 port 的網域用同一組。環境變數這些在專案的設定。 */
+export function LaunchFields({ value, look, errors, optional, onChange }: Props) {
   const { run, isBusy } = useApp()
   const inside = look.found?.inside ?? []
+  const chosen = value.folder.trim() !== ''
   const pick = () =>
     run('pick', async () => {
       const folder = await api.host.pick()
@@ -62,10 +60,10 @@ export function LaunchFields({ value, look, guess, errors, port, env, onChange }
     })
   return (
     <div className="fields">
-      <Field label="資料夾" wide error={(value.folder.trim() ? look.error : errors.folder) || undefined}>
+      <Field label="資料夾" tip={optional ? '選好就能從 DevDomain 啟動。' : undefined} wide error={(chosen ? look.error : errors.folder) || undefined}>
         {(p) => (
           <div className="row row-tight">
-            <Text {...p} className="mono" value={value.folder} placeholder={windows ? 'C:\\work\\shop\\web' : '/home/me/shop/web'} onChange={(folder) => onChange({ folder })} />
+            <Text {...p} className="mono" data-edit="folder" value={value.folder} placeholder={windows ? 'C:\\work\\shop\\web' : '/home/me/shop/web'} onChange={(folder) => onChange({ folder })} />
             {windows && (
               <Button busy={isBusy('pick')} onClick={pick}>
                 <FolderOpen />
@@ -85,9 +83,7 @@ export function LaunchFields({ value, look, guess, errors, port, env, onChange }
           ))}
         </div>
       )}
-      {port && <PortField value={value.port} error={errors.port} onChange={(port) => onChange({ port })} />}
-      <CommandField value={value.command} guess={guess} error={errors.command} onChange={(command) => onChange({ command })} />
-      {env && <EnvField value={value.env} error={errors.env} onChange={(env) => onChange({ env })} />}
+      {(chosen || !optional) && <CommandField value={value.command} guess={look.found?.command} error={errors.command} onChange={(command) => onChange({ command })} />}
     </div>
   )
 }
@@ -97,8 +93,6 @@ interface OneProps<T> {
   error: string | undefined
   onChange: (value: T) => void
 }
-
-// 網域的設定和專案的設定都有這三格，說法要一樣
 
 export const PortField = ({ value, error, onChange }: OneProps<number>) => (
   <Field label="平常的 port" tip="其他專案的設定檔裡寫的 port。切換分支時，這個 port 會跟著接過去。" error={error}>

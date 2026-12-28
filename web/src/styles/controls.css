@@ -146,46 +146,6 @@ a.btn-quiet:hover {
   text-underline-offset: 3px;
 }
 
-.switch {
-  position: relative;
-  flex: none;
-  width: 42px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: 99px;
-  background: var(--idle);
-  transition: background-color 0.16s;
-}
-.switch span {
-  position: absolute;
-  left: 3px;
-  top: 3px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px rgb(8 12 28 / 0.3);
-  transition: translate 0.16s;
-}
-.switch[aria-checked='true'] {
-  background: var(--brand-fill);
-}
-.switch[aria-checked='true'] span {
-  translate: 18px;
-}
-.switch[aria-busy] {
-  opacity: 0.55;
-}
-@media (forced-colors: active) {
-  .switch {
-    border: 1px solid;
-  }
-  .switch span {
-    background: ButtonText;
-  }
-}
-
 .input {
   width: 100%;
   min-height: 36px;

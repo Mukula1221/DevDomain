@@ -1,17 +1,22 @@
 import { isWhole, type Item, itemOfHost } from './items'
 import { localPorts } from './sites'
 
+/** 專案裡面的分頁，第一個是打開就看到的。 */
 export const tabs = ['status', 'log', 'requests', 'settings'] as const
 export type Tab = (typeof tabs)[number]
+/** 網域頁的分頁。啟動、停止和 log 都在專案裡面。 */
+export const domainTabs = ['settings', 'requests'] as const
+export type DomainTab = (typeof domainTabs)[number]
 
 export const sections = ['look', 'auto', 'cert', 'caddy', 'history', 'backup', 'advanced'] as const
 export type Section = (typeof sections)[number]
 
 /** 現在在哪一頁。 */
 export type Place =
-  | { page: 'home' | 'overview' | 'projects' | 'new' | 'logs' | 'help' }
-  /** site 是存過的網域，auto 是專案自動的網域，project 是整個專案。 */
-  | { page: 'site' | 'auto' | 'project'; id: string; tab: Tab }
+  | { page: 'home' | 'overview' | 'new' | 'logs' | 'help' }
+  /** site 是存過的網域，auto 是專案自動的網域。 */
+  | { page: 'site' | 'auto'; id: string; tab: DomainTab }
+  | { page: 'project'; id: string; tab: Tab }
   | { page: 'server'; port: number }
   | { page: 'settings'; section: Section }
 
@@ -22,6 +27,7 @@ export function parsePlace(path: string): Place {
   switch (page) {
     case 'site':
     case 'auto':
+      return id ? { page, id, tab: oneOf(domainTabs, rest) } : { page: 'home' }
     case 'project':
       return id ? { page, id, tab: oneOf(tabs, rest) } : { page: 'home' }
     case 'server':
@@ -29,7 +35,6 @@ export function parsePlace(path: string): Place {
     case 'settings':
       return { page, section: oneOf(sections, id) }
     case 'overview':
-    case 'projects':
     case 'new':
     case 'logs':
     case 'help':
@@ -38,7 +43,8 @@ export function parsePlace(path: string): Place {
   return { page: 'home' }
 }
 
-export const tabPath = (item: Pick<Item, 'path'>, tab: Tab) => (tab === 'status' ? item.path : `${item.path}/${tab}`)
+/** 打開就看到的那個分頁，用最短的網址。 */
+export const tabPath = ({ path }: Pick<Item, 'path'>, tab: Tab) => (tab === (path.startsWith('/project/') ? tabs : domainTabs)[0] ? path : `${path}/${tab}`)
 
 /** 打開的是哪一個網域。before 是剛才打開的：自動的網域存起來之後網址會變，還是同一個。 */
 export function itemAt(place: Place, items: Item[], before: string | null): Item | undefined {

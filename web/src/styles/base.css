@@ -521,9 +521,6 @@ main:focus-visible {
   align-items: center;
   gap: 8px;
 }
-.head-actions .switch {
-  margin-inline: 6px;
-}
 .back {
   display: none;
 }
@@ -557,16 +554,9 @@ main:focus-visible {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* 位置不夠時只縮短資料夾的路徑 */
-.status > .status-folder {
-  flex: 1 1 0;
-}
 .status code {
   flex: 1;
-  overflow: hidden;
   color: var(--ink-soft);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .tabs {

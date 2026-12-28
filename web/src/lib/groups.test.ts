@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { api, app, copy, project, site, started, web } from './fixtures'
-import { type Group, groupsOf, moved, orderOf, removalOf, serverFolder } from './groups'
-import { itemsOf } from './items'
+import { type Group, groupsOf, moved, orderOf, removalOf, rowsOf } from './groups'
+import { itemsOf, nameOf } from './items'
 import type { AppState, Project, Site } from './types'
 
 const own = (name: string, over: Partial<Site> = {}) => site(name, { type: 'project', project: 'x', server: 'web', ...over })
@@ -42,6 +42,11 @@ describe('照專案分組', () => {
   it('背景程式沒開時看不到專案，網域都還在', () => {
     const { groups, loose } = lists(app([own('my-shop')], [], { host: { enabled: true, online: false, state: null } }))
     expect([groups.length, loose.map((i) => i.domain)]).toEqual([0, ['my-shop.localhost']])
+  })
+
+  it('總覽一個專案一列，用專案的名稱，沒有專案的網域也是一列', () => {
+    const rows = rowsOf(lists(app([site('hello', { domains: ['hello.test'] }), own('my-shop'), own('shop-api', { server: 'api' })], [project(), blog])))
+    expect(rows.map((r) => [nameOf(r.item), r.domains.length])).toEqual([['shop', 2], ['blog', 1], ['hello.test', 1]])
   })
 
   it('專案和沒有專案的網域各自調整順序，一個專案的網域一起動', () => {
@@ -97,10 +102,4 @@ describe('刪除時一起移除什麼', () => {
     const r = removalOf(all.groups[0]!.item, all, [api])
     expect([r.sites.map((s) => s.id), r.servers.map((s) => s.path), r.whole]).toEqual([['s-shop-api', 's-shop-api-2'], ['api'], false])
   })
-})
-
-it('伺服器的資料夾寫成那台電腦的寫法', () => {
-  expect(serverFolder({ folder: 'C:\\work\\shop' }, { path: 'src/web' })).toBe('C:\\work\\shop\\src\\web')
-  expect(serverFolder({ folder: '/work/shop' }, { path: 'src/web' })).toBe('/work/shop/src/web')
-  expect(serverFolder({ folder: 'C:\\work\\shop' }, { path: '.' })).toBe('C:\\work\\shop')
 })

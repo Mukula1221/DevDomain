@@ -1,9 +1,10 @@
-import { Activity, Boxes, ChevronRight, CircleHelp, LayoutDashboard, Palette, Pause, Play, Plus, Power as PowerIcon, RotateCw, Search, Settings, Stethoscope } from 'lucide-react'
+import { Activity, ChevronRight, CircleHelp, LayoutDashboard, Palette, Pause, Play, Plus, Power as PowerIcon, RotateCw, Search, Settings, Stethoscope } from 'lucide-react'
 import { type CSSProperties, type DragEvent, type HTMLAttributes, type KeyboardEvent, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { api } from './lib/api'
-import { type Group, moved, orderOf } from './lib/groups'
+import { type Group, moved, orderOf, rowsOf } from './lib/groups'
 import { type Item, matches, shortName, type Stray } from './lib/items'
 import type { AppState } from './lib/types'
+import { zonesOf } from './lib/zones'
 import { useRemembered } from './preferences'
 import { Link, navigate } from './router'
 import { QuickPower, usePauseAll, useStopAll } from './site/power'
@@ -36,20 +37,21 @@ interface RowProps {
   item: Item
   name: string
   current: boolean
+  /** 專案底下的網域。啟動和停止在專案那一列。 */
+  inside?: boolean
   /** 圓點。專案底下只有一個網域時，狀態跟專案一樣，不用再畫一次。 */
   dot?: boolean
-  power?: boolean
 }
 
-function Row({ item, name, current, dot = true, power = true }: RowProps) {
+function Row({ item, name, current, inside, dot = true }: RowProps) {
   return (
     <div className="entry">
       <Link to={item.path} className="item" aria-current={current ? 'page' : undefined} title={item.site?.name || undefined} draggable={false}>
         {dot && <Dot tone={item.tone} label={item.text} />}
         <span className="item-name">{name}</span>
-        {power && item.hint && <small>{item.hint}</small>}
+        {!inside && item.hint && <small>{item.hint}</small>}
       </Link>
-      {power && item.project && <QuickPower className="quick" item={item} name={name} />}
+      {!inside && item.project && <QuickPower className="quick" item={item} />}
     </div>
   )
 }
@@ -110,7 +112,7 @@ function GroupRow({ group: { item, domains: all }, domains, folded, onFold, curr
         <ul>
           {domains.map((d) => (
             <li key={d.key} style={rowName(d)}>
-              <Row item={d} name={d.domain} current={d.path === currentPath} dot={all.length > 1 || d.tone !== item.tone} power={all.length > 1} />
+              <Row item={d} name={d.domain} current={d.path === currentPath} dot={all.length > 1 || d.tone !== item.tone} inside />
             </li>
           ))}
         </ul>
@@ -130,8 +132,8 @@ function StrayRow({ stray, current }: { stray: Stray; current: boolean }) {
 }
 
 function StatusMenu() {
-  const { state, own, auto, offline, run, isBusy } = useApp()
-  const active = [...own, ...auto].filter((i) => i.tone === 'on' || i.tone === 'moving').length
+  const { state, groups, loose, offline, run, isBusy } = useApp()
+  const active = zonesOf(rowsOf({ groups, loose })).running.length // 跟總覽「在跑的」一樣多
   const { tone, text } = headline(state, offline, active)
   const usable = !offline && state?.config != null && state.service.state === 'running'
   const stopAll = useStopAll()
@@ -190,7 +192,7 @@ interface SidebarProps {
 export function Sidebar({ currentPath, page, problems }: SidebarProps) {
   const { groups, loose, stray, state } = useApp()
   const [query, setQuery] = useState('')
-  const [remembered, remember] = useRemembered('folded', '')
+  const [remembered, remember] = useRemembered('unfolded', '')
   const [choosing, setChoosing] = useState(false)
   const search = useRef<HTMLInputElement>(null)
   const root = useRef<HTMLElement>(null)
@@ -203,9 +205,9 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
   const shownLoose = loose.filter(found)
   const shownStray = stray.filter((s) => !words || `localhost:${s.port} ${s.command}`.toLowerCase().includes(words))
   const none = words !== '' && shownGroups.length + shownLoose.length + shownStray.length === 0
-  const folded = remembered.split(',')
+  const unfolded = remembered.split(',')
   // 不在清單上的專案順便拿掉，記的東西才不會越來越多
-  const fold = (id: string, on: boolean) => remember(groups.map((g) => g.item.project!.id).filter((x) => (x === id ? on : folded.includes(x))).join())
+  const unfold = (id: string, on: boolean) => remember(groups.map((g) => g.item.project!.id).filter((x) => (x === id ? on : unfolded.includes(x))).join())
   const order = orderOf({ groups, loose })
   const sort = useSort(order, order.length - loose.length, words === '')
   const placeOf = (items: Item[]) => order.findIndex((ids) => items.some((i) => i.site && ids.includes(i.site.id)))
@@ -253,26 +255,20 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
         />
         <kbd aria-hidden="true">/</kbd>
       </label>
-      <nav className="pages" aria-label="總覽和專案">
-        {groups.length + loose.length > 0 && (
+      {groups.length + loose.length > 0 && (
+        <nav className="pages" aria-label="全部的專案和網域">
           <Link to="/overview" aria-current={page === 'home' || page === 'overview' ? 'page' : undefined}>
             <LayoutDashboard />
             總覽
           </Link>
-        )}
-        {state?.host.enabled && (
-          <Link to="/projects" aria-current={page === 'projects' ? 'page' : undefined}>
-            <Boxes />
-            專案
-          </Link>
-        )}
-      </nav>
+        </nav>
+      )}
       <nav className="lists" aria-label="專案和網域" onKeyDown={onKeyDown}>
         {shownGroups.length > 0 && (
           <ul className="groups">
             {shownGroups.map(({ group, domains }) => {
               const { id } = group.item.project!
-              return <GroupRow key={group.item.key} group={group} domains={domains} folded={words === '' && folded.includes(id)} onFold={(on) => fold(id, on)} currentPath={currentPath} sort={sort(placeOf(group.domains))} />
+              return <GroupRow key={group.item.key} group={group} domains={domains} folded={words === '' && !unfolded.includes(id)} onFold={(on) => unfold(id, !on)} currentPath={currentPath} sort={sort(placeOf(group.domains))} />
             })}
           </ul>
         )}
