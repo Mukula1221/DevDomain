@@ -247,7 +247,7 @@ func (a *agent) advise(err error) error {
 	var unlisted registry.Unlisted
 	var fixable *reply.Error
 	run := a.o.Command() + " run "
-	how := "在 server 的資料夾執行 " + run + "加上平常的啟動指令，例如 " + run + "npm run dev。"
+	how := "在伺服器的資料夾執行 " + run + "加上平常的啟動指令，例如 " + run + "npm run dev。"
 	switch {
 	case errors.As(err, &unlisted):
 		return errors.New(err.Error() + "。" + how + "開過一次就會記住，之後可以用 start_server。")
@@ -268,7 +268,7 @@ func (a *agent) restart(r *http.Request) (any, error) {
 	defer a.restarts.Unlock()
 	ids, servers := a.jobs(b)
 	if len(ids) == 0 {
-		return nil, reply.Because(http.StatusConflict, "沒有從 DevDomain 啟動的 server 可以重新啟動")
+		return nil, reply.Because(http.StatusConflict, "沒有從 DevDomain 啟動的伺服器可以重新啟動")
 	}
 	a.stopJobs(b, ids...)
 	if err := a.refresh(); err != nil { // 還記著舊的話，會以為已經在跑
@@ -313,7 +313,7 @@ func (a *agent) stop(r *http.Request) error {
 	ids, _ := a.jobs(b.chosen)
 	if b.PID != 0 {
 		if !a.registry.Knows(b.PID) {
-			return reply.Because(http.StatusConflict, "找不到這個 server，可能已經停了")
+			return reply.Because(http.StatusConflict, "找不到這個伺服器，可能已經停了")
 		}
 		pids, ids = []int{b.PID}, nil
 	}

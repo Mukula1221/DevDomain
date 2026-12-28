@@ -93,9 +93,10 @@ export const api = {
     /** 跳出選資料夾的視窗，取消是空白。 */
     pick: async () => (await json<{ folder: string }>('POST', '/api/host/pick', {})).folder,
     /** 把資料夾加進清單。port 是平常開在哪裡，0 是照專案裡寫的。 */
-    add: (what: { folder: string; command: string; name?: string; port: number }) => json<Added>('POST', '/api/host/project', what),
+    add: (what: { folder: string; command: string; env?: string; name?: string; port: number }) => json<Added>('POST', '/api/host/project', what),
     save: (project: Project) => json<unknown>('PUT', '/api/host/project', project),
-    forget: (id: string) => json<unknown>('DELETE', `/api/host/project/${id}`),
+    /** 沒寫 servers 就是整個專案。 */
+    forget: (id: string, servers: string[] = []) => json<unknown>('DELETE', `/api/host/project/${id}?${new URLSearchParams(servers.map((s) => ['server', s]))}`),
     /** 沒寫 servers 就是這一份缺的全部。use 是開好之後切換過去。 */
     start: (what: { project: string; copy: string; servers?: string[]; use?: boolean; together?: boolean }) => json<{ started: string[]; skipped: ErrorBody[] }>('POST', '/api/host/start', what),
     restart: (what: { project: string; copy: string; servers?: string[] }) => post('/api/host/restart', what),

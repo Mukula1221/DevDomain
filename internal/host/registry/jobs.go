@@ -66,23 +66,25 @@ type Start struct {
 	Log     string // log 放在哪裡，相對於放 log 的資料夾
 }
 
-// ServerTitle 是 server 的稱呼。只有一個後端時叫後端，有好幾個時用網域前面那一段分辨。
+// ServerTitle 是伺服器的稱呼。只有一個就叫伺服器，有好幾個時用資料夾名稱，一樣的寫完整的路徑。
 func (p Project) ServerTitle(s Server) string {
-	backs := 0
-	for _, x := range p.Servers {
-		if !x.Front {
-			backs++
-		}
+	if len(p.Servers) < 2 {
+		return "伺服器"
 	}
-	switch {
-	case s.Front && s.Label == "":
-		return "前端"
-	case !s.Front && backs == 1:
-		return "後端"
-	case s.Label != "":
-		return s.Label
+	name := p.folderName(s)
+	if slices.ContainsFunc(p.Servers, func(x Server) bool { return x.Path != s.Path && p.folderName(x) == name }) {
+		return s.Path
 	}
-	return filepath.Base(filepath.FromSlash(s.Path))
+	return name
+}
+
+func (p Project) folderName(s Server) string {
+	folder := s.Path
+	if folder == "." {
+		folder = p.Folder
+	}
+	// 指令在 container 裡執行時，看到的是 Windows 的路徑，不能用 filepath.Base
+	return folder[strings.LastIndexAny(folder, `/\`)+1:]
 }
 
 // 不能啟動、但是到專案的設定改了就會好的原因。
@@ -177,7 +179,7 @@ func (r *Registry) wanted(id, copy string, servers []string) (Project, []Server,
 	case running:
 		return p, nil, fmt.Errorf("%s 都在跑了（%s）", p.Name, titleOf(copy))
 	}
-	return p, nil, &reply.Error{Code: NothingToStart, Project: id, Message: p.Name + " 沒有要一起啟動的 server"}
+	return p, nil, &reply.Error{Code: NothingToStart, Project: id, Message: p.Name + " 沒有要一起啟動的伺服器"}
 }
 
 // Together 是啟動這個專案時，還要一起啟動哪些。對方也有設定的話，一路算下去。
@@ -251,7 +253,7 @@ func (r *Registry) Locate(folder, as string) (project.Place, error) {
 	if ok || p.server(place.Server) < 0 {
 		j := slices.IndexFunc(p.Servers, func(s Server) bool { return s.Label == label })
 		if j < 0 {
-			return place, fmt.Errorf("%s 沒有「%s」這個 server", p.Name, label)
+			return place, fmt.Errorf("%s 沒有「%s」這個伺服器", p.Name, label)
 		}
 		place.Server = p.Servers[j].Path
 	}
@@ -346,7 +348,7 @@ func (r *Registry) Logs(id, server string) (string, error) {
 		return logsOf(r.data.Projects[i]), nil
 	}
 	if r.data.Projects[i].server(server) < 0 {
-		return "", errors.New("這個專案沒有這個 server")
+		return "", errNoServer
 	}
 	return logFolder(r.data.Projects[i], server), nil
 }

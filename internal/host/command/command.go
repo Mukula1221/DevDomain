@@ -22,18 +22,18 @@ import (
 )
 
 // Usage 列在 devdomain help 後面。
-const Usage = `專案（自動接上的開發 server）：
+const Usage = `專案（自動接上的開發伺服器）：
   server [--json]                     列出專案、每一份的分支和 port。--json 給腳本和 AI 工具讀
   server start <專案> [分支] [--use]  啟動，等到打得開才結束。加 --use 會切換過去
-  server stop <專案> [分支] [--yes]   停掉 server。server stop --all 停掉全部從 DevDomain 啟動的
-  server restart <專案> [分支]        重新啟動從 DevDomain 啟動的 server
+  server stop <專案> [分支] [--yes]   停掉伺服器。server stop --all 停掉全部從 DevDomain 啟動的
+  server restart <專案> [分支]        重新啟動從 DevDomain 啟動的伺服器
   server logs <專案> [分支] [-n 行數] [-f]  看 log。加 -f 會持續顯示
   server use <專案> [分支]            切換目前使用的那一份
   server add <資料夾> [參數=值 ...]   把資料夾加進清單，就能從 DevDomain 啟動。參數有 command、name、port
   server edit <專案> [參數=值 ...]    修改專案設定。不寫參數就列出目前的值
   server rm <專案>                    從清單移除沒有在跑的專案
   run [--as 專案] <指令>              在目前的終端機啟動，用空的 port，並接上專案
-  不寫分支就是主資料夾。start、stop、restart、logs 加上 --only api 只處理其中一個 server`
+  不寫分支就是主資料夾。start、stop、restart、logs、rm 加上 --only api 只處理其中一個伺服器`
 
 type command struct {
 	client *control.Client
@@ -127,26 +127,26 @@ func (c *command) listJSON() error {
 // portsOf 說明每個 server 開在哪裡，還在啟動或改用別台主機的也寫出來。
 func portsOf(p registry.ProjectState, c registry.Copy) string {
 	var out []string
-	add := func(s registry.Server, sep, text string) {
+	add := func(s registry.Server, text string) {
 		if len(p.Servers) > 1 {
-			text = p.ServerTitle(s) + sep + text
+			text = p.ServerTitle(s) + " " + text
 		}
 		out = append(out, text)
 	}
 	for _, s := range p.Servers {
 		if s.Away {
-			add(s, "", "用 "+hostOf(s.Remote))
+			add(s, "用 "+hostOf(s.Remote))
 			continue
 		}
 		for _, x := range c.Servers {
 			switch {
 			case x.Path != s.Path:
 			case x.State == "running":
-				add(s, " ", view.Join(x.Ports, strconv.Itoa))
+				add(s, view.Join(x.Ports, strconv.Itoa))
 			case x.State == "starting":
-				add(s, " ", "啟動中")
+				add(s, "啟動中")
 			default:
-				add(s, " ", "停止中")
+				add(s, "停止中")
 			}
 		}
 	}
@@ -168,7 +168,7 @@ func (c *command) list() error {
 	}
 	c.state = s
 	if len(s.Projects) == 0 {
-		c.say("還沒有任何專案。把開發 server 開起來，就會自己出現。")
+		c.say("還沒有任何專案。把開發伺服器開起來，就會自己出現。")
 	} else {
 		rows, colors := [][]string{{"專案", "目前使用", "port", "網址", "分支"}}, []string{term.Bold}
 		for _, p := range s.Projects {
@@ -217,7 +217,7 @@ func (c *command) list() error {
 		}
 	}
 	if len(s.Unknown) > 0 {
-		c.say("\n認不出專案的 server：")
+		c.say("\n認不出專案的伺服器：")
 		for _, x := range s.Unknown {
 			c.say("  %d  %s", x.Port, x.Command)
 		}
@@ -413,15 +413,30 @@ func (c *command) setWith(into *[]string) func(string) error {
 }
 
 func (c *command) remove(p registry.ProjectState, args []string) error {
-	if len(args) > 0 {
-		return term.UsageError("")
-	}
-	if len(p.Copies) > 0 {
-		return fmt.Errorf("%s 還在跑，移除了也會馬上出現。先停掉再移除", p.Name)
-	}
-	if err := c.call("DELETE", "project/"+p.ID, nil, nil); err != nil {
+	o, err := parse(args, "--only")
+	if err != nil {
 		return err
 	}
-	c.say("已移除 %s。之後又開了 server，會重新出現。", p.Name)
+	if o.copy != "" {
+		return term.UsageError("")
+	}
+	servers, err := view.Only(p, o.only)
+	if err != nil {
+		return err
+	}
+	what, action := p.Name, "project/"+p.ID
+	if len(servers) > 0 {
+		what += " 的" + registry.After(p.ServerTitle(view.ServerOf(p, servers[0])))
+		action += "?" + url.Values{"server": servers}.Encode()
+	}
+	if slices.ContainsFunc(p.Copies, func(x registry.Copy) bool {
+		return len(servers) == 0 || view.StateOf(p, x.Key, servers[0]) != ""
+	}) {
+		return fmt.Errorf("%s還在跑，移除了也會馬上出現。先停掉再移除", registry.Before(what))
+	}
+	if err := c.call("DELETE", action, nil, nil); err != nil {
+		return err
+	}
+	c.say("已移除 %s。之後又開了伺服器，會重新出現。", what)
 	return nil
 }

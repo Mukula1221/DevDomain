@@ -59,11 +59,11 @@
       <p>{{if $all}}所有網域都暫停了。{{else}}這個網域暫停了。{{end}}{{if $cmd}}執行 <code>{{$run}} start{{if not $all}} {{$host}}{{end}}</code>{{else if $all}}在 DevDomain 按「恢復全部網域」{{else}}在 DevDomain 打開這個網域的開關{{end}}之後，這一頁會自己打開。</p>
       {{else if eq $page "unreachable"}}
       <h1>{{$target}} 沒有回應</h1>
-      <p id="closed">網域是通的，但是開發 server 還沒開。開好之後，這一頁會自己打開。</p>
-      <p id="unreached" hidden>開發 server 有開，但是 DevDomain 連不到。{{if $listen}}重新啟動 server，加上 <code>--host {{$listen}}</code> 就會通，例如 <code>npm run dev -- --host {{$listen}}</code>。{{else}}在 DevDomain 的資料夾執行 <code>{{$run}} up</code> 就會通。{{end}}</p>
+      <p id="closed">網域是通的，但是開發伺服器還沒開。開好之後，這一頁會自己打開。</p>
+      <p id="unreached" hidden>開發伺服器有開，但是 DevDomain 連不到。{{if $listen}}重新啟動伺服器，加上 <code>--host {{$listen}}</code> 就會通，例如 <code>npm run dev -- --host {{$listen}}</code>。{{else}}在 DevDomain 的資料夾執行 <code>{{$run}} up</code> 就會通。{{end}}</p>
       {{else if eq $page "stopped"}}
       <h1>{{$host}} 沒有在跑</h1>
-      <p>把開發 server 開起來，或{{if $cmd}}執行 <code>{{$run}} server start</code>{{else}}在 DevDomain 按「啟動」{{end}}，這一頁會自己打開。</p>
+      <p>把開發伺服器開起來，或{{if $cmd}}執行 <code>{{$run}} server start</code>{{else}}在 DevDomain 按「啟動」{{end}}，這一頁會自己打開。</p>
       {{else if eq $page "off"}}
       <h1>{{$host}} 暫停中</h1>
       <p>{{if $cmd}}用 <code>{{$run}} server edit</code> 把 auto 改成 on{{else}}在 DevDomain 打開這個專案的開關{{end}}之後，這一頁會自己打開。</p>
@@ -74,11 +74,11 @@
       <h1>連不到別台主機</h1>
       <p>{{placeholder "http.vars.dd_detail" | html}}。{{if eq $page "untrusted"}}{{if $cmd}}用 <code>{{$run}} server edit</code> 把 verify 改成 off{{else}}到專案的「設定」關掉「檢查憑證」{{end}}就會通。{{end}}</p>
       {{else if eq $page "nohost"}}
-      <h1>現在接不到開發 server</h1>
+      <h1>現在接不到開發伺服器</h1>
       <p>在 DevDomain 的資料夾執行 <code>{{$run}} up</code>，這一頁會自己打開。</p>
       {{else}}
       <h1>沒有 {{$host}} 這個網域</h1>
-      <p>把專案的開發 server 開起來，就會自動有網域。</p>
+      <p>把專案的開發伺服器開起來，就會自動有網域。</p>
       {{with compact (splitList " " (printf "%s %s" (placeholder "http.vars.dd_sites") (placeholder "http.vars.dd_detail")))}}
       <p>目前有這些網域：</p>
       <ul>{{range .}}<li><a href="{{. | html}}/">{{trimPrefix "http://" (trimPrefix "https://" .) | html}}</a></li>{{end}}</ul>

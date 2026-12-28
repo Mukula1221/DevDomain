@@ -431,7 +431,7 @@ try {
     await host('server', 'use', 'cart')
   })
 
-  await step('存成自己新增的：路徑規則接得到後端，切換分支跟著換，刪掉就回到自動接上的', async () => {
+  await step('把專案的網域存起來：路徑規則接得到另一個伺服器，切換分支跟著換，刪掉就回到自動的', async () => {
     const to = (server, over) => ({ ...structuredClone(defaults), type: 'project', project: cart.id, server, ...over })
     const own = await create(to('web', { domains: ['cart', 'my-cart'], rules: [to('api', { path: '/backend', stripPrefix: true })] }))
     const both = async (domain) => [await text(at(domain)), await text(at(domain, '/backend/x'))]
@@ -568,11 +568,11 @@ try {
     assert.equal(web.alive && back2.alive, true, '自己開的不能受影響')
     await act('start', { copy: 'main' })
     await until('都開好', async () => (await states()) === 'main/web=running main/api=running', 10_000)
-    assert.match(await host('server', 'stop', '--all'), /已停掉 2 個 server/)
+    assert.match(await host('server', 'stop', '--all'), /已停掉 2 個伺服器/)
     assert.deepEqual([await states(), web.alive && back2.alive], ['', true], '全部停掉也只停從這裡啟動的')
   })
 
-  await step('自己新增專案：有網域的 server 補上資料夾，網域不中斷，兩個後端各自啟動', async () => {
+  await step('自己新增專案：有網域的 server 補上資料夾，網域不中斷，兩個伺服器各自啟動、各自移除', async () => {
     const post = async (action, body) => {
       const { status, body: answer } = await api('POST', `/api/host/${action}`, body)
       assert.equal(status, 200, JSON.stringify(answer))
@@ -604,19 +604,23 @@ try {
     const jobs = await create(linked('depot-jobs', second))
     await old.stop()
     await post('start', { project: second.project, copy: 'main', servers: [second.server] })
-    await until('後端好了', async () => (await text(at('depot-jobs.localhost'))) === 'new-jobs', 15_000)
+    await until('那一個好了', async () => (await text(at('depot-jobs.localhost'))) === 'new-jobs', 15_000)
     assert.equal((await open(at('depot-api.localhost'))).status, 502, '沒有按啟動的那一個不能跟著開')
     await post('start', { project: first.project, copy: 'main', servers: [first.server] })
     await until('另一個也好了', async () => (await text(at('depot-api.localhost'))) === 'new-api', 15_000)
     assert.equal((await usual(old.port)).text, 'new-api', '平常的 port 也接到從這裡啟動的')
 
+    await post('stop', { project: first.project, copy: 'main', servers: [second.server] })
+    const only = await api('DELETE', `/api/host/project/${first.project}?${new URLSearchParams({ server: second.server })}`)
+    assert.deepEqual(only.body.projects.find((p) => p.id === first.project).servers.map((s) => s.path), [first.server], '只移除其中一個')
+    assert.equal(await text(at('depot-api.localhost')), 'new-api', '另一個照跑')
     await post('stop', { project: first.project, copy: 'main' })
     for (const { id } of [own, jobs]) assert.equal((await api('DELETE', `/api/sites/${id}`)).status, 200)
     await until('都停掉', async () => (await api('DELETE', `/api/host/project/${first.project}`)).status === 200, 10_000)
   })
 
   await step('用指令啟動分支：不會自己切換，加 --use 才會；失敗時說明原因', async () => {
-    assert.match(await host('server', 'start', 'desk'), /前端 好了/)
+    assert.match(await host('server', 'start', 'desk'), /web 好了/)
     fs.writeFileSync(path.join(desk.branch, 'web', 'server.mjs'), serverCode.replace("res.end(label)", "res.end('branch of ' + label)"))
     assert.match(await host('server', 'start', 'desk', 'fix-cart', '--only', 'web'), /desk-fix-cart\.localhost/)
     assert.equal(await text(at('desk.localhost')), 'desk-web')
@@ -651,7 +655,7 @@ try {
       assert.equal(down.status, 502)
       assert.match(down.text, new RegExp(`連不上 ${there}`))
       await change(([, back]) => (back.away = false))
-      assert.match(await host('server', 'start', 'desk', '--only', 'api'), /後端 好了/)
+      assert.match(await host('server', 'start', 'desk', '--only', 'api'), /api 好了/)
       assert.equal((await usual(deskPorts[1])).text, 'desk-api')
     } finally {
       strict.close()
@@ -690,13 +694,13 @@ try {
       const home = at('desk-fix-cart.localhost', '')
       const answers = await Promise.all([1, 2].map(() => good('start_server', { folder: path.join(desk.branch, 'web') }))) // 兩個對話同時啟動
       for (const said of answers) assert.ok(said.includes(home) && /http:\/\/localhost:\d+/.test(said), said)
-      const own = answers[0].match(/前端：.*?(http:\/\/localhost:\d+)/)[1]
+      const own = answers[0].match(/web：.*?(http:\/\/localhost:\d+)/)[1]
       assert.deepEqual([await text(home), await text(own), await text(at('desk.localhost'))], ['branch of desk-web', 'branch of desk-web', 'desk-web'], '使用者正在看的那一份不能換掉')
 
       const secret = `e2e-${version.replaceAll('-', '')}-secret`
       await open(`${home}/say?id=7&access_token=${secret}`)
       const log = await until('log', async () => {
-        const said = await good('read_server_log', { folder: desk.branch, server: '前端' })
+        const said = await good('read_server_log', { folder: desk.branch, server: 'web' })
         return said.includes('收到') && said
       })
       assert.match(log, /（e2e-agent 啟動的）/)
@@ -737,7 +741,7 @@ try {
     await act('start', { copy: 'main' })
     await until('都開好', async () => (await states()) === 'main/web=running main/api=running', 10_000)
     const again = Number(await text(at('desk.localhost', '/pid')))
-    assert.match(await host('stop'), /2 個 server/)
+    assert.match(await host('stop'), /2 個伺服器/)
     assert.equal(running(again), false, '正常關閉也要一起停')
     await host('start')
     await until('連上', async () => (await state()).host.online)
@@ -778,9 +782,9 @@ try {
     assert.equal(await inside('cat /proc/1/comm'), 'caddy')
     assert.equal(await text(at('cart.localhost')), 'main-web', '自動接上的專案也要能用')
     assert.match(await cli('status'), /cmd 版/)
-    assert.match(await host('server', 'start', 'desk', '--only', 'api'), /後端 好了/)
+    assert.match(await host('server', 'start', 'desk', '--only', 'api'), /api 好了/)
     assert.equal(await text(at('api.desk.localhost')), 'desk-api', '沒有網頁也能啟動')
-    assert.match(await cli('save', 'cart', 'my-cart'), /存成自己新增的/)
+    assert.match(await cli('save', 'cart', 'my-cart'), /已把 cart 的網域存起來/)
     assert.equal(await text(at('my-cart.localhost')), 'main-web')
     await cli('rm', 'my-cart')
   })

@@ -7,10 +7,10 @@ const own = (name: string, over: Partial<Site> = {}) => site(name, { type: 'proj
 const up = project({ copies: [copy('main', { web: [3000], api: [5000] })] })
 
 describe('左邊的清單', () => {
-  it('存成自己新增的專案移到上面，下面就不再列', () => {
+  it('有存過網域的專案，不再列自動的網域', () => {
     const { own: top, auto } = itemsOf(app([own('my-shop')], [up, project({ id: 'y', name: 'blog' })]))
     expect(top.map((i) => [i.key, i.path, i.domain, i.project?.id])).toEqual([['x', '/site/s-my-shop', 'my-shop.localhost', 'x']])
-    expect(auto.map((i) => [i.key, i.path, i.domain])).toEqual([['y', '/project/y', 'blog.localhost']])
+    expect(auto.map((i) => [i.key, i.path, i.domain])).toEqual([['y', '/auto/y', 'blog.localhost']])
   })
 
   it('只接到後端的網域只管後端，專案還是留在下面', () => {
@@ -30,7 +30,7 @@ describe('左邊的清單', () => {
     const { own: top, auto } = itemsOf(state)
     expect([top.map((i) => i.text), top.map((i) => i.project!.only), auto.length]).toEqual([['沒有在跑', '在跑'], [['web'], ['api']], 0])
     expect(itemOfHost(top, 'api.shop.localhost')!.key).toBe('s-shop-api')
-    expect(linesOf(top[1]!, state).map((l) => [l.from, l.to])).toEqual([['shop-api.localhost', '後端'], ['api.shop.localhost', '後端']])
+    expect(linesOf(top[1]!, state).map((l) => [l.from, l.to])).toEqual([['shop-api.localhost', 'api'], ['api.shop.localhost', 'api']])
   })
 
   it('開好的通知，寫的是使用者取的那個網域', () => {
@@ -83,9 +83,9 @@ describe('左邊的清單', () => {
     const failure = { job: 'j', copy: 'main', title: '主資料夾', path: 'api', ran: false, code: 1, lines: [], log: true }
     const main = copy('main', { web: [3000] })
     const status = (over: Partial<Project>) => Object.values(projectStatus(project(over))).join(' ')
-    expect(status({ copies: [main], failures: [failure] })).toBe('bad 後端沒有啟動成功')
-    expect(status({ copies: [started(main, 'web', 'starting')], failures: [failure] })).toBe('moving 前端啟動中')
-    expect(status({ copies: [main] })).toBe('on 前端在跑')
+    expect(status({ copies: [main], failures: [failure] })).toBe('bad api 沒有啟動成功')
+    expect(status({ copies: [started(main, 'web', 'starting')], failures: [failure] })).toBe('moving web 啟動中')
+    expect(status({ copies: [main] })).toBe('on web 在跑')
     expect(status({ copies: up.copies })).toBe('on 在跑')
     expect(status({ off: true, copies: [main] })).toBe('paused 暫停中')
     expect(status({ gone: true })).toBe('off 找不到資料夾')
@@ -108,16 +108,16 @@ describe('接到哪裡', () => {
   const state = app([own('my-shop', { rules })], [up])
   const item = itemsOf(state).own[0]!
 
-  it('先列自己新增的網域和路徑規則，再列專案其他 server 的網域', () => {
+  it('先列存過的網域和路徑規則，再列專案自動的網域', () => {
     expect(linesOf(item, state).map((l) => [l.from, l.url ?? '', l.to, l.detail, l.text])).toEqual([
-      ['my-shop.localhost', 'https://my-shop.localhost', '前端', '3000', '在跑'],
-      ['/api', '', '後端', '5000', '在跑'],
-      ['shop.localhost', 'https://shop.localhost', '前端', '3000', '在跑'],
-      ['api.shop.localhost', 'https://api.shop.localhost', '後端', '5000', '在跑'],
+      ['my-shop.localhost', 'https://my-shop.localhost', 'web', '3000', '在跑'],
+      ['/api', '', 'api', '5000', '在跑'],
+      ['shop.localhost', 'https://shop.localhost', 'web', '3000', '在跑'],
+      ['api.shop.localhost', 'https://api.shop.localhost', 'api', '5000', '在跑'],
     ])
   })
 
-  it('用同一個網域存成自己新增的，不會列兩次', () => {
+  it('存過的跟自動的是同一個網域時，不會列兩次', () => {
     const same = app([own('shop')], [up])
     expect(linesOf(itemsOf(same).own[0]!, same).map((l) => l.from)).toEqual(['shop.localhost', 'api.shop.localhost'])
   })
@@ -163,9 +163,9 @@ describe('啟動', () => {
     expect(isSettling(app([site('a', { paused: true })]))).toBe(false)
   })
 
-  it('兩個後端時用網域前面那一段分辨', () => {
+  it('有好幾個伺服器時用資料夾名稱分辨', () => {
     const three = project({ servers: [web, api, { ...api, path: 'jobs', label: 'jobs' }], copies: [copy('main', { web: [3000], jobs: [7000] })] })
     const state = app([], [three])
-    expect(linesOf(itemsOf(state).auto[0]!, state).map((l) => [l.to, l.text])).toEqual([['前端', '在跑'], ['api', '沒有在跑'], ['jobs', '在跑']])
+    expect(linesOf(itemsOf(state).auto[0]!, state).map((l) => [l.to, l.text])).toEqual([['web', '在跑'], ['api', '沒有在跑'], ['jobs', '在跑']])
   })
 })

@@ -14,6 +14,7 @@ export function LogsPage() {
   const view: View = remembered === 'messages' ? 'messages' : 'requests'
   const [only, setOnly] = useState('')
   const items = [...own, ...auto]
+  const chosen = items.filter((i) => i.key === only) // 選的網域可能剛刪掉，那就看全部
   const choice = (
     <Segmented
       label="記錄的種類"
@@ -33,7 +34,7 @@ export function LogsPage() {
         {view === 'messages' ? (
           <Messages>{choice}</Messages>
         ) : (
-          <Requests item={items.find((i) => i.key === only)}>
+          <Requests items={chosen.length > 0 ? chosen : undefined}>
             {choice}
             <Select aria-label="網域" value={only} options={[['', '全部網域'], ...items.map((i) => [i.key, i.domain] as const)]} onChange={setOnly} />
           </Requests>

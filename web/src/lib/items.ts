@@ -10,9 +10,9 @@ export interface Status {
   text: string
 }
 
-/** 左邊清單的一列：自己新增的網域，或自動接上的專案。 */
+/** 一個網域：存過的，或專案自動的。 */
 export interface Item extends Status {
-  /** 存成自己新增的之後，編號不變，移到上面時才接得上動畫。 */
+  /** 自動的網域存起來之後，編號不變。 */
   key: string
   path: string
   domain: string
@@ -22,7 +22,7 @@ export interface Item extends Status {
   site?: Site
   /** 接到哪個專案，只看得到這一列管的 server。 */
   project?: Project
-  /** 代表整個專案，下面就不再列一次。 */
+  /** 代表整個專案，不用再列自動的網域。 */
   whole: boolean
 }
 
@@ -35,7 +35,7 @@ export interface Stray {
   path: string
 }
 
-const paused: Status = { tone: 'paused', text: '暫停中' }
+export const paused: Status = { tone: 'paused', text: '暫停中' }
 
 /** 專案的某個 server 現在的狀態。分支沒開的會用主資料夾的。 */
 export function serverStatus(project: Project, server: ProjectServer): Status {
@@ -79,7 +79,7 @@ function actionStatus(action: Action, reach: Record<string, Reach>, projects: Pr
   const known = action.targets.map((t) => reach[t])
   if (known.includes('ok')) return { tone: 'on', text: '在跑' }
   if (known.some((r) => !r)) return { tone: 'off', text: '檢查中' }
-  if (action.targets.some(isLocalTarget)) return { tone: 'off', text: isDirect(action) ? '連不到' : 'server 還沒開' }
+  if (action.targets.some(isLocalTarget)) return { tone: 'off', text: isDirect(action) ? '連不到' : '伺服器還沒開' }
   return { tone: 'bad', text: known.every((r) => r === 'unresolved') ? '找不到這台主機' : '連不到' }
 }
 
@@ -102,7 +102,7 @@ export const itemStarted = (items: Item[], id: string, servers: string[]): Item 
 
 const portOf = (site: Site) => (site.type === 'proxy' && isLocalTarget(site.targets[0] ?? '') ? site.targets[0]!.split(':')[1]! : '')
 
-function hintOf(project: Project): string {
+export function hintOf(project: Project): string {
   const now = currentCopy(project)
   if (!now) return ''
   if (now.key !== 'main') return now.title
@@ -123,7 +123,7 @@ export function itemsOf(state: AppState): { own: Item[]; auto: Item[]; stray: St
     .filter((p) => !moved.has(p.id))
     .map((project): Item => {
       const domain = serverDomain(project, mainServer(project))
-      return { key: project.id, whole: true, path: `/project/${project.id}`, domain, url: secureUrl(domain, app.httpsPort), hint: hintOf(project), project, ...(config?.paused ? paused : projectStatus(project)) }
+      return { key: project.id, whole: true, path: `/auto/${project.id}`, domain, url: secureUrl(domain, app.httpsPort), hint: hintOf(project), project, ...(config?.paused ? paused : projectStatus(project)) }
     })
   const done = new Set((config?.sites ?? []).flatMap(localPorts)) // 已經有網域接過去了
   const stray = (host.state?.unknown ?? []).filter((u) => !done.has(u.port)).map((u) => ({ ...u, path: `/server/${u.port}` }))

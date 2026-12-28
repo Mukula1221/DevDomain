@@ -58,7 +58,7 @@ func (s State) Find(name string) (registry.ProjectState, error) {
 	case i >= 0:
 		return s.Projects[i], nil
 	case len(s.Projects) == 0:
-		return registry.ProjectState{}, errors.New("還沒有任何專案。把開發 server 開起來，就會自己出現")
+		return registry.ProjectState{}, errors.New("還沒有任何專案。把開發伺服器開起來，就會自己出現")
 	}
 	return registry.ProjectState{}, fmt.Errorf("找不到「%s」。目前有：%s", name, Join(s.Projects, func(p registry.ProjectState) string { return p.Name }))
 }
@@ -125,7 +125,7 @@ func Only(p registry.ProjectState, name string) ([]string, error) {
 			return []string{s.Path}, nil
 		}
 	}
-	return nil, fmt.Errorf("%s 沒有「%s」這個 server。目前有：%s", p.Name, name, Join(p.Servers, func(s registry.Server) string { return p.ServerTitle(s) }))
+	return nil, fmt.Errorf("%s 沒有「%s」這個伺服器。目前有：%s", p.Name, name, Join(p.Servers, func(s registry.Server) string { return p.ServerTitle(s) }))
 }
 
 func ServerOf(p registry.ProjectState, path string) registry.Server {

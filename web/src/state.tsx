@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { api, ApiError, OfflineError } from './lib/api'
 import { browserTrusts } from './lib/browser'
+import { groupsOf, type Lists } from './lib/groups'
 import { isSettling, type Item, itemsOf, itemStarted, launchUrl, shortName, steady, type Stray } from './lib/items'
 import { poll } from './lib/poll'
 import { fixOf, messageOf } from './lib/problems'
@@ -32,9 +33,9 @@ interface Launch {
 }
 
 /** 後端的狀態，還有整理過的清單。 */
-interface View {
+interface View extends Lists {
   state: AppState | null
-  /** 左邊清單的三組。 */
+  /** 存過的網域，和專案自動的網域。每個專案一定有一個代表整個專案的。 */
   own: Item[]
   auto: Item[]
   stray: Stray[]
@@ -118,9 +119,9 @@ function useTrust(state: AppState | null): boolean | null {
   return trusted
 }
 
-const nothing: View = { state: null, own: [], auto: [], stray: [] }
+const nothing: View = { state: null, own: [], auto: [], stray: [], groups: [], loose: [] }
 /** 清單上有哪些列、怎麼排。變了才需要動畫。 */
-const rows = ({ own, auto }: View) => [...own.map((i) => i.key), '', ...auto.map((i) => i.key)].join()
+const rows = ({ groups, loose }: View) => [...groups.flatMap((g) => [g.item, ...g.domains]), ...loose].map((i) => i.key).join()
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [view, setView] = useState(nothing)
@@ -151,7 +152,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const state = JSON.parse(text) as AppState
       const old = latest.current.view
       const lists = itemsOf(state)
-      const next = { state, ...lists, auto: steady(old.auto, lists.auto) }
+      const auto = steady(old.auto, lists.auto)
+      const next = { state, ...lists, auto, ...groupsOf({ own: lists.own, auto }, state) }
       latest.current = { text, view: next }
       if (!old.state || rows(old) === rows(next)) setView(next)
       else animate(() => setView(next), 'list')

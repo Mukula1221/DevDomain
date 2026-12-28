@@ -110,7 +110,7 @@ function IdleRow({ item, able, picked, onPick }: IdleRowProps) {
   const busy = isBusy(switchKey(item)) || isBusy(`project:${project?.id}`)
   const port = site && !project && !paused ? launchPort(site, state!.host) : 0
   // 還不能從這裡啟動的，要先到「設定」填好
-  const setup = port > 0 ? (['/settings', '設定啟動方式'] as const) : needsCommand(item) ? (['/settings?edit=command', '填啟動指令'] as const) : null
+  const setup = port > 0 ? ([tabPath(item, 'settings'), '設定啟動方式'] as const) : needsCommand(item) ? ([`/project/${project!.id}/settings?edit=command`, '填啟動指令'] as const) : null
   return (
     <li>
       {able ? (
@@ -125,7 +125,7 @@ function IdleRow({ item, able, picked, onPick }: IdleRowProps) {
       </Link>
       <small>{able && !paused ? usualOf(project!) : port || item.text}</small>
       {setup && (
-        <Link className="btn btn-quiet btn-small" to={item.path + setup[0]}>
+        <Link className="btn btn-quiet btn-small" to={setup[0]}>
           {setup[1]}
         </Link>
       )}

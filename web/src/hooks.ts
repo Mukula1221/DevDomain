@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { copyText } from './lib/browser'
+import { catchUp, fresh, isDirty, land, sent } from './lib/draft'
 import { type Live, requests, type Row } from './lib/live'
 import { errorsFrom, type FieldErrors, messageOf } from './lib/problems'
 import type { LogEntry } from './lib/types'
@@ -39,34 +40,32 @@ export function useCopy() {
 /** 從錯誤訊息的按鈕過來時，要改專案的哪一項。 */
 export const useEdit = () => new URLSearchParams(useSearch()).get('edit')
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
-
 /** 表單的草稿。別的地方改了：這裡沒在編輯就跟著更新，正在編輯就先不動。離開之前有沒存的會先問。
  * follow 是正在編輯時，要把哪些新的內容併進草稿。 */
 export function useDraft<T extends object>(saved: T, within?: string, follow?: (draft: T, before: T, after: T) => T) {
-  const [draft, setDraft] = useState(saved)
-  const [base, setBase] = useState(saved)
-  const [seen, setSeen] = useState(saved)
-  if (!same(saved, seen)) {
-    setSeen(saved)
-    setBase(saved)
-    if (same(draft, base)) setDraft(saved)
-    else if (follow) setDraft(follow(draft, seen, saved))
-  }
-  const dirty = useMemo(() => !same(draft, base), [draft, base])
+  const [held, setHeld] = useState(() => fresh(saved))
+  const latest = useRef(saved)
+  latest.current = saved
+  const now = catchUp(held, saved, follow)
+  if (now !== held) setHeld(now)
+  const dirty = useMemo(() => isDirty(now), [now])
   useUnsaved(dirty, within)
   return {
-    draft,
+    draft: now.draft,
     dirty,
-    set: (part: Partial<T>) => setDraft((old) => ({ ...old, ...part })),
-    discard: () => setDraft(base),
-    /** 存好了。後端可能整理過內容，下次讀到時會換成整理過的。 */
-    stored: () => setBase(draft),
+    set: (part: Partial<T>) => setHeld((d) => ({ ...d, draft: { ...d.draft, ...part } })),
+    discard: () => setHeld((d) => ({ ...d, draft: d.base })),
+    /** 存好了，讀最新的內容換上來。 */
+    stored: async (refresh: () => Promise<void>) => {
+      setHeld(sent)
+      await refresh()
+      setHeld((d) => land(d, latest.current))
+    },
   }
 }
 
-/** 送出表單：處理中、欄位的錯誤、成功之後的通知。沒有欄位可以標的錯誤放在 other。shown 是現在看到哪一部分，換了會再找一次有錯的欄位。 */
-export function useSubmit(siteId = '', shown = '') {
+/** 送出表單：處理中、欄位的錯誤、成功之後的通知。沒有欄位可以標的錯誤放在 other。ids 是在改哪幾個網域和專案。shown 是現在看到哪一部分，換了會再找一次有錯的欄位。 */
+export function useSubmit(ids = [''], shown = '') {
   const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState<FieldErrors>({})
   const form = useRef<HTMLFormElement>(null)
@@ -88,7 +87,7 @@ export function useSubmit(siteId = '', shown = '') {
     try {
       await work()
     } catch (e) {
-      setErrors(errorsFrom(e, siteId) ?? { other: messageOf(e) })
+      setErrors(errorsFrom(e, ids) ?? { other: messageOf(e) })
     } finally {
       setBusy(false)
     }

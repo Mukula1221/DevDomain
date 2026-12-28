@@ -95,7 +95,7 @@ func (h *fakeHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		json.NewDecoder(r.Body).Decode(&b)
 		copy, known := map[string]string{`C:\work\shop`: "main", `C:\work\shop-fix-cart`: "fix-cart", `C:\work\shop-new`: "new"}[b.Folder]
 		if !known {
-			reply.JSON(w, 409, reply.Error{Message: "other 還不在清單上。在 server 的資料夾執行 devdomain run npm run dev"})
+			reply.JSON(w, 409, reply.Error{Message: "other 還不在清單上。在伺服器的資料夾執行 devdomain run npm run dev"})
 			return
 		}
 		reply.JSON(w, 200, map[string]string{"project": "p1", "copy": copy})
@@ -199,7 +199,7 @@ func TestAssistantList(t *testing.T) {
 		t.Fatalf("%v：%s", err, text)
 	}
 	shop := got.Projects[0]
-	if shop.URL != "https://shop.localhost" || shop.Copies[0].URL != "https://shop-fix-cart.localhost" || shop.Copies[0].Servers[0].Port != 53211 || len(shop.Startable) != 2 || shop.Failures[0].Server != "後端" || !got.Projects[1].Paused {
+	if shop.URL != "https://shop.localhost" || shop.Copies[0].URL != "https://shop-fix-cart.localhost" || shop.Copies[0].Servers[0].Port != 53211 || len(shop.Startable) != 2 || shop.Failures[0].Server != "api" || !got.Projects[1].Paused {
 		t.Errorf("得到 %s", text)
 	}
 	if text = c.good("list_projects", args{"folder": `C:\work\shop-fix-cart`}, "shop"); strings.Contains(text, "blog") {
@@ -228,13 +228,13 @@ func TestAssistantStart(t *testing.T) {
 		}
 	}
 	folder := args{"folder": `C:\work\shop-fix-cart`}
-	c.good("start_server", folder, "shop 的 fix-cart", "可以用了", "前端", "https://shop-fix-cart.localhost", "http://localhost:53211", "後端", "https://api.shop-fix-cart.localhost", "http://localhost:53212", "auth", "search 沒有一起啟動")
+	c.good("start_server", folder, "shop 的 fix-cart", "可以用了", "web：https://shop-fix-cart.localhost", "http://localhost:53211", "api：https://api.shop-fix-cart.localhost", "http://localhost:53212", "auth", "search 沒有一起啟動")
 	if len(h.asked) != 1 || !strings.Contains(h.asked[0], `"copy":"fix-cart"`) || !strings.Contains(h.asked[0], `"by":"claude-code"`) || strings.Contains(h.asked[0], `"use":true`) {
 		t.Errorf("送出的操作不對：%v", h.asked)
 	}
 	// 再呼叫一次不能多開一個
 	c.good("start_server", folder, "本來就在跑", "https://shop-fix-cart.localhost")
-	c.good("start_server", args{"project": "shop", "copy": "fix/cart", "server": "前端"}, "本來就在跑", "!後端")
+	c.good("start_server", args{"project": "shop", "copy": "fix/cart", "server": "web"}, "本來就在跑", "!api：")
 	if len(h.asked) != 1 {
 		t.Errorf("已經在跑還是送了啟動：%v", h.asked)
 	}
@@ -296,7 +296,7 @@ func TestAssistantStartProblems(t *testing.T) {
 		h.shop().Failures = []registry.Failure{{Copy: "main", Path: "api", Code: 3, Log: true, Lines: []string{"error CS1002: ; expected", "ConnectionString=Server=db;Password=hunter2"}}}
 		return h.started("web", "api"), nil
 	}
-	c.bad("start_server", folder, "後端沒有啟動成功（結束代碼 3）", "CS1002", "read_server_log", "https://shop-main.localhost", "!hunter2")
+	c.bad("start_server", folder, "api 沒有啟動成功（結束代碼 3）", "CS1002", "read_server_log", "https://shop-main.localhost", "!hunter2")
 
 	// 使用者在等的時候按了停止
 	h.shop().Failures, h.shop().Copies = nil, nil
@@ -314,7 +314,7 @@ func TestAssistantStartProblems(t *testing.T) {
 	// 太久還沒好
 	h.tick = nil
 	c.s.Engine.MCPWait = 300 * time.Millisecond
-	c.good("start_server", args{"project": "shop", "server": "web"}, "還在啟動", "前端", "再呼叫一次")
+	c.good("start_server", args{"project": "shop", "server": "web"}, "還在啟動：web。", "再呼叫一次")
 
 	// 一個還沒好，另一個已經失敗了
 	h.shop().Copies = nil
@@ -323,17 +323,17 @@ func TestAssistantStartProblems(t *testing.T) {
 		h.shop().Failures = []registry.Failure{{Copy: "main", Path: "api", Code: 1}}
 		return h.started("web", "api"), nil
 	}
-	c.bad("start_server", folder, "還在啟動：前端", "後端沒有啟動成功（結束代碼 1）", "!：\n  \n")
+	c.bad("start_server", folder, "還在啟動：web", "api 沒有啟動成功（結束代碼 1）", "!：\n  \n")
 	h.shop().Failures = nil
 
 	// 有一個本來就在跑，另一個不能啟動
 	h.shop().Copies = nil
 	h.put("main", "web", "running", 53211, false)
 	h.on["start"] = func(map[string]any) (any, error) {
-		return nil, fmt.Errorf("不知道怎麼啟動後端")
+		return nil, fmt.Errorf("不知道怎麼啟動 api")
 	}
-	c.good("start_server", folder, "本來就在跑", "http://localhost:53211", "不知道怎麼啟動後端")
-	c.bad("start_server", args{"project": "shop", "server": "後端"}, "不知道怎麼啟動後端", "!53211")
+	c.good("start_server", folder, "本來就在跑", "http://localhost:53211", "不知道怎麼啟動 api")
+	c.bad("start_server", args{"project": "shop", "server": "api"}, "不知道怎麼啟動 api", "!53211")
 }
 
 // AI 工具中途斷線，就不用再一直問狀態。
@@ -367,12 +367,12 @@ func TestAssistantStop(t *testing.T) {
 	}
 	h.put("fix-cart", "web", "running", 53211, true)
 	h.put("fix-cart", "api", "running", 5000, false) // 例如從 Visual Studio 開的
-	c.good("stop_server", args{"folder": `C:\work\shop-fix-cart`}, "停掉了", "前端", "後端", "使用者自己停")
+	c.good("stop_server", args{"folder": `C:\work\shop-fix-cart`}, "停掉了 shop 的 fix-cart：web。", "api 是在別的地方開的", "使用者自己停")
 	if len(h.asked) != 1 || !strings.Contains(h.asked[0], `"servers":["web"]`) || !strings.Contains(h.asked[0], `"ours":true`) || !strings.Contains(h.asked[0], `"by":"claude-code"`) {
 		t.Errorf("只能停從 DevDomain 啟動的，送出 %v", h.asked)
 	}
-	c.bad("stop_server", args{"project": "shop", "copy": "fix-cart"}, "shop 的 fix-cart 的後端不是從 DevDomain 啟動的", "使用者")
-	c.bad("stop_server", args{"project": "shop", "copy": "fix-cart", "server": "前端"}, "shop 的 fix-cart 的前端沒有在跑")
+	c.bad("stop_server", args{"project": "shop", "copy": "fix-cart"}, "shop 的 fix-cart 的 api 不是從 DevDomain 啟動的", "使用者")
+	c.bad("stop_server", args{"project": "shop", "copy": "fix-cart", "server": "web"}, "shop 的 fix-cart 的 web 沒有在跑")
 	c.bad("stop_server", args{"project": "shop"}, "沒有「main」在跑")
 	if len(h.asked) != 1 {
 		t.Errorf("做不到的不能送出去：%v", h.asked)
@@ -411,14 +411,14 @@ func TestAssistantSwitch(t *testing.T) {
 
 func TestAssistantLog(t *testing.T) {
 	c, h := openAssistant(t)
-	c.good("read_server_log", args{"project": "shop"}, "還沒有 log", "原本開 server 的視窗")
+	c.good("read_server_log", args{"project": "shop"}, "還沒有 log", "原本開伺服器的視窗")
 	var lines []string
 	for i := range 300 {
 		lines = append(lines, fmt.Sprintf("第 %d 行 GET /cart 200", i))
 	}
 	h.logs["main/web"] = strings.Join(lines, "\n") + "\ntoken=abcdef123456\nERROR 找不到商品\n"
 	h.logs["main/api"] = "後端的 log\n"
-	c.good("read_server_log", args{"folder": `C:\work\shop`}, "前端", "後端", "後端的 log", "第 299 行", "token=<已遮蔽:密鑰>", "!abcdef123456", "!第 100 行", "還在跑")
+	c.good("read_server_log", args{"folder": `C:\work\shop`}, "web", "api", "後端的 log", "第 299 行", "token=<已遮蔽:密鑰>", "!abcdef123456", "!第 100 行", "還在跑")
 	text := c.good("read_server_log", args{"project": "shop", "server": "web", "lines": 2}, "ERROR 找不到商品", "!第 299 行", "!後端的 log")
 	if strings.Count(strings.TrimSpace(text), "\n") != 2 { // 第一行說明是哪個 server
 		t.Errorf("要兩行，得到 %q", text)
@@ -477,7 +477,7 @@ func TestAssistantRefuses(t *testing.T) {
 	c.bad("start_server", nil, "folder", "project")
 	c.bad("start_server", args{"project": "nope"}, "找不到「nope」", "shop")
 	c.bad("start_server", args{"project": "shop", "copy": "nope"}, "沒有「nope」", "fix-cart")
-	c.bad("start_server", args{"project": "shop", "server": "nope"}, "前端、後端")
+	c.bad("start_server", args{"project": "shop", "server": "nope"}, "web、api")
 	c.bad("start_server", args{"project": "shop", "command": "calc.exe"}, "command") // 不能指定要執行什麼
 	c.bad("read_server_log", args{"project": "shop", "lines": "多"}, "參數不對")
 	c.bad("read_server_log", args{"project": "shop", "lines": -1}, "lines")

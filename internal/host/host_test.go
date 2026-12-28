@@ -412,7 +412,7 @@ func TestCommand(t *testing.T) {
 	k.until("分支出現", 4*time.Second, func() bool { return k.get("shop-fix-cart.localhost", "/") == "branch /" })
 
 	code, out, _ := k.run("server")
-	for _, want := range []string{"shop", "● 主資料夾", "○ fix-cart", "develop", "fix/cart", "前端 " + strconv.Itoa(front.port) + "、後端 ", "https://shop.localhost", "https://shop-fix-cart.localhost"} {
+	for _, want := range []string{"shop", "● 主資料夾", "○ fix-cart", "develop", "fix/cart", "web " + strconv.Itoa(front.port) + "、api ", "https://shop.localhost", "https://shop-fix-cart.localhost"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("沒有印出 %q：\n%s", want, out)
 		}

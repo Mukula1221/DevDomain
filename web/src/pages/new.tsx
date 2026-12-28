@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useSubmit } from '../hooks'
 import { api } from '../lib/api'
+import { noLaunch } from '../lib/launch'
+import { decodeServer, mainServer, serverOptions } from '../lib/projects'
 import { completeDomain, proposedDomain } from '../lib/sites'
-import { decodeServer, serverOptions } from '../lib/projects'
 import type { Site } from '../lib/types'
 import { Link, navigate, useSearch } from '../router'
 import { LaunchFields, useLook } from '../site/launch-fields'
@@ -14,17 +15,21 @@ import { Dot, Empty, Form, Head } from '../ui/page'
 
 const opened = (site: Site) => navigate(`/site/${site.id}`, { replace: true })
 
-/** 新增用的表單。只看打開時的內容，狀態更新時不能蓋掉正在填的。下面列出開著、但是還沒有網域的 server，點一下就填好。 */
-function NewForm({ from }: { from: string | null }) {
+/** 新增用的表單。from 是要複製的網域，to 是要接到哪個專案。只看打開時的內容，狀態更新時不能蓋掉正在填的。
+ * 下面列出開著、但是還沒有網域的 server，點一下就填好。 */
+function NewForm({ from, to }: { from: string | null; to: string | null }) {
   const { state, own, stray } = useApp()
   const [site] = useState<Site>(() => {
     const copied = own.find((i) => i.site?.id === from)?.site
+    const project = state!.host.state?.projects.find((p) => p.id === to)
+    if (project) return { ...structuredClone(state!.defaults.site), type: 'project', project: project.id, server: mainServer(project)?.path ?? '' }
     return copied ? { ...structuredClone(copied), id: '', rev: 0, domains: [], name: copied.name && `${copied.name} 2` } : structuredClone(state!.defaults.site)
   })
   return (
     <SiteForm
       site={site}
-      onSaved={opened}
+      adding
+      onCreated={opened}
       onCancel={() => navigate('/')}
       suggestions={(choose) =>
         stray.length > 0 && (
@@ -42,12 +47,12 @@ function NewForm({ from }: { from: string | null }) {
   )
 }
 
-/** 選一個資料夾，之後就能從 DevDomain 啟動。port 是已經開在哪裡，0 是還沒開。 */
-function NewProject({ port }: { port: number }) {
+/** 選一個資料夾，之後就能從 DevDomain 啟動。port 是已經開在哪裡，0 是還沒開。to 是要加到哪個專案，先填好它的資料夾，就會列出裡面可以啟動的。 */
+function NewProject({ port, to }: { port: number; to: string | null }) {
   const { state, own, stray, refresh } = useApp()
   const { form, busy, errors, submit } = useSubmit()
   const start = useStart()
-  const [draft, setDraft] = useState({ folder: '', command: '', name: '' })
+  const [draft, setDraft] = useState(() => ({ ...noLaunch, folder: state!.host.state?.projects.find((p) => p.id === to)?.folder ?? '', name: '' }))
   const look = useLook(draft.folder)
   const { found } = look
   const open = stray.some((s) => s.port === port)
@@ -55,17 +60,14 @@ function NewProject({ port }: { port: number }) {
   const taken = own.find((i) => i.site!.domains.includes(domain))
   const add = () =>
     submit(async () => {
-      const made = await api.host.add({ ...draft, port })
-      const { project, server, copy } = made
-      // 自己加的要列在「自己新增的」
-      if (made.new) await api.createSite({ site: { ...structuredClone(state!.defaults.site), domains: [`${made.domain}.localhost`], type: 'project', project, server } })
+      const { project, server, copy } = await api.host.add({ ...draft, port })
       await refresh()
       navigate(`/project/${project}`, { replace: true })
       if (!open) void start(project, copy, { servers: [server] })
     })
   return (
     <Form form={form} dirty adding submit={open ? '新增' : '新增並啟動'} busy={busy} errors={errors} onSubmit={() => taken || void add()} onDiscard={() => navigate('/')}>
-      <LaunchFields value={draft} look={look} errors={errors} onChange={(part) => setDraft((old) => ({ ...old, ...part }))} />
+      <LaunchFields value={draft} look={look} guess={found?.command} errors={errors} onChange={(part) => setDraft((old) => ({ ...old, ...part }))} />
       {found?.project === '' && (
         <div className="fields">
           <Field label="網域" error={errors.name ?? errors.domains}>
@@ -92,12 +94,12 @@ function NewProject({ port }: { port: number }) {
   )
 }
 
-/** 新增專案或網域。?from= 是要複製哪一個網域，?port= 是哪個還沒有網域的 server。 */
+/** 新增專案或網域。?from= 是要複製哪一個網域，?port= 是哪個還沒有網域的 server，?project= 是要替哪個專案加網域，?add= 是要替哪個專案加伺服器。 */
 export function NewPage() {
   const search = new URLSearchParams(useSearch())
   const { host } = useApp().state!
-  const from = search.get('from')
-  const [kind, setKind] = useState<'project' | 'site'>(from || search.get('kind') === 'site' ? 'site' : 'project')
+  const [from, to] = [search.get('from'), search.get('project')]
+  const [kind, setKind] = useState<'project' | 'site'>(from || to || search.get('kind') === 'site' ? 'site' : 'project')
   const shown = host.online ? kind : 'site' // 沒有背景程式就不能啟動
   return (
     <>
@@ -115,7 +117,7 @@ export function NewPage() {
             onChange={setKind}
           />
         )}
-        {shown === 'project' ? <NewProject port={Number(search.get('port'))} /> : <NewForm key={from} from={from} />}
+        {shown === 'project' ? <NewProject port={Number(search.get('port'))} to={search.get('add')} /> : <NewForm key={from ?? to} from={from} to={to} />}
       </div>
     </>
   )
@@ -132,7 +134,7 @@ export function StrayPage({ port }: { port: number }) {
       <>
         <Head title={`localhost:${port}`} />
         <div className="body">
-          <Empty>這個 server 已經停了。</Empty>
+          <Empty>這個伺服器已經停了。</Empty>
         </div>
       </>
     )
@@ -146,7 +148,7 @@ export function StrayPage({ port }: { port: number }) {
     })
   const assign = async (value: string) => {
     const [id, path] = decodeServer(value)
-    if (await run('assign', () => api.host.assign(server.pid, id, path), { done: '已指定，server 停掉就會忘記' })) navigate(`/project/${id}`, { replace: true })
+    if (await run('assign', () => api.host.assign(server.pid, id, path), { done: '已指定，伺服器停掉就會忘記' })) navigate(`/project/${id}`, { replace: true })
   }
   return (
     <>

@@ -39,7 +39,7 @@ func TestSave(t *testing.T) {
 	s.fails(1, "改用 devdomain up", "save", "shop")
 	p := withProjects(t, s)
 	port := s.app.Engine.HostPort
-	contains(t, s.ok("save", "shop"), "已把 shop 存成自己新增的", "https://shop.localhost")
+	contains(t, s.ok("save", "shop"), "已把 shop 的網域存起來", "https://shop.localhost")
 	if got := s.site("shop"); got.Type != config.TypeProject || got.Project != "ab12cd34" || got.Server != "web" || got.Paused {
 		t.Errorf("得到 %+v", got)
 	}
@@ -48,7 +48,7 @@ func TestSave(t *testing.T) {
 	s.fails(1, "找不到「nope」", "save", "nope")
 	s.fails(2, "要寫專案", "save")
 
-	contains(t, s.ok("list"), "● 正常", "專案 shop（前端）")
+	contains(t, s.ok("list"), "● 正常", "專案 shop（web）")
 	p.Copies = nil
 	contains(t, s.ok("list"), "○ 沒有在跑")
 	s.fails(1, "有 2 個目標連不到", "check")

@@ -197,6 +197,8 @@ export interface Project {
   gone: boolean
   /** 只看其中幾個 server 時是哪幾個，後端沒有這個欄位。 */
   only?: string[]
+  /** 縮小之前的全部 server。取名稱時要跟其他的比，才知道會不會重複。 */
+  all?: ProjectServer[]
 }
 
 /** 剛加進清單的 server。 */

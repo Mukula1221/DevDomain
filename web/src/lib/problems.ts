@@ -5,17 +5,18 @@ import type { ErrorBody, Problem } from './types'
 export type FieldErrors = Record<string, string>
 
 /** 把後端回報的問題整理成每個欄位一句。別筆網域的問題另外列出來。 */
-export function fieldErrors(problems: Problem[], siteId: string): FieldErrors {
+export function fieldErrors(problems: Problem[], ids: string[]): FieldErrors {
   const out: FieldErrors = {}
   for (const p of problems) {
-    const key = p.site === siteId || p.site === '' || siteId === '' ? p.field : 'other'
+    const key = p.site === '' || ids.includes('') || ids.includes(p.site) ? p.field : 'other'
     out[key] ??= p.message
   }
   return out
 }
 
-export function errorsFrom(e: unknown, siteId = ''): FieldErrors | null {
-  if (e instanceof ApiError && e.body.problems?.length) return fieldErrors(e.body.problems, siteId)
+/** ids 是這張表單在改哪幾個網域和專案，還沒有編號的是空白。 */
+export function errorsFrom(e: unknown, ids = ['']): FieldErrors | null {
+  if (e instanceof ApiError && e.body.problems?.length) return fieldErrors(e.body.problems, ids)
   return null
 }
 

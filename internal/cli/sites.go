@@ -67,7 +67,10 @@ func describe(x config.Action, s view.State) string {
 	case config.TypeProject:
 		p, server, ok := projectOf(s, x)
 		if !ok {
-			return "自動接上的專案"
+			return "專案"
+		}
+		if len(p.Servers) == 1 {
+			return "專案 " + p.Name
 		}
 		return "專案 " + p.Name + "（" + p.ServerTitle(server) + "）"
 	case config.TypeFiles:
@@ -176,7 +179,7 @@ func (a *App) add(ctx context.Context, args []string) error {
 	return nil
 }
 
-// save 把自動接上的專案存成自己新增的。啟動、停止和切換分支照舊。
+// save 把專案自動的網域存成一筆，才能改設定。啟動、停止和切換分支照舊。
 func (a *App) save(ctx context.Context, args []string) error {
 	if len(args) == 0 || len(args) > 2 {
 		return term.UsageError("要寫專案。")
@@ -203,7 +206,7 @@ func (a *App) save(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	a.say("已把 %s 存成自己新增的，網址是 %s。", p.Name, a.url(saved))
+	a.say("已把 %s 的網域存起來，網址是 %s。", p.Name, a.url(saved))
 	return nil
 }
 
@@ -346,7 +349,7 @@ func (a *App) settingsOrDefault() config.Settings {
 func (a *App) explainReach(ctx context.Context, reach map[string]string, sites []config.Site) []string {
 	settings := a.settingsOrDefault()
 	_, detected := a.Engine.HostAddress(settings)
-	direct := fmt.Sprintf("已經開了還是連不到，啟動 server 時加上 --host %s。", hostaddr.ListenHint(detected))
+	direct := fmt.Sprintf("已經開了還是連不到，啟動伺服器時加上 --host %s。", hostaddr.ListenHint(detected))
 	through := map[int]bool{}
 	for _, s := range sites {
 		actions := []config.Action{s.Action}
@@ -379,9 +382,9 @@ func (a *App) explainReach(ctx context.Context, reach map[string]string, sites [
 		case reach[t] == hostaddr.Unresolved:
 			out = append(out, fmt.Sprintf("找不到 %s 這台主機，請檢查名稱。", target.Host))
 		case target.Local && !through[target.Port]:
-			out = append(out, fmt.Sprintf("現在連不到 %s。server 還沒開的話，開好就會通。%s", t, direct))
+			out = append(out, fmt.Sprintf("現在連不到 %s。伺服器還沒開的話，開好就會通。%s", t, direct))
 		case target.Local:
-			out = append(out, fmt.Sprintf("現在連不到 %s。server 還沒開的話，開好就會通。%s", t, fix))
+			out = append(out, fmt.Sprintf("現在連不到 %s。伺服器還沒開的話，開好就會通。%s", t, fix))
 		default:
 			out = append(out, fmt.Sprintf("現在連不到 %s。", t))
 		}

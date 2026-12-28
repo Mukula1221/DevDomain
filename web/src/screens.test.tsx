@@ -3,14 +3,17 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import { App } from './app'
 import { Banners } from './banners'
-import { app, copy, options, project, settings, site, started } from './lib/fixtures'
+import { api, app, copy, options, project, settings, site, started, web } from './lib/fixtures'
+import { groupsOf } from './lib/groups'
 import { itemsOf } from './lib/items'
-import type { AppState, Site } from './lib/types'
+import type { AppState, Project, Site } from './lib/types'
 import { Backup } from './pages/backup'
 import { NewPage, StrayPage } from './pages/new'
 import { OverviewPage } from './pages/overview'
+import { ProjectsPage } from './pages/projects'
 import { Sidebar } from './sidebar'
 import { Detail } from './site/detail'
+import { RemoveDialog } from './site/remove'
 import { SiteForm } from './site/site-form'
 import type { useApp } from './state'
 
@@ -21,13 +24,13 @@ const fake = vi.hoisted(() => {
   vi.stubGlobal('window', Object.assign(new EventTarget(), { matchMedia: () => ({ matches: true }) }))
   vi.stubGlobal('location', { pathname: '/', search: '' })
   vi.stubGlobal('history', { state: null, replaceState: () => {} })
-  return { path: '/', search: '', shared: null as unknown, view: {} as Record<string, string> }
+  return { path: '/', search: '', shared: null as unknown, view: {} as Record<string, string>, went: [] as string[] }
 })
 vi.mock('./state', () => ({ useApp: () => fake.shared }))
 vi.mock('./preferences', () => ({ useRemembered: (name: string, fallback: string) => [fake.view[name] ?? fallback, (value: string) => void (fake.view[name] = value)] }))
 // 沒有瀏覽器時，React 不能訂閱連線記錄和網址的變化，直接給
 vi.mock('./hooks', async (load) => ({ ...(await load<typeof import('./hooks')>()), useLive: () => [], useTrips: () => ({}) }))
-vi.mock('./router', async (load) => ({ ...(await load<typeof import('./router')>()), usePath: () => fake.path, useSearch: () => fake.search }))
+vi.mock('./router', async (load) => ({ ...(await load<typeof import('./router')>()), usePath: () => fake.path, useSearch: () => fake.search, navigate: (to: string) => void fake.went.push(to) }))
 
 /** 後端說現在是這樣。回傳通知過使用者哪幾種訊息。 */
 function given(sites: Parameters<typeof app>[0], over: Partial<AppState> = {}, projects: Parameters<typeof app>[1] = []): string[] {
@@ -35,8 +38,9 @@ function given(sites: Parameters<typeof app>[0], over: Partial<AppState> = {}, p
   const state = app(sites, projects, {
     service: { state: 'running', message: '', notice: '', done: 0, total: 0 }, caddy: { current: 'v2.11.9', newer: false }, update: null, error: null, defaults: { site: site(''), settings }, ...over,
   })
+  const items = itemsOf(state)
   fake.shared = {
-    ...itemsOf(state), state, offline: false, trusted: true, toasts: [], isBusy: () => false, notify: (_, tone = 'ok') => told.push(tone),
+    ...items, ...groupsOf(items, state), state, offline: false, trusted: true, toasts: [], isBusy: () => false, notify: (_, tone = 'ok') => told.push(tone),
     refresh: async () => {}, run: async () => true, dismiss: () => {}, watch: () => {},
   } satisfies Shared
   return told
@@ -60,7 +64,7 @@ function open(screen: ReactElement) {
   renderToStaticMarkup(<Screen />)
   const find = (name: string, value: string) => parts.find((p) => p.props[name] === value)!.props
   const count = (name: string, value: string) => parts.filter((p) => p.props[name] === value).length
-  return { find, count, text }
+  return { find, count, text, parts }
 }
 
 it.each([
@@ -144,7 +148,7 @@ it('總覽的三區各有該有的按鈕', () => {
   fake.view = {}
   given([site('iam'), site('hello', { paused: true }), site('ok', { type: 'respond' })], {}, [idle('bad', { failures: [failed] }), idle('up', { missing: [], copies: [started(copy('main', {}), 'web')] }), idle('off')])
   const { text, count } = open(<OverviewPage />)
-  for (const word of ['停掉全部 server', '暫停全部網域', '要處理的', '沒有啟動成功', 'error CS2', '在跑的', '沒開的', '設定啟動方式', '暫停中']) expect(text).toContain(word)
+  for (const word of ['停掉全部伺服器', '暫停全部網域', '要處理的', '沒有啟動成功', 'error CS2', '在跑的', '沒開的', '設定啟動方式', '暫停中']) expect(text).toContain(word)
   expect(text).not.toContain('warning CS1')
   const labels = ['停止 up', '設定 up', 'up 的更多操作', '暫停 ok', '設定 ok', '啟動 off', '啟動 hello', 'iam 的更多操作']
   expect(labels.filter((name) => count('aria-label', name) !== 1)).toEqual([])
@@ -200,17 +204,12 @@ it('暫停中的也能按播放鍵：先恢復網域，再啟動還沒開的 ser
   expect(sent).toEqual(['POST sites/s-mine/start', 'PUT host/project', 'POST host/start'])
 })
 
-it('從「填啟動指令」過來時，看得到要填的那一格，存成自己新增的也一樣', () => {
-  const saved = site('shop', { type: 'project', project: 'x', server: 'web' })
-  const command = (sites: Parameters<typeof given>[0], search: string) => {
-    fake.search = search
-    given(sites, {}, [project({ guesses: { web: 'npm run dev', api: '' } })])
-    const { own, auto } = fake.shared as Shared
-    return open(<Detail item={[...own, ...auto][0]!} tab="settings" />).count('data-edit', 'command')
-  }
-  expect(command([], '?edit=command')).toBe(1) // 前端猜得出來，只有後端要填
-  expect(command([saved], '?edit=command')).toBe(1)
-  expect(command([saved], '')).toBe(0) // 平常打開的是網域的設定
+it('從「填啟動指令」過來時，看得到要填的那一格', () => {
+  fake.path = '/project/x/settings'
+  fake.search = '?edit=command'
+  given([], {}, [project({ guesses: { web: 'npm run dev', api: '' } })])
+  expect(open(<App />).count('data-edit', 'command')).toBe(1) // web 猜得出來，只有 api 要填
+  fake.search = ''
 })
 
 it.each([
@@ -262,4 +261,124 @@ it('還沒有網域的 server，可以新增成專案，看不到資料夾時說
   }
   expect(page(true).count('href', '/new?port=5816')).toBe(1)
   expect([page(true).text.includes('系統管理員'), page(false).text.includes('系統管理員')]).toEqual([true, false])
+})
+
+const linked = (name: string, server = 'web', over: Partial<Site> = {}) => site(name, { type: 'project', project: 'x', server, ...over })
+const shop = (over: Partial<Project> = {}) => project({ folder: 'C:\\work\\shop', ...over })
+
+/** 真的執行，記下送出了什麼。 */
+function record() {
+  const sent: string[] = []
+  ;(fake.shared as Shared).run = async (_, work) => (await work(), true)
+  vi.stubGlobal('fetch', async (url: string, { method, body }: { method: string; body?: string }) => (sent.push([method, url.replace('/api/', ''), body && JSON.stringify(JSON.parse(body))].filter(Boolean).join(' ')), new Response(body && url.endsWith('/sites') ? JSON.stringify({ ...JSON.parse(body).site, id: 'made' }) : '{}')))
+  return sent
+}
+
+it('每一種網域的設定都是同一頁', () => {
+  const parts = (sites: Site[], projects: Project[]) => {
+    given(sites, {}, projects)
+    const { own, auto } = fake.shared as Shared
+    const { text, count } = open(<Detail item={[...own, ...auto][0]!} tab="settings" />)
+    return { found: ['接到哪裡', '從 DevDomain 啟動', '資料夾', '啟動指令', '環境變數', '路徑規則', '進階'].filter((word) => text.includes(word)).length, switches: count('children', '專案') }
+  }
+  const all = [parts([site('iam')], []), parts([linked('my-shop')], [shop()]), parts([], [shop()])] // 只有 port 的、接到專案的、專案自動的
+  expect(all.map((p) => p.found)).toEqual([7, 7, 7])
+})
+
+it('只改了怎麼啟動，網域不用再存一次；自動的網域改了設定才會存成一筆', async () => {
+  const save = async (sites: Site[], change: (page: ReturnType<typeof open>) => void) => {
+    given(sites, {}, [shop()])
+    const sent = record()
+    const { own, auto } = fake.shared as Shared
+    const page = open(<Detail item={[...own, ...auto][0]!} tab="settings" />)
+    change(page)
+    await page.find('className', 'form').onSubmit({ preventDefault: () => {} })
+    return sent
+  }
+  // 沒有真的瀏覽器時草稿不會變，只看沒有改的不會多送
+  expect(await save([linked('my-shop')], () => {})).toEqual([])
+  expect(await save([], () => {})).toEqual([])
+})
+
+it('「專案」頁一個專案一張卡，還沒設定啟動方式的列在下面', () => {
+  given([site('iam'), linked('my-shop'), linked('shop-api', 'api')], {}, [shop(), project({ id: 'y', name: 'blog', missing: ['web'] })])
+  const { text, count } = open(<ProjectsPage />)
+  for (const word of ['shop', '2 個網域', 'blog.localhost', '還沒設定啟動方式的', 'iam', '設定啟動方式']) expect(text).toContain(word)
+  expect(['/project/x', '/project/y', '/site/s-iam/settings', '/new'].filter((to) => count('href', to) !== 1)).toEqual([])
+  expect(['啟動 blog', 'shop 的更多操作', 'blog 的更多操作'].filter((name) => count('aria-label', name) !== 1)).toEqual([])
+  given([], { host: { enabled: true, online: false, state: null } })
+  expect(open(<ProjectsPage />).text).toContain('背景程式恢復之後')
+})
+
+it('點進專案看得到資料夾、網域、每個伺服器怎麼啟動', () => {
+  fake.path = '/project/x'
+  given([linked('my-shop')], {}, [shop({ servers: [{ ...web, command: 'npm run dev:fast' }, api], copies: [copy('main', { api: [5000] })] })])
+  const { text, count } = open(<App />)
+  for (const word of ['C:\\work\\shop', 'my-shop.localhost', 'api.shop.localhost', 'npm run dev:fast', 'dotnet run', '分支']) expect(text).toContain(word)
+  expect(['啟動 web', '停止 api', '設定 my-shop.localhost', 'web 的更多操作'].filter((name) => count('aria-label', name) !== 1)).toEqual([])
+  expect(['/new?project=x', '/new?add=x'].filter((to) => count('href', to) !== 1)).toEqual([])
+  expect(count('aria-label', '設定 api.shop.localhost')).toBe(0) // 自動的，沒有自己的設定
+})
+
+it('左邊照專案分組，可以收合，找的時候會打開', () => {
+  given([site('hello'), linked('my-shop')], {}, [shop(), project({ id: 'y', name: 'blog' })])
+  const list = (view = {}) => {
+    fake.view = view
+    const { parts } = open(<Sidebar currentPath="/site/s-my-shop" page="site" problems={0} />)
+    return parts.filter((p) => p.props.className === 'item').map((p) => p.props.href + (p.props['aria-current'] ? ' 選到' : ''))
+  }
+  expect(list()).toEqual(['/project/x', '/site/s-my-shop 選到', '/project/y', '/auto/y', '/site/s-hello'])
+  expect(list({ folded: 'x' })).toEqual(['/project/x 選到', '/project/y', '/auto/y', '/site/s-hello'])
+  open(<Sidebar currentPath="/" page="home" problems={0} />).find('aria-label', 'blog 的網域').onClick()
+  expect(fake.view.folded).toBe('x,y')
+  given([site('hello')])
+  expect(open(<Sidebar currentPath="/" page="home" problems={0} />).text).not.toContain('沒有專案的網域')
+})
+
+it('刪除之前先說會刪掉什麼，還在跑的先停掉', async () => {
+  fake.path = '/projects'
+  const running = shop({ copies: [started(copy('main', { api: [5000] }), 'web')] })
+  given([linked('my-shop'), linked('shop-api', 'api'), site('portal', { rules: [{ ...linked('r'), path: '/shop', stripPrefix: false }] })], {}, [running])
+  const sent = record()
+  const { groups, own } = fake.shared as Shared
+  const project = open(<RemoveDialog item={groups[0]!.item} onClose={() => {}} />)
+  for (const word of ['my-shop.localhost、shop-api.localhost', '資料夾不會動到', '會先停掉', 'Visual Studio', 'portal.localhost/shop']) expect(project.text).toContain(word)
+  await project.find('className', 'btn btn-danger ').onClick()
+  expect(sent.splice(0)).toEqual(['POST host/stop {"project":"x","copy":"main","servers":["api","web"]}', 'DELETE sites/s-my-shop', 'DELETE sites/s-shop-api', 'DELETE host/project/x?'])
+
+  const one = open(<RemoveDialog item={own[1]!} onClose={() => {}} />)
+  expect(one.text).toContain('shop 的 api 會一起移除')
+  await one.find('className', 'btn btn-danger ').onClick()
+  expect(sent).toEqual(['POST host/stop {"project":"x","copy":"main","servers":["api"]}', 'DELETE sites/s-shop-api', 'DELETE host/project/x?server=api'])
+})
+
+it('正在看的刪掉之後，換到還在的那一頁', async () => {
+  const after = async (path: string, pick: (all: Shared) => Parameters<typeof RemoveDialog>[0]['item'], sites = [linked('my-shop'), linked('shop-api', 'api')]) => {
+    Object.assign(fake, { path, went: [] })
+    given(sites, {}, [shop()])
+    record()
+    await open(<RemoveDialog item={pick(fake.shared as Shared)} onClose={() => {}} />).find('className', 'btn btn-danger ').onClick()
+    return fake.went
+  }
+  expect(await after('/project/x/settings', (all) => all.groups[0]!.item)).toEqual(['/projects'])
+  expect(await after('/site/s-shop-api', (all) => all.own[1]!)).toEqual(['/project/x']) // 專案還有另一個伺服器
+  expect(await after('/site/s-my-shop/settings', (all) => all.own[0]!, [linked('my-shop')])).toEqual(['/'])
+  expect(await after('/projects', (all) => all.groups[0]!.item)).toEqual([]) // 從清單刪除的留在原地
+})
+
+it('新增頁的右下角只有兩個按鈕，從專案過來時先填好', () => {
+  const page = (search: string) => {
+    fake.search = search
+    given([], {}, [shop()])
+    return open(<NewPage />)
+  }
+  const buttons = (search: string) => {
+    const { parts } = page(search)
+    const bar = parts.find((p) => p.props.className === 'save-bar')!
+    return open(bar).text
+  }
+  expect([buttons(''), buttons('?kind=site')]).toEqual(['取消新增並啟動', '取消新增'])
+  expect(page('?add=x').find('className', 'input mono').value).toBe('C:\\work\\shop')
+  expect(page('?project=x').parts.some((p) => p.type === 'select' && p.props.value === '["x","web"]')).toBe(true)
+  fake.search = ''
 })

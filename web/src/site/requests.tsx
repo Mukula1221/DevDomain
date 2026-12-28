@@ -11,6 +11,12 @@ import { useApp } from '../state'
 import { Button, Check } from '../ui/controls'
 import { Empty, Loading } from '../ui/page'
 
+/** 這幾個網域的連線。all 是全部的網域，要都看過才知道是誰的。 */
+export const isOf = (items: Item[], all: Item[]) => (r: LogEntry) => {
+  const key = itemOfHost(all, r.host)?.key
+  return items.some((i) => i.key === key)
+}
+
 const tone = (status: number) => (status >= 500 || status === 0 ? 'bad' : status >= 400 ? 'warn' : 'ok')
 const duration = (ms: number) => (ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.max(1, Math.round(ms))} ms`)
 
@@ -130,29 +136,29 @@ function ClearButton() {
   )
 }
 
-/** 連線記錄。有 item 就只看那個網域的。 */
-export function Requests({ item, children }: { item?: Item; children?: ReactNode }) {
+/** 連線記錄。有 items 就只看那幾個網域的。 */
+export function Requests({ items, children }: { items?: Item[]; children?: ReactNode }) {
   const { own, auto } = useApp()
   const { rows, live, setLive } = useHeld(requests, true)
   const [query, setQuery] = useState('')
   const [problems, setProblems] = useRemembered('logs-problems', '')
   const words = query.trim().toLowerCase()
-  const mine = item ? rows?.filter((r) => itemOfHost([...own, ...auto], r.host)?.key === item.key) : rows
+  const mine = items ? rows?.filter(isOf(items, [...own, ...auto])) : rows
   const shown = mine?.filter((r) => (!problems || r.status >= 400 || r.status === 0) && (!words || `${r.method} ${r.host}${r.uri} ${r.status}`.toLowerCase().includes(words)))
   return (
     <>
-      <LogToolbar live={live} onLive={setLive} query={query} onQuery={setQuery} extra={!item && <ClearButton />}>
+      <LogToolbar live={live} onLive={setLive} query={query} onQuery={setQuery} extra={!items && <ClearButton />}>
         {children}
         <Check checked={problems !== ''} label="只看有問題的" onChange={(on) => setProblems(on ? '1' : '')} />
       </LogToolbar>
       {!mine || !shown ? (
         <Loading />
       ) : mine.length === 0 ? (
-        <Empty>還沒有連線記錄。用瀏覽器打開{item ? '這個' : '任何一個'}網域就會出現。</Empty>
+        <Empty>還沒有連線記錄。用瀏覽器打開{items ? '這個' : '任何一個'}網域就會出現。</Empty>
       ) : shown.length === 0 ? (
         <Empty>沒有符合條件的記錄。</Empty>
       ) : (
-        <RequestTable rows={shown} host={!item || new Set(mine.map((r) => r.host)).size > 1} />
+        <RequestTable rows={shown} host={!items || new Set(mine.map((r) => r.host)).size > 1} />
       )}
     </>
   )

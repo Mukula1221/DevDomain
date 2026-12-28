@@ -83,7 +83,7 @@ func (s *assistant) log(ctx context.Context, c mcp.Call) (string, error) {
 		out = append(out, fmt.Sprintf("== %s，%s 啟動，%s ==\n%s", x.titles([]string{path}), got.Runs[i].Started.Local().Format("01/02 15:04"), now, lastPart(text, s.engine.MCPMaxText/len(paths))))
 	}
 	if len(out) == 0 {
-		return fmt.Sprintf("%s還沒有 log。從 DevDomain 啟動的 server 才有，別的地方開的在原本開 server 的視窗裡。", registry.Before(x.String())), nil
+		return fmt.Sprintf("%s還沒有 log。從 DevDomain 啟動的伺服器才有，別的地方開的在原本開伺服器的視窗裡。", registry.Before(x.String())), nil
 	}
 	return strings.Join(out, "\n"), nil
 }

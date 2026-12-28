@@ -200,3 +200,63 @@ func TestAddRejects(t *testing.T) {
 		t.Errorf("被擋下來的不能留在清單上，現在有 %d 個", n)
 	}
 }
+
+// 第一個伺服器就用使用者填的網域，不管看起來像不像網頁。之後加的前面才多一段，用資料夾名稱。
+func TestAddFirstServerTakesTheDomain(t *testing.T) {
+	main := disk(t)
+	r := open(t)
+	api := filepath.Join(main, "api")
+	if got := inspect(t, r, api); got.Domain != "shop" {
+		t.Errorf("加進來之前就要說對網域，得到 %s", got.Domain)
+	}
+	got, err := r.Add(Addition{Folder: api, Name: "store", Env: "A=1\r\nB=2\r\n"})
+	if err != nil || got.Domain != "store" {
+		t.Fatalf("得到 %+v %v", got, err)
+	}
+	web := filepath.Join(main, "web")
+	if got := inspect(t, r, web); got.Domain != "web.store" {
+		t.Errorf("第二個用資料夾名稱，得到 %s", got.Domain)
+	}
+	add(t, r, Addition{Folder: web})
+	if s := r.State().project(t, "store").Servers; len(s) != 2 || s[0].Label+","+s[1].Label != "web," || s[1].Env != "A=1\nB=2" {
+		t.Errorf("得到 %+v", s)
+	}
+
+	add(t, r, Addition{Folder: api, Command: "dotnet watch"})
+	if s := r.State().project(t, "store").Servers[1]; s.Env != "A=1\nB=2" || s.Command != "dotnet watch" {
+		t.Errorf("沒有寫環境變數就不動，得到 %+v", s)
+	}
+	_, err = r.Add(Addition{Folder: api, Env: "沒有等號"})
+	var ps config.Problems
+	if !errors.As(err, &ps) || ps[0].Field != "env" {
+		t.Errorf("寫錯要標在環境變數，得到 %v", err)
+	}
+}
+
+// 加錯了一個，不用整個專案刪掉重加。
+func TestForgetOneServer(t *testing.T) {
+	main := disk(t)
+	r := open(t)
+	id, _ := add(t, r, Addition{Folder: filepath.Join(main, "web")})
+	add(t, r, Addition{Folder: filepath.Join(main, "api"), Command: "dotnet watch"})
+	if err := r.Forget(id, "nope"); err == nil {
+		t.Error("沒有這個伺服器時要說")
+	}
+	if err := r.Forget(id, "api"); err != nil {
+		t.Fatal(err)
+	}
+	again, err := Open(r.file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := again.State().project(t, "shop").Servers; len(s) != 1 || s[0].Path != "web" {
+		t.Errorf("只能拿掉那一個，得到 %+v", s)
+	}
+	add(t, r, Addition{Folder: filepath.Join(main, "api")})
+	if s := r.State().project(t, "shop").Servers; len(s) != 2 || s[1].Command != "" {
+		t.Errorf("再加回來是新的，得到 %+v", s)
+	}
+	if err := r.Forget(id, "web", "api"); err != nil || len(r.State().Projects) != 0 {
+		t.Errorf("全部拿掉就等於移除專案，得到 %v %+v", err, r.State().Projects)
+	}
+}

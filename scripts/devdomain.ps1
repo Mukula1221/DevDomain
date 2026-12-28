@@ -265,7 +265,7 @@ function Uninstall-DevDomain([string[]]$options) {
     @"
 會移除這些東西：
   - 網域的設定、變更紀錄和憑證
-  - 自動接上的專案清單和 server log。專案本身不會動到
+  - 自動接上的專案清單和伺服器 log。專案本身不會動到
   - 開始功能表的捷徑、這台電腦對憑證的信任、DevDomain 的 image
 
 "@
@@ -332,7 +332,7 @@ function Test-Everything {
     else {
         $env:DEVDOMAIN_HOST_DIR = $hostDir
         & $hostExe server 2>&1 | Out-Null
-        if ($LASTEXITCODE -ne 0) { Bad '認不到這台電腦上的開發 server' "背景程式沒有在跑，執行 devdomain up。原因可能在 $(Join-Path $hostDir 'devdomain-host.log')。" }
+        if ($LASTEXITCODE -ne 0) { Bad '認不到這台電腦上的開發伺服器' "背景程式沒有在跑，執行 devdomain up。原因可能在 $(Join-Path $hostDir 'devdomain-host.log')。" }
         elseif ((Get-Hash $hostExe) -ne "$(& $engine exec $name sha256sum /opt/devdomain/host/devdomain-host 2>$null)".Split(' ')[0]) { Bad '背景程式的版本不一樣' '執行 devdomain up，會換成同一版。' }
         else { Good '會自動接上專案' }
     }

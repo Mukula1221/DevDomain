@@ -63,7 +63,7 @@ function Advanced({ app, ...group }: GroupProps & { app: AppState['app'] }) {
           <TextSetting {...group} name="writeTimeout" placeholder="不限" />
           <TextSetting {...group} name="maxHeaderSize" placeholder="1MB" />
           <TextSetting {...group} name="gracePeriod" placeholder="一直等" tip="時間到還沒結束的連線會被中斷。" />
-          <Field label={settingLabels.hostAddress} tip="container 用這個位址連到你的開發 server。通常不用改。" error={err('hostAddress')}>
+          <Field label={settingLabels.hostAddress} tip="container 用這個位址連到你的開發伺服器。通常不用改。" error={err('hostAddress')}>
             {(p) => <Text {...p} value={draft.hostAddress} placeholder={`自動（${app.hostAddress}）`} onChange={(hostAddress) => set({ hostAddress })} />}
           </Field>
           <div className="field field-end">
@@ -115,13 +115,13 @@ function AutoSettings({ draft, errors, set }: { draft: HostSettings; errors: Fie
   )
   return (
     <div className="fields">
-      {text('checkEvery', '多久檢查一次 server', '1s')}
+      {text('checkEvery', '多久檢查一次伺服器', '1s')}
       {text('keepChoice', '分支停掉多久後換回主資料夾', '30s')}
-      {text('stopWait', '停止 server 時最多等多久', '10s', '時間到還沒結束就強制關掉。')}
-      <Field label="server log 保留幾次" error={errors['host.logRuns']}>
+      {text('stopWait', '停止伺服器時最多等多久', '10s', '時間到還沒結束就強制關掉。')}
+      <Field label="伺服器 log 保留幾次" error={errors['host.logRuns']}>
         {(p) => <NumberInput {...p} min={1} max={100} value={draft.logRuns} onChange={(logRuns) => set({ logRuns })} />}
       </Field>
-      {text('logSize', 'server log 每次最大', '5MB')}
+      {text('logSize', '伺服器 log 每次最大', '5MB')}
     </div>
   )
 }
@@ -132,7 +132,7 @@ const sectionOf = (field: string): Section => (field.startsWith('host.') ? 'auto
 function SettingsForm({ section, settings, host, app }: { section: Section; settings: Settings; host: HostSettings | null; app: AppState['app'] }) {
   const { refresh, notify } = useApp()
   const { draft, dirty, set, stored, discard } = useDraft({ settings, host }, '/settings')
-  const { form, busy, errors, submit, clear } = useSubmit('', section)
+  const { form, busy, errors, submit, clear } = useSubmit([''], section)
   const wrong = Object.keys(errors).find((field) => field !== 'other')
   useEffect(() => {
     if (wrong) navigate(`/settings/${sectionOf(wrong)}`) // 有錯的欄位可能在別的分類
@@ -143,8 +143,7 @@ function SettingsForm({ section, settings, host, app }: { section: Section; sett
     submit(async () => {
       if (JSON.stringify(draft.settings) !== JSON.stringify(settings)) await api.saveSettings(draft.settings)
       if (draft.host && JSON.stringify(draft.host) !== JSON.stringify(host)) await api.host.saveSettings({ ...draft.host, logRuns: Number.isNaN(draft.host.logRuns) ? 0 : draft.host.logRuns }) // 清空就換回預設值
-      stored()
-      await refresh()
+      await stored(refresh)
       notify('已儲存設定')
     })
 

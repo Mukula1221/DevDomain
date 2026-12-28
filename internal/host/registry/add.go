@@ -11,6 +11,7 @@ import (
 
 	"devdomain/internal/config"
 	"devdomain/internal/host/project"
+	"devdomain/internal/host/sdk"
 )
 
 // maxInside 是最多列出幾個可以啟動的資料夾。
@@ -20,6 +21,7 @@ const maxInside = 12
 type Addition struct {
 	Folder  string
 	Command string // 空白就用猜的
+	Env     string // 環境變數，空白就不改
 	Name    string // 新專案的網域，空白就用資料夾名稱。已經在清單上的專案不會改
 	Port    int    // 平常的 port，0 就看檔案裡寫的
 }
@@ -95,6 +97,8 @@ func (r *Registry) Inspect(folder string) (Proposal, error) {
 	out := Proposal{Server: x.Place.Server, Inside: []string{}}
 	if id := idOf(x.Place.Main); trial.index(id) >= 0 {
 		out.Project = id
+	} else {
+		hasFront = false // 第一個直接用專案的網域，跟 Add 一樣
 	}
 	_, _, out.Known = trial.owned(x)
 	trial.learn(x, hasFront)
@@ -117,6 +121,9 @@ func (r *Registry) Add(n Addition) (Added, error) {
 	if command == "" && guess == "" {
 		return Added{}, problem("command", "看不出怎麼啟動，要自己填")
 	}
+	if err := sdk.Check(n.Env); err != nil {
+		return Added{}, problem("env", err.Error())
+	}
 	hasFront := project.HasFront(x.Place.Main)
 
 	r.mu.Lock()
@@ -125,6 +132,8 @@ func (r *Registry) Add(n Addition) (Added, error) {
 	fresh := r.index(id) < 0
 	if !fresh {
 		name = ""
+	} else {
+		hasFront = false // 使用者填的網域就是這一個要用的，不能等之後的網頁來用
 	}
 	if name != "" {
 		if message := r.nameProblem(id, name); message != "" {
@@ -145,6 +154,7 @@ func (r *Registry) Add(n Addition) (Added, error) {
 	default:
 		s.Command = command
 	}
+	s.Env = cmp.Or(cleanEnv(n.Env), s.Env)
 	delete(r.fresh, freshKey{id, s.Path}) // 使用者自己加的一定要記住
 	for _, y := range r.loose {
 		if n.Port > 0 && y.Port == n.Port { // 還開著的先算這個專案的，網域才不會突然打不開

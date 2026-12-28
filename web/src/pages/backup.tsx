@@ -123,7 +123,7 @@ export function Backup({ config }: { config: Config }) {
       )}
       {asking === 'all' && (
         <Confirm title="要全部重設嗎？" confirm="全部重設" busyKey="reset" onClose={() => setAsking(null)} onConfirm={() => reset(true, '已全部重設')}>
-          <p>會清掉自己新增的 {count} 個網域和所有設定。自動接上的專案和憑證會留著，之後也可以從變更紀錄還原。</p>
+          <p>會清掉存過的 {count} 個網域和所有設定。專案和憑證會留著，之後也可以從變更紀錄還原。</p>
         </Confirm>
       )}
       {incoming && <Import file={incoming} config={config} onClose={() => setIncoming(null)} />}

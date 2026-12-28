@@ -3,7 +3,7 @@ import { ApiError } from './api'
 import { currentOS } from './browser'
 import { errorsFrom, fieldErrors, fixOf, messageOf } from './problems'
 import { action, api as back, copy, project, site, started, web } from './fixtures'
-import { after, before, missing, offUsual, ours, portsText, serverTitle, startable } from './projects'
+import { after, before, missing, narrow, offUsual, ours, portsText, serverTitle, startable } from './projects'
 import { completeDomain, describeAction, domainsNeedingHosts, keepUp, proposedDomain, siteUrl } from './sites'
 import { ago, isZeroTime } from './time'
 
@@ -27,7 +27,7 @@ describe('網域', () => {
     expect(keepUp(draft, saved, { site: site('a', { rev: 2, targets: ['localhost:9'] }) }).site.rev).toBe(1)
   })
 
-  it('新專案的網域用填的名稱，後端前面那一段留著', () => {
+  it('新專案的網域用填的名稱，前面有一段的留著', () => {
     const shop = { name: 'shop', domain: 'shop' }
     expect([proposedDomain(shop, ''), proposedDomain(shop, ' My-Shop.localhost ')]).toEqual(['shop.localhost', 'my-shop.localhost'])
     expect(proposedDomain({ name: 'shop', domain: 'api.shop' }, 'store')).toBe('api.store.localhost')
@@ -42,23 +42,29 @@ describe('網域', () => {
 })
 
 describe('專案', () => {
-  it('說得出每個 server 是什麼', () => {
-    const runtime = { ...back, path: 'src/Shop.Runtime', label: 'runtime' }
-    expect([web, back].map((s) => serverTitle(project({}), s))).toEqual(['前端', '後端'])
-    expect([back, runtime].map((s) => serverTitle(project({ servers: [web, back, runtime] }), s))).toEqual(['api', 'runtime'])
-    expect(serverTitle(project({ servers: [{ ...back, label: '' }, runtime] }), { ...back, path: 'src/Shop.Control', label: '' })).toBe('Shop.Control')
+  it('只有一個就叫伺服器，有好幾個時用資料夾名稱分辨', () => {
+    const titles = (folder: string, ...paths: string[]) => {
+      const p = project({ folder, servers: paths.map((path) => ({ ...web, path })) })
+      return p.servers.map((s) => serverTitle(p, s))
+    }
+    expect(titles('/work/shop', 'src/web')).toEqual(['伺服器'])
+    expect(titles('/work/shop', 'src/web', 'src/server/Shop.Api')).toEqual(['web', 'Shop.Api'])
+    expect(titles('C:\\work\\shop', '.', 'api')).toEqual(['shop', 'api'])
+    expect(titles('/work/shop', 'a/server', 'b/server', 'web')).toEqual(['a/server', 'b/server', 'web'])
+    const one = narrow(project({}), ['api']) // 只看其中一個時，名稱跟別的地方一樣
+    expect(serverTitle(one, one.servers[0]!)).toBe('api')
   })
 
   it('英文名稱和中文中間要空一格', () => {
     expect(`現在用${after('fix-cart')}`).toBe('現在用 fix-cart')
     expect(`現在用${after('主資料夾')}`).toBe('現在用主資料夾')
     expect(`${before('fix-cart')}沒有啟動成功`).toBe('fix-cart 沒有啟動成功')
-    expect(`${before('後端')}沒有啟動成功`).toBe('後端沒有啟動成功')
+    expect(`${before('伺服器')}沒有啟動成功`).toBe('伺服器沒有啟動成功')
   })
 
   it('列出開在哪些 port', () => {
-    expect(portsText(project({}), copy('main', { web: [3000], api: [5000] }))).toBe('前端 3000、後端 5000')
-    expect(portsText(project({}), copy('main', { web: [3000, 3816] }))).toBe('前端 3000、3816')
+    expect(portsText(project({}), copy('main', { web: [3000], api: [5000] }))).toBe('web 3000、api 5000')
+    expect(portsText(project({}), copy('main', { web: [3000, 3816] }))).toBe('web 3000、3816')
     expect(portsText(project({ servers: [web] }), copy('main', { web: [3000] }))).toBe('3000')
   })
 
@@ -72,9 +78,9 @@ describe('專案', () => {
 
   it('說得出還在啟動、停止中，或改用別台主機', () => {
     const away = { ...back, away: true, remote: 'https://test.example.com/shop' }
-    expect(portsText(project({}), started(copy('main', { api: [5000] }), 'web', 'starting'))).toBe('前端 啟動中、後端 5000')
-    expect(portsText(project({}), started(copy('main', {}), 'web', 'stopping'))).toBe('前端 停止中')
-    expect(portsText(project({ servers: [web, away] }), copy('main', { web: [3000], api: [5000] }))).toBe('前端 3000、後端用 test.example.com')
+    expect(portsText(project({}), started(copy('main', { api: [5000] }), 'web', 'starting'))).toBe('web 啟動中、api 5000')
+    expect(portsText(project({}), started(copy('main', {}), 'web', 'stopping'))).toBe('web 停止中')
+    expect(portsText(project({ servers: [web, away] }), copy('main', { web: [3000], api: [5000] }))).toBe('web 3000、api 用 test.example.com')
     expect(portsText(project({ servers: [away] }), undefined)).toBe('用 test.example.com')
     expect(portsText(project({}), undefined)).toBe('')
   })
@@ -92,8 +98,8 @@ describe('專案', () => {
 
   it('每一份可以啟動哪些 server', () => {
     const p = project({ servers: [web, { ...back, skip: true }], copies: [copy('main', { web: [3000] })] })
-    expect(startable(p, 'main')).toEqual([{ path: 'api', title: '後端', together: false }])
-    expect(startable(p, 'fix-cart').map((s) => s.title)).toEqual(['前端', '後端'])
+    expect(startable(p, 'main')).toEqual([{ path: 'api', title: 'api', together: false }])
+    expect(startable(p, 'fix-cart').map((s) => s.title)).toEqual(['web', 'api'])
   })
 
   it('說得出要轉去哪裡', () => {
@@ -110,8 +116,8 @@ describe('錯誤', () => {
       { site: 'a', field: 'domains', message: '2' },
       { site: 'b', field: 'targets', message: '別筆的' },
     ]
-    expect(fieldErrors(problems, 'a')).toEqual({ domains: '1', other: '別筆的' })
-    expect(errorsFrom(new ApiError(422, { code: 'invalid', message: '', problems }), 'a')?.domains).toBe('1')
+    expect(fieldErrors(problems, ['a'])).toEqual({ domains: '1', other: '別筆的' })
+    expect(errorsFrom(new ApiError(422, { code: 'invalid', message: '', problems }), ['a'])?.domains).toBe('1')
     expect(errorsFrom(new ApiError(500, { code: 'failed', message: 'x' }))).toBeNull()
   })
   it('沒有欄位可以標的時候，直接說是什麼問題', () => {

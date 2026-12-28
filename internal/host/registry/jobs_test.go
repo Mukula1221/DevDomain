@@ -91,7 +91,7 @@ func TestPlan(t *testing.T) {
 	if s := list[0]; s.Folder != filepath.Join(main, "web") || s.Root != main || s.Usual != 3000 || s.Project != shop || s.Log == "" {
 		t.Errorf("啟動需要的資料不對：%+v", s)
 	}
-	want("指定已經在跑的", "", "已經在跑了：後端", "main", "api")
+	want("指定已經在跑的", "", "已經在跑了：api", "main", "api")
 	set(t, r)
 	want("都沒開", "/web:npm run dev /api:dotnet run", "", "main")
 	want("只開一個", "/api:dotnet run", "", "main", "api")
@@ -124,7 +124,7 @@ func TestPlan(t *testing.T) {
 	want("失敗的可以再開", "/web:npm run dev:fast /api:dotnet run", "", "main")
 	os.Remove(filepath.Join(main, "api", "Shop.Api.csproj"))
 	want("猜不出來的先跳過", "/web:npm run dev:fast", "", "main")
-	want("指定猜不出來的", "", "不知道怎麼啟動後端", "main", "api")
+	want("指定猜不出來的", "", "不知道怎麼啟動 api", "main", "api")
 	var e *reply.Error
 	if _, err := r.Plan(shop, "main", []string{"api"}); !errors.As(err, &e) || e.Code != NoCommand || e.Project != shop {
 		t.Errorf("要說是哪個專案、哪一種原因，網頁才知道要帶使用者去哪裡：%+v", e)
@@ -583,5 +583,30 @@ func TestTogether(t *testing.T) {
 	}
 	if got := r.State().project(t, "shop").With; got == nil || len(got) != 0 {
 		t.Errorf("專案移除之後，別人的設定也要拿掉，得到 %v", got)
+	}
+}
+
+// 前端和後端不用分。只有一個就叫伺服器，有好幾個時資料夾名稱最好認。
+func TestServerTitle(t *testing.T) {
+	titles := func(folder string, servers ...string) string {
+		p := Project{Folder: folder}
+		for i, path := range servers {
+			p.Servers = append(p.Servers, Server{Path: path, Front: i == 0})
+		}
+		var out []string
+		for _, s := range p.Servers {
+			out = append(out, p.ServerTitle(s))
+		}
+		return strings.Join(out, "、")
+	}
+	for want, got := range map[string]string{
+		"伺服器":                   titles("/work/shop", "src/web"),
+		"web、Shop.Api":          titles("/work/shop", "src/web", "src/server/Shop.Api"),
+		"shop、api":              titles(`C:\work\shop`, ".", "api"), // container 裡的指令也看得到 Windows 的資料夾
+		"a/server、b/server、web": titles("/work/shop", "a/server", "b/server", "web"),
+	} {
+		if got != want {
+			t.Errorf("得到 %s，要的是 %s", got, want)
+		}
 	}
 }

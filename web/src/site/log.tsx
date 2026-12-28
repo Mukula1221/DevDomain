@@ -86,7 +86,7 @@ function Console({ text, words, run }: { text: string; words: string; run: strin
       ref={box}
       tabIndex={0}
       role="log"
-      aria-label="server log"
+      aria-label="伺服器 log"
       onScroll={(e) => {
         const el = e.currentTarget
         atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
@@ -116,7 +116,7 @@ export function ServerLog({ project }: { project: Project }) {
       <LogToolbar live={live} onLive={setLive} query={query} onQuery={setQuery}>
         {project.servers.length > 1 && (
           <Select
-            aria-label="server"
+            aria-label="伺服器"
             value={server}
             options={project.servers.map((s) => [s.path, serverTitle(project, s)] as const)}
             onChange={(next) => {
@@ -141,7 +141,7 @@ export function ServerLog({ project }: { project: Project }) {
         <Loading />
       ) : runs.length === 0 ? (
         <Empty>
-          <p>還沒有 log。從這裡啟動的 server 才有，自己開的在它自己的視窗裡。</p>
+          <p>還沒有 log。從這裡啟動的伺服器才有，自己開的在它自己的視窗裡。</p>
           <Power project={project} />
         </Empty>
       ) : (

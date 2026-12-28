@@ -1,24 +1,22 @@
 import { useEffect } from 'react'
 import { useDraft, useEdit, useSubmit } from '../hooks'
 import { api } from '../lib/api'
-import { currentOS } from '../lib/browser'
 import { hostOf, serverTitle } from '../lib/projects'
 import type { Project, ProjectServer } from '../lib/types'
 import { Link } from '../router'
 import { useApp } from '../state'
-import { Check, CodeInput, Field, NumberInput, Text } from '../ui/controls'
+import { Check, Field, Text } from '../ui/controls'
 import { Form } from '../ui/page'
-
-const windows = currentOS() === 'windows'
+import { CommandField, EnvField, PortField } from './launch-fields'
 
 /** 可以改的欄位。狀態一直在變，不能混在草稿裡。 */
 const editable = ({ name, redirect, with: together, servers }: Project) => ({ name, redirect, with: together, servers })
 
-/** 自動接上的專案：網域、port、怎麼啟動。 */
+/** 整個專案的設定：名稱、每個伺服器的網域和怎麼啟動、要一起啟動哪些專案。 */
 export function ProjectForm({ project }: { project: Project }) {
   const { state, trusted, refresh, notify } = useApp()
   const { draft, dirty, set, stored, discard } = useDraft(editable(project))
-  const { form, busy, errors, submit, clear } = useSubmit(project.id)
+  const { form, busy, errors, submit, clear } = useSubmit([project.id])
   const edit = useEdit()
   useEffect(() => {
     const place = [...(form.current?.querySelectorAll<HTMLElement>('[data-edit]') ?? [])].find((e) => e.dataset.edit === edit)
@@ -32,15 +30,14 @@ export function ProjectForm({ project }: { project: Project }) {
     submit(async () => {
       // 清空的數字欄位不是數字，換成 0 讓後端說明範圍
       await api.host.save({ ...project, ...draft, servers: draft.servers.map((s) => ({ ...s, port: Number.isNaN(s.port) ? 0 : s.port })) })
-      stored()
-      await refresh()
+      await stored(refresh)
       notify(`已儲存 ${draft.name}`)
     })
 
   return (
     <Form form={form} dirty={dirty} busy={busy} errors={errors} onSubmit={() => void save()} onDiscard={() => (discard(), clear())}>
       <div className="fields">
-        <Field label="網域" error={errors.name}>
+        <Field label="專案名稱" tip="自動的網域和每個分支的網域，都用這個名稱。" error={errors.name}>
           {(p) => (
             <span className="with-suffix">
               <Text {...p} value={draft.name} autoCapitalize="none" onChange={(name) => set({ name })} />
@@ -73,31 +70,28 @@ export function ProjectForm({ project }: { project: Project }) {
               {serverTitle(project, before)} {s.path !== '.' && <small>{s.path}</small>}
             </h2>
             <div className="fields">
-              {before.label && (
-                <Field label="網域" error={errors[`${at}label`]}>
+              {(project.servers.length > 1 || before.label) && (
+                <Field label="自動的網域" tip="不填就直接用專案的網域，只能有一個不填。" error={errors[`${at}label`]}>
                   {(p) => (
                     <span className="with-suffix">
                       <Text {...p} value={s.label} autoCapitalize="none" onChange={(label) => change(i, { label })} />
-                      <span>.{draft.name}.localhost</span>
+                      <span>
+                        {s.label && '.'}
+                        {draft.name}.localhost
+                      </span>
                     </span>
                   )}
                 </Field>
               )}
-              <Field label="平常的 port" tip="其他專案的設定檔裡寫的 port。切換分支時，這個 port 會跟著接過去。" error={errors[`${at}port`]}>
-                {(p) => <NumberInput {...p} min={1} max={65535} value={s.port} onChange={(port) => change(i, { port })} />}
-              </Field>
-              <Field label="啟動指令" tip="port 會自動帶進去。要自己決定放在哪裡的話，寫 {port}。" wide error={errors[`${at}command`]}>
-                {(p) => <Text {...p} className="mono" data-edit={s.command || project.guesses[s.path] ? undefined : 'command'} value={s.command} placeholder={project.guesses[s.path] || 'python app.py --port {port}'} onChange={(command) => change(i, { command })} />}
-              </Field>
-              <Field label="環境變數" tip={`一行一個，可以引用原本的，例如 ${windows ? '%PATH%' : '$PATH'}。會用文字檔存在這台電腦，不要放密碼。`} wide error={errors[`${at}env`]}>
-                {(p) => <CodeInput {...p} value={s.env} placeholder={windows ? 'JAVA_HOME=C:\\jdk-21' : 'JAVA_HOME=/opt/jdk-21'} onChange={(env) => change(i, { env })} />}
-              </Field>
+              <PortField value={s.port} error={errors[`${at}port`]} onChange={(port) => change(i, { port })} />
+              <CommandField value={s.command} guess={project.guesses[s.path]} error={errors[`${at}command`]} onChange={(command) => change(i, { command })} />
+              <EnvField value={s.env} error={errors[`${at}env`]} onChange={(env) => change(i, { env })} />
               {project.servers.length > 1 && (
                 <div className="field field-wide" data-edit="start">
                   <Check checked={!s.skip} label="啟動專案時一起啟動" onChange={(on) => change(i, { skip: !on })} />
                 </div>
               )}
-              <Field label="別台主機的網址" tip="例如測試環境。改用之後，這個 server 平常的 port 和網域都會轉過去。" wide error={errors[`${at}remote`]}>
+              <Field label="別台主機的網址" tip="例如測試環境。改用之後，這個伺服器平常的 port 和網域都會轉過去。" wide error={errors[`${at}remote`]}>
                 {(p) => <Text {...p} value={s.remote} placeholder="https://test.example.com" autoCapitalize="none" onChange={(remote) => change(i, { remote, away: s.away && remote !== '' })} />}
               </Field>
               {s.remote && (

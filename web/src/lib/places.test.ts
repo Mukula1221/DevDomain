@@ -12,6 +12,8 @@ describe('現在在哪一頁', () => {
     ['/overview', { page: 'overview' }],
     ['/site/a1', { page: 'site', id: 'a1', tab: 'status' }],
     ['/project/x/log', { page: 'project', id: 'x', tab: 'log' }],
+    ['/auto/x/settings', { page: 'auto', id: 'x', tab: 'settings' }],
+    ['/projects', { page: 'projects' }],
     ['/project/x/nope', { page: 'project', id: 'x', tab: 'status' }],
     ['/project', { page: 'home' }],
     ['/server/9000', { page: 'server', port: 9000 }],
@@ -29,18 +31,19 @@ describe('現在在哪一頁', () => {
 describe('打開的是哪一列', () => {
   const find = (path: string, before: string | null = null) => itemAt(parsePlace(path), items, before)?.path
 
-  it('專案存成自己新增的之後，舊的網址找得到新的那一列', () => {
+  it('自動的網域存起來之後，舊的網址找得到新的', () => {
     expect(find('/site/s-nas')).toBe('/site/s-nas')
-    expect(find('/project/x')).toBe('/site/s-my-shop')
+    expect(find('/auto/x')).toBe('/site/s-my-shop')
+    expect(find('/project/x')).toBeUndefined() // 整個專案有自己的一頁
   })
 
-  it('專案的網址打開的是整個專案，不是只接到後端的那個網域', () => {
+  it('自動的網域代表整個專案，不是只接到其中一個伺服器的那個網域', () => {
     const { own, auto } = itemsOf(app([site('shop-api', { type: 'project', project: 'x', server: 'api' })], [project()]))
-    expect(itemAt(parsePlace('/project/x'), [...own, ...auto], null)?.path).toBe('/project/x')
+    expect(itemAt(parsePlace('/auto/x'), [...own, ...auto], null)?.path).toBe('/auto/x')
   })
 
-  it('從自己新增的放回去時，還是停在同一列', () => {
-    expect(find('/site/gone', 'y')).toBe('/project/y')
+  it('別的地方把存過的網域刪掉時，還是停在同一個專案的', () => {
+    expect(find('/site/gone', 'y')).toBe('/auto/y')
     expect(find('/site/gone', 'gone')).toBeUndefined()
     expect(find('/logs', 'y')).toBeUndefined()
   })
@@ -57,8 +60,8 @@ describe('舊的網址轉到新的位置', () => {
     ['/logs', '?view=server&project=y&server=api&copy=main', '/project/y/log?server=api&copy=main'],
     ['/logs', '?site=nope', '/logs'],
     ['/', '?domain=nas.localhost', '/site/s-nas'],
-    ['/', '?domain=api.blog.localhost', '/project/y'],
-    ['/', '?domain=blog-fix-cart.localhost', '/project/y'],
+    ['/', '?domain=api.blog.localhost', '/auto/y'],
+    ['/', '?domain=blog-fix-cart.localhost', '/auto/y'],
     ['/', '?domain=nope.localhost', '/'],
     ['/', '', null],
     ['/project/y', '', null],

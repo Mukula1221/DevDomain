@@ -27,7 +27,7 @@ export function Head({ title, below, children }: HeadProps) {
     <header className="head">
       <Link to="/" className="back">
         <ArrowLeft />
-        網域
+        清單
       </Link>
       <div className="head-title">
         <h1>{title}</h1>
@@ -67,15 +67,13 @@ interface FormProps {
   adding?: boolean
   /** 新增的按鈕要寫什麼。 */
   submit?: string
-  /** 儲存列左邊的其他按鈕。 */
-  extra?: ReactNode
   children: ReactNode
   onSubmit: () => void
   onDiscard: () => void
 }
 
-/** 可以儲存的一頁。改過了，下面才會出現儲存列。 */
-export function Form({ form, dirty, busy, errors, adding, submit = '新增', extra, children, onSubmit, onDiscard }: FormProps) {
+/** 可以儲存的一頁。改過了，右下角才會出現儲存的按鈕。 */
+export function Form({ form, dirty, busy, errors, adding, submit = '新增', children, onSubmit, onDiscard }: FormProps) {
   const active = dirty || adding
   const send = (e: FormEvent) => {
     e.preventDefault()
@@ -90,8 +88,7 @@ export function Form({ form, dirty, busy, errors, adding, submit = '新增', ext
       )}
       {children}
       <div className="save-bar" data-show={active || undefined}>
-        <span>{!adding && '有修改還沒儲存'}</span>
-        {extra}
+        {!adding && <span>有修改還沒儲存</span>}
         <Button disabled={!active} onClick={onDiscard}>
           {adding ? '取消' : '放棄修改'}
         </Button>

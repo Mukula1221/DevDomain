@@ -3,11 +3,14 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { useDraft, useSubmit } from '../hooks'
 import { api } from '../lib/api'
 import { currentOS } from '../lib/browser'
-import { launchPort } from '../lib/items'
+import { type Item, launchPort } from '../lib/items'
 import { actionLabels, balances, hostModes, httpsModes, optionLabels, tlsVersions, typeNames, verifyModes } from '../lib/labels'
+import { editLaunch, followUp, type Launch, launchOf, linkOf } from '../lib/launch'
 import { type FieldErrors, messageOf } from '../lib/problems'
-import { domainsNeedingHosts, keepUp } from '../lib/sites'
+import { mainServer } from '../lib/projects'
+import { domainsNeedingHosts } from '../lib/sites'
 import type { Options, Rule, Site } from '../lib/types'
+import { Link, navigate } from '../router'
 import { useApp } from '../state'
 import { Button, Check, CodeInput, Field, IconButton, Segmented, Select, Text } from '../ui/controls'
 import { HeaderList, TextList } from '../ui/lists'
@@ -70,7 +73,7 @@ export function HostsHelp({ domains }: { domains: string[] }) {
   )
 }
 
-/** 可以選的類型。沒有自動接上的專案時，不用列「專案」。 */
+/** 可以選的類型。沒有專案時，不用列「專案」。 */
 function useTypes(current: Site['type']) {
   const { state } = useApp()
   return typeNames.filter(([type]) => type !== 'project' || current === 'project' || (state?.host.state?.projects.length ?? 0) > 0)
@@ -139,10 +142,11 @@ interface AdvancedProps {
   errors: FieldErrors
   onOptions: (part: Partial<Options>) => void
   onPassword: (text: string) => void
+  onPreview: () => void
 }
 
 /** 進階設定。平常收起來，改過的會寫改了幾項。 */
-function Advanced({ site, password, errors, onOptions, onPassword }: AdvancedProps) {
+function Advanced({ site, password, errors, onOptions, onPassword, onPreview }: AdvancedProps) {
   const { state } = useApp()
   const defaults = state!.defaults.site.options
   const o = site.options
@@ -160,7 +164,7 @@ function Advanced({ site, password, errors, onOptions, onPassword }: AdvancedPro
       <Section title="連線" keys={sections.connection} {...section}>
         <Field label={optionLabels.https}>{(p) => <Select {...p} value={o.https} options={httpsModes} onChange={(https) => onOptions({ https })} />}</Field>
         <Field label={optionLabels.minTLS}>{(p) => <Select {...p} value={o.minTLS === 'tls1.3' ? 'tls1.3' : ''} options={tlsVersions} onChange={(minTLS) => onOptions({ minTLS })} />}</Field>
-        <Field label={optionLabels.hostHeader} tip="開發 server 說不認得這個網域時，改成目標位址。">
+        <Field label={optionLabels.hostHeader} tip="開發伺服器說不認得這個網域時，改成目標位址。">
           {(p) => <Select {...p} value={o.hostHeader} options={hostModes} onChange={(hostHeader) => onOptions({ hostHeader })} />}
         </Field>
         {o.hostHeader === 'custom' && (
@@ -169,7 +173,7 @@ function Advanced({ site, password, errors, onOptions, onPassword }: AdvancedPro
           </Field>
         )}
         {all.some((a) => a.scheme === 'https') && (
-          <Field label={optionLabels.verifyTarget} tip="自動：這台電腦上的 server 不檢查，外部網站才檢查。">
+          <Field label={optionLabels.verifyTarget} tip="自動：這台電腦上的伺服器不檢查，外部網站才檢查。">
             {(p) => <Select {...p} value={o.verifyTarget} options={verifyModes} onChange={(verifyTarget) => onOptions({ verifyTarget })} />}
           </Field>
         )}
@@ -212,55 +216,98 @@ function Advanced({ site, password, errors, onOptions, onPassword }: AdvancedPro
           {(p) => <CodeInput {...p} value={o.custom} placeholder={'respond /health "ok"'} onChange={(custom) => onOptions({ custom })} />}
         </Field>
       </Section>
-      {!same(o, defaults) && (
-        <Button tone="quiet" className="add" onClick={() => onOptions(structuredClone(defaults))}>
-          進階設定換回預設值
+      <div className="row">
+        <Button tone="quiet" className="add" onClick={onPreview}>
+          看 Caddyfile
         </Button>
-      )}
+        {!same(o, defaults) && (
+          <Button tone="quiet" className="add" onClick={() => onOptions(structuredClone(defaults))}>
+            進階設定換回預設值
+          </Button>
+        )}
+      </div>
     </section>
   )
 }
 
+/** 新增時先收起來，常用的才不用捲動。裡面有欄位要修改時會自己打開。 */
+function More({ errors, children }: { errors: FieldErrors; children: ReactNode }) {
+  const broken = Object.keys(errors).some((e) => /^(rules|options)\b/.test(e))
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (broken) setOpen(true)
+  }, [broken])
+  return (
+    <details className="section more" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>路徑規則和進階</summary>
+      <div className="form">{children}</div>
+    </details>
+  )
+}
+
 interface SiteFormProps {
-  /** 沒有 id 的是要新增的。 */
+  /** 沒有 id 的還沒存過。 */
   site: Site
-  onSaved?: (site: Site) => void
+  /** 用「新增」頁打開的。 */
+  adding?: boolean
+  /** 存了一筆新的。 */
+  onCreated?: (site: Site) => void
   onCancel?: () => void
   /** 放在目標下面，例如現在開著的 server。 */
   suggestions?: (choose: (part: Partial<Site>) => void) => ReactNode
 }
 
-/** 自己新增的網域。新增和修改用同一張表單。 */
-export function SiteForm({ site: saved, onSaved, onCancel, suggestions }: SiteFormProps) {
+/** 網域的設定。新增和修改、接到專案和只有 port 的，都用同一張表單。 */
+export function SiteForm({ site: saved, adding = false, onCreated, onCancel, suggestions }: SiteFormProps) {
   const { state, refresh, notify } = useApp()
-  // 密碼只有要換的時候才填，跟網域分開記
-  const { draft, dirty, set, stored, discard } = useDraft({ site: saved, password: '', launch: { folder: '', command: '' } }, undefined, keepUp)
-  const { form, busy, errors, submit, clear } = useSubmit(saved.id)
-  const [previewing, setPreviewing] = useState(false)
-  const { site, password, launch } = draft
-  const look = useLook(launch.folder)
-  const port = launchPort(site, state!.host)
-  const types = useTypes(site.type)
+  const { host } = state!
+  const projects = host.state?.projects
   const defaults = state!.defaults.site
-  const adding = saved.id === ''
+  // 密碼只有要換的時候才填，跟網域分開記
+  const { draft, dirty, set, stored, discard } = useDraft({ site: saved, password: '', launch: launchOf(linkOf(saved, projects)) }, undefined, followUp)
+  const { site, password, launch } = draft
+  const link = linkOf(site, projects)
+  const { form, busy, errors, submit, clear } = useSubmit([saved.id, link?.project.id ?? saved.id])
+  const [previewing, setPreviewing] = useState(false)
+  const home = launchOf(link)
+  const moving = launch.folder.trim() !== home.folder // 換成另一個資料夾
+  const look = useLook(moving ? launch.folder : '')
+  const port = launchPort(site, host)
+  const types = useTypes(site.type)
   useEffect(() => {
     if (adding) form.current?.querySelector('input')?.focus({ preventScroll: true })
   }, [adding, form])
-  const change = (part: Partial<Site>) => set({ site: { ...site, ...part } })
+  const change = (part: Partial<Site>) => {
+    const next = { ...site, ...part }
+    const to = linkOf(next, projects)
+    const same = to?.project.id === link?.project.id && to?.server.path === link?.server.path
+    set({ site: next, launch: same ? launch : launchOf(to) })
+  }
 
+  /** 先存伺服器怎麼啟動，再存網域。回傳網域要接到哪裡。 */
+  const saveLaunch = async (): Promise<Site> => {
+    if (adding) return site
+    if (moving && (link || (port > 0 && launch.folder.trim()))) {
+      const { project, server } = await api.host.add({ ...launch, port: link ? 0 : port })
+      return { ...site, type: 'project', project, server }
+    }
+    if (link && !same(launch, home)) {
+      const { command, env, port } = launch
+      const servers = link.project.servers.map((s) => (s === link.server ? { ...s, command, env, port: Number.isNaN(port) ? 0 : port } : s)) // 清空的數字換成 0，讓背景程式說明範圍
+      await api.host.save({ ...link.project, servers })
+    }
+    return site
+  }
   const save = () =>
     submit(async () => {
-      let next = site
-      if (port > 0 && launch.folder.trim()) {
-        const { project, server } = await api.host.add({ ...launch, port })
-        next = { ...site, type: 'project', project, server }
-      }
+      const next = await saveLaunch()
+      // 只改了怎麼啟動的，網域不用再存一次。自動的網域也不用多存一筆
+      const changed = adding || password !== '' || !same(next, saved)
       const body = { site: next, password: password || undefined }
-      const result = adding ? await api.createSite(body) : await api.updateSite(body)
-      stored()
-      await refresh()
-      notify(adding ? `已新增 ${result.domains[0]}` : `已儲存 ${result.domains[0]}`)
-      onSaved?.(result)
+      const result = !changed ? saved : saved.id ? await api.updateSite(body) : await api.createSite(body)
+      await stored(refresh)
+      notify(`${adding ? '已新增' : '已儲存'} ${result.domains[0]}`)
+      if (changed && !saved.id) onCreated?.(result)
     })
   const cancel = () => {
     clear()
@@ -268,21 +315,17 @@ export function SiteForm({ site: saved, onSaved, onCancel, suggestions }: SiteFo
     else discard()
   }
 
+  const at = link ? `servers[${link.project.servers.indexOf(link.server)}].` : ''
+  const elsewhere = Object.keys(errors).find((e) => e.startsWith('servers[') && !e.startsWith(at)) // 錯在這一頁沒有的伺服器
+  const setLaunch = (part: Partial<Launch>) => set({ launch: editLaunch(launch, part, home) })
+  const rest = (
+    <>
+      <Rules site={site} errors={errors} onChange={(rules) => change({ rules })} make={() => ({ ...structuredClone(defaults), path: '', stripPrefix: false })} />
+      <Advanced site={site} password={password} errors={errors} onOptions={(part) => change({ options: { ...site.options, ...part } })} onPassword={(text) => set({ password: text })} onPreview={() => setPreviewing(true)} />
+    </>
+  )
   return (
-    <Form
-      form={form}
-      dirty={dirty}
-      adding={adding}
-      busy={busy}
-      errors={errors}
-      extra={
-        <Button tone="quiet" onClick={() => setPreviewing(true)}>
-          看 Caddyfile
-        </Button>
-      }
-      onSubmit={() => void save()}
-      onDiscard={cancel}
-    >
+    <Form form={form} dirty={dirty} adding={adding} busy={busy} errors={elsewhere ? { ...errors, other: errors[elsewhere]! } : errors} onSubmit={() => void save()} onDiscard={cancel}>
       <div className="fields">
         <Field label="網域" error={errors.domains}>
           {(p) => <TextList {...p} label="網域" placeholder="shop" add="再加一個網域" values={site.domains} onChange={(domains) => change({ domains })} />}
@@ -300,15 +343,33 @@ export function SiteForm({ site: saved, onSaved, onCancel, suggestions }: SiteFo
         </div>
         {suggestions?.(change)}
       </section>
-      {port > 0 && (
+      {!adding && (link || port > 0) && (
         <section>
-          <h2>從 DevDomain 啟動</h2>
-          <LaunchFields value={launch} look={look} errors={errors} onChange={(part) => set({ launch: { ...launch, ...part } })} />
+          <h2>
+            從 DevDomain 啟動
+            {link && <Link to={`/project/${link.project.id}/settings`}>整個專案的設定</Link>}
+          </h2>
+          <LaunchFields
+            value={launch}
+            look={look}
+            guess={link && !moving ? link.project.guesses[link.server.path] : look.found?.command}
+            errors={{ folder: errors.folder, command: errors.command ?? errors[`${at}command`], env: errors.env ?? errors[`${at}env`], port: errors[`${at}port`] }}
+            onChange={setLaunch}
+            port={link !== undefined && !moving}
+            env
+          />
         </section>
       )}
-      <Rules site={site} errors={errors} onChange={(rules) => change({ rules })} make={() => ({ ...structuredClone(defaults), path: '', stripPrefix: false })} />
-      <Advanced site={site} password={password} errors={errors} onOptions={(part) => change({ options: { ...site.options, ...part } })} onPassword={(text) => set({ password: text })} />
+      {adding ? <More errors={errors}>{rest}</More> : rest}
       {previewing && <Preview site={site} onClose={() => setPreviewing(false)} />}
     </Form>
   )
+}
+
+/** 「設定」分頁。專案自動的網域還沒有存過，改了網域的設定才會存成一筆。 */
+export function DomainForm({ item: { site, project, domain } }: { item: Item }) {
+  const { state } = useApp()
+  if (site) return <SiteForm site={site} />
+  const own: Site = { ...structuredClone(state!.defaults.site), domains: [domain], type: 'project', project: project!.id, server: mainServer(project!)?.path ?? '', paused: project!.off }
+  return <SiteForm site={own} onCreated={(made) => navigate(`/site/${made.id}/settings`, { replace: true, same: true })} />
 }

@@ -116,7 +116,7 @@ func (x *spot) ours() (ours, others []string, err error) {
 	case len(ours)+len(others) == 0:
 		return nil, nil, fmt.Errorf("%s的%s沒有在跑", registry.Before(x.String()), registry.Before(registry.After(x.titles(x.servers))))
 	case len(ours) == 0:
-		return nil, nil, fmt.Errorf("%s的%s不是從 DevDomain 啟動的，要請使用者在原本開 server 的地方停掉或重開", registry.Before(x.String()), registry.Before(registry.After(x.titles(others))))
+		return nil, nil, fmt.Errorf("%s的%s不是從 DevDomain 啟動的，要請使用者在原本開伺服器的地方停掉或重開", registry.Before(x.String()), registry.Before(registry.After(x.titles(others))))
 	}
 	return ours, others, nil
 }

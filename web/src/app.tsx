@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Banners } from './banners'
 import { currentOS } from './lib/browser'
 import { checkAll } from './lib/checks'
+import type { Group } from './lib/groups'
 import type { Item } from './lib/items'
 import { itemAt, movedTo, parsePlace, type Place, tabPath } from './lib/places'
 import { onAsk } from './lib/route'
@@ -9,11 +10,13 @@ import { HelpPage } from './pages/help'
 import { LogsPage } from './pages/logs'
 import { NewPage, StrayPage } from './pages/new'
 import { OverviewPage } from './pages/overview'
+import { ProjectsPage } from './pages/projects'
 import { SettingsPage } from './pages/settings'
 import { Welcome } from './pages/welcome'
 import { Link, navigate, usePath, useSearch } from './router'
 import { Sidebar } from './sidebar'
 import { Detail } from './site/detail'
+import { ProjectDetail } from './site/project-detail'
 import { useApp } from './state'
 import { Discard, Toasts } from './ui/overlay'
 import { Empty, Head, Loading } from './ui/page'
@@ -30,9 +33,10 @@ function useOpenItem(place: Place, items: Item[]): Item | undefined {
 }
 
 /** empty 是一個網域都還沒有。 */
-function Page({ place, item, empty }: { place: Place; item: Item | undefined; empty: boolean }) {
+function Page({ place, item, group, empty }: { place: Place; item: Item | undefined; group: Group | undefined; empty: boolean }) {
   const { host } = useApp().state!
-  const lost = place.page === 'project' && host.enabled && !host.online // 背景程式停了，專案還在
+  const ofProject = place.page === 'project' || place.page === 'auto'
+  const lost = ofProject && host.enabled && !host.online // 背景程式停了，專案還在
   switch (place.page) {
     case 'new':
       return <NewPage />
@@ -47,12 +51,15 @@ function Page({ place, item, empty }: { place: Place; item: Item | undefined; em
     case 'home':
     case 'overview':
       return empty ? <Welcome /> : <OverviewPage />
+    case 'projects':
+      return <ProjectsPage />
   }
+  if (group) return <ProjectDetail key={group.item.key} group={group} tab={place.tab} />
   if (item) return <Detail key={item.key} item={item} tab={place.tab} />
   return (
     <>
       <title>DevDomain</title>
-      <Head title={lost ? '現在看不到這個專案' : '找不到這個網域'} />
+      <Head title={lost ? '現在看不到這個專案' : ofProject ? '找不到這個專案' : '找不到這個網域'} />
       <div className="body">
         <Empty>
           {lost ? '背景程式恢復之後就會回來，設定都還在。' : '可能已經刪除了。'}
@@ -75,10 +82,11 @@ function LeaveGuard() {
 export function App() {
   const path = usePath()
   const search = useSearch()
-  const { state, own, auto, trusted } = useApp()
+  const { state, own, auto, groups, trusted } = useApp()
   const items = useMemo(() => [...own, ...auto], [own, auto])
   const place = useMemo(() => parsePlace(path), [path])
   const item = useOpenItem(place, items)
+  const group = place.page === 'project' ? groups.find((g) => g.item.path === `/project/${place.id}`) : undefined
   const here = item && 'tab' in place ? tabPath(item, place.tab) : path
   const moved = state && (movedTo(path, search, items) ?? (here === path ? null : here + search))
   useEffect(() => {
@@ -92,10 +100,10 @@ export function App() {
       <a className="skip" href="#main">
         跳到內容
       </a>
-      <Sidebar currentPath={item?.path ?? path} page={place.page} problems={problems} />
+      <Sidebar currentPath={(group?.item ?? item)?.path ?? path} page={place.page} problems={problems} />
       <main id="main" tabIndex={-1}>
-        <Banners cert={item !== undefined || place.page === 'new' || (first && !empty)} />
-        {state ? <Page place={place} item={item} empty={empty} /> : <Loading />}
+        <Banners cert={item !== undefined || group !== undefined || place.page === 'new' || (first && !empty)} />
+        {state ? <Page place={place} item={item} group={group} empty={empty} /> : <Loading />}
       </main>
       <Toasts />
       <LeaveGuard />

@@ -1,10 +1,12 @@
 import type { Project, ProjectCopy, ProjectServer, RunningServer } from './types'
 
-/** server 的稱呼。只有一個後端時叫後端，有好幾個時用網域前面那一段分辨。 */
-export function serverTitle(project: Pick<Project, 'servers'>, server: ProjectServer): string {
-  if (server.front && !server.label) return '前端'
-  if (!server.front && project.servers.filter((s) => !s.front).length === 1) return '後端'
-  return server.label || (server.path.split('/').at(-1) ?? '')
+/** 伺服器的稱呼。只有一個就叫伺服器，有好幾個時用資料夾名稱，一樣的寫完整的路徑。規則跟背景程式的 ServerTitle 一樣。 */
+export function serverTitle(project: Pick<Project, 'servers' | 'all' | 'folder'>, server: ProjectServer): string {
+  const all = project.all ?? project.servers
+  if (all.length < 2) return '伺服器'
+  const nameOf = (s: ProjectServer) => (s.path === '.' ? project.folder : s.path).split(/[\\/]/).at(-1)!
+  const name = nameOf(server)
+  return all.some((s) => s.path !== server.path && nameOf(s) === name) ? server.path : name
 }
 
 export const hostOf = (url: string) => (URL.canParse(url) ? new URL(url).host : url)
@@ -17,7 +19,7 @@ export function narrow(project: Project, only: string[]): Project {
   // 只剩一個時一定可以啟動，就算設成不要跟專案一起啟動
   const missing = servers.length === 1 ? (one!.away || runningServer(project, one!.path) ? [] : only) : project.missing.filter((p) => only.includes(p))
   return {
-    ...project, only, servers, missing, failures: keep(project.failures), conflicts: project.conflicts.filter((c) => servers.some((s) => s.port === c.port)),
+    ...project, only, all: project.all ?? project.servers, servers, missing, failures: keep(project.failures), conflicts: project.conflicts.filter((c) => servers.some((s) => s.port === c.port)),
     copies: project.copies.map((c) => ({ ...c, servers: keep(c.servers) })).filter((c) => c.servers.length > 0),
   }
 }
@@ -43,7 +45,7 @@ export function portsText(project: Project, copy: Pick<ProjectCopy, 'servers'> |
   return project.servers
     .flatMap((server) => {
       const name = project.servers.length > 1 ? serverTitle(project, server) : ''
-      if (server.away) return [`${name}用 ${hostOf(server.remote)}`]
+      if (server.away) return [`${before(name)}用 ${hostOf(server.remote)}`]
       return (copy?.servers ?? [])
         .filter((s) => s.path === server.path)
         .map((s) => [name, { running: s.ports.join('、'), starting: '啟動中', stopping: '停止中' }[s.state]].filter(Boolean).join(' '))

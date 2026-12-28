@@ -200,7 +200,7 @@ func (c *corner) quit() {
 	defer c.asking.Store(false)
 	text := "要關掉 DevDomain 嗎？\n\n全部的網域都會打不開。"
 	if s, err := c.client.State(c.ctx); err == nil && s.Ours() > 0 {
-		text += fmt.Sprintf("從 DevDomain 啟動的 %d 個 server 也會停掉。", s.Ours())
+		text += fmt.Sprintf("從 DevDomain 啟動的 %d 個伺服器也會停掉。", s.Ours())
 	}
 	if !c.icon.Ask("DevDomain", text+"\n要再用的時候，到 DevDomain 的資料夾執行 .\\devdomain up。") {
 		return

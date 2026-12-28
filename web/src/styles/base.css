@@ -134,6 +134,8 @@ svg {
   grid-template-columns: var(--side-width) minmax(0, 1fr);
 }
 main {
+  display: flex;
+  flex-direction: column;
   min-height: calc(100dvh - 16px);
   margin: 8px 8px 8px 0;
   border: 1px solid var(--rule);
@@ -197,7 +199,7 @@ main:focus-visible {
   scrollbar-width: thin;
   scrollbar-color: var(--rule-strong) transparent;
 }
-.lists section + section {
+.lists * + section {
   margin-top: 18px;
 }
 .lists h2 {
@@ -213,7 +215,7 @@ main:focus-visible {
   position: relative;
 }
 /* 圓點之間的細線，畫到上一列的圓點為止 */
-.lists li + li::before {
+.lists section li + li::before {
   content: '';
   position: absolute;
   left: 15px;
@@ -226,6 +228,9 @@ main:focus-visible {
 }
 .lists li[data-over] {
   box-shadow: 0 -2px 0 var(--brand);
+}
+.entry {
+  position: relative;
 }
 .item {
   display: grid;
@@ -244,6 +249,74 @@ main:focus-visible {
 .item[aria-current] {
   background: var(--pick);
   box-shadow: var(--shadow-low);
+}
+.item:not(:has(.dot)) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+/* 一個專案一組，底下的網域從專案的圓點接出來 */
+.groups .item {
+  padding-left: 32px;
+}
+.groups > li + li {
+  margin-top: 2px;
+}
+.fold {
+  position: absolute;
+  left: 3px;
+  top: 4px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-soft);
+}
+.fold:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.fold svg {
+  width: 15px;
+  height: 15px;
+  transition: rotate 0.12s;
+}
+.fold[aria-expanded='true'] svg {
+  rotate: 90deg;
+}
+.groups ul .item {
+  min-height: 30px;
+  padding-block: 2px;
+  padding-left: 54px;
+}
+.groups ul .item-name {
+  font-size: 14px;
+  font-weight: 400;
+}
+.groups ul .item:not([aria-current]) .item-name {
+  color: var(--ink-soft);
+}
+.groups ul li::before {
+  content: '';
+  position: absolute;
+  left: 37px;
+  top: -9px;
+  z-index: 1;
+  width: 11px;
+  height: 25px;
+  border: solid var(--rule-strong);
+  border-width: 0 0 2px 2px;
+  border-bottom-left-radius: 7px;
+  opacity: 0.7;
+  pointer-events: none;
+}
+.groups ul li + li::before {
+  top: -15px;
+  height: 31px;
 }
 .item-name {
   overflow: hidden;
@@ -274,16 +347,15 @@ main:focus-visible {
   .quick {
     opacity: 0;
   }
-  .lists li:hover .quick,
-  .lists li:focus-within .quick {
+  .entry:is(:hover, :focus-within) .quick {
     opacity: 1;
   }
-  .lists li:has(.quick):is(:hover, :focus-within) .item small {
+  .entry:has(.quick):is(:hover, :focus-within) .item small {
     visibility: hidden;
   }
 }
 @media (hover: none) {
-  .lists li:has(.quick) .item {
+  .entry:has(.quick) .item {
     padding-right: 40px;
   }
 }
@@ -466,6 +538,9 @@ main:focus-visible {
 .status > span {
   flex: none;
 }
+.status > a.status-copy {
+  color: var(--brand);
+}
 .status[data-tone='on'] > .dot + span {
   color: var(--ok);
 }
@@ -481,6 +556,10 @@ main:focus-visible {
   color: var(--ink-soft);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* 位置不夠時只縮短資料夾的路徑 */
+.status > .status-folder {
+  flex: 1 1 0;
 }
 .status code {
   flex: 1;
@@ -537,6 +616,16 @@ main:focus-visible {
   gap: 32px;
   align-content: start;
   padding: 26px var(--pad) 56px;
+}
+/* 可以儲存的頁面撐滿整個高度，儲存的按鈕才會在右下角 */
+.body:has(.save-bar) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding-bottom: 24px;
+}
+.body:has(.save-bar) > .segmented {
+  align-self: flex-start;
 }
 /* 沒有分頁的頁面，標題和內容不用隔那麼遠 */
 .head + .body {
@@ -621,6 +710,10 @@ main > .skeleton {
 ::view-transition {
   pointer-events: none;
 }
+/* 清單移動時只有列在動。整頁一起算進去的話，瀏覽器這段時間點哪裡都沒有反應 */
+:root[data-moving='list'] {
+  view-transition-name: none;
+}
 ::view-transition-group(*),
 ::view-transition-old(*),
 ::view-transition-new(*) {
@@ -665,9 +758,22 @@ main > .skeleton {
   .pages a {
     min-height: 44px;
   }
-  .lists li + li::before {
+  .lists section li + li::before {
     top: -13px;
     height: 26px;
+  }
+  .fold {
+    top: 8px;
+  }
+  .groups ul .item {
+    min-height: 40px;
+  }
+  .groups ul li::before {
+    height: 30px;
+  }
+  .groups ul li + li::before {
+    top: -20px;
+    height: 41px;
   }
   main {
     min-height: 100dvh;

@@ -52,7 +52,7 @@ func parse(args []string, allowed ...string) (o options, err error) {
 			o.follow = true
 		case "--only":
 			if i++; i >= len(args) {
-				return o, term.UsageError("--only 後面要寫 server 的名稱。")
+				return o, term.UsageError("--only 後面要寫伺服器的名稱。")
 			}
 			o.only = args[i]
 		case "-n":
@@ -128,7 +128,7 @@ func (c *command) launch(action string, p registry.ProjectState, key, title stri
 	look := func() (s view.State, err error) {
 		if !told && time.Since(begin) > 5*time.Second {
 			told = true
-			c.say("還在啟動。按 Ctrl+C 可以先離開，server 會繼續跑。")
+			c.say("還在啟動。按 Ctrl+C 可以先離開，伺服器會繼續跑。")
 		}
 		c.state, err = c.client.State(context.Background())
 		return c.state, err
@@ -207,13 +207,13 @@ func (c *command) stopAll() error {
 		return err
 	}
 	if s.Ours() == 0 {
-		c.say("沒有從 DevDomain 啟動的 server。")
+		c.say("沒有從 DevDomain 啟動的伺服器。")
 		return nil
 	}
 	if err := c.call("POST", "stop", map[string]bool{"all": true}, nil); err != nil {
 		return err
 	}
-	c.say("已停掉 %d 個 server。", s.Ours())
+	c.say("已停掉 %d 個伺服器。", s.Ours())
 	return nil
 }
 
@@ -260,7 +260,7 @@ func (c *command) logs(p registry.ProjectState, args []string) error {
 		}
 	}
 	if len(all) == 0 {
-		text := fmt.Sprintf("%s 的%s還沒有 log。從 DevDomain 啟動的 server 才有，自己開的在它自己的視窗裡。", p.Name, registry.Before(registry.After(at.Title)))
+		text := fmt.Sprintf("%s 的%s還沒有 log。從 DevDomain 啟動的伺服器才有，自己開的在它自己的視窗裡。", p.Name, registry.Before(registry.After(at.Title)))
 		if len(elsewhere) > 0 {
 			text += "\n有 log 的：" + strings.Join(elsewhere, "、")
 		}

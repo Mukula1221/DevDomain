@@ -85,7 +85,7 @@ func Stop(o control.Options) error {
 	}
 	limit := 5 * time.Second
 	if n := s.Ours(); n > 0 {
-		fmt.Printf("正在停掉從 DevDomain 啟動的 %d 個 server\n", n)
+		fmt.Printf("正在停掉從 DevDomain 啟動的 %d 個伺服器\n", n)
 		wait, _ := config.ParseDuration(s.Settings.StopWait) // 舊版沒有這個設定
 		limit += wait + 5*time.Second
 	}

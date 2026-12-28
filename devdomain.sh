@@ -179,7 +179,7 @@ uninstall_all() {
   cat <<'TEXT'
 會移除這些東西：
   - 網域的設定、變更紀錄和憑證
-  - 自動接上的專案清單和 server log。專案本身不會動到
+  - 自動接上的專案清單和伺服器 log。專案本身不會動到
   - 這台電腦對憑證的信任、DevDomain 的 image
 
 TEXT
@@ -252,7 +252,7 @@ doctor() {
   if [ ! -x "$host_exe" ]; then
     bad '不會自動接上專案' '執行 ./devdomain.sh up。'
   elif ! "$host_exe" server >/dev/null 2>&1; then
-    bad '認不到這台電腦上的開發 server' "背景程式沒有在跑，執行 ./devdomain.sh up。原因可能在 $host_dir/devdomain-host.log。"
+    bad '認不到這台電腦上的開發伺服器' "背景程式沒有在跑，執行 ./devdomain.sh up。原因可能在 $host_dir/devdomain-host.log。"
   elif [ "$(hash_of "$host_exe")" != "$("$engine" exec "$name" sha256sum /opt/devdomain/host/devdomain-host 2>/dev/null | cut -d' ' -f1)" ]; then
     bad '背景程式的版本不一樣' '執行 ./devdomain.sh up，會換成同一版。'
   else

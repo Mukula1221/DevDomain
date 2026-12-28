@@ -5,7 +5,7 @@ import type { Action, ActionType, HeaderRule, Options, Settings } from './types'
 type Choices<T extends string> = readonly (readonly [T, string])[]
 
 export const typeNames: Choices<ActionType> = [
-  ['proxy', '開發 server'],
+  ['proxy', '開發伺服器'],
   ['project', '專案'],
   ['files', '資料夾網站'],
   ['redirect', '轉址'],
@@ -72,7 +72,7 @@ export const actionLabels: Record<keyof Action, string> = {
   targets: '目標',
   scheme: '目標的協定',
   project: '專案',
-  server: '專案的 server',
+  server: '專案的伺服器',
   folder: '資料夾',
   spa: '找不到檔案時改給 index.html',
   browse: '沒有 index.html 時列出檔案',

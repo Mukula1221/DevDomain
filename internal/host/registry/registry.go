@@ -339,19 +339,16 @@ func (r *Registry) learn(x Running, hasFront bool) {
 	}
 }
 
-// label 決定網址前面要不要多一段。前端直接用專案的網域，專案沒有前端時給第一個看到的 server。
+// label 決定網址前面要不要多一段。網頁直接用專案的網域，專案裡沒有網頁時給第一個看到的 server。
 func label(p Project, x Running, hasFront bool) string {
 	labels, others := []string{}, []string{}
 	for _, s := range p.Servers {
-		labels = append(labels, s.Label)
-		if s.Label != "" {
-			others = append(others, s.Path)
-		}
+		labels, others = append(labels, s.Label), append(others, s.Path)
 	}
 	if !slices.Contains(labels, "") && (x.Look.Front || !hasFront) {
 		return ""
 	}
-	return numbered(project.Label(x.Place.Server, others), func(name string) bool { return slices.Contains(labels, name) })
+	return numbered(project.Label(x.Place.Server, filepath.Base(x.Place.Main), others), func(name string) bool { return slices.Contains(labels, name) })
 }
 
 func (r *Registry) unused(name string) string {
@@ -377,7 +374,10 @@ func (r *Registry) SetBlocked(ports map[int]bool) {
 	r.blocked = ports
 }
 
-var errGone = errors.New("找不到這個專案，可能已經移除了")
+var (
+	errGone     = errors.New("找不到這個專案，可能已經移除了")
+	errNoServer = errors.New("這個專案沒有這個伺服器")
+)
 
 // Use 切換到某一份。copy 是 worktree 的名稱，main 或空白是主資料夾。
 func (r *Registry) Use(id, copy string) error {
@@ -388,7 +388,7 @@ func (r *Registry) Use(id, copy string) error {
 	}
 	copy = CopyName(copy)
 	if !r.up(id, copy) {
-		return fmt.Errorf("%s 沒有在跑，先把 server 開起來", titleOf(copy))
+		return fmt.Errorf("%s 沒有在跑，先把伺服器開起來", titleOf(copy))
 	}
 	r.picked[id] = choice{copy, r.now()}
 	return nil
@@ -398,6 +398,9 @@ var (
 	nameRE  = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,28}[a-z0-9])?$`)
 	nameTip = "只能用英文、數字和 -，最多 30 個字"
 )
+
+// cleanEnv 是使用者填的環境變數，換行統一成一種。
+func cleanEnv(text string) string { return strings.TrimSpace(strings.ReplaceAll(text, "\r\n", "\n")) }
 
 // domainName 使用者可能連 .localhost 一起打。
 func domainName(text string) string {
@@ -453,15 +456,15 @@ func (r *Registry) Save(next Project) error {
 			s.Sure = s.Sure || s.Port != next.Servers[k].Port
 			n := next.Servers[k]
 			s.Label, s.Port = strings.ToLower(strings.TrimSpace(n.Label)), n.Port
-			s.Command, s.Env, s.Skip = strings.TrimSpace(n.Command), strings.TrimSpace(strings.ReplaceAll(n.Env, "\r\n", "\n")), n.Skip
+			s.Command, s.Env, s.Skip = strings.TrimSpace(n.Command), cleanEnv(n.Env), n.Skip
 			s.Remote, s.Away, s.AnyCert = strings.TrimSpace(n.Remote), n.Away, n.AnyCert
 		}
 		at := fmt.Sprintf("servers[%d].", j)
 		switch {
 		case used[s.Label] && s.Label == "":
-			report(at+"label", "還沒填網域")
+			report(at+"label", "只能有一個不填")
 		case used[s.Label]:
-			report(at+"label", fmt.Sprintf("「%s」已經用在別的 server", s.Label))
+			report(at+"label", fmt.Sprintf("「%s」已經用在別的伺服器", s.Label))
 		case s.Label != "" && !nameRE.MatchString(s.Label):
 			report(at+"label", "網域"+nameTip)
 		}
@@ -486,16 +489,28 @@ func (r *Registry) Save(next Project) error {
 	return r.save()
 }
 
-// Forget 從清單移除。之後又開了 server，會用預設值重新出現。
-func (r *Registry) Forget(id string) error {
+// Forget 從清單移除專案。有寫 servers 就只移除那幾個，一個都不剩時專案也一起移除。之後又開了 server，會用預設值重新出現。
+func (r *Registry) Forget(id string, servers ...string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	i := r.index(id)
 	if i < 0 {
 		return errGone
 	}
-	for _, s := range r.data.Projects[i].Servers {
-		delete(r.fresh, freshKey{id, s.Path})
+	p := &r.data.Projects[i]
+	for _, path := range servers {
+		if p.server(path) < 0 {
+			return errNoServer
+		}
+	}
+	gone := func(s Server) bool { return len(servers) == 0 || slices.Contains(servers, s.Path) }
+	for _, s := range p.Servers {
+		if gone(s) {
+			delete(r.fresh, freshKey{id, s.Path})
+		}
+	}
+	if p.Servers = slices.DeleteFunc(slices.Clone(p.Servers), gone); len(p.Servers) > 0 {
+		return r.save()
 	}
 	r.data.Projects = slices.Delete(r.data.Projects, i, i+1)
 	for j, p := range r.data.Projects {
@@ -566,7 +581,7 @@ func (r *Registry) Assign(pid int, id, server string) error {
 		return errGone
 	}
 	if r.data.Projects[i].server(server) < 0 {
-		return errors.New("這個專案沒有這個 server")
+		return errNoServer
 	}
 	for _, x := range r.loose {
 		if x.Process.PID == pid {
@@ -574,7 +589,7 @@ func (r *Registry) Assign(pid int, id, server string) error {
 			return nil
 		}
 	}
-	return errors.New("這個 server 已經停了")
+	return errors.New("這個伺服器已經停了")
 }
 
 // running 是目前全部算得上某個專案的 server，包含使用者自己指定的。

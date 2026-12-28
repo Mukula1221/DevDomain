@@ -168,14 +168,23 @@ func TestLabel(t *testing.T) {
 		want   string
 	}{
 		{"backend/src/Shop.Api", nil, "api"},
+		{"src/Shop.Jobs", nil, "jobs"},
+		{"src/Shop.Jobs", []string{"src/Shop.Api"}, "jobs"},
+		{"src/Shop.Control.Api", []string{"web"}, "api"},
+		{"web", []string{"src/Shop.Api"}, "web"},
+		{"src/server", []string{"web"}, "server"},
+		{".", []string{"web"}, "shop"},
 		{"src/Shop.Runtime.Api", []string{"src/Shop.Control.Api"}, "runtime"},
 		{"src/Shop.Control.Api", []string{"src/Shop.Runtime.Api"}, "control"},
 		{"apps/admin", []string{"apps/web"}, "admin"},
 		{"a/Shop.Api", []string{"b/Shop.Api"}, "shop-api"},
 	} {
-		if got := Label(c.server, c.others); got != c.want {
+		if got := Label(c.server, "Shop", c.others); got != c.want {
 			t.Errorf("%s：得到 %q，要的是 %q", c.server, got, c.want)
 		}
+	}
+	if got := Label("src/OrderDesk.Worker", "order-desk", nil); got != "worker" {
+		t.Errorf("專案名稱寫在一起也認得，得到 %q", got)
 	}
 }
 

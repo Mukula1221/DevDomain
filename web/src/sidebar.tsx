@@ -1,10 +1,12 @@
-import { Activity, CircleHelp, LayoutDashboard, Palette, Pause, Play, Plus, Power as PowerIcon, RotateCw, Search, Settings, Square, Stethoscope } from 'lucide-react'
-import { type CSSProperties, type DragEvent, type KeyboardEvent, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { Activity, Boxes, ChevronRight, CircleHelp, LayoutDashboard, Palette, Pause, Play, Plus, Power as PowerIcon, RotateCw, Search, Settings, Stethoscope } from 'lucide-react'
+import { type CSSProperties, type DragEvent, type HTMLAttributes, type KeyboardEvent, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { api } from './lib/api'
-import { type Item, matches, powerOf, shortName, type Stray } from './lib/items'
+import { type Group, moved, orderOf } from './lib/groups'
+import { type Item, matches, shortName, type Stray } from './lib/items'
 import type { AppState } from './lib/types'
+import { useRemembered } from './preferences'
 import { Link, navigate } from './router'
-import { usePauseAll, usePower, useStopAll } from './site/power'
+import { QuickPower, usePauseAll, useStopAll } from './site/power'
 import { useApp } from './state'
 import { Appearance } from './ui/appearance'
 import { IconButton } from './ui/controls'
@@ -27,77 +29,93 @@ function headline(state: AppState | null, offline: boolean, active: number): { t
   return { tone: 'on', text: active > 0 ? `${active} 個在跑` : '已就緒' }
 }
 
-function QuickPower({ item }: { item: Item }) {
-  const project = item.project!
-  const { start, stop, blocked } = usePower(project)
-  const what = item.tone === 'paused' ? null : powerOf(project)
-  if (!what) return null
-  return (
-    <IconButton className="quick" label={`${what === 'start' ? '啟動' : '停止'} ${shortName(item.domain)}`} disabled={blocked} onClick={() => (what === 'start' ? start() : stop())}>
-      {what === 'start' ? <Play /> : <Square />}
-    </IconButton>
-  )
-}
-
-function Row({ item, current }: { item: Item; current: boolean }) {
-  return (
-    <>
-      <Link to={item.path} className="item" aria-current={current ? 'page' : undefined} title={item.site?.name || undefined} draggable={false}>
-        <Dot tone={item.tone} label={item.text} />
-        <span className="item-name">{shortName(item.domain)}</span>
-        {item.hint && <small>{item.hint}</small>}
-      </Link>
-      {item.project && <QuickPower item={item} />}
-    </>
-  )
-}
-
 /** 換位置時，每一列靠這個名稱對到原本在哪裡。 */
 const rowName = (item: Item) => ({ '--row': `item-${item.key}` }) as CSSProperties
 
-/** 自己新增的可以拖拉換順序。鍵盤用右邊的「往上移」「往下移」。 */
-function OwnList({ items, all, currentPath }: { items: Item[]; all: Item[]; currentPath: string }) {
-  const { run } = useApp()
-  const [dragged, setDragged] = useState<string | null>(null)
-  const [over, setOver] = useState<string | null>(null)
-  const sortable = items.length === all.length && items.length > 1
-  const drop = (e: DragEvent, target: string) => {
-    e.preventDefault()
-    setOver(null)
-    if (!dragged || dragged === target) return
-    const ids = all.map((i) => i.site!.id)
-    const [from, to] = [ids.indexOf(dragged), ids.indexOf(target)]
-    ids.splice(to, 0, ...ids.splice(from, 1))
-    void run('order', () => api.reorder(ids))
-  }
+interface RowProps {
+  item: Item
+  name: string
+  current: boolean
+  /** 圓點。專案底下只有一個網域時，狀態跟專案一樣，不用再畫一次。 */
+  dot?: boolean
+  power?: boolean
+}
+
+function Row({ item, name, current, dot = true, power = true }: RowProps) {
   return (
-    <ul>
-      {items.map((item) => {
-        const { id } = item.site!
-        return (
-          <li
-            key={item.key}
-            style={rowName(item)}
-            draggable={sortable}
-            data-over={(over === id && dragged !== id) || undefined}
-            onDragStart={(e) => {
-              e.dataTransfer.effectAllowed = 'move'
-              setDragged(id)
-            }}
-            onDragOver={(e) => {
-              if (!dragged) return
-              e.preventDefault()
-              setOver(id)
-            }}
-            onDragLeave={() => setOver(null)}
-            onDragEnd={() => (setDragged(null), setOver(null))}
-            onDrop={(e) => drop(e, id)}
-          >
-            <Row item={item} current={item.path === currentPath} />
-          </li>
-        )
-      })}
-    </ul>
+    <div className="entry">
+      <Link to={item.path} className="item" aria-current={current ? 'page' : undefined} title={item.site?.name || undefined} draggable={false}>
+        {dot && <Dot tone={item.tone} label={item.text} />}
+        <span className="item-name">{name}</span>
+        {power && item.hint && <small>{item.hint}</small>}
+      </Link>
+      {power && item.project && <QuickPower className="quick" item={item} name={name} />}
+    </div>
+  )
+}
+
+/** 可以拖拉換順序，專案和沒有專案的網域各排各的，first 是後面那一種從第幾個開始。鍵盤用「更多操作」的「往上移」「往下移」。
+ * 回傳每一列要加的屬性，at 是第幾個，不能拖的是 -1。 */
+function useSort(order: string[][], first: number, on: boolean) {
+  const { run } = useApp()
+  const [dragged, setDragged] = useState(-1)
+  const [over, setOver] = useState(-1)
+  return (at: number): HTMLAttributes<HTMLLIElement> & { 'data-over'?: true } => {
+    if (!on || at < 0) return {}
+    const fits = dragged >= 0 && dragged < first === at < first
+    return {
+      draggable: true,
+      'data-over': (over === at && dragged !== at) || undefined,
+      onDragStart: (e: DragEvent) => {
+        e.dataTransfer.effectAllowed = 'move'
+        setDragged(at)
+      },
+      onDragOver: (e: DragEvent) => {
+        if (!fits) return
+        e.preventDefault()
+        setOver(at)
+      },
+      onDragLeave: () => setOver(-1),
+      onDragEnd: () => (setDragged(-1), setOver(-1)),
+      onDrop: (e: DragEvent) => {
+        e.preventDefault()
+        setOver(-1)
+        if (fits && dragged !== at) void run('order', () => api.reorder(moved(order, dragged, at)))
+      },
+    }
+  }
+}
+
+interface GroupRowProps {
+  group: Group
+  /** 要列出來的網域，搜尋時可能只有幾個。 */
+  domains: Item[]
+  folded: boolean
+  onFold: (folded: boolean) => void
+  currentPath: string
+  sort: HTMLAttributes<HTMLLIElement>
+}
+
+/** 一個專案，下面是接到它的網域。 */
+function GroupRow({ group: { item, domains: all }, domains, folded, onFold, currentPath, sort }: GroupRowProps) {
+  const { name } = item.project!
+  const inside = domains.some((d) => d.path === currentPath)
+  return (
+    <li className="group" style={rowName(item)} {...sort}>
+      <button type="button" className="fold" aria-expanded={!folded} aria-label={`${name} 的網域`} onClick={() => onFold(!folded)}>
+        <ChevronRight />
+      </button>
+      <Row item={item} name={name} current={item.path === currentPath || (folded && inside)} />
+      {!folded && (
+        <ul>
+          {domains.map((d) => (
+            <li key={d.key} style={rowName(d)}>
+              <Row item={d} name={d.domain} current={d.path === currentPath} dot={all.length > 1 || d.tone !== item.tone} power={all.length > 1} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
   )
 }
 
@@ -170,17 +188,27 @@ interface SidebarProps {
 }
 
 export function Sidebar({ currentPath, page, problems }: SidebarProps) {
-  const { own, auto, stray, state } = useApp()
+  const { groups, loose, stray, state } = useApp()
   const [query, setQuery] = useState('')
+  const [remembered, remember] = useRemembered('folded', '')
   const [choosing, setChoosing] = useState(false)
   const search = useRef<HTMLInputElement>(null)
   const root = useRef<HTMLElement>(null)
   useSearchKey(() => search.current?.select())
 
   const words = query.trim().toLowerCase()
-  const [shownOwn, shownAuto] = [own, auto].map((list) => list.filter((i) => !words || matches(i, words))) as [Item[], Item[]]
+  const found = (i: Item) => !words || matches(i, words)
+  // 專案對得上就列出全部的網域，不然只列對得上的
+  const shownGroups = groups.map((group) => ({ group, domains: matches({ ...group.item, domain: '' }, words) ? group.domains : group.domains.filter(found) })).filter((g) => g.domains.length > 0)
+  const shownLoose = loose.filter(found)
   const shownStray = stray.filter((s) => !words || `localhost:${s.port} ${s.command}`.toLowerCase().includes(words))
-  const none = words !== '' && shownOwn.length + shownAuto.length + shownStray.length === 0
+  const none = words !== '' && shownGroups.length + shownLoose.length + shownStray.length === 0
+  const folded = remembered.split(',')
+  // 不在清單上的專案順便拿掉，記的東西才不會越來越多
+  const fold = (id: string, on: boolean) => remember(groups.map((g) => g.item.project!.id).filter((x) => (x === id ? on : folded.includes(x))).join())
+  const order = orderOf({ groups, loose })
+  const sort = useSort(order, order.length - loose.length, words === '')
+  const placeOf = (items: Item[]) => order.findIndex((ids) => items.some((i) => i.site && ids.includes(i.site.id)))
 
   // 在搜尋和清單裡用上下鍵移動，Enter 打開
   const onKeyDown = (e: KeyboardEvent) => {
@@ -214,7 +242,7 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
         <input
           ref={search}
           type="search"
-          aria-label="搜尋網域"
+          aria-label="搜尋專案和網域"
           placeholder="搜尋"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -225,28 +253,36 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
         />
         <kbd aria-hidden="true">/</kbd>
       </label>
-      {own.length + auto.length > 0 && (
-        <nav className="pages" aria-label="總覽">
+      <nav className="pages" aria-label="總覽和專案">
+        {groups.length + loose.length > 0 && (
           <Link to="/overview" aria-current={page === 'home' || page === 'overview' ? 'page' : undefined}>
             <LayoutDashboard />
             總覽
           </Link>
-        </nav>
-      )}
-      <nav className="lists" aria-label="網域" onKeyDown={onKeyDown}>
-        {shownOwn.length > 0 && (
-          <section>
-            <h2>自己新增的</h2>
-            <OwnList items={shownOwn} all={own} currentPath={currentPath} />
-          </section>
         )}
-        {shownAuto.length > 0 && (
+        {state?.host.enabled && (
+          <Link to="/projects" aria-current={page === 'projects' ? 'page' : undefined}>
+            <Boxes />
+            專案
+          </Link>
+        )}
+      </nav>
+      <nav className="lists" aria-label="專案和網域" onKeyDown={onKeyDown}>
+        {shownGroups.length > 0 && (
+          <ul className="groups">
+            {shownGroups.map(({ group, domains }) => {
+              const { id } = group.item.project!
+              return <GroupRow key={group.item.key} group={group} domains={domains} folded={words === '' && folded.includes(id)} onFold={(on) => fold(id, on)} currentPath={currentPath} sort={sort(placeOf(group.domains))} />
+            })}
+          </ul>
+        )}
+        {shownLoose.length > 0 && (
           <section>
-            <h2>自動接上的</h2>
+            <h2>{groups.length > 0 ? '沒有專案的網域' : '網域'}</h2>
             <ul>
-              {shownAuto.map((item) => (
-                <li key={item.key} style={rowName(item)}>
-                  <Row item={item} current={item.path === currentPath} />
+              {shownLoose.map((item) => (
+                <li key={item.key} style={rowName(item)} {...sort(placeOf([item]))}>
+                  <Row item={item} name={shortName(item.domain)} current={item.path === currentPath} />
                 </li>
               ))}
             </ul>
@@ -254,7 +290,7 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
         )}
         {shownStray.length > 0 && (
           <section>
-            <h2>還沒有網域的 server</h2>
+            <h2>還沒有網域的伺服器</h2>
             <ul>
               {shownStray.map((s) => (
                 <li key={`${s.pid}:${s.port}`}>
@@ -264,8 +300,8 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
             </ul>
           </section>
         )}
-        {none && <p className="fine">沒有符合「{query.trim()}」的網域。</p>}
-        {!words && state?.config && own.length + auto.length === 0 && <p className="fine">還沒有網域。</p>}
+        {none && <p className="fine">沒有符合「{query.trim()}」的。</p>}
+        {!words && state?.config && groups.length + loose.length === 0 && <p className="fine">還沒有網域。</p>}
       </nav>
       <div className="side-bottom">
         <nav className="pages" aria-label="其他頁面">

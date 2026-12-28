@@ -40,7 +40,7 @@ export function Banners({ cert }: { cert: boolean }) {
           {error.code === 'broken' && <Link to="/settings/history">打開變更紀錄</Link>}
         </Banner>
       )}
-      {host.enabled && !host.online && <Banner tone="bad">現在認不到這台電腦上的開發 server。在 DevDomain 的資料夾執行 {up} 就會恢復。</Banner>}
+      {host.enabled && !host.online && <Banner tone="bad">現在認不到這台電腦上的開發伺服器。在 DevDomain 的資料夾執行 {up} 就會恢復。</Banner>}
       {config?.paused && (
         <Banner tone="info">
           <span>全部網域都暫停中。</span>

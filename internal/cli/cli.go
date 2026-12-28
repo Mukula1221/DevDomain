@@ -38,7 +38,7 @@ func commands() []command {
 		{help: "網域"},
 		{"list", "list", "列出所有網域，還有目標連不連得到", (*App).list},
 		{"add", "add <網域> <目標> [參數=值 ...]", "新增網域，例如 add shop 5173", (*App).add},
-		{"save", "save <專案> [網域]", "把自動接上的專案存成自己新增的，之後可以設定路徑規則、標頭和密碼", (*App).save},
+		{"save", "save <專案> [網域]", "把專案的網域存起來，之後可以設定路徑規則、標頭和密碼", (*App).save},
 		{"edit", "edit <網域> [參數=值 ...]", "修改網域。不寫參數就列出目前的值", (*App).edit},
 		{"rule", "rule <網域> <路徑> <目標|off>", "設定路徑規則，例如 rule shop /api 5000", (*App).rule},
 		{"rm", "rm <網域>", "刪除網域", (*App).remove},

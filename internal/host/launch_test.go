@@ -155,6 +155,13 @@ func TestLaunch(t *testing.T) {
 	if err := control.Local(k.o).Call(t.Context(), "GET", "log?project="+p.ID+"&server=web&copy=main", nil, &log); err != nil || len(log.Runs) != 2 || log.Runs[0].Active {
 		t.Errorf("停掉之後 log 還要在：%+v %v", log.Runs, err)
 	}
+	k.send("DELETE", "project/"+p.ID+"?server=api", nil)
+	if s := k.shop().Servers; len(s) != 1 || s[0].Path != "web" {
+		t.Errorf("只能移除那一個，還有 %+v", s)
+	}
+	if left, _ := filepath.Glob(filepath.Join(k.o.Dir, "logs", "*", "*")); len(left) != 1 || !strings.HasPrefix(filepath.Base(left[0]), "web-") {
+		t.Errorf("只能刪掉那一個的 log，還有 %v", left)
+	}
 	k.send("DELETE", "project/"+p.ID, nil)
 	if left, _ := os.ReadDir(filepath.Join(k.o.Dir, "logs")); len(left) != 0 {
 		t.Errorf("移除專案時 log 要一起刪掉，還有 %v", left)
@@ -580,12 +587,12 @@ func TestAdvice(t *testing.T) {
 	web := func(by string) map[string]any {
 		return map[string]any{"project": id, "copy": "main", "servers": []string{"web"}, "by": by}
 	}
-	for what, got := range map[string]string{"other 還不在清單上": refused("locate", map[string]any{"folder": other}), "不知道怎麼啟動前端": refused("start", web("claude-code"))} {
+	for what, got := range map[string]string{"other 還不在清單上": refused("locate", map[string]any{"folder": other}), "不知道怎麼啟動 web": refused("start", web("claude-code"))} {
 		if !strings.Contains(got, what) || !strings.Contains(got, "devdomain run npm run dev") || strings.Contains(got, "按「") {
 			t.Errorf("要說「%s」，還有可以照著打的指令，得到 %s", what, got)
 		}
 	}
-	if got := refused("start", web("")); got != "不知道怎麼啟動前端" {
+	if got := refused("start", web("")); got != "不知道怎麼啟動 web" {
 		t.Errorf("使用者自己按的只說原因，要按哪裡由畫面說明，得到 %s", got)
 	}
 }

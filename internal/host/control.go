@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"devdomain/internal/host/control"
 	"devdomain/internal/host/registry"
@@ -85,7 +86,7 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 		return control.Picked{Folder: folder}, nil
 	})
 	handle("DELETE "+control.Path+"project/{id}", func(r *http.Request) error {
-		if err := a.forget(r.PathValue("id")); err != nil {
+		if err := a.forget(r.PathValue("id"), r.URL.Query()["server"]); err != nil {
 			return refused(err)
 		}
 		return a.refresh() // 還在跑的會馬上重新出現
@@ -207,20 +208,36 @@ func refused(err error) error {
 	return reply.Because(http.StatusConflict, err.Error())
 }
 
-// forget 從清單移除專案，連同它的 log。
-func (a *agent) forget(id string) error {
-	logs, err := a.registry.Logs(id, "")
+// forget 從清單移除專案，連同 log。有寫 servers 就只移除那幾個。
+func (a *agent) forget(id string, servers []string) error {
+	whole, err := a.registry.Logs(id, "")
 	if err != nil {
 		return err
 	}
-	if err := a.registry.Forget(id); err != nil {
+	var logs []string
+	for _, server := range servers {
+		folder, err := a.registry.Logs(id, server)
+		if err != nil {
+			return err
+		}
+		logs = append(logs, folder)
+	}
+	if err := a.registry.Forget(id, servers...); err != nil {
 		return err
 	}
+	if _, err := a.registry.Logs(id, ""); err != nil { // 專案也不在了
+		logs = []string{whole}
+	}
 	for _, j := range a.runner.Jobs() {
-		if j.Project == id {
+		if j.Project == id && (len(servers) == 0 || slices.Contains(servers, j.Server)) {
 			a.runner.Clear(j.ID)
 		}
 	}
 	a.syncJobs()
-	return os.RemoveAll(filepath.Join(a.o.Path("logs"), logs))
+	for _, folder := range logs {
+		if err := os.RemoveAll(filepath.Join(a.o.Path("logs"), folder)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
