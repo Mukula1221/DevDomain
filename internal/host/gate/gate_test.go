@@ -231,10 +231,11 @@ func chosen(t *testing.T, httpsPort int, closed chan error) (k *kit, usual int) 
 
 func TestUsualPort(t *testing.T) {
 	_, usual := chosen(t, 443, nil)
-	host := "localhost:" + strconv.Itoa(usual)
-	_, body := send(t, "GET", "http://127.0.0.1:"+strconv.Itoa(usual)+"/x", host)
-	if want := "GET /x host=" + host + " origin= proto="; body != want {
-		t.Errorf("server 收到 %q，要的是 %q。跟直接連要一樣，不能多加標頭", body, want)
+	for _, host := range []string{"localhost:" + strconv.Itoa(usual), "localhost"} { // 平常開在 80 的，瀏覽器送的 Host 沒有 port
+		_, body := send(t, "GET", "http://127.0.0.1:"+strconv.Itoa(usual)+"/x", host)
+		if want := "GET /x host=" + host + " origin= proto="; body != want {
+			t.Errorf("server 收到 %q，要的是 %q。跟直接連要一樣，不能多加標頭", body, want)
+		}
 	}
 }
 
