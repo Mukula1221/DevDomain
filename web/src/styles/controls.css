@@ -278,7 +278,8 @@ a.btn-quiet:hover {
   gap: 9px;
   min-height: 30px;
 }
-.check input {
+.check input,
+.tick input {
   flex: none;
   width: 17px;
   height: 17px;

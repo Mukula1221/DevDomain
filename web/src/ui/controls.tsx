@@ -17,9 +17,9 @@ export function Button({ tone = 'plain', busy = false, className = '', disabled,
 }
 
 /** 樣子跟按鈕一樣的連結，會開新分頁。 */
-export function OpenButton({ url, tone = 'plain', label, children }: { url: string; tone?: ButtonProps['tone']; label?: string; children: ReactNode }) {
+export function OpenButton({ url, tone = 'plain', label, className = '', children }: { url: string; tone?: ButtonProps['tone']; label?: string; className?: string; children: ReactNode }) {
   return (
-    <a className={`btn btn-${tone}`} href={url} target="_blank" rel="noreferrer" aria-label={label}>
+    <a className={`btn btn-${tone} ${className}`} href={url} target="_blank" rel="noreferrer" aria-label={label}>
       {children}
     </a>
   )

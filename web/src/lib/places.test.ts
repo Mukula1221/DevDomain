@@ -9,9 +9,10 @@ const items = [...own, ...auto]
 describe('現在在哪一頁', () => {
   it.each([
     ['/', { page: 'home' }],
-    ['/site/a1', { page: 'site', id: 'a1', tab: 'overview' }],
+    ['/overview', { page: 'overview' }],
+    ['/site/a1', { page: 'site', id: 'a1', tab: 'status' }],
     ['/project/x/log', { page: 'project', id: 'x', tab: 'log' }],
-    ['/project/x/nope', { page: 'project', id: 'x', tab: 'overview' }],
+    ['/project/x/nope', { page: 'project', id: 'x', tab: 'status' }],
     ['/project', { page: 'home' }],
     ['/server/9000', { page: 'server', port: 9000 }],
     ['/settings', { page: 'settings', section: 'look' }],
@@ -19,8 +20,8 @@ describe('現在在哪一頁', () => {
     ['/whatever', { page: 'home' }],
   ])('%s', (path, place) => expect(parsePlace(path)).toEqual(place))
 
-  it('總覽用最短的網址', () => {
-    expect(tabPath(own[0]!, 'overview')).toBe('/site/s-my-shop')
+  it('狀態用最短的網址', () => {
+    expect(tabPath(own[0]!, 'status')).toBe('/site/s-my-shop')
     expect(tabPath(own[0]!, 'log')).toBe('/site/s-my-shop/log')
   })
 })

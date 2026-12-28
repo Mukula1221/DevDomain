@@ -8,15 +8,15 @@ import { currentCopy, hostOf, mainServer, ours, serverTitle } from '../lib/proje
 import type { Project, Site } from '../lib/types'
 import { navigate } from '../router'
 import { useApp } from '../state'
-import { Button, IconButton, OpenButton, Segmented, Switch } from '../ui/controls'
+import { Button, IconButton, OpenButton, Segmented } from '../ui/controls'
 import { Confirm, Menu, type MenuItem } from '../ui/overlay'
 import { Dot, Head, Tabs } from '../ui/page'
 import { ServerLog } from './log'
-import { Overview } from './overview'
-import { Power, usePower } from './power'
+import { OnOff, Power, usePower } from './power'
 import { ProjectForm } from './project-form'
 import { Requests } from './requests'
 import { SiteForm } from './site-form'
+import { StatusTab } from './status'
 
 /** 把自動接上的專案存成自己新增的。接的是專案不是 port，所以啟動、切換分支照舊，欄位都用預設的。 */
 function useKeep(project: Project | undefined) {
@@ -118,19 +118,6 @@ function StatusLine({ item }: { item: Item }) {
   )
 }
 
-function OnOff({ item }: { item: Item }) {
-  const { state, run, isBusy } = useApp()
-  const { site, project } = item
-  const key = site ? `site:${site.id}` : `project:${project!.id}`
-  const all = state?.config?.paused ?? false // 這時候每個網域都不通，要從最上面的「全部啟動」恢復
-  const on = !all && !site?.paused && !project?.off
-  const flip = async (next: boolean) => {
-    if (site) await api.siteAction(site.id, next ? 'start' : 'pause')
-    if (project && project.off === next && (next || !project.only)) await api.host.save({ ...project, off: !next })
-  }
-  return <Switch checked={on} label={`${item.domain} 的開關`} title={all ? '全部網域都暫停中' : on ? '暫停這個網域' : '啟動這個網域'} busy={isBusy(key)} disabled={all} onChange={(next) => run(key, () => flip(next), { done: `${next ? '已啟動' : '已暫停'} ${item.domain}` })} />
-}
-
 function SettingsTab({ item }: { item: Item }) {
   const { isBusy } = useApp()
   const { site, project } = item
@@ -171,7 +158,7 @@ function SettingsTab({ item }: { item: Item }) {
   )
 }
 
-const titles: Record<Tab, string> = { overview: '總覽', log: 'log', requests: '連線', settings: '設定' }
+const titles: Record<Tab, string> = { status: '狀態', log: 'log', requests: '連線', settings: '設定' }
 
 /** 選到的那一個網域或專案，全部的資訊都在這裡。 */
 export function Detail({ item, tab }: { item: Item; tab: Tab }) {
@@ -179,8 +166,8 @@ export function Detail({ item, tab }: { item: Item; tab: Tab }) {
   const copy = useCopy()
   const [forgetting, setForgetting] = useState(false)
   const { project } = item
-  const list = (project ? ['overview', 'log', 'requests', 'settings'] : ['overview', 'requests', 'settings']) as Tab[]
-  const shown = list.includes(tab) ? tab : 'overview'
+  const list = (project ? ['status', 'log', 'requests', 'settings'] : ['status', 'requests', 'settings']) as Tab[]
+  const shown = list.includes(tab) ? tab : 'status'
   const short = shortName(item.domain)
   const main = project && mainServer(project)
   const working = item.tone !== 'paused' && (!main || serverStatus(project, main).tone === 'on')
@@ -216,7 +203,7 @@ export function Detail({ item, tab }: { item: Item; tab: Tab }) {
       </Head>
       <Tabs label={item.domain} items={list.map((t) => ({ to: tabPath(item, t), title: titles[t], current: t === shown }))} />
       <div className="body" key={`${item.key}/${shown}`}>
-        {shown === 'overview' && <Overview item={item} onForget={() => setForgetting(true)} />}
+        {shown === 'status' && <StatusTab item={item} onForget={() => setForgetting(true)} />}
         {shown === 'log' && <ServerLog project={project!} />}
         {shown === 'requests' && <Requests item={item} />}
         {shown === 'settings' && <SettingsTab item={item} />}

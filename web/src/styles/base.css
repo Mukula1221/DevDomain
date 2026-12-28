@@ -292,11 +292,14 @@ main:focus-visible {
   padding-top: 8px;
   border-top: 1px solid var(--rule);
 }
-.side-bottom nav {
+.pages {
   display: grid;
   gap: 1px;
 }
-.side-bottom nav a {
+.search + .pages {
+  margin-top: 10px;
+}
+.pages a {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -307,15 +310,15 @@ main:focus-visible {
   font-weight: 500;
   text-decoration: none;
 }
-.side-bottom nav a svg {
+.pages a svg {
   width: 16px;
   height: 16px;
 }
-.side-bottom nav a:hover {
+.pages a:hover {
   background: var(--hover);
   color: var(--ink);
 }
-.side-bottom nav a[aria-current] {
+.pages a[aria-current] {
   background: var(--pick);
   color: var(--ink);
   box-shadow: var(--shadow-low);
@@ -629,7 +632,10 @@ main > .skeleton {
 :root[data-moving='list'] .lists li {
   view-transition-name: var(--row);
 }
-:root[data-moving='list']::view-transition-group(*) {
+:root[data-moving='zone'] :is(.run, .idle li) {
+  view-transition-name: var(--row);
+}
+:root:is([data-moving='list'], [data-moving='zone'])::view-transition-group(*) {
   animation-duration: 0.26s;
 }
 
@@ -659,7 +665,7 @@ main > .skeleton {
     background: var(--side);
   }
   .item,
-  .side-bottom nav a {
+  .pages a {
     min-height: 44px;
   }
   .lists li + li::before {

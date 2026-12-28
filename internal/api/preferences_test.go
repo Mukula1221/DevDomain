@@ -29,7 +29,13 @@ func TestPreferences(t *testing.T) {
 			t.Errorf("%s 得到 %s %v", path, text, page.Header())
 		}
 	}
-	long := strings.Repeat("a", 201)
+	picked := strings.Repeat("7fb10353,", 100)
+	c.want(c.send("PATCH", "/api/preferences", map[string]any{"view": map[string]any{"start": picked}}), http.StatusOK, nil)
+	if p := now(); p.View["start"] != picked {
+		t.Errorf("總覽勾很多專案也要記得住，得到 %q", p.View["start"])
+	}
+	c.want(c.send("PATCH", "/api/preferences", map[string]any{"view": map[string]any{"start": nil}}), http.StatusOK, nil)
+	long := strings.Repeat("a", maxViewText+1)
 	many := map[string]any{}
 	for i := range 61 {
 		many[strings.Repeat("k", i+1)] = "1"

@@ -4,6 +4,8 @@ package testkit
 import (
 	"bytes"
 	"context"
+	"fmt"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -35,14 +37,18 @@ func (s *buffer) String() string {
 	return s.b.String()
 }
 
+// FreePort 挑一個沒有人用的 port。不用系統給的：那個範圍連出去的連線也會用，等 Caddy 要開時可能已經被別的測試搶走。
 func FreePort(t *testing.T) int {
 	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	for range 50 {
+		port := 10000 + rand.IntN(20000)
+		if l, err := net.Listen("tcp", fmt.Sprintf(":%d", port)); err == nil {
+			l.Close()
+			return port
+		}
 	}
-	defer l.Close()
-	return l.Addr().(*net.TCPAddr).Port
+	t.Fatal("找不到空的 port")
+	return 0
 }
 
 // PortOf 是測試用 server 開在哪個 port。

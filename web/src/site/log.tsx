@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../lib/api'
+import { toneOf } from '../lib/log'
 import { poll } from '../lib/poll'
 import { messageOf } from '../lib/problems'
 import { mainServer, serverTitle } from '../lib/projects'
@@ -63,13 +64,6 @@ function useServerLog({ project, server, copy }: Target, chosen: string, live: b
     [project, server, copy, chosen, live],
   )
   return reading
-}
-
-/** 看起來像錯誤或警告的行，標出來比較好找。 */
-function toneOf(line: string): 'bad' | 'warn' | 'own' | undefined {
-  if (/^\[\d\d\/\d\d \d\d:\d\d:\d\d\] /.test(line)) return 'own' // DevDomain 自己寫的
-  if (/\b(error|failed|exception|fatal|unhandled)\b|錯誤|失敗/i.test(line)) return 'bad'
-  if (/\bwarn(ing)?\b|警告/i.test(line)) return 'warn'
 }
 
 function Console({ text, words, run }: { text: string; words: string; run: string }) {

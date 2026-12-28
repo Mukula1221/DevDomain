@@ -62,6 +62,10 @@ export function projectStatus(project: Project): Status {
 /** 目標用 https 或有好幾個時，container 自己連這台電腦，server 開在 ::1 就連不到。 */
 export const isDirect = (a: Action) => a.type === 'proxy' && a.targets.some(isLocalTarget) && (a.scheme !== 'http' || a.targets.length > 1)
 
+/** 接到這台電腦的一個 port 時，可以改成從 DevDomain 啟動。回傳是哪個 port，不行就是 0。 */
+export const launchPort = (site: Site, host: AppState['host']): number =>
+  site.id !== '' && host.online && !isDirect(site) && site.targets.length === 1 ? (localPorts({ ...site, rules: [] })[0] ?? 0) : 0
+
 /** 連不到背景程式時 projects 是 undefined，專案還在，只是看不到。 */
 function actionStatus(action: Action, reach: Record<string, Reach>, projects: Project[] | undefined): Status {
   if (action.type === 'project') {

@@ -1,7 +1,7 @@
 import { isWhole, type Item, itemOfHost } from './items'
 import { localPorts } from './sites'
 
-export const tabs = ['overview', 'log', 'requests', 'settings'] as const
+export const tabs = ['status', 'log', 'requests', 'settings'] as const
 export type Tab = (typeof tabs)[number]
 
 export const sections = ['look', 'auto', 'cert', 'caddy', 'history', 'backup', 'advanced'] as const
@@ -9,7 +9,7 @@ export type Section = (typeof sections)[number]
 
 /** 現在在哪一頁。 */
 export type Place =
-  | { page: 'home' | 'new' | 'logs' | 'help' }
+  | { page: 'home' | 'overview' | 'new' | 'logs' | 'help' }
   | { page: 'site' | 'project'; id: string; tab: Tab }
   | { page: 'server'; port: number }
   | { page: 'settings'; section: Section }
@@ -26,6 +26,7 @@ export function parsePlace(path: string): Place {
       return { page, port: Number(id) }
     case 'settings':
       return { page, section: oneOf(sections, id) }
+    case 'overview':
     case 'new':
     case 'logs':
     case 'help':
@@ -34,7 +35,7 @@ export function parsePlace(path: string): Place {
   return { page: 'home' }
 }
 
-export const tabPath = (item: Pick<Item, 'path'>, tab: Tab) => (tab === 'overview' ? item.path : `${item.path}/${tab}`)
+export const tabPath = (item: Pick<Item, 'path'>, tab: Tab) => (tab === 'status' ? item.path : `${item.path}/${tab}`)
 
 /** 打開的是哪一列。before 是剛才打開的：存成自己新增的或放回去之後編號會變，還是同一列。 */
 export function itemAt(place: Place, items: Item[], before: string | null): Item | undefined {

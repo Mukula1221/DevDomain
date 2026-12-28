@@ -39,7 +39,7 @@ export function runningServer(project: Project, path: string): RunningServer | u
 }
 
 /** 說明每個 server 開在哪裡。還在啟動、停止中、改用別台主機的也寫出來。 */
-export function portsText(project: Project, copy: ProjectCopy | undefined): string {
+export function portsText(project: Project, copy: Pick<ProjectCopy, 'servers'> | undefined): string {
   return project.servers
     .flatMap((server) => {
       const name = project.servers.length > 1 ? serverTitle(project, server) : ''

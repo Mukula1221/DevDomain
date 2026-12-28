@@ -3,11 +3,12 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import { App } from './app'
 import { Banners } from './banners'
-import { app, options, project, settings, site } from './lib/fixtures'
+import { app, copy, options, project, settings, site, started } from './lib/fixtures'
 import { itemsOf } from './lib/items'
 import type { AppState, Site } from './lib/types'
 import { Backup } from './pages/backup'
 import { NewPage, StrayPage } from './pages/new'
+import { OverviewPage } from './pages/overview'
 import { Sidebar } from './sidebar'
 import { Detail } from './site/detail'
 import { SiteForm } from './site/site-form'
@@ -20,10 +21,12 @@ const fake = vi.hoisted(() => {
   vi.stubGlobal('window', Object.assign(new EventTarget(), { matchMedia: () => ({ matches: true }) }))
   vi.stubGlobal('location', { pathname: '/', search: '' })
   vi.stubGlobal('history', { state: null, replaceState: () => {} })
-  return { path: '/', search: '', shared: null as unknown }
+  return { path: '/', search: '', shared: null as unknown, view: {} as Record<string, string> }
 })
 vi.mock('./state', () => ({ useApp: () => fake.shared }))
-// 沒有瀏覽器時，React 不能訂閱網址的變化，直接給
+vi.mock('./preferences', () => ({ useRemembered: (name: string, fallback: string) => [fake.view[name] ?? fallback, (value: string) => void (fake.view[name] = value)] }))
+// 沒有瀏覽器時，React 不能訂閱連線記錄和網址的變化，直接給
+vi.mock('./hooks', async (load) => ({ ...(await load<typeof import('./hooks')>()), useLive: () => [], useTrips: () => ({}) }))
 vi.mock('./router', async (load) => ({ ...(await load<typeof import('./router')>()), usePath: () => fake.path, useSearch: () => fake.search }))
 
 /** 後端說現在是這樣。回傳通知過使用者哪幾種訊息。 */
@@ -120,6 +123,56 @@ it('全部暫停時，看得出來，也有地方恢復', () => {
   }
   expect(look(true)).toEqual({ resume: true, on: false, disabled: true })
   expect(look(false)).toEqual({ resume: false, on: true, disabled: false })
+})
+
+it('打開先看到總覽，一個網域都沒有時教使用者怎麼開始', () => {
+  const home = (path: string, sites: Site[]) => {
+    fake.path = path
+    given(sites)
+    return open(<App />).text
+  }
+  for (const path of ['/', '/overview']) {
+    expect(home(path, [site('shop')])).toContain('沒開的')
+    expect(home(path, [])).toContain('開始使用')
+  }
+})
+
+const idle = (id: string, over = {}) => project({ id, name: id, missing: ['web'], ...over })
+
+it('總覽的三區各有該有的按鈕', () => {
+  const failed = { job: 'j', copy: 'main', title: '主資料夾', path: 'web', ran: false, code: 1, lines: ['A.cs: warning CS1', 'CSC : error CS2'], log: true }
+  fake.view = {}
+  given([site('iam'), site('hello', { paused: true })], {}, [idle('bad', { failures: [failed] }), idle('up', { missing: [], copies: [started(copy('main', {}), 'web')] }), idle('off')])
+  const { text, count } = open(<OverviewPage />)
+  for (const word of ['停掉全部 server', '要處理的', '沒有啟動成功', 'error CS2', '在跑的', '沒開的', '設定啟動方式', '暫停中']) expect(text).toContain(word)
+  expect(text).not.toContain('warning CS1')
+  expect([count('aria-label', '停止 up'), count('aria-label', '啟動 off'), count('type', 'checkbox'), count('role', 'switch')]).toEqual([1, 1, 1, 1])
+})
+
+it('不知道怎麼啟動的沒有勾選框，直接帶去填啟動指令', () => {
+  fake.view = {}
+  given([], {}, [idle('x', { guesses: { web: '', api: '' } })])
+  const { count } = open(<OverviewPage />)
+  expect([count('type', 'checkbox'), count('href', '/project/x/settings?edit=command')]).toEqual([0, 1])
+})
+
+it('勾選的會記住，按一次就全部啟動', async () => {
+  fake.view = {}
+  given([], {}, [idle('a'), idle('b'), idle('c')])
+  const sent: string[] = []
+  const shared = fake.shared as Shared
+  shared.run = async (_, work) => (await work(), true)
+  vi.stubGlobal('fetch', async (_: string, { body }: { body: string }) => (sent.push(JSON.parse(body).project), new Response('{"started":[],"skipped":[]}')))
+  const tick = (name: string, checked: boolean) => open(<OverviewPage />).find('aria-label', `勾選 ${name}`).onChange({ target: { checked } })
+  expect(open(<OverviewPage />).text).not.toContain('啟動勾選的 ')
+
+  for (const name of ['c', 'a', 'b']) tick(name, true)
+  tick('b', false)
+  expect(fake.view.start).toBe('a,c')
+  const page = open(<OverviewPage />)
+  expect(page.text).toContain('啟動勾選的 2 個')
+  await page.find('className', 'btn btn-fill btn-small').onClick()
+  expect(sent).toEqual(['a', 'c'])
 })
 
 it('從「填啟動指令」過來時，看得到要填的那一格，存成自己新增的也一樣', () => {

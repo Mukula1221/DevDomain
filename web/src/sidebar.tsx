@@ -1,10 +1,10 @@
-import { Activity, CircleHelp, Palette, Pause, Play, Plus, Power as PowerIcon, RotateCw, Search, Settings, Square, Stethoscope } from 'lucide-react'
+import { Activity, CircleHelp, LayoutDashboard, Palette, Pause, Play, Plus, Power as PowerIcon, RotateCw, Search, Settings, Square, Stethoscope } from 'lucide-react'
 import { type CSSProperties, type DragEvent, type KeyboardEvent, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { api } from './lib/api'
 import { type Item, matches, powerOf, shortName, type Stray } from './lib/items'
 import type { AppState } from './lib/types'
 import { Link, navigate } from './router'
-import { usePower } from './site/power'
+import { usePower, useStopAll } from './site/power'
 import { useApp } from './state'
 import { Appearance } from './ui/appearance'
 import { IconButton } from './ui/controls'
@@ -117,7 +117,7 @@ function StatusMenu() {
   const { tone, text } = headline(state, offline, active)
   const paused = state?.config?.paused ?? false
   const usable = !offline && state?.config != null && state.service.state === 'running'
-  const started = state?.host.state?.projects.filter((p) => p.copies.some((c) => c.servers.some((s) => s.ours))) ?? []
+  const stopAll = useStopAll()
   return (
     <Menu
       label={`${text}，打開選單`}
@@ -129,7 +129,7 @@ function StatusMenu() {
           { label: paused ? '全部啟動' : '全部暫停', icon: paused ? <Play /> : <Pause />, disabled: !usable || isBusy('service'), run: () => void run('service', () => api.service(paused ? 'start' : 'pause'), { done: paused ? '已啟動全部網域' : '已暫停全部網域' }) },
           { label: '重新啟動 Caddy', icon: <RotateCw />, disabled: !usable || isBusy('restart'), run: () => void run('restart', () => api.service('restart'), { done: '已重新啟動' }) },
         ],
-        started.length > 0 ? [{ label: '停掉全部 server', icon: <PowerIcon />, disabled: isBusy('stop-all'), run: () => void run('stop-all', () => api.host.stop({ all: true }), { done: '已停掉從這裡啟動的 server' }) }] : [],
+        stopAll ? [{ label: stopAll.label, icon: <PowerIcon />, disabled: stopAll.busy, run: stopAll.stop }] : [],
         [{ label: '檢查環境', icon: <Stethoscope />, run: () => navigate('/help') }],
       ]}
     >
@@ -225,6 +225,14 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
         />
         <kbd aria-hidden="true">/</kbd>
       </label>
+      {own.length + auto.length > 0 && (
+        <nav className="pages" aria-label="總覽">
+          <Link to="/overview" aria-current={page === 'home' || page === 'overview' ? 'page' : undefined}>
+            <LayoutDashboard />
+            總覽
+          </Link>
+        </nav>
+      )}
       <nav className="lists" aria-label="網域" onKeyDown={onKeyDown}>
         {shownOwn.length > 0 && (
           <section>
@@ -260,7 +268,7 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
         {!words && state?.config && own.length + auto.length === 0 && <p className="fine">還沒有網域。</p>}
       </nav>
       <div className="side-bottom">
-        <nav aria-label="其他頁面">
+        <nav className="pages" aria-label="其他頁面">
           {pages.map((p) => (
             <Link key={p.to} to={p.to} aria-current={p.to === `/${page}` ? 'page' : undefined}>
               {p.icon}

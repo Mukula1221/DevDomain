@@ -113,7 +113,7 @@
 .line:is([data-tone='off'], [data-tone='paused']) :is(.from a, .from, .to b) {
   color: var(--ink-soft);
 }
-.line[data-tone='moving'] .wire {
+:is(.line, .run)[data-tone='moving'] .wire {
   background: repeating-linear-gradient(90deg, var(--line) 0 9px, transparent 9px 15px) 0 / 30px 100%;
   animation: flow 0.5s linear infinite;
 }
@@ -200,6 +200,113 @@
   font: 13.5px/1.6 var(--mono);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+.failure header a:not(.btn) {
+  color: inherit;
+}
+
+/* 總覽：要處理的、在跑的、沒開的 */
+
+.alarms {
+  display: grid;
+  gap: 10px;
+}
+.runs {
+  --thick: 4px;
+  --node: 16px;
+  display: grid;
+  /* 右邊固定寬度，啟動途中 log 一直換，線才不會跟著跳 */
+  grid-template-columns: minmax(0, max-content) var(--node) minmax(40px, 1fr) var(--node) minmax(0, 290px) auto;
+}
+.run {
+  --line: var(--brand);
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: 60px;
+  padding-block: 8px;
+}
+.run + .run {
+  border-top: 1px solid var(--rule);
+}
+.run-name,
+.idle-name {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+:is(.run-name, .idle-name):hover {
+  text-decoration: underline;
+}
+.run-name {
+  margin-right: 16px;
+  overflow-wrap: anywhere;
+}
+.run-to {
+  display: grid;
+  margin-inline: 12px 18px;
+  font-variant-numeric: tabular-nums;
+}
+.run-to :is(small, code) {
+  overflow: hidden;
+  color: var(--ink-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.run-actions {
+  display: flex;
+  gap: 6px;
+}
+.zone-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.idle {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+  gap: 8px;
+}
+.idle li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 50px;
+  padding: 6px 8px 6px 16px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+}
+.idle-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.idle small {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.idle .switch {
+  margin-right: 6px;
+}
+/* 跟勾選框一樣寬，名稱才對得齊 */
+.idle .dot {
+  margin-inline: 3.5px;
+}
+/* 方塊很小，旁邊也要按得到 */
+.tick {
+  display: grid;
+  margin: -14px -8px -14px -14px;
+  padding: 14px 8px 14px 14px;
+  cursor: pointer;
 }
 
 /* 每個分支一列 */
@@ -713,6 +820,19 @@ section.card {
   }
   .failure .grow {
     flex-basis: 100%;
+  }
+  .runs {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .run :is(.end, .wire) {
+    display: none;
+  }
+  .run-to {
+    grid-row: 2;
+    margin-left: 0;
+  }
+  .run-actions {
+    grid-area: 1 / 2 / 3;
   }
   .history li {
     grid-template-columns: minmax(0, 1fr) auto;

@@ -26,7 +26,7 @@ var (
 	colors = []string{"blue", "violet", "amber", "teal", "rose", "graphite"}
 )
 
-const maxViews, maxViewText = 60, 200
+const maxViews, maxViewText = 60, 2000 // 總覽勾選的專案記成一串編號，一個 9 個字
 
 func (s *Server) preferencesFile() string {
 	return filepath.Join(s.Engine.DataDir, "devdomain", "preferences.json")

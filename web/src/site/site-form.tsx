@@ -3,10 +3,10 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { useDraft, useSubmit } from '../hooks'
 import { api } from '../lib/api'
 import { currentOS } from '../lib/browser'
-import { isDirect } from '../lib/items'
+import { launchPort } from '../lib/items'
 import { actionLabels, balances, hostModes, httpsModes, optionLabels, tlsVersions, typeNames, verifyModes } from '../lib/labels'
 import { type FieldErrors, messageOf } from '../lib/problems'
-import { domainsNeedingHosts, keepUp, localPorts } from '../lib/sites'
+import { domainsNeedingHosts, keepUp } from '../lib/sites'
 import type { Options, Rule, Site } from '../lib/types'
 import { useApp } from '../state'
 import { Button, Check, CodeInput, Field, IconButton, Segmented, Select, Text } from '../ui/controls'
@@ -239,8 +239,7 @@ export function SiteForm({ site: saved, onSaved, onCancel, suggestions }: SiteFo
   const [previewing, setPreviewing] = useState(false)
   const { site, password, launch } = draft
   const look = useLook(launch.folder)
-  // 接到這台電腦的一個 port 時，可以改成由 DevDomain 啟動
-  const launchable = saved.id !== '' && state!.host.online && !isDirect(site) && site.targets.length === 1 && localPorts({ ...site, rules: [] }).length === 1
+  const port = launchPort(site, state!.host)
   const types = useTypes(site.type)
   const defaults = state!.defaults.site
   const adding = saved.id === ''
@@ -252,8 +251,8 @@ export function SiteForm({ site: saved, onSaved, onCancel, suggestions }: SiteFo
   const save = () =>
     submit(async () => {
       let next = site
-      if (launchable && launch.folder.trim()) {
-        const { project, server } = await api.host.add({ ...launch, port: localPorts({ ...site, rules: [] })[0]! })
+      if (port > 0 && launch.folder.trim()) {
+        const { project, server } = await api.host.add({ ...launch, port })
         next = { ...site, type: 'project', project, server }
       }
       const body = { site: next, password: password || undefined }
@@ -301,7 +300,7 @@ export function SiteForm({ site: saved, onSaved, onCancel, suggestions }: SiteFo
         </div>
         {suggestions?.(change)}
       </section>
-      {launchable && (
+      {port > 0 && (
         <section>
           <h2>從 DevDomain 啟動</h2>
           <LaunchFields value={launch} look={look} errors={errors} onChange={(part) => set({ launch: { ...launch, ...part } })} />

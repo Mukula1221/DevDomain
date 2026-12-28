@@ -8,8 +8,8 @@ const still = window.matchMedia('(prefers-reduced-motion: reduce)')
 
 let moving: ViewTransition | null = null
 
-/** 更新畫面時加上轉場。page 是換頁，右邊淡入淡出。list 是左邊清單的列滑到新的位置。瀏覽器不支援，或使用者不要動畫時直接換。 */
-export function animate(change: () => void, what: 'page' | 'list' = 'page') {
+/** 更新畫面時加上轉場。page 是換頁，右邊淡入淡出。list 是左邊清單的列滑到新的位置，zone 是總覽的列滑到另一區。瀏覽器不支援，或使用者不要動畫時直接換。 */
+export function animate(change: () => void, what: 'page' | 'list' | 'zone' = 'page') {
   if (!document.startViewTransition || still.matches || document.hidden) return change()
   const root = document.documentElement
   root.dataset.moving = what

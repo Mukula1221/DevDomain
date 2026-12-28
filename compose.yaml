@@ -7,10 +7,10 @@ services:
     build:
       context: .
       args:
-        VERSION: 0.9.1
+        VERSION: 0.10.0
         HOST_OS: ${DEVDOMAIN_HOST_OS:-}
         HOST_ARCH: ${DEVDOMAIN_HOST_ARCH:-}
-    image: devdomain:0.9.1
+    image: devdomain:0.10.0
     container_name: ${DEVDOMAIN_NAME:-devdomain}
     restart: unless-stopped
     environment:

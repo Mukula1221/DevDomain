@@ -8,6 +8,7 @@ import { onAsk } from './lib/route'
 import { HelpPage } from './pages/help'
 import { LogsPage } from './pages/logs'
 import { NewPage, StrayPage } from './pages/new'
+import { OverviewPage } from './pages/overview'
 import { SettingsPage } from './pages/settings'
 import { Welcome } from './pages/welcome'
 import { Link, navigate, usePath, useSearch } from './router'
@@ -17,22 +18,19 @@ import { useApp } from './state'
 import { Discard, Toasts } from './ui/overlay'
 import { Empty, Head, Loading } from './ui/page'
 
-const LAST = 'devdomain-last'
-
-/** 右邊要打開哪一列。首頁打開上次看的，只記在這個瀏覽器裡，不用存到後端。 */
+/** 右邊要打開哪一列。記住剛才的，編號換了才找得到。 */
 function useOpenItem(place: Place, items: Item[]): Item | undefined {
   const before = useRef<string | null>(null)
-  const item = place.page === 'home' ? (items.find((i) => i.key === localStorage.getItem(LAST)) ?? items[0]) : itemAt(place, items, before.current)
+  const item = itemAt(place, items, before.current)
   const key = item?.key
   useEffect(() => {
-    if (!key) return
-    before.current = key
-    localStorage.setItem(LAST, key)
+    if (key) before.current = key
   }, [key])
   return item
 }
 
-function Page({ place, item }: { place: Place; item: Item | undefined }) {
+/** empty 是一個網域都還沒有。 */
+function Page({ place, item, empty }: { place: Place; item: Item | undefined; empty: boolean }) {
   const { host } = useApp().state!
   const lost = place.page === 'project' && host.enabled && !host.online // 背景程式停了，專案還在
   switch (place.page) {
@@ -47,7 +45,8 @@ function Page({ place, item }: { place: Place; item: Item | undefined }) {
     case 'help':
       return <HelpPage />
     case 'home':
-      return item ? <Detail key={item.key} item={item} tab="overview" /> : <Welcome />
+    case 'overview':
+      return empty ? <Welcome /> : <OverviewPage />
   }
   if (item) return <Detail key={item.key} item={item} tab={place.tab} />
   return (
@@ -57,7 +56,7 @@ function Page({ place, item }: { place: Place; item: Item | undefined }) {
       <div className="body">
         <Empty>
           {lost ? '背景程式恢復之後就會回來，設定都還在。' : '可能已經刪除了。'}
-          <Link to="/">回到網域</Link>
+          <Link to="/">回到總覽</Link>
         </Empty>
       </div>
     </>
@@ -85,16 +84,18 @@ export function App() {
   useEffect(() => {
     if (moved) navigate(moved, { replace: true, same: true })
   }, [moved])
+  const empty = items.length === 0
+  const first = place.page === 'home' || place.page === 'overview'
   const problems = state ? checkAll(state, trusted, currentOS()).filter((c) => c.tone === 'bad').length : 0
   return (
-    <div className="app" data-page={place.page === 'home' && !item ? 'welcome' : place.page}>
+    <div className="app" data-page={first && empty ? 'welcome' : place.page}>
       <a className="skip" href="#main">
         跳到內容
       </a>
       <Sidebar currentPath={item?.path ?? path} page={place.page} problems={problems} />
       <main id="main" tabIndex={-1}>
-        <Banners cert={item !== undefined || place.page === 'new'} />
-        {state ? <Page place={place} item={item} /> : <Loading />}
+        <Banners cert={item !== undefined || place.page === 'new' || (first && !empty)} />
+        {state ? <Page place={place} item={item} empty={empty} /> : <Loading />}
       </main>
       <Toasts />
       <LeaveGuard />
