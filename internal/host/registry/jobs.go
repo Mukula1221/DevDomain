@@ -280,10 +280,8 @@ var onDrive = regexp.MustCompile(`^[A-Za-z]:[\\/]`)
 
 // Find 找出一個資料夾屬於清單上的哪個專案、哪一份。
 func (r *Registry) Find(folder string) (id, copy string, err error) {
-	// 位置是 AI 給的。打開網路上的資料夾時，Windows 會把使用者的登入資訊送給那台主機，寫法又有很多種，
-	// 所以只收有磁碟機代號的
 	folder = project.Native(folder)
-	if !filepath.IsAbs(folder) || (filepath.Separator == '\\' && !onDrive.MatchString(folder)) {
+	if !onThisComputer(folder) {
 		return "", "", errors.New("資料夾要寫這台電腦上的完整路徑")
 	}
 	place, found := project.Locate(folder)

@@ -4,7 +4,7 @@ import { currentOS } from './browser'
 import { errorsFrom, fieldErrors, fixOf, messageOf } from './problems'
 import { action, api as back, copy, project, site, started, web } from './fixtures'
 import { after, before, missing, offUsual, ours, portsText, serverTitle, startable } from './projects'
-import { completeDomain, describeAction, domainsNeedingHosts, keepUp, siteUrl } from './sites'
+import { completeDomain, describeAction, domainsNeedingHosts, keepUp, proposedDomain, siteUrl } from './sites'
 import { ago, isZeroTime } from './time'
 
 describe('網域', () => {
@@ -25,6 +25,12 @@ describe('網域', () => {
     const [saved, draft] = [{ site: site('a') }, { site: site('a', { name: '填到一半' }) }]
     expect(keepUp(draft, saved, { site: site('a', { rev: 2, paused: true }) }).site).toMatchObject({ name: '填到一半', rev: 2, paused: true })
     expect(keepUp(draft, saved, { site: site('a', { rev: 2, targets: ['localhost:9'] }) }).site.rev).toBe(1)
+  })
+
+  it('新專案的網域用填的名稱，後端前面那一段留著', () => {
+    const shop = { name: 'shop', domain: 'shop' }
+    expect([proposedDomain(shop, ''), proposedDomain(shop, ' My-Shop.localhost ')]).toEqual(['shop.localhost', 'my-shop.localhost'])
+    expect(proposedDomain({ name: 'shop', domain: 'api.shop' }, 'store')).toBe('api.store.localhost')
   })
 
   it('網址會帶上不是標準的 port', () => {

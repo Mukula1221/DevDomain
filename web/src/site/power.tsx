@@ -15,12 +15,25 @@ interface StartOptions {
   use?: boolean
 }
 
+/** 啟動專案的某一份，開好之後通知。 */
+export function useStart() {
+  const { run, notify, watch } = useApp()
+  return (project: string, copy: string, options: StartOptions = {}) =>
+    run(`project:${project}`, async () => {
+      const { started, skipped } = await api.host.start({ project, copy, ...options })
+      for (const why of skipped) notify(why.message, 'bad', linkOf(why))
+      watch({ project, copy, servers: started })
+    })
+}
+
 /** 啟動、停止專案的某一份。沒寫哪一份就是目前使用的。 */
 export function usePower(project: Project) {
-  const { run, isBusy, notify, watch } = useApp()
+  const { run, isBusy } = useApp()
+  const launch = useStart()
   const [resting, rest] = useRest()
   const key = `project:${project.id}`
   const busy = isBusy(key)
+  const servers = project.only
   const act = async (work: () => Promise<unknown>, done?: string) => {
     await run(key, work, { done })
     rest()
@@ -28,15 +41,13 @@ export function usePower(project: Project) {
   return {
     busy,
     blocked: busy || resting,
-    start: (copy = project.now, options: StartOptions = {}) =>
-      act(async () => {
-        const { started, skipped } = await api.host.start({ project: project.id, copy, ...options })
-        for (const why of skipped) notify(why.message, 'bad', linkOf(why))
-        watch({ project: project.id, copy, servers: started })
-      }),
+    start: async (copy = project.now, options: StartOptions = {}) => {
+      await launch(project.id, copy, { servers, ...options })
+      rest()
+    },
     /** 只停從 DevDomain 啟動的。別的程式開的不在這裡停，免得不小心關掉 Visual Studio 的偵錯。 */
-    stop: (copy = project.now) => act(() => api.host.stop({ project: project.id, copy, ours: true })),
-    restart: () => act(() => api.host.restart({ project: project.id, copy: project.now })),
+    stop: (copy = project.now) => act(() => api.host.stop({ project: project.id, copy, servers, ours: true })),
+    restart: () => act(() => api.host.restart({ project: project.id, copy: project.now, servers })),
     use: (copy: string, title: string) => act(() => api.host.use(project.id, copy), `現在用${after(title)}，打開的頁面要重新整理`),
   }
 }

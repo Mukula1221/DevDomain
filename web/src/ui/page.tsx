@@ -65,6 +65,8 @@ interface FormProps {
   errors: FieldErrors
   /** 還沒存過的，一開始就要有「新增」和「取消」。 */
   adding?: boolean
+  /** 新增的按鈕要寫什麼。 */
+  submit?: string
   /** 儲存列左邊的其他按鈕。 */
   extra?: ReactNode
   children: ReactNode
@@ -73,14 +75,14 @@ interface FormProps {
 }
 
 /** 可以儲存的一頁。改過了，下面才會出現儲存列。 */
-export function Form({ form, dirty, busy, errors, adding, extra, children, onSubmit, onDiscard }: FormProps) {
+export function Form({ form, dirty, busy, errors, adding, submit = '新增', extra, children, onSubmit, onDiscard }: FormProps) {
   const active = dirty || adding
-  const submit = (e: FormEvent) => {
+  const send = (e: FormEvent) => {
     e.preventDefault()
     onSubmit()
   }
   return (
-    <form ref={form} className="form" onSubmit={submit} noValidate>
+    <form ref={form} className="form" onSubmit={send} noValidate>
       {errors.other && (
         <p className="form-error" role="alert" tabIndex={-1}>
           {errors.other}
@@ -94,7 +96,7 @@ export function Form({ form, dirty, busy, errors, adding, extra, children, onSub
           {adding ? '取消' : '放棄修改'}
         </Button>
         <Button tone="fill" type="submit" disabled={!active} busy={busy}>
-          {adding ? '新增' : '儲存'}
+          {adding ? submit : '儲存'}
         </Button>
       </div>
     </form>

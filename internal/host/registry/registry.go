@@ -70,6 +70,9 @@ func (p Project) server(path string) int {
 	return slices.IndexFunc(p.Servers, func(s Server) bool { return s.Path == path })
 }
 
+// domain 是某個 server 的網域，不含 .localhost。
+func (p Project) domain(s Server) string { return strings.TrimPrefix(s.Label+"."+p.Name, ".") }
+
 // Main 是用專案網域的那個 server，通常是前端。
 func (p Project) Main() Server {
 	if i := slices.IndexFunc(p.Servers, func(s Server) bool { return s.Label == "" }); i >= 0 {
@@ -133,6 +136,7 @@ type assignment struct {
 	started int64
 	project string
 	server  string
+	copy    string // 是哪一份。使用者只說是哪個專案時不知道，用 port 分辨
 }
 
 type Registry struct {
@@ -395,6 +399,27 @@ var (
 	nameTip = "只能用英文、數字和 -，最多 30 個字"
 )
 
+// domainName 使用者可能連 .localhost 一起打。
+func domainName(text string) string {
+	return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(text)), ".localhost")
+}
+
+// nameProblem 說明這個專案為什麼不能用這個網域，可以用就是空白。
+func (r *Registry) nameProblem(id, name string) string {
+	switch {
+	case !nameRE.MatchString(name):
+		return "網域" + nameTip
+	case name == reserved:
+		return "devdomain.localhost 是管理畫面自己要用的，請換一個"
+	}
+	for _, other := range r.data.Projects {
+		if other.ID != id && other.Name == name {
+			return fmt.Sprintf("%s.localhost 已經用在 %s", name, other.Folder)
+		}
+	}
+	return ""
+}
+
 // Save 修改專案的設定。資料夾、server 的位置和類型不能改，以記住的為準。
 func (r *Registry) Save(next Project) error {
 	r.mu.Lock()
@@ -405,7 +430,7 @@ func (r *Registry) Save(next Project) error {
 	}
 	p := r.data.Projects[i]
 	p.Servers = slices.Clone(p.Servers)
-	p.Name = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(next.Name)), ".localhost")
+	p.Name = domainName(next.Name)
 	p.Redirect, p.Off = next.Redirect, next.Off
 	p.With = []string{}
 	for _, id := range next.With {
@@ -418,17 +443,8 @@ func (r *Registry) Save(next Project) error {
 	report := func(field, message string) {
 		ps = append(ps, config.Problem{Site: p.ID, Field: field, Message: message})
 	}
-	switch {
-	case !nameRE.MatchString(p.Name):
-		report("name", "網域"+nameTip)
-	case p.Name == reserved:
-		report("name", "devdomain.localhost 是管理畫面自己要用的，請換一個")
-	default:
-		for j, other := range r.data.Projects {
-			if j != i && other.Name == p.Name {
-				report("name", fmt.Sprintf("%s.localhost 已經用在 %s", p.Name, other.Folder))
-			}
-		}
+	if message := r.nameProblem(p.ID, p.Name); message != "" {
+		report("name", message)
 	}
 	used := map[string]bool{}
 	for j := range p.Servers {
@@ -554,7 +570,7 @@ func (r *Registry) Assign(pid int, id, server string) error {
 	}
 	for _, x := range r.loose {
 		if x.Process.PID == pid {
-			r.assigned[pid] = assignment{x.Process.Started, id, server}
+			r.assigned[pid] = assignment{x.Process.Started, id, server, strconv.Itoa(x.Port)}
 			return nil
 		}
 	}
@@ -566,7 +582,7 @@ func (r *Registry) running() []Running {
 	out := slices.Clone(r.seen)
 	for _, x := range r.loose {
 		if a, ok := r.assignmentOf(x); ok {
-			x.Place = project.Place{Main: r.data.Projects[r.index(a.project)].Folder, Copy: strconv.Itoa(x.Port), Server: a.server}
+			x.Place = project.Place{Main: r.data.Projects[r.index(a.project)].Folder, Copy: a.copy, Server: a.server}
 			out = append(out, x)
 		}
 	}

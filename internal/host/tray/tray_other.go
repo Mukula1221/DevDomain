@@ -3,6 +3,7 @@
 package tray
 
 import (
+	"errors"
 	"os/exec"
 	"runtime"
 )
@@ -19,6 +20,11 @@ func (t *Tray) Notify(title, text string, click func()) {}
 func (t *Tray) Ask(title, text string) bool { return false }
 
 func (t *Tray) Close() {}
+
+// Choose 只有 Windows 有。
+func Choose(title string) (string, error) {
+	return "", errors.New("這個系統沒有選資料夾的視窗，把路徑貼上就好")
+}
 
 // Open 用預設的程式打開網址或資料夾。
 func Open(target string) error {

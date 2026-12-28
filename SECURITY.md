@@ -18,6 +18,7 @@
 - 背景程式 `devdomain-host` 的操作都要帶 token。token 在 `host/token`，第一次啟動時自動產生。
 - 自己新增的網域，會請 `devdomain-host` 連到這台電腦的某個 port。這種請求也要帶 token，別的網站不能借它連其他 port。token 不會交給開發 server，也不會出現在「看 Caddyfile」和匯出的檔案裡。
 - 管理畫面可以用檔案總管打開專案的資料夾，只能打開清單上的專案，不能指定其他位置。
+- 新增專案時，只收這台電腦的磁碟機上的資料夾。網路上的資料夾不會去讀，免得 Windows 把登入資訊送出去。AI 工具不能新增專案，也不能指定啟動指令。
 - Docker 直接裝在 Linux 上時，`devdomain-host` 還會開在 Docker 的橋接網路，這台電腦的其他 container 也連得到開發中的網站。
 - container 不是用 root 跑，檔案系統唯讀，也沒有任何特殊權限。
 

@@ -1,4 +1,4 @@
-import type { Config, ErrorBody, HistoryEntry, HostSettings, Imported, LogEntry, MessageEntry, Preferences, Project, ServerLogPart, Settings, Site } from './types'
+import type { Added, Config, ErrorBody, HistoryEntry, HostSettings, Imported, LogEntry, MessageEntry, Preferences, Project, Proposal, ServerLogPart, Settings, Site } from './types'
 
 /** 後端回報的錯誤。problems 有值時，代表某些欄位要修改。 */
 export class ApiError extends Error {
@@ -88,13 +88,19 @@ export const api = {
   /** 自動接上的專案，會轉達給 devdomain-host。 */
   host: {
     use: (project: string, copy: string) => post('/api/host/use', { project, copy }),
+    /** 看一個資料夾是哪個專案、怎麼啟動。只看，不會改。 */
+    inspect: (folder: string) => json<Proposal>('POST', '/api/host/inspect', { folder }),
+    /** 跳出選資料夾的視窗，取消是空白。 */
+    pick: async () => (await json<{ folder: string }>('POST', '/api/host/pick', {})).folder,
+    /** 把資料夾加進清單。port 是平常開在哪裡，0 是照專案裡寫的。 */
+    add: (what: { folder: string; command: string; name?: string; port: number }) => json<Added>('POST', '/api/host/project', what),
     save: (project: Project) => json<unknown>('PUT', '/api/host/project', project),
     forget: (id: string) => json<unknown>('DELETE', `/api/host/project/${id}`),
     /** 沒寫 servers 就是這一份缺的全部。use 是開好之後切換過去。 */
     start: (what: { project: string; copy: string; servers?: string[]; use?: boolean; together?: boolean }) => json<{ started: string[]; skipped: ErrorBody[] }>('POST', '/api/host/start', what),
-    restart: (what: { project: string; copy: string }) => post('/api/host/restart', what),
+    restart: (what: { project: string; copy: string; servers?: string[] }) => post('/api/host/restart', what),
     /** ours 是只停從 DevDomain 啟動的，all 是每個專案都停。 */
-    stop: (what: { pid: number } | { project: string; copy: string; ours?: boolean } | { all: true }) => post('/api/host/stop', what),
+    stop: (what: { pid: number } | { project: string; copy: string; servers?: string[]; ours?: boolean } | { all: true }) => post('/api/host/stop', what),
     clearFailure: (job: string) => json<unknown>('DELETE', `/api/host/failure/${job}`),
     log: ({ after, ...what }: { project: string; server: string; copy: string; run: string; after: number }) => json<ServerLogPart>('GET', `/api/host/log?${new URLSearchParams({ ...what, after: `${after}` })}`),
     /** 用檔案總管打開專案的資料夾。 */

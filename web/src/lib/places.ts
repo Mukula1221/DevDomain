@@ -1,4 +1,4 @@
-import { type Item, itemOfHost } from './items'
+import { isWhole, type Item, itemOfHost } from './items'
 import { localPorts } from './sites'
 
 export const tabs = ['overview', 'log', 'requests', 'settings'] as const
@@ -39,7 +39,7 @@ export const tabPath = (item: Pick<Item, 'path'>, tab: Tab) => (tab === 'overvie
 /** 打開的是哪一列。before 是剛才打開的：存成自己新增的或放回去之後編號會變，還是同一列。 */
 export function itemAt(place: Place, items: Item[], before: string | null): Item | undefined {
   if (place.page !== 'site' && place.page !== 'project') return undefined
-  return items.find((i) => (place.page === 'site' ? i.site : i.project)?.id === place.id) ?? items.find((i) => i.key === before)
+  return items.find((i) => (place.page === 'site' ? i.site?.id === place.id : isWhole(i, place.id))) ?? items.find((i) => i.key === before)
 }
 
 /** 0.7 以前的網址、提示頁給的 ?domain=，和已經有網域的 server，換成現在的位置。不用換的回傳 null。 */
@@ -47,7 +47,7 @@ export function movedTo(path: string, search: string, items: Item[]): string | n
   const old: Record<string, string> = { '/cert': '/settings/cert', '/version': '/settings/caddy', '/history': '/settings/history' }
   if (old[path]) return old[path]
   const q = new URLSearchParams(search)
-  const byProject = (id: string | null | undefined) => items.find((i) => i.project?.id === id)
+  const byProject = (id: string | null) => items.find((i) => isWhole(i, id ?? ''))
   if (path === '/logs' && (q.has('site') || q.has('project'))) {
     const id = q.get('site') ?? ''
     if (q.get('view') === 'server') {

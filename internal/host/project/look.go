@@ -137,13 +137,44 @@ func launchPort(folder string) int {
 
 var skipFolders = []string{"node_modules", "bin", "obj", "dist", "build", "out", "vendor", "target", "coverage"}
 
-// HasFront 看專案裡有沒有前端，最多往下看三層。
+// HasFront 看專案裡有沒有前端。
 func HasFront(root string) bool {
+	return search(root, func(dir string) bool {
+		p, ok := readPackage(dir)
+		return ok && p.front()
+	})
+}
+
+var webProject = regexp.MustCompile(`Sdk="Microsoft\.NET\.Sdk\.Web"`)
+
+// Servers 找出專案裡看起來可以啟動的資料夾。測試，和 .NET 裡不是網站的不算。
+func Servers(root string) []string {
+	out := []string{}
+	search(root, func(dir string) bool {
+		rel, _ := filepath.Rel(root, dir)
+		if Command(dir, root) == "" || inTests(filepath.ToSlash(rel)) {
+			return false
+		}
+		if files := dotnetProjects(dir); len(files) > 0 && !slices.ContainsFunc(files, func(file string) bool {
+			b, err := os.ReadFile(file)
+			return err == nil && webProject.Match(b)
+		}) {
+			return false
+		}
+		out = append(out, dir)
+		return false
+	})
+	slices.Sort(out)
+	return out
+}
+
+// search 從 root 一層一層往下看，最多往下三層。look 說找到了就停。
+func search(root string, look func(dir string) bool) bool {
 	level := []string{root}
 	for range 4 {
 		var next []string
 		for _, dir := range level {
-			if p, ok := readPackage(dir); ok && p.front() {
+			if look(dir) {
 				return true
 			}
 			entries, _ := os.ReadDir(dir) // 讀不到就當作裡面沒有

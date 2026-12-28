@@ -1,7 +1,7 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { api, ApiError, OfflineError } from './lib/api'
 import { browserTrusts } from './lib/browser'
-import { isSettling, type Item, itemsOf, launchUrl, steady, type Stray } from './lib/items'
+import { isSettling, type Item, itemsOf, itemStarted, launchUrl, shortName, steady, type Stray } from './lib/items'
 import { poll } from './lib/poll'
 import { fixOf, messageOf } from './lib/problems'
 import type { AppState, ErrorBody } from './lib/types'
@@ -87,8 +87,9 @@ function settle(waiting: Launch[], { state, own, auto }: View, ready: (name: str
     const states = servers.map((path) => up?.servers.find((s) => s.path === path)?.state)
     if (states.includes('starting')) return true
     if (project && states.length > 0 && states.every((s) => s === 'running')) {
-      const item = [...own, ...auto].find((i) => i.project?.id === id)
-      ready(copy === project.now ? project.name : `${project.name} 的 ${up!.title}`, launchUrl(project, copy, servers, item, state!.app.httpsPort))
+      const item = itemStarted([...own, ...auto], id, servers)
+      const name = item?.site ? shortName(item.domain) : project.name // 使用者自己取的網域，不一定跟專案同名
+      ready(copy === project.now ? name : `${name} 的 ${up!.title}`, launchUrl(item?.project ?? project, copy, servers, item, state!.app.httpsPort))
     }
     return false
   })

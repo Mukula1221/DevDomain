@@ -195,6 +195,35 @@ export interface Project {
   missing: string[]
   /** 專案的資料夾不見了，可能刪掉、移走，或外接硬碟沒有插。 */
   gone: boolean
+  /** 只看其中幾個 server 時是哪幾個，後端沒有這個欄位。 */
+  only?: string[]
+}
+
+/** 剛加進清單的 server。 */
+export interface Added {
+  project: string
+  server: string
+  /** 選的資料夾是哪一份的。 */
+  copy: string
+  /** 不含 .localhost。 */
+  domain: string
+  /** 專案也是新的，不是加進原本就有的。 */
+  new: boolean
+}
+
+/** 新增專案之前，從資料夾看出來的事。 */
+export interface Proposal {
+  /** 已經在清單上的專案編號，空白就是新的專案。 */
+  project: string
+  name: string
+  server: string
+  /** 這個 server 會用的網域，不含 .localhost。 */
+  domain: string
+  /** 這個 server 已經在清單上。 */
+  known: boolean
+  command: string
+  /** 猜不出指令時，裡面可以啟動的資料夾。 */
+  inside: string[]
 }
 
 export interface Preferences {
@@ -238,7 +267,8 @@ export interface HostState {
   elevated: boolean
   settings: HostSettings
   projects: Project[]
-  unknown: { pid: number; port: number; command: string }[]
+  /** hidden 是看不到在哪個資料夾，通常是用系統管理員身分開的。 */
+  unknown: { pid: number; port: number; command: string; hidden: boolean }[]
 }
 
 export interface AppState {

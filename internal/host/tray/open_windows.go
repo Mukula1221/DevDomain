@@ -11,7 +11,7 @@ import (
 	"devdomain/internal/host/scan"
 )
 
-var initializeCOM = syscall.NewLazyDLL("ole32.dll").NewProc("CoInitializeEx")
+const apartment, disableDDE = 0x2, 0x4 // 給 initializeCOM 用的
 
 // Open 用預設的程式打開網址或資料夾。
 func Open(target string) error {
@@ -26,7 +26,7 @@ func Open(target string) error {
 	done := make(chan error)
 	go func() {
 		runtime.LockOSThread() // 結束時不放開，Go 就會把這條執行緒收掉
-		const apartment, disableDDE, showNormal = 0x2, 0x4, 1
+		const showNormal = 1
 		initializeCOM.Call(0, apartment|disableDDE)
 		verb, _ := syscall.UTF16PtrFromString("open")
 		file, err := syscall.UTF16PtrFromString(target)

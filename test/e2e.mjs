@@ -572,6 +572,49 @@ try {
     assert.deepEqual([await states(), web.alive && back2.alive], ['', true], '全部停掉也只停從這裡啟動的')
   })
 
+  await step('自己新增專案：有網域的 server 補上資料夾，網域不中斷，兩個後端各自啟動', async () => {
+    const post = async (action, body) => {
+      const { status, body: answer } = await api('POST', `/api/host/${action}`, body)
+      assert.equal(status, 200, JSON.stringify(answer))
+      return answer
+    }
+    const [depot, elsewhere] = [path.join(work, 'depot'), path.join(work, 'elsewhere')]
+    const folder = (name) => path.join(depot, 'src', name)
+    for (const name of ['Depot.Api', 'Depot.Jobs']) {
+      fs.mkdirSync(folder(name), { recursive: true })
+      fs.writeFileSync(path.join(folder(name), `${name}.csproj`), '<Project Sdk="Microsoft.NET.Sdk.Web"/>')
+      fs.writeFileSync(path.join(folder(name), 'server.mjs'), serverCode)
+    }
+    execFileSync('git', ['init', '-b', 'main', depot], { stdio: 'ignore' })
+    assert.deepEqual((await post('inspect', { folder: depot })).inside, [folder('Depot.Api'), folder('Depot.Jobs')], '選到最上層時列出裡面可以啟動的')
+
+    // 在專案外面開的，認不出是哪個專案
+    fs.mkdirSync(elsewhere)
+    fs.writeFileSync(path.join(elsewhere, 'server.mjs'), serverCode)
+    const old = await launch(elsewhere, 'old-api', '127.0.0.1', await freePort())
+    await until('列在認不出專案的', async () => (await state()).host.state.unknown.some((u) => u.port === old.port), 15_000)
+    const own = await create(site('depot-api', old.port))
+    const first = await post('project', { folder: folder('Depot.Api'), command: started('new-api'), port: old.port })
+    const linked = (domain, { project, server }) => ({ ...structuredClone(defaults), domains: [domain], type: 'project', project, server })
+    assert.equal((await api('PUT', `/api/sites/${own.id}`, { site: { ...own, type: 'project', project: first.project, server: first.server } })).status, 200)
+    assert.equal(await text(at('depot-api.localhost')), 'old-api', '儲存之後網域不能中斷')
+
+    const second = await post('project', { folder: folder('Depot.Jobs'), command: started('new-jobs'), port: 0 })
+    assert.deepEqual([second.project, second.new], [first.project, false], '加進同一個專案')
+    const jobs = await create(linked('depot-jobs', second))
+    await old.stop()
+    await post('start', { project: second.project, copy: 'main', servers: [second.server] })
+    await until('後端好了', async () => (await text(at('depot-jobs.localhost'))) === 'new-jobs', 15_000)
+    assert.equal((await open(at('depot-api.localhost'))).status, 502, '沒有按啟動的那一個不能跟著開')
+    await post('start', { project: first.project, copy: 'main', servers: [first.server] })
+    await until('另一個也好了', async () => (await text(at('depot-api.localhost'))) === 'new-api', 15_000)
+    assert.equal((await usual(old.port)).text, 'new-api', '平常的 port 也接到從這裡啟動的')
+
+    await post('stop', { project: first.project, copy: 'main' })
+    for (const { id } of [own, jobs]) assert.equal((await api('DELETE', `/api/sites/${id}`)).status, 200)
+    await until('都停掉', async () => (await api('DELETE', `/api/host/project/${first.project}`)).status === 200, 10_000)
+  })
+
   await step('用指令啟動分支：不會自己切換，加 --use 才會；失敗時說明原因', async () => {
     assert.match(await host('server', 'start', 'desk'), /前端 好了/)
     fs.writeFileSync(path.join(desk.branch, 'web', 'server.mjs'), serverCode.replace("res.end(label)", "res.end('branch of ' + label)"))

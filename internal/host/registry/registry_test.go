@@ -537,7 +537,7 @@ func TestUnknownAndAssign(t *testing.T) {
 		}
 	}
 	update()
-	if u := r.State().Unknown; len(u) != 1 || u[0] != (Unknown{PID: 77, Port: 5816, Command: "dotnet Shop.dll"}) {
+	if u := r.State().Unknown; len(u) != 1 || u[0] != (Unknown{PID: 77, Port: 5816, Command: "dotnet Shop.dll", Hidden: true}) {
 		t.Fatalf("認不出專案的要列出來：%+v", u)
 	}
 	if err := r.Assign(77, id(t, r, "shop"), "api"); err != nil {

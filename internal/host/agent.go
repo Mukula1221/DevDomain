@@ -67,6 +67,8 @@ type agent struct {
 	ended    chan struct{} // 有 server 結束了
 	started  int64
 	show     func(folder string) error // 用檔案總管打開
+	choose   func() (string, error)    // 請使用者選一個資料夾
+	choosing sync.Mutex                // 一次只跳一個視窗
 
 	restarts sync.Mutex // 一次只重新啟動一個，不然別人會剛好看到停掉、還沒重開的空檔
 	power    sync.Mutex // 決定要啟動哪些，到真的啟動之前，不能有別人也在做。要同時拿 round 的話，先拿這個
@@ -83,9 +85,9 @@ func newAgent(ctx context.Context, o control.Options, r *registry.Registry, g *g
 		o.Only = real
 	}
 	a := &agent{ctx: ctx, o: o, registry: r, gate: g, wake: make(chan struct{}, 1), ended: make(chan struct{}, 1), started: time.Now().UnixNano(), known: map[int]*entry{}, launched: map[int]launched{}}
-	a.show = tray.Open
+	a.show, a.choose = tray.Open, func() (string, error) { return tray.Choose("選專案的資料夾") }
 	if o.Only != "" { // 整體測試時，不要在使用者的畫面上跳出視窗
-		a.show = func(string) error { return nil }
+		a.show, a.choose = func(string) error { return nil }, func() (string, error) { return a.o.Only, nil }
 	}
 	a.runner = runner.New(func() {
 		a.syncJobs()

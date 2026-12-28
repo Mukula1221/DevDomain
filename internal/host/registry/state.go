@@ -83,6 +83,7 @@ type Unknown struct {
 	PID     int    `json:"pid"`
 	Port    int    `json:"port"`
 	Command string `json:"command"`
+	Hidden  bool   `json:"hidden"` // 看不到在哪個資料夾，通常是用系統管理員身分開的
 }
 
 // CopyName 把對外的名稱換成裡面用的。主資料夾對外叫 main，裡面是空白。
@@ -168,7 +169,7 @@ func (r *Registry) State() State {
 	out := State{Settings: r.data.Settings, Projects: []ProjectState{}, Unknown: []Unknown{}}
 	for _, x := range r.loose {
 		if _, ok := r.assignmentOf(x); !ok {
-			out.Unknown = append(out.Unknown, Unknown{x.Process.PID, x.Port, x.Process.Command})
+			out.Unknown = append(out.Unknown, Unknown{x.Process.PID, x.Port, x.Process.Command, x.Process.Folder == ""})
 		}
 	}
 	for _, p := range r.data.Projects {

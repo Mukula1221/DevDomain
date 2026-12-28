@@ -33,7 +33,7 @@ function useKeep(project: Project | undefined) {
 /** 自己新增的網域可以做的事。 */
 function useSiteItems(item: Item): MenuItem[][] {
   const { own, run } = useApp()
-  const { site, project } = item
+  const { site, whole } = item
   if (!site) return []
   const at = own.findIndex((i) => i.site?.id === site.id)
   const move = (step: number) => {
@@ -42,21 +42,21 @@ function useSiteItems(item: Item): MenuItem[][] {
     void run('order', () => api.reorder(ids))
   }
   const remove = async () => {
-    const done = project ? `${item.domain} 回到自動接上的` : `已刪除 ${item.domain}`
+    const done = whole ? `${item.domain} 回到自動接上的` : `已刪除 ${item.domain}`
     const undo = () => void run('undo', () => api.createSite({ site, position: at }), { done: `已復原 ${item.domain}` })
     const work = async () => {
       await api.deleteSite(site.id)
-      if (!project) navigate('/', { replace: true })
+      if (!whole) navigate('/', { replace: true })
     }
     await run(`site:${site.id}`, work, { done, action: { label: '復原', run: undo } })
   }
   return [
     [
-      ...(project ? [] : [{ label: '複製一份', icon: <CopyPlus />, run: () => navigate(`/new?from=${site.id}`) }]),
+      ...(whole ? [] : [{ label: '複製一份', icon: <CopyPlus />, run: () => navigate(`/new?from=${site.id}`) }]),
       ...(at > 0 ? [{ label: '往上移', icon: <ArrowUp />, run: () => move(-1) }] : []),
       ...(at < own.length - 1 ? [{ label: '往下移', icon: <ArrowDown />, run: () => move(1) }] : []),
     ],
-    [project ? { label: '放回自動接上的', icon: <Undo2 />, run: () => void remove() } : { label: '刪除', icon: <Trash2 />, danger: true, run: () => void remove() }],
+    [whole ? { label: '放回自動接上的', icon: <Undo2 />, run: () => void remove() } : { label: '刪除', icon: <Trash2 />, danger: true, run: () => void remove() }],
   ]
 }
 
@@ -126,7 +126,7 @@ function OnOff({ item }: { item: Item }) {
   const on = !all && !site?.paused && !project?.off
   const flip = async (next: boolean) => {
     if (site) await api.siteAction(site.id, next ? 'start' : 'pause')
-    if (project && project.off === next) await api.host.save({ ...project, off: !next })
+    if (project && project.off === next && (next || !project.only)) await api.host.save({ ...project, off: !next })
   }
   return <Switch checked={on} label={`${item.domain} 的開關`} title={all ? '全部網域都暫停中' : on ? '暫停這個網域' : '啟動這個網域'} busy={isBusy(key)} disabled={all} onChange={(next) => run(key, () => flip(next), { done: `${next ? '已啟動' : '已暫停'} ${item.domain}` })} />
 }

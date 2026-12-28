@@ -98,11 +98,24 @@ macOS 和 Linux 沒有圖示，管理畫面的網址 <https://devdomain.localhos
 
 **CORS。** 從 https 網域呼叫後端時會自動處理。正式環境還是要由專案自己設定。
 
-**認不出專案的 server** 會列在左邊最下面，可以直接取一個網域，或指定是哪個專案。有網域之後就會移到上面。認不出來的常見原因：
+**認不出專案的 server** 會列在左邊最下面，可以直接取一個網域、[新增專案](#自己新增專案)，或指定是哪個專案。有網域之後就會移到上面。認不出來的常見原因：
 
 - server 是用系統管理員身分開的。
 - 編譯結果複製到專案外面才執行。
 - 專案不在 git 裡。
+
+## 自己新增專案
+
+不想等專案自動出現，或 server 認不出來時，可以自己加：
+
+- **還沒有網域的**：按搜尋上面的 `+`，選資料夾，再按「新增並啟動」。
+- **已經有網域的**：在網域的「設定」找到「從 DevDomain 啟動」，填資料夾，再按「儲存」。原本的 server 還開著時網域不會中斷，自己停掉之後，按「啟動」就換成從這裡開的。
+
+啟動指令通常猜得到，猜不到再自己填。選到整個專案的資料夾時，會列出裡面可以啟動的。資料夾要在 git 裡，而且要在這台電腦的磁碟機上。
+
+一個專案有前端和後端，或有兩個後端時，分兩次加就好，會放進同一個專案。各自有網域的話，每個網域只管自己那一個。
+
+用指令的話是 `.\devdomain server add C:\work\shop\web`，後面可以加 `command="npm run dev"`、`name=my-shop`、`port=3000`。
 
 ## 存成自己新增的
 
@@ -117,7 +130,7 @@ macOS 和 Linux 沒有圖示，管理畫面的網址 <https://devdomain.localhos
 
 ## 從 DevDomain 啟動 server
 
-專案開過一次之後，畫面上就有「啟動」。按下去會開還沒開的 server，已經用 Visual Studio 開著的不會重複開。啟動途中，標題下面會顯示 log 的最新一行，開好會通知。
+專案開過一次，或[自己新增](#自己新增專案)之後，畫面上就有「啟動」。按下去會開還沒開的 server，已經用 Visual Studio 開著的不會重複開。啟動途中，標題下面會顯示 log 的最新一行，開好會通知。
 
 - **啟動分支**：在「總覽」按那個分支的「啟動」，開好之後網址會切換過去。只想先開著，或只開其中一個 server，按旁邊的箭頭。兩個分支可以同時開，DevDomain 會給每個 server 一個空的 port。
 - **看 log**：在「log」分頁。自己開的 server，log 在它自己的視窗裡。
@@ -183,7 +196,7 @@ claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
 
 ## 自己新增網域
 
-目標在另一台電腦或 container 裡、不在 git 裡，或是要放資料夾網站、轉址、固定回應時，按搜尋上面的 `+`。例如填 `shop` 和 `5173`，之後打開 `https://shop.localhost`，看到的就是跑在 `localhost:5173` 的網站。跟自動接上的專案同名時，用自己新增的。
+目標在另一台電腦或 container 裡、不在 git 裡，或是要放資料夾網站、轉址、固定回應時，按搜尋上面的 `+`，選「網域」。例如填 `shop` 和 `5173`，之後打開 `https://shop.localhost`，看到的就是跑在 `localhost:5173` 的網站。跟自動接上的專案同名時，用自己新增的。
 
 - **調整順序**：直接拖拉，或在「更多操作」按「往上移」「往下移」。
 - **server 開在這台電腦的哪個位址都連得到**，不用改啟動指令。`devdomain-host` 沒有在跑時才需要開在 `127.0.0.1`，在 Linux 上直接安裝 Docker 的話是 `172.17.0.1`。
@@ -223,6 +236,7 @@ claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
 .\devdomain server restart shop        # 重新啟動
 .\devdomain server logs shop -f        # 持續看 server 印出來的內容
 .\devdomain server use shop fix-cart   # 切換到 fix-cart，不寫分支就是主資料夾
+.\devdomain server add C:\work\shop    # 把資料夾加進清單，就能從 DevDomain 啟動
 .\devdomain server edit shop           # 列出這個專案可以改的參數
 .\devdomain server rm shop             # 從清單移除沒有在跑的專案
 .\devdomain run npm run dev            # 在目前的終端機啟動，並接上專案

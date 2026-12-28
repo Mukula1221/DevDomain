@@ -178,3 +178,25 @@ func TestLabel(t *testing.T) {
 		}
 	}
 }
+
+func TestServers(t *testing.T) {
+	root := tree(t, map[string]string{
+		"web/package.json":                   `{"scripts":{"dev":"vite"}}`,
+		"web/node_modules/x/package.json":    `{"scripts":{"dev":"x"}}`,
+		"src/Shop.Api/Shop.Api.csproj":       `<Project Sdk="Microsoft.NET.Sdk.Web"></Project>`,
+		"src/Shop.Core/Shop.Core.csproj":     `<Project Sdk="Microsoft.NET.Sdk"></Project>`,
+		"src/Shop.Worker/Shop.Worker.fsproj": `<Project Sdk="Microsoft.NET.Sdk.Worker"></Project>`,
+		"tests/e2e/package.json":             `{"scripts":{"start":"playwright"}}`,
+		"docs/package.json":                  `{"scripts":{"lint":"eslint"}}`,
+		"a/b/c/d/package.json":               `{"scripts":{"dev":"vite"}}`,
+		".hidden/package.json":               `{"scripts":{"dev":"vite"}}`,
+	})
+	var got []string
+	for _, folder := range Servers(root) {
+		rel, _ := filepath.Rel(root, folder)
+		got = append(got, filepath.ToSlash(rel))
+	}
+	if strings.Join(got, " ") != "src/Shop.Api web" {
+		t.Errorf("得到 %v", got)
+	}
+}

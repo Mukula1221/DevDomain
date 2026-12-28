@@ -9,6 +9,19 @@ export function serverTitle(project: Pick<Project, 'servers'>, server: ProjectSe
 
 export const hostOf = (url: string) => (URL.canParse(url) ? new URL(url).host : url)
 
+/** 只看其中幾個 server。接到後端的網域用這個，按「啟動」才不會把前端也開起來。 */
+export function narrow(project: Project, only: string[]): Project {
+  const keep = <T extends { path: string }>(list: T[]) => list.filter((s) => only.includes(s.path))
+  const servers = keep(project.servers)
+  const [one] = servers
+  // 只剩一個時一定可以啟動，就算設成不要跟專案一起啟動
+  const missing = servers.length === 1 ? (one!.away || runningServer(project, one!.path) ? [] : only) : project.missing.filter((p) => only.includes(p))
+  return {
+    ...project, only, servers, missing, failures: keep(project.failures), conflicts: project.conflicts.filter((c) => servers.some((s) => s.port === c.port)),
+    copies: project.copies.map((c) => ({ ...c, servers: keep(c.servers) })).filter((c) => c.servers.length > 0),
+  }
+}
+
 /** 用專案網域的那個 server，通常是前端。 */
 export const mainServer = (project: Pick<Project, 'servers'>): ProjectServer | undefined => project.servers.find((s) => s.label === '') ?? project.servers[0]
 

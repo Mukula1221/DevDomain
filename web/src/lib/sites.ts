@@ -1,4 +1,4 @@
-import type { Action, AppState, Site } from './types'
+import type { Action, AppState, Proposal, Site } from './types'
 
 type Ports = Pick<AppState['app'], 'httpPort' | 'httpsPort'>
 
@@ -42,6 +42,10 @@ export function describeAction(a: Action): string {
 }
 
 export const isLocalTarget = (target: string) => target.startsWith('localhost:')
+
+/** 新專案加進來之後的網域。name 是使用者填的，空白就用建議的。 */
+export const proposedDomain = ({ name, domain }: Pick<Proposal, 'name' | 'domain'>, typed: string) =>
+  `${domain.slice(0, domain.length - name.length)}${typed.trim().toLowerCase().replace(/\.localhost$/, '') || name}.localhost`
 
 /** 接到這台電腦的哪些 port，包含路徑規則。 */
 export const localPorts = (site: Site) => [site, ...site.rules].flatMap((a) => (a.type === 'proxy' ? a.targets.filter(isLocalTarget).map((t) => Number(t.split(':')[1])) : []))

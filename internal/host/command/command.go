@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,6 +29,7 @@ const Usage = `專案（自動接上的開發 server）：
   server restart <專案> [分支]        重新啟動從 DevDomain 啟動的 server
   server logs <專案> [分支] [-n 行數] [-f]  看 log。加 -f 會持續顯示
   server use <專案> [分支]            切換目前使用的那一份
+  server add <資料夾> [參數=值 ...]   把資料夾加進清單，就能從 DevDomain 啟動。參數有 command、name、port
   server edit <專案> [參數=值 ...]    修改專案設定。不寫參數就列出目前的值
   server rm <專案>                    從清單移除沒有在跑的專案
   run [--as 專案] <指令>              在目前的終端機啟動，用空的 port，並接上專案
@@ -84,6 +86,9 @@ func (c *command) run(args []string) error {
 	}
 	if action == "stop" && len(rest) == 1 && rest[0] == "--all" {
 		return c.stopAll()
+	}
+	if action == "add" {
+		return c.add(rest)
 	}
 	actions := map[string]func(registry.ProjectState, []string) error{
 		"start": c.start, "stop": c.stop, "restart": c.restart, "logs": c.logs, "use": c.use, "edit": c.edit, "rm": c.remove,
@@ -296,12 +301,7 @@ func (c *command) edit(state registry.ProjectState, args []string) error {
 			guess += "，沒填就用 " + state.Guesses[s.Path]
 		}
 		params = append(params,
-			param{prefix + "port", strconv.Itoa(s.Port), func(v string) (err error) {
-				if s.Port, err = strconv.Atoi(v); err != nil {
-					return errors.New("port 要填數字")
-				}
-				return nil
-			}, "平常的 port"},
+			param{prefix + "port", strconv.Itoa(s.Port), setPort(&s.Port), "平常的 port"},
 			param{prefix + "command", s.Command, setText(&s.Command), guess},
 			param{prefix + "env", strings.ReplaceAll(s.Env, "\n", " "), func(v string) error {
 				name, value, ok := strings.Cut(v, "=")
@@ -331,6 +331,19 @@ func (c *command) edit(state registry.ProjectState, args []string) error {
 		})
 		return nil
 	}
+	if err := fill(params, args); err != nil {
+		return err
+	}
+	p.Off = !auto
+	if err := c.call("PUT", "project", p, nil); err != nil {
+		return err
+	}
+	c.say("已修改 %s。", state.Name)
+	return nil
+}
+
+// fill 把 參數=值 填進去。
+func fill(params []param, args []string) error {
 	for _, arg := range args {
 		name, value, ok := strings.Cut(arg, "=")
 		i := slices.IndexFunc(params, func(x param) bool { return x.name == name })
@@ -341,11 +354,38 @@ func (c *command) edit(state registry.ProjectState, args []string) error {
 			return fmt.Errorf("%s：%w", name, err)
 		}
 	}
-	p.Off = !auto
-	if err := c.call("PUT", "project", p, nil); err != nil {
+	return nil
+}
+
+func setPort(into *int) func(string) error {
+	return func(v string) (err error) {
+		if *into, err = strconv.Atoi(v); err != nil {
+			return errors.New("port 要填數字")
+		}
+		return nil
+	}
+}
+
+func (c *command) add(args []string) error {
+	if len(args) == 0 {
+		return term.UsageError("要寫資料夾。")
+	}
+	folder, err := filepath.Abs(args[0])
+	if err != nil {
 		return err
 	}
-	c.say("已修改 %s。", state.Name)
+	n := registry.Addition{Folder: folder}
+	if err := fill([]param{{name: "command", set: setText(&n.Command)}, {name: "name", set: setText(&n.Name)}, {name: "port", set: setPort(&n.Port)}}, args[1:]); err != nil {
+		return err
+	}
+	var got registry.Added
+	if err := c.call("POST", "project", n, &got); err != nil {
+		return err
+	}
+	if c.state, err = c.client.State(context.Background()); err != nil {
+		return err
+	}
+	c.say("已加進 %s，網址是 %s。用 devdomain server start %[1]s 啟動。", c.nameOf(got.Project), c.state.URL(got.Domain+".localhost"))
 	return nil
 }
 

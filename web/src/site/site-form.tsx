@@ -3,9 +3,10 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { useDraft, useSubmit } from '../hooks'
 import { api } from '../lib/api'
 import { currentOS } from '../lib/browser'
+import { isDirect } from '../lib/items'
 import { actionLabels, balances, hostModes, httpsModes, optionLabels, tlsVersions, typeNames, verifyModes } from '../lib/labels'
 import { type FieldErrors, messageOf } from '../lib/problems'
-import { domainsNeedingHosts, keepUp } from '../lib/sites'
+import { domainsNeedingHosts, keepUp, localPorts } from '../lib/sites'
 import type { Options, Rule, Site } from '../lib/types'
 import { useApp } from '../state'
 import { Button, Check, CodeInput, Field, IconButton, Segmented, Select, Text } from '../ui/controls'
@@ -13,6 +14,7 @@ import { HeaderList, TextList } from '../ui/lists'
 import { Copyable, Dialog } from '../ui/overlay'
 import { Form } from '../ui/page'
 import { ActionFields } from './action-fields'
+import { LaunchFields, useLook } from './launch-fields'
 
 const sections = {
   connection: ['https', 'minTLS', 'hostHeader', 'hostHeaderValue', 'verifyTarget', 'balance', 'dialTimeout', 'responseTimeout', 'streamCloseDelay', 'maxBody'],
@@ -232,10 +234,13 @@ interface SiteFormProps {
 export function SiteForm({ site: saved, onSaved, onCancel, suggestions }: SiteFormProps) {
   const { state, refresh, notify } = useApp()
   // 密碼只有要換的時候才填，跟網域分開記
-  const { draft, dirty, set, stored, discard } = useDraft({ site: saved, password: '' }, undefined, keepUp)
+  const { draft, dirty, set, stored, discard } = useDraft({ site: saved, password: '', launch: { folder: '', command: '' } }, undefined, keepUp)
   const { form, busy, errors, submit, clear } = useSubmit(saved.id)
   const [previewing, setPreviewing] = useState(false)
-  const { site, password } = draft
+  const { site, password, launch } = draft
+  const look = useLook(launch.folder)
+  // 接到這台電腦的一個 port 時，可以改成由 DevDomain 啟動
+  const launchable = saved.id !== '' && state!.host.online && !isDirect(site) && site.targets.length === 1 && localPorts({ ...site, rules: [] }).length === 1
   const types = useTypes(site.type)
   const defaults = state!.defaults.site
   const adding = saved.id === ''
@@ -246,7 +251,12 @@ export function SiteForm({ site: saved, onSaved, onCancel, suggestions }: SiteFo
 
   const save = () =>
     submit(async () => {
-      const body = { site, password: password || undefined }
+      let next = site
+      if (launchable && launch.folder.trim()) {
+        const { project, server } = await api.host.add({ ...launch, port: localPorts({ ...site, rules: [] })[0]! })
+        next = { ...site, type: 'project', project, server }
+      }
+      const body = { site: next, password: password || undefined }
       const result = adding ? await api.createSite(body) : await api.updateSite(body)
       stored()
       await refresh()
@@ -291,6 +301,12 @@ export function SiteForm({ site: saved, onSaved, onCancel, suggestions }: SiteFo
         </div>
         {suggestions?.(change)}
       </section>
+      {launchable && (
+        <section>
+          <h2>從 DevDomain 啟動</h2>
+          <LaunchFields value={launch} look={look} errors={errors} onChange={(part) => set({ launch: { ...launch, ...part } })} />
+        </section>
+      )}
       <Rules site={site} errors={errors} onChange={(rules) => change({ rules })} make={() => ({ ...structuredClone(defaults), path: '', stripPrefix: false })} />
       <Advanced site={site} password={password} errors={errors} onOptions={(part) => change({ options: { ...site.options, ...part } })} onPassword={(text) => set({ password: text })} />
       {previewing && <Preview site={site} onClose={() => setPreviewing(false)} />}

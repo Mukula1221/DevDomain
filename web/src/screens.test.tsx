@@ -5,8 +5,9 @@ import { App } from './app'
 import { Banners } from './banners'
 import { app, options, project, settings, site } from './lib/fixtures'
 import { itemsOf } from './lib/items'
-import type { AppState } from './lib/types'
+import type { AppState, Site } from './lib/types'
 import { Backup } from './pages/backup'
+import { NewPage, StrayPage } from './pages/new'
 import { Sidebar } from './sidebar'
 import { Detail } from './site/detail'
 import { SiteForm } from './site/site-form'
@@ -141,4 +142,46 @@ it.each([
   vi.stubGlobal('navigator', { userAgent })
   given([], { host: { enabled: true, online: false, state: null } })
   expect(open(<Banners cert={false} />).text).toContain(command)
+})
+
+const loose = (hidden: boolean) => ({ host: { ...app([]).host, state: { ...app([]).host.state!, unknown: [{ pid: 9, port: 5816, command: 'dotnet App.dll', hidden }] } } })
+
+it('按 + 先問資料夾和啟動指令，也可以改成新增網域', () => {
+  const page = (search: string, over: Partial<AppState> = {}) => {
+    fake.search = search
+    given([], over)
+    return open(<NewPage />).text
+  }
+  expect(page('')).toContain('啟動指令')
+  expect(page('?kind=site')).toContain('接到哪裡')
+  expect(page('', { host: { enabled: true, online: false, state: null } })).toContain('接到哪裡') // 沒有背景程式就不能啟動
+  expect(page('?port=5816', loose(false))).not.toContain('新增並啟動') // 還開著，不用再啟動一個
+})
+
+it('接到這台電腦的網域，設定裡有地方填資料夾和啟動指令', () => {
+  const asks = (over: Partial<Site>, state: Partial<AppState> = {}) => {
+    given([], state)
+    return open(<SiteForm site={site('iam', over)} />).text.includes('從 DevDomain 啟動')
+  }
+  expect(asks({ targets: ['localhost:5816'] })).toBe(true)
+  expect(asks({ targets: ['nas:5816'] })).toBe(false)
+  expect(asks({ targets: ['localhost:5816', 'localhost:5817'] })).toBe(false)
+  expect(asks({ targets: ['localhost:5816'], scheme: 'https' })).toBe(false)
+  expect(asks({ targets: ['localhost:5816'] }, { host: { enabled: true, online: false, state: null } })).toBe(false)
+})
+
+it('只接到後端的網域，也能啟動、看 log', () => {
+  fake.search = ''
+  given([site('api', { type: 'project', project: 'x', server: 'api' })], {}, [project()])
+  const { text } = open(<Detail item={(fake.shared as Shared).own[0]!} tab="settings" />)
+  for (const word of ['啟動', 'log', '沒有在跑']) expect(text).toContain(word)
+})
+
+it('還沒有網域的 server，可以新增成專案，看不到資料夾時說明原因', () => {
+  const page = (hidden: boolean) => {
+    given([], loose(hidden))
+    return open(<StrayPage port={5816} />)
+  }
+  expect(page(true).count('href', '/new?port=5816')).toBe(1)
+  expect([page(true).text.includes('系統管理員'), page(false).text.includes('系統管理員')]).toEqual([true, false])
 })

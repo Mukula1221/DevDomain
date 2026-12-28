@@ -1,4 +1,4 @@
-import { before, copyDomain, currentCopy, hostOf, mainServer, missing, ours, runningServer, serverDomain, serverTitle } from './projects'
+import { before, copyDomain, currentCopy, hostOf, mainServer, missing, narrow, ours, runningServer, serverDomain, serverTitle } from './projects'
 import { describeAction, isLocalTarget, localPorts, siteUrl } from './sites'
 import type { Action, AppState, Project, ProjectServer, Reach, Site } from './types'
 
@@ -20,8 +20,10 @@ export interface Item extends Status {
   /** 右邊的小字：用哪個分支，或開在哪個 port。 */
   hint: string
   site?: Site
-  /** 接到哪個專案。自己新增的網域接到專案的主要 server 時也有。 */
+  /** 接到哪個專案，只看得到這一列管的 server。 */
   project?: Project
+  /** 代表整個專案，下面就不再列一次。 */
+  whole: boolean
 }
 
 /** 開著、但是認不出專案的 server，還沒有網域。 */
@@ -29,6 +31,7 @@ export interface Stray {
   pid: number
   port: number
   command: string
+  hidden: boolean
   path: string
 }
 
@@ -76,11 +79,22 @@ function actionStatus(action: Action, reach: Record<string, Reach>, projects: Pr
   return { tone: 'bad', text: known.every((r) => r === 'unresolved') ? '找不到這台主機' : '連不到' }
 }
 
-/** 這筆網域是不是代表整個專案。接到後端這種次要 server 的不算，專案還是留在下面。 */
-function projectOf(site: Site, projects: Project[]): Project | undefined {
-  if (site.type !== 'project') return undefined
-  return projects.find((p) => p.id === site.project && mainServer(p)?.path === site.server)
+/** 這筆網域代表哪個專案。接到後端這種次要 server 的只管那一個，整個專案還是留在下面。 */
+function projectOf(site: Site, projects: Project[], sites: Site[]): { project?: Project; whole: boolean } {
+  const project = site.type === 'project' ? projects.find((p) => p.id === site.project) : undefined
+  if (!project?.servers.some((s) => s.path === site.server)) return { whole: false }
+  if (mainServer(project)?.path !== site.server) return { project: narrow(project, [site.server]), whole: false }
+  // 其他 server 也有自己的網域時，各管各的
+  const rest = project.servers.map((s) => s.path).filter((path) => path === site.server || !sites.some((s) => s.type === 'project' && s.project === project.id && s.server === path))
+  return { project: rest.length < project.servers.length ? narrow(project, rest) : project, whole: true }
 }
+
+/** 代表這個專案的那一列。 */
+export const isWhole = (item: Item, id: string) => item.whole && item.project?.id === id
+
+/** 剛開好的是哪一列管的。好幾列都管得到時，選管得最少的。 */
+export const itemStarted = (items: Item[], id: string, servers: string[]): Item | undefined =>
+  items.filter((i) => i.project?.id === id && servers.every((path) => i.project!.servers.some((s) => s.path === path))).toSorted((a, b) => a.project!.servers.length - b.project!.servers.length)[0] ?? items.find((i) => isWhole(i, id))
 
 const portOf = (site: Site) => (site.type === 'proxy' && isLocalTarget(site.targets[0] ?? '') ? site.targets[0]!.split(':')[1]! : '')
 
@@ -96,16 +110,16 @@ export function itemsOf(state: AppState): { own: Item[]; auto: Item[]; stray: St
   const known = host.state?.projects
   const projects = known ?? []
   const own = (config?.sites ?? []).map((site): Item => {
-    const project = projectOf(site, projects)
+    const { project, whole } = projectOf(site, projects, config!.sites)
     const status = config?.paused || site.paused ? paused : project ? projectStatus(project) : actionStatus(site, reach, known)
-    return { key: project?.id ?? site.id, path: `/site/${site.id}`, domain: site.domains[0] ?? '', url: siteUrl(site, app), hint: project ? hintOf(project) : portOf(site), site, project, ...status }
+    return { key: whole ? project!.id : site.id, whole, path: `/site/${site.id}`, domain: site.domains[0] ?? '', url: siteUrl(site, app), hint: project ? hintOf(project) : portOf(site), site, project, ...status }
   })
-  const moved = new Set(own.map((i) => i.project?.id))
+  const moved = new Set(own.filter((i) => i.whole).map((i) => i.project!.id))
   const auto = projects
     .filter((p) => !moved.has(p.id))
     .map((project): Item => {
       const domain = serverDomain(project, mainServer(project))
-      return { key: project.id, path: `/project/${project.id}`, domain, url: secureUrl(domain, app.httpsPort), hint: hintOf(project), project, ...(config?.paused ? paused : projectStatus(project)) }
+      return { key: project.id, whole: true, path: `/project/${project.id}`, domain, url: secureUrl(domain, app.httpsPort), hint: hintOf(project), project, ...(config?.paused ? paused : projectStatus(project)) }
     })
   const done = new Set((config?.sites ?? []).flatMap(localPorts)) // 已經有網域接過去了
   const stray = (host.state?.unknown ?? []).filter((u) => !done.has(u.port)).map((u) => ({ ...u, path: `/server/${u.port}` }))
@@ -162,9 +176,10 @@ export function linesOf(item: Item, state: AppState): Line[] {
     ...(project.off ? paused : serverStatus(project, server)),
   })
   const target = (a: Action) => {
-    const project = projects.find((p) => p.id === a.project)
+    const mine = item.project?.id === a.project && item.project.servers.some((s) => s.path === a.server)
+    const project = mine ? item.project : projects.find((p) => p.id === a.project)
     const server = project?.servers.find((s) => s.path === a.server)
-    if (a.type === 'project' && project && server) return item.project === project ? toServer(project, server) : { ...toServer(project, server), to: `${project.name} 的${serverTitle(project, server)}` }
+    if (a.type === 'project' && project && server) return item.project?.id === project.id ? toServer(project, server) : { ...toServer(project, server), to: `${project.name} 的${serverTitle(project, server)}` }
     return { to: describeAction(a), detail: '', ...actionStatus(a, reach, state.host.state?.projects) }
   }
   const { site, project } = item
@@ -198,9 +213,9 @@ const ownsHost = (site: Site, host: string) => site.domains.some((d) => d === ho
 export function itemOfHost(items: Item[], host: string): Item | undefined {
   return (
     items.find((i) => i.site?.domains.includes(host)) ??
-    items.find((i) => i.project?.servers.some((s) => serverDomain(i.project!, s) === host)) ??
+    items.toSorted((a, b) => Number(b.whole) - Number(a.whole)).find((i) => i.project?.servers.some((s) => serverDomain(i.project!, s) === host)) ??
     items.find((i) => i.site && ownsHost(i.site, host)) ??
-    items.find((i) => i.project?.folders.some((f) => i.project!.servers.some((s) => copyDomain(i.project!, f.key, s) === host)))
+    items.find((i) => i.whole && i.project!.folders.some((f) => i.project!.servers.some((s) => copyDomain(i.project!, f.key, s) === host)))
   )
 }
 

@@ -55,6 +55,35 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 		}
 		return a.change(a.registry.Save(p))
 	})
+	answer("POST "+control.Path+"inspect", func(r *http.Request) (any, error) {
+		var b struct{ Folder string }
+		if err := reply.Read(r, &b); err != nil {
+			return nil, err
+		}
+		return a.registry.Inspect(b.Folder)
+	})
+	answer("POST "+control.Path+"project", func(r *http.Request) (any, error) {
+		var n registry.Addition
+		if err := reply.Read(r, &n); err != nil {
+			return nil, err
+		}
+		added, err := a.registry.Add(n)
+		if err := a.change(err); err != nil {
+			return nil, err
+		}
+		return added, nil
+	})
+	answer("POST "+control.Path+"pick", func(*http.Request) (any, error) {
+		if !a.choosing.TryLock() {
+			return nil, reply.Because(http.StatusConflict, "選資料夾的視窗已經開著了")
+		}
+		defer a.choosing.Unlock()
+		folder, err := a.choose()
+		if err != nil {
+			return nil, refused(err)
+		}
+		return control.Picked{Folder: folder}, nil
+	})
 	handle("DELETE "+control.Path+"project/{id}", func(r *http.Request) error {
 		if err := a.forget(r.PathValue("id")); err != nil {
 			return refused(err)

@@ -27,6 +27,11 @@ const (
 	maxAnswer = 4 << 20
 )
 
+// Picked 是使用者選的資料夾，取消是空白。
+type Picked struct {
+	Folder string `json:"folder"`
+}
+
 // ErrDown 是 devdomain-host 沒有在跑。
 var ErrDown = errors.New("devdomain-host 沒有在跑。執行 devdomain up 就會開起來")
 

@@ -33,6 +33,11 @@ describe('打開的是哪一列', () => {
     expect(find('/project/x')).toBe('/site/s-my-shop')
   })
 
+  it('專案的網址打開的是整個專案，不是只接到後端的那個網域', () => {
+    const { own, auto } = itemsOf(app([site('shop-api', { type: 'project', project: 'x', server: 'api' })], [project()]))
+    expect(itemAt(parsePlace('/project/x'), [...own, ...auto], null)?.path).toBe('/project/x')
+  })
+
   it('從自己新增的放回去時，還是停在同一列', () => {
     expect(find('/site/gone', 'y')).toBe('/project/y')
     expect(find('/site/gone', 'gone')).toBeUndefined()

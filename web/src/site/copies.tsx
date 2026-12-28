@@ -24,7 +24,7 @@ function StopCopy({ project, copy }: { project: Project; copy: ProjectCopy }) {
         停止
       </Button>
       {asking && (
-        <Confirm title={`要停掉${after(copy.title)}的 server 嗎？`} confirm="停掉" busyKey={key} onClose={() => setAsking(false)} onConfirm={() => run(key, () => api.host.stop({ project: project.id, copy: copy.key }), { done: `已停掉${after(copy.title)}` })}>
+        <Confirm title={`要停掉${after(copy.title)}的 server 嗎？`} confirm="停掉" busyKey={key} onClose={() => setAsking(false)} onConfirm={() => run(key, () => api.host.stop({ project: project.id, copy: copy.key, servers: project.only }), { done: `已停掉${after(copy.title)}` })}>
           <p>裡面有不是從 DevDomain 啟動的。從 Visual Studio 開的話，偵錯也會結束。</p>
         </Confirm>
       )}

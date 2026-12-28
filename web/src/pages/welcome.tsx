@@ -26,7 +26,7 @@ export function Welcome() {
         </>
       ),
     },
-    { title: '把專案的開發 server 開起來', text: '照平常的方式開就好，Visual Studio、npm run dev 都可以。專案會自己出現在這裡。' },
+    { title: '把專案的開發 server 開起來', text: <>照平常的方式開就好，Visual Studio、npm run dev 都可以，專案會自己出現在這裡。也可以<Link to="/new">選資料夾新增專案</Link>。</> },
     { title: '按「打開」', text: '看到的就是你的專案，網址是 https。' },
   ]
   return (
@@ -49,7 +49,7 @@ export function Welcome() {
           <h2>不是在這台電腦上開的</h2>
           <p>server 在別台電腦或 container 裡時，自己填網域和位址。</p>
           <div className="row">
-            <Link to="/new" className="btn btn-plain">
+            <Link to="/new?kind=site" className="btn btn-plain">
               <Plus />
               新增網域
             </Link>

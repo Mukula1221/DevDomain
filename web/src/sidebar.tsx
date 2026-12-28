@@ -205,7 +205,7 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
           </svg>
           DevDomain
         </Link>
-        <Link to="/new" className="icon-btn" title="新增網域" aria-label="新增網域" aria-current={page === 'new' ? 'page' : undefined}>
+        <Link to="/new" className="icon-btn" title="新增專案或網域" aria-label="新增專案或網域" aria-current={page === 'new' ? 'page' : undefined}>
           <Plus />
         </Link>
       </div>
