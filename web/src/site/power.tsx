@@ -1,12 +1,13 @@
-import { ChevronDown, Play, Square } from 'lucide-react'
+import { ChevronDown, Pause, Play, Square } from 'lucide-react'
+import { useState } from 'react'
 import { useRest } from '../hooks'
 import { api } from '../lib/api'
 import { type Item, powerOf } from '../lib/items'
-import { after, currentCopy, missing, ours, serverTitle, startable } from '../lib/projects'
-import type { Project } from '../lib/types'
+import { after, before, currentCopy, missing, ours, serverTitle, startable } from '../lib/projects'
+import type { Project, ProjectCopy } from '../lib/types'
 import { linkOf, useApp } from '../state'
 import { Button, Switch } from '../ui/controls'
-import { Menu, type MenuItem } from '../ui/overlay'
+import { Confirm, Menu, type MenuItem } from '../ui/overlay'
 
 interface StartOptions {
   /** 只啟動這幾個，沒寫就是還沒開的全部。 */
@@ -52,15 +53,41 @@ export function usePower(project: Project) {
   }
 }
 
-/** 停掉每一個從 DevDomain 啟動的 server。沒有在跑的是 null。 */
-export function useStopAll(): { label: string; busy: boolean; stop: () => void } | null {
+/** 停掉每一個從 DevDomain 啟動的 server。none 是現在沒有可以停的。 */
+export function useStopAll() {
   const { state, run, isBusy } = useApp()
-  if (!state?.host.state?.projects.some((p) => p.copies.some((c) => c.servers.some((s) => s.ours)))) return null
-  return { label: '停掉全部 server', busy: isBusy('stop-all'), stop: () => void run('stop-all', () => api.host.stop({ all: true }), { done: '已停掉從這裡啟動的 server' }) }
+  return {
+    label: '停掉全部 server',
+    none: !state?.host.state?.projects.some((p) => p.copies.some((c) => c.servers.some((s) => s.ours))),
+    busy: isBusy('stop-all'),
+    stop: () => void run('stop-all', () => api.host.stop({ all: true }), { done: '已停掉從這裡啟動的 server' }),
+  }
 }
 
-/** 標題和總覽裡的「啟動」「停止」。只缺其中一個 server 時，寫清楚會開哪一個。name 是同一頁有好幾個時，唸給看不到畫面的人聽的。 */
-export function Power({ project, className, name }: { project: Project; className?: string; name?: string }) {
+/** 暫停或恢復全部網域。server 照跑，只是網域打不開。 */
+export function usePauseAll() {
+  const { state, offline, run, isBusy } = useApp()
+  const paused = state?.config?.paused ?? false
+  return {
+    paused,
+    label: paused ? '恢復全部網域' : '暫停全部網域',
+    busy: isBusy('service'),
+    disabled: offline || !state?.config || state.service.state !== 'running',
+    flip: () => void run('service', () => api.service(paused ? 'start' : 'pause'), { done: paused ? '已恢復全部網域' : '已暫停全部網域' }),
+  }
+}
+
+interface PowerProps {
+  project: Project
+  className?: string
+  /** 同一頁有好幾個時，唸給看不到畫面的人聽的。 */
+  name?: string
+  /** 只要「啟動」，旁邊另外有停止的。 */
+  startOnly?: boolean
+}
+
+/** 標題和總覽裡的「啟動」「停止」。只缺其中一個 server 時，寫清楚會開哪一個。 */
+export function Power({ project, className, name, startOnly }: PowerProps) {
   const { start, stop, blocked, busy } = usePower(project)
   const need = missing(project)
   const some = (currentCopy(project)?.servers.length ?? 0) > 0
@@ -74,8 +101,8 @@ export function Power({ project, className, name }: { project: Project; classNam
           啟動{after(what)}
         </Button>
       )}
-      {ours(project).length > 0 && (
-        <Button className={className} aria-label={name && `停止${after(name)}`} disabled={blocked || stopping} onClick={() => stop()}>
+      {!startOnly && ours(project).length > 0 && (
+        <Button className={className} disabled={blocked || stopping} onClick={() => stop()}>
           <Square />
           停止
         </Button>
@@ -84,18 +111,70 @@ export function Power({ project, className, name }: { project: Project; classNam
   )
 }
 
+interface StopCopyProps {
+  project: Project
+  copy: ProjectCopy
+  /** 要停的是誰，沒寫就是這一份的名稱。 */
+  name?: string
+}
+
+/** 停掉某一份。不是從這裡開的要先問，從 Visual Studio 開的話，偵錯也會結束。 */
+export function StopCopy({ project, copy, name = copy.title }: StopCopyProps) {
+  const { run } = useApp()
+  const { stop, blocked } = usePower(project)
+  const [asking, setAsking] = useState(false)
+  const others = copy.servers.filter((s) => !s.ours)
+  const key = `project:${project.id}`
+  return (
+    <>
+      <Button className="btn-small" aria-label={`停止${after(name)}`} disabled={blocked || copy.servers.every((s) => s.state === 'stopping')} onClick={() => (others.length > 0 ? setAsking(true) : stop(copy.key))}>
+        <Square />
+        停止
+      </Button>
+      {asking && (
+        <Confirm title={`要停掉${before(after(name))}的 server 嗎？`} confirm="停掉" busyKey={key} onClose={() => setAsking(false)} onConfirm={() => run(key, () => api.host.stop({ project: project.id, copy: copy.key, servers: project.only }), { done: `已停掉${after(name)}` })}>
+          <p>{others.length < copy.servers.length ? '裡面有不是' : '不是'}從 DevDomain 啟動的。從 Visual Studio 開的話，偵錯也會結束。</p>
+        </Confirm>
+      )}
+    </>
+  )
+}
+
+/** 正在暫停或恢復這個網域時，用這個名稱認。 */
+export const switchKey = ({ site, project }: Item) => (site ? `site:${site.id}` : `project:${project!.id}`)
+
 /** 暫停或恢復一個網域。 */
-export function OnOff({ item }: { item: Item }) {
-  const { state, run, isBusy } = useApp()
-  const { site, project } = item
-  const key = site ? `site:${site.id}` : `project:${project!.id}`
-  const all = state?.config?.paused ?? false // 這時候每個網域都不通，要從最上面的「全部啟動」恢復
-  const on = !all && !site?.paused && !project?.off
-  const flip = async (next: boolean) => {
-    if (site) await api.siteAction(site.id, next ? 'start' : 'pause')
-    if (project && project.off === next && (next || !project.only)) await api.host.save({ ...project, off: !next })
+export function useSwitch() {
+  const { run } = useApp()
+  return (item: Item, on: boolean) => {
+    const { site, project, domain } = item
+    const flip = async () => {
+      if (site) await api.siteAction(site.id, on ? 'start' : 'pause')
+      if (project && project.off === on && (on || !project.only)) await api.host.save({ ...project, off: !on })
+    }
+    return run(switchKey(item), flip, { done: `${on ? '已恢復' : '已暫停'} ${domain}` })
   }
-  return <Switch checked={on} label={`${item.domain} 的開關`} title={all ? '全部網域都暫停中' : on ? '暫停這個網域' : '啟動這個網域'} busy={isBusy(key)} disabled={all} onChange={(next) => run(key, () => flip(next), { done: `${next ? '已啟動' : '已暫停'} ${item.domain}` })} />
+}
+
+export function OnOff({ item }: { item: Item }) {
+  const { state, isBusy } = useApp()
+  const flip = useSwitch()
+  const all = state?.config?.paused ?? false // 這時候每個網域都不通，要從最上面的「恢復全部網域」恢復
+  const on = !all && !item.site?.paused && !item.project?.off
+  return <Switch checked={on} label={`${item.domain} 的開關`} title={all ? '全部網域都暫停中' : on ? '暫停這個網域' : '恢復這個網域'} busy={isBusy(switchKey(item))} disabled={all} onChange={(next) => flip(item, next)} />
+}
+
+/** 沒有 server 可以停的，只能暫停網域。 */
+export function PauseButton({ item, name }: { item: Item; name: string }) {
+  const { isBusy } = useApp()
+  const flip = useSwitch()
+  const busy = isBusy(switchKey(item))
+  return (
+    <Button className="btn-small" aria-label={`暫停${after(name)}`} busy={busy} onClick={() => flip(item, false)}>
+      {!busy && <Pause />}
+      暫停
+    </Button>
+  )
 }
 
 /** 某一份的「啟動」，旁邊可以選只開其中一個，或開好之後不要切換。 */

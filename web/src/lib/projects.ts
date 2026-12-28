@@ -51,8 +51,9 @@ export function portsText(project: Project, copy: Pick<ProjectCopy, 'servers'> |
     .join('、')
 }
 
-/** 按「啟動」會開起來的 server。 */
-export const missing = (project: Project): ProjectServer[] => project.servers.filter((s) => project.missing.includes(s.path))
+/** 按「啟動」會開起來的 server。暫停中的專案，背景程式不會列出缺哪些，自己算。 */
+export const missing = (project: Project): ProjectServer[] =>
+  project.servers.filter((s) => project.missing.includes(s.path) || (project.off && !s.skip && !s.away && !runningServer(project, s.path)))
 
 /** 目前使用的那一份，有哪些是從 DevDomain 啟動的。 */
 export const ours = (project: Project): RunningServer[] => (currentCopy(project)?.servers ?? []).filter((s) => s.ours)

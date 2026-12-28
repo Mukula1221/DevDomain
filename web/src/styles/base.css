@@ -632,10 +632,7 @@ main > .skeleton {
 :root[data-moving='list'] .lists li {
   view-transition-name: var(--row);
 }
-:root[data-moving='zone'] :is(.run, .idle li) {
-  view-transition-name: var(--row);
-}
-:root:is([data-moving='list'], [data-moving='zone'])::view-transition-group(*) {
+:root[data-moving='list']::view-transition-group(*) {
   animation-duration: 0.26s;
 }
 

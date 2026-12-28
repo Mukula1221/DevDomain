@@ -4,7 +4,7 @@ import { api } from './lib/api'
 import { type Item, matches, powerOf, shortName, type Stray } from './lib/items'
 import type { AppState } from './lib/types'
 import { Link, navigate } from './router'
-import { usePower, useStopAll } from './site/power'
+import { usePauseAll, usePower, useStopAll } from './site/power'
 import { useApp } from './state'
 import { Appearance } from './ui/appearance'
 import { IconButton } from './ui/controls'
@@ -115,9 +115,9 @@ function StatusMenu() {
   const { state, own, auto, offline, run, isBusy } = useApp()
   const active = [...own, ...auto].filter((i) => i.tone === 'on' || i.tone === 'moving').length
   const { tone, text } = headline(state, offline, active)
-  const paused = state?.config?.paused ?? false
   const usable = !offline && state?.config != null && state.service.state === 'running'
   const stopAll = useStopAll()
+  const pauseAll = usePauseAll()
   return (
     <Menu
       label={`${text}，打開選單`}
@@ -126,10 +126,10 @@ function StatusMenu() {
       align="start"
       items={[
         [
-          { label: paused ? '全部啟動' : '全部暫停', icon: paused ? <Play /> : <Pause />, disabled: !usable || isBusy('service'), run: () => void run('service', () => api.service(paused ? 'start' : 'pause'), { done: paused ? '已啟動全部網域' : '已暫停全部網域' }) },
+          { label: pauseAll.label, icon: pauseAll.paused ? <Play /> : <Pause />, disabled: pauseAll.disabled || pauseAll.busy, run: pauseAll.flip },
           { label: '重新啟動 Caddy', icon: <RotateCw />, disabled: !usable || isBusy('restart'), run: () => void run('restart', () => api.service('restart'), { done: '已重新啟動' }) },
         ],
-        stopAll ? [{ label: stopAll.label, icon: <PowerIcon />, disabled: stopAll.busy, run: stopAll.stop }] : [],
+        !stopAll.none ? [{ label: stopAll.label, icon: <PowerIcon />, disabled: stopAll.busy, run: stopAll.stop }] : [],
         [{ label: '檢查環境', icon: <Stethoscope />, run: () => navigate('/help') }],
       ]}
     >

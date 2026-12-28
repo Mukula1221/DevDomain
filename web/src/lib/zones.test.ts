@@ -40,7 +40,7 @@ describe('總覽的三區', () => {
 
 describe('從總覽啟動', () => {
   const items = (state: AppState) => Object.values(itemsOf(state)).flat().filter((i) => 'key' in i)
-  const plan = (state: AppState) => launches(items(state).filter(canStart), state.host.state!.projects).map((l) => [l.project, l.copy, l.servers?.join() ?? '全部'].join(' '))
+  const plan = (state: AppState) => launches(items(state).filter((i) => canStart(i)), state.host.state!.projects).map((l) => [l.project, l.copy, l.servers?.join() ?? '全部'].join(' '))
   const idle = (id: string, over = {}) => project({ id, name: id, missing: ['web', 'api'], ...over })
 
   it('不知道怎麼啟動的，要先填指令', () => {
@@ -50,9 +50,18 @@ describe('從總覽啟動', () => {
     expect(needsCommand(items(app([], [idle('off', { off: true, guesses: blank })]))[0]!)).toBe(false)
   })
 
-  it('缺 server 的才能啟動', () => {
-    const state = app([site('a'), own('paused', { paused: true })], [idle('x'), idle('y'), idle('up', { missing: [] }), idle('gone', { gone: true }), idle('off', { off: true })])
-    expect(items(state).filter(canStart).map((i) => i.key)).toEqual(['y'])
+  it('缺 server 的，和暫停中的，都能啟動', () => {
+    const state = app([site('a'), own('paused', { paused: true }), site('hello', { type: 'respond', paused: true })], [idle('x'), idle('y'), idle('up', { missing: [] }), idle('gone', { gone: true }), idle('off', { off: true })])
+    expect(items(state).filter((i) => canStart(i)).map((i) => i.key)).toEqual(['x', 's-hello', 'y', 'off'])
+    const all = { ...state, config: { ...state.config!, paused: true } }
+    expect(items(all).filter((i) => canStart(i, true)).map((i) => i.key)).toEqual([]) // 全部暫停時，要先恢復全部
+  })
+
+  it('暫停中的專案，恢復之後還沒開的 server 也要啟動', () => {
+    const off = { off: true, missing: [] } // 暫停中的，背景程式不會列出缺哪些
+    expect(plan(app([], [idle('a', off), idle('b', { ...off, copies: [copy('main', { web: [3000], api: [5000] })] })]))).toEqual(['a main 全部'])
+    expect(plan(app([], [idle('a', { with: ['b'] }), idle('b', off)]))).toEqual(['a main 全部']) // b 先恢復，a 就會順便開起來
+    expect(plan(app([site('hello', { type: 'respond', paused: true })]))).toEqual([]) // 只要恢復
   })
 
   it('每個專案各啟動一次，用的是目前使用的那一份', () => {

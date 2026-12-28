@@ -255,9 +255,19 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.run-actions {
+.run-actions,
+.idle-actions {
   display: flex;
+  align-items: center;
   gap: 6px;
+}
+/* 每一列共同的按鈕靠右對齊，多出來的在最左邊 */
+.run-actions {
+  justify-content: flex-end;
+}
+.run-actions .icon-btn {
+  width: 30px;
+  height: 30px;
 }
 .zone-head {
   display: flex;
@@ -268,7 +278,7 @@
 }
 .idle {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
   gap: 8px;
 }
 .idle li {
@@ -294,8 +304,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.idle .switch {
-  margin-right: 6px;
+.idle-actions {
+  gap: 0;
 }
 /* 跟勾選框一樣寬，名稱才對得齊 */
 .idle .dot {
@@ -822,17 +832,17 @@ section.card {
     flex-basis: 100%;
   }
   .runs {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
   }
   .run :is(.end, .wire) {
     display: none;
   }
   .run-to {
-    grid-row: 2;
     margin-left: 0;
   }
   .run-actions {
-    grid-area: 1 / 2 / 3;
+    justify-content: flex-start;
+    margin-top: 8px;
   }
   .history li {
     grid-template-columns: minmax(0, 1fr) auto;

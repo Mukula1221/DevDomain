@@ -488,7 +488,7 @@ func TestPausingEverything(t *testing.T) {
 	c.Sites = []config.Site{proxySite("shop", "5173")}
 	s := startCaddy(t, c, nil)
 	r := s.get(t, s.https("shop.localhost", "/"), "Accept", "text/html")
-	if r.status != 503 || !strings.Contains(r.body, "所有網域都暫停了") || !strings.Contains(r.body, "「全部啟動」") {
+	if r.status != 503 || !strings.Contains(r.body, "所有網域都暫停了") || !strings.Contains(r.body, "「恢復全部網域」") {
 		t.Errorf("得到 %d %s", r.status, r.body)
 	}
 	if r := s.get(t, s.https(config.ReservedDomain, TrustPath)); r.status != 204 {

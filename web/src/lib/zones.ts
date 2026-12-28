@@ -41,8 +41,9 @@ const ready = (project: Project): string[] => missing(project).filter((s) => s.c
 /** 有 server 還沒開，而且沒有暫停、資料夾也還在。 */
 const waiting = ({ tone, project }: Item): Project | undefined => (tone !== 'paused' && project && !project.gone && missing(project).length > 0 ? project : undefined)
 
-/** 按「啟動」會有東西開起來的。 */
-export function canStart(item: Item): boolean {
+/** 按播放鍵會跑起來的：還沒開的 server，或暫停中的網域。全部暫停時要先恢復全部，只恢復一個沒有用。 */
+export function canStart(item: Item, allPaused = false): boolean {
+  if (item.tone === 'paused') return !allPaused
   const project = waiting(item)
   return project !== undefined && ready(project).length > 0
 }
@@ -67,14 +68,15 @@ export interface Launch {
   servers?: string[]
 }
 
-/** 勾了好幾個時，要分別啟動哪些。已經會順便開起來的不能再啟動一次，不然會說已經在跑了。 */
+/** 勾了好幾個時，要分別啟動哪些 server。已經會順便開起來的不能再啟動一次，不然會說已經在跑了。 */
 export function launches(items: Item[], projects: Project[]): Launch[] {
   const along = new Map<string, string[]>()
   return items.flatMap(({ project }) => {
-    const { id, now, only } = project!
-    const left = ready(project!).filter((path) => !along.get(id)?.includes(path))
+    if (!project || project.gone) return []
+    const { id, now, only } = project
+    const left = ready(project).filter((path) => !along.get(id)?.includes(path))
     if (left.length === 0) return []
-    if (!only) for (const other of together(id, projects)) along.set(other.id, other.missing)
+    if (!only) for (const other of together(id, projects)) along.set(other.id, missing(other).map((s) => s.path))
     return [{ project: id, copy: now, servers: only && left }]
   })
 }

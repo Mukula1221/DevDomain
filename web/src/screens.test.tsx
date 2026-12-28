@@ -119,7 +119,7 @@ it('全部暫停時，看得出來，也有地方恢復', () => {
     given([site('shop')], { config: { ...app([site('shop')]).config!, paused } })
     const { find } = open(<Detail item={(fake.shared as Shared).own[0]!} tab="settings" />)
     const { 'aria-checked': on, disabled } = find('role', 'switch')
-    return { resume: open(<Banners cert={false} />).text.includes('全部啟動'), on, disabled: Boolean(disabled) }
+    return { resume: open(<Banners cert={false} />).text.includes('恢復全部網域'), on, disabled: Boolean(disabled) }
   }
   expect(look(true)).toEqual({ resume: true, on: false, disabled: true })
   expect(look(false)).toEqual({ resume: false, on: true, disabled: false })
@@ -142,11 +142,22 @@ const idle = (id: string, over = {}) => project({ id, name: id, missing: ['web']
 it('總覽的三區各有該有的按鈕', () => {
   const failed = { job: 'j', copy: 'main', title: '主資料夾', path: 'web', ran: false, code: 1, lines: ['A.cs: warning CS1', 'CSC : error CS2'], log: true }
   fake.view = {}
-  given([site('iam'), site('hello', { paused: true })], {}, [idle('bad', { failures: [failed] }), idle('up', { missing: [], copies: [started(copy('main', {}), 'web')] }), idle('off')])
+  given([site('iam'), site('hello', { paused: true }), site('ok', { type: 'respond' })], {}, [idle('bad', { failures: [failed] }), idle('up', { missing: [], copies: [started(copy('main', {}), 'web')] }), idle('off')])
   const { text, count } = open(<OverviewPage />)
-  for (const word of ['停掉全部 server', '要處理的', '沒有啟動成功', 'error CS2', '在跑的', '沒開的', '設定啟動方式', '暫停中']) expect(text).toContain(word)
+  for (const word of ['停掉全部 server', '暫停全部網域', '要處理的', '沒有啟動成功', 'error CS2', '在跑的', '沒開的', '設定啟動方式', '暫停中']) expect(text).toContain(word)
   expect(text).not.toContain('warning CS1')
-  expect([count('aria-label', '停止 up'), count('aria-label', '啟動 off'), count('type', 'checkbox'), count('role', 'switch')]).toEqual([1, 1, 1, 1])
+  const labels = ['停止 up', '設定 up', 'up 的更多操作', '暫停 ok', '設定 ok', '啟動 off', '啟動 hello', 'iam 的更多操作']
+  expect(labels.filter((name) => count('aria-label', name) !== 1)).toEqual([])
+  expect([count('type', 'checkbox'), count('role', 'switch')]).toEqual([2, 0]) // 能啟動的都是播放鍵，不用開關
+})
+
+it('全部暫停時，總覽只能先恢復全部，不能一個一個啟動', () => {
+  fake.view = {}
+  const sites = [site('shop'), site('hello', { type: 'respond' })]
+  given(sites, { config: { ...app(sites).config!, paused: true } }, [idle('a')])
+  const { text, count } = open(<OverviewPage />)
+  expect(text).toContain('恢復全部網域')
+  expect([count('type', 'checkbox'), count('aria-label', '啟動 a')]).toEqual([0, 0])
 })
 
 it('不知道怎麼啟動的沒有勾選框，直接帶去填啟動指令', () => {
@@ -173,6 +184,20 @@ it('勾選的會記住，按一次就全部啟動', async () => {
   expect(page.text).toContain('啟動勾選的 2 個')
   await page.find('className', 'btn btn-fill btn-small').onClick()
   expect(sent).toEqual(['a', 'c'])
+})
+
+it('暫停中的也能按播放鍵：先恢復網域，再啟動還沒開的 server', async () => {
+  fake.view = {}
+  const hello = site('hello', { type: 'respond', paused: true })
+  given([hello, site('mine', { type: 'project', project: 'x', server: 'web', paused: true })], {}, [project({ id: 'x', off: true })])
+  const sent: string[] = []
+  ;(fake.shared as Shared).run = async (_, work) => (await work(), true)
+  vi.stubGlobal('fetch', async (url: string, { method }: { method: string }) => (sent.push(`${method} ${url.replace('/api/', '')}`), new Response('{"started":[],"skipped":[]}')))
+  const { find } = open(<OverviewPage />)
+  await find('aria-label', '啟動 hello').onClick()
+  expect(sent.splice(0)).toEqual(['POST sites/s-hello/start'])
+  await find('aria-label', '啟動 mine').onClick()
+  expect(sent).toEqual(['POST sites/s-mine/start', 'PUT host/project', 'POST host/start'])
 })
 
 it('從「填啟動指令」過來時，看得到要填的那一格，存成自己新增的也一樣', () => {

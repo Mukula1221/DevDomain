@@ -1,20 +1,20 @@
-import { ExternalLink, Play, Square } from 'lucide-react'
-import { type CSSProperties, useMemo } from 'react'
-import { useGlide, useTrips } from '../hooks'
+import { ExternalLink, Pause, Play, Square } from 'lucide-react'
+import { useMemo } from 'react'
+import { useTrips } from '../hooks'
 import { type Item, itemOfHost, launchPort, shortName } from '../lib/items'
+import { tabPath } from '../lib/places'
 import { after, before, currentCopy, mainServer, portsText, runningServer } from '../lib/projects'
 import { describeAction } from '../lib/sites'
+import type { Project } from '../lib/types'
 import { canStart, launches, needsCommand, type Trouble, zonesOf } from '../lib/zones'
 import { useRemembered } from '../preferences'
 import { Link } from '../router'
-import { OnOff, Power, usePower, useStart, useStopAll } from '../site/power'
+import { ItemMenu } from '../site/item-menu'
+import { PauseButton, Power, StopCopy, switchKey, usePauseAll, useStart, useStopAll, useSwitch } from '../site/power'
 import { Alarm, FailureNote, FreePort } from '../site/status'
 import { useApp } from '../state'
 import { Button, IconButton, OpenButton } from '../ui/controls'
 import { Dot, Head } from '../ui/page'
-
-/** 換到另一區時，每一列靠這個名稱對到原本在哪裡。 */
-const rowName = (item: Item) => ({ '--row': `zone-${item.key}` }) as CSSProperties
 
 function TroubleNote({ item, failure, conflict }: Trouble) {
   const { project, site } = item
@@ -48,7 +48,7 @@ function RunningRow({ item, trips }: { item: Item; trips: number }) {
   const ports = project ? portsText(project, { servers }) : ''
   const more = copy ? copy.branch || copy.title : site?.name
   return (
-    <li className="run" data-tone={item.tone} style={rowName(item)}>
+    <li className="run" data-tone={item.tone}>
       <Link to={item.path} className="run-name">
         {name}
       </Link>
@@ -62,41 +62,57 @@ function RunningRow({ item, trips }: { item: Item; trips: number }) {
         {line ? <code title={line}>{line}</code> : more && <small title={more}>{more}</small>}
       </div>
       <div className="run-actions">
+        {project && <Power project={project} className="btn-small" name={name} startOnly />}
         <OpenButton className="btn-small" url={item.url} tone={item.tone === 'on' ? 'fill' : 'plain'} label={`打開${after(name)}`}>
           <ExternalLink />
           打開
         </OpenButton>
-        {project && <Power project={project} className="btn-small" name={name} />}
+        {copy ? <StopCopy project={project} copy={copy} name={name} /> : <PauseButton item={item} name={name} />}
+        <Link className="btn btn-plain btn-small" to={tabPath(item, 'settings')} aria-label={`設定${after(name)}`}>
+          設定
+        </Link>
+        <ItemMenu item={item} name={name} />
       </div>
     </li>
   )
 }
 
-/** 只啟動這一個。平常的 port 旁邊放「啟動」，用分支時寫是哪個分支。 */
-function StartOne({ item }: { item: Item }) {
-  const project = item.project!
-  const { start, blocked, busy } = usePower(project)
-  return (
-    <>
-      <small>{project.now === 'main' ? mainServer(project)?.port || '' : (project.folders.find((f) => f.key === project.now)?.title ?? project.now)}</small>
-      <IconButton label={`啟動${after(shortName(item.domain))}`} disabled={blocked} onClick={() => start()}>
-        {busy ? <span className="spin" aria-hidden="true" /> : <Play />}
-      </IconButton>
-    </>
-  )
+/** 讓這幾個都跑起來：暫停中的先恢復網域，再啟動還沒開的 server。 */
+function useLaunch() {
+  const { state } = useApp()
+  const start = useStart()
+  const flip = useSwitch()
+  return async (items: Item[]) => {
+    const awake: Item[] = []
+    for (const item of items) if (item.tone !== 'paused' || (await flip(item, true))) awake.push(item)
+    // 一個一個送，前一個順便開起來的，後面才不會重複
+    for (const { project, copy, servers } of launches(awake, state!.host.state?.projects ?? [])) await start(project, copy, { servers })
+  }
 }
 
-function IdleRow({ item, picked, onPick }: { item: Item; picked: boolean; onPick: (on: boolean) => void }) {
-  const { state } = useApp()
+/** 還沒開的專案旁邊寫平常的 port，用分支時寫是哪個分支。 */
+const usualOf = (project: Project) => (project.now === 'main' ? `${mainServer(project)?.port || ''}` : (project.folders.find((f) => f.key === project.now)?.title ?? project.now))
+
+interface IdleRowProps {
+  item: Item
+  /** 按播放鍵會跑起來。 */
+  able: boolean
+  picked: boolean
+  onPick: (on: boolean) => void
+}
+
+function IdleRow({ item, able, picked, onPick }: IdleRowProps) {
+  const { state, isBusy } = useApp()
+  const launch = useLaunch()
   const { project, site } = item
   const name = shortName(item.domain)
-  const able = canStart(item)
   const paused = item.tone === 'paused'
+  const busy = isBusy(switchKey(item)) || isBusy(`project:${project?.id}`)
   const port = site && !project && !paused ? launchPort(site, state!.host) : 0
   // 還不能從這裡啟動的，要先到「設定」填好
   const setup = port > 0 ? (['/settings', '設定啟動方式'] as const) : needsCommand(item) ? (['/settings?edit=command', '填啟動指令'] as const) : null
   return (
-    <li style={rowName(item)}>
+    <li>
       {able ? (
         <label className="tick">
           <input type="checkbox" checked={picked} aria-label={`勾選${after(name)}`} onChange={(e) => onPick(e.target.checked)} />
@@ -107,14 +123,20 @@ function IdleRow({ item, picked, onPick }: { item: Item; picked: boolean; onPick
       <Link to={item.path} className="idle-name">
         {name}
       </Link>
-      {able && <StartOne item={item} />}
-      {!able && <small>{port || item.text}</small>}
-      {paused && <OnOff item={item} />}
+      <small>{able && !paused ? usualOf(project!) : port || item.text}</small>
       {setup && (
         <Link className="btn btn-quiet btn-small" to={item.path + setup[0]}>
           {setup[1]}
         </Link>
       )}
+      <div className="idle-actions">
+        {able && (
+          <IconButton label={`啟動${after(name)}`} disabled={busy} onClick={() => launch([item])}>
+            {busy ? <span className="spin" aria-hidden="true" /> : <Play />}
+          </IconButton>
+        )}
+        <ItemMenu item={item} name={name} settings />
+      </div>
     </li>
   )
 }
@@ -122,24 +144,21 @@ function IdleRow({ item, picked, onPick }: { item: Item; picked: boolean; onPick
 /** 沒開的。勾過的會記住，每天要開的通常是同一組。 */
 function Idle({ items }: { items: Item[] }) {
   const { state, own, auto, run, isBusy } = useApp()
-  const start = useStart()
+  const launch = useLaunch()
   const [saved, save] = useRemembered('start', '')
   const picked = saved.split(',')
-  const able = items.filter(canStart)
+  const allPaused = state!.config?.paused ?? false
+  const able = items.filter((i) => canStart(i, allPaused))
   const chosen = able.filter((i) => picked.includes(i.key))
   const busy = isBusy('start-picked')
   // 已經不在清單上的順便拿掉，記的東西才不會越來越多
   const pick = (key: string, on: boolean) => save([...own, ...auto].map((i) => i.key).filter((k) => (k === key ? on : picked.includes(k))).join())
-  // 一個一個送，前一個順便開起來的，後面才不會重複
-  const launch = async () => {
-    for (const { project, copy, servers } of launches(chosen, state!.host.state!.projects)) await start(project, copy, { servers })
-  }
   return (
     <section>
       <header className="zone-head">
         <h2>沒開的</h2>
         {able.length > 0 && (
-          <Button className="btn-small" tone={chosen.length > 0 ? 'fill' : 'plain'} busy={busy} disabled={chosen.length === 0} onClick={() => run('start-picked', launch)}>
+          <Button className="btn-small" tone={chosen.length > 0 ? 'fill' : 'plain'} busy={busy} disabled={chosen.length === 0} onClick={() => run('start-picked', () => launch(chosen))}>
             {!busy && <Play />}
             啟動勾選的{chosen.length > 0 && ` ${chosen.length} 個`}
           </Button>
@@ -147,7 +166,7 @@ function Idle({ items }: { items: Item[] }) {
       </header>
       <ul className="idle">
         {items.map((item) => (
-          <IdleRow key={item.key} item={item} picked={picked.includes(item.key)} onPick={(on) => pick(item.key, on)} />
+          <IdleRow key={item.key} item={item} able={able.includes(item)} picked={picked.includes(item.key)} onPick={(on) => pick(item.key, on)} />
         ))}
       </ul>
     </section>
@@ -158,21 +177,22 @@ function Idle({ items }: { items: Item[] }) {
 export function OverviewPage() {
   const { own, auto } = useApp()
   const stopAll = useStopAll()
+  const pauseAll = usePauseAll()
   const items = useMemo(() => [...own, ...auto], [own, auto])
-  const zones = useMemo(() => zonesOf(items), [items])
-  const sign = [zones.troubles, zones.running, zones.idle].map((zone) => zone.map((x) => x.key).join()).join(';')
-  const { troubles, running, idle } = useGlide(zones, sign)
+  const { troubles, running, idle } = useMemo(() => zonesOf(items), [items])
   const trips = useTrips((r) => itemOfHost(items, r.host)?.key)
   return (
     <>
       <title>總覽 - DevDomain</title>
       <Head title="總覽">
-        {stopAll && (
-          <Button busy={stopAll.busy} onClick={stopAll.stop}>
-            {!stopAll.busy && <Square />}
-            {stopAll.label}
-          </Button>
-        )}
+        <Button busy={pauseAll.busy} disabled={pauseAll.disabled} onClick={pauseAll.flip}>
+          {!pauseAll.busy && (pauseAll.paused ? <Play /> : <Pause />)}
+          {pauseAll.label}
+        </Button>
+        <Button busy={stopAll.busy} disabled={stopAll.none} onClick={stopAll.stop}>
+          {!stopAll.busy && <Square />}
+          {stopAll.label}
+        </Button>
       </Head>
       <div className="body">
         {troubles.length > 0 && (

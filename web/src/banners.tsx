@@ -4,6 +4,7 @@ import { api } from './lib/api'
 import { currentOS } from './lib/browser'
 import { commandOf } from './lib/checks'
 import { Link } from './router'
+import { usePauseAll } from './site/power'
 import { useApp } from './state'
 import { Button, IconButton } from './ui/controls'
 
@@ -23,6 +24,7 @@ function Banner({ tone, children, onClose }: { tone: 'info' | 'bad' | 'ok'; chil
 /** 整個服務的狀況，每一頁最上面都看得到。cert 是要不要提醒憑證，正在處理的那一頁就不用。 */
 export function Banners({ cert }: { cert: boolean }) {
   const { state, offline, trusted, run, isBusy } = useApp()
+  const pauseAll = usePauseAll()
   const up = <code>{commandOf(currentOS(), 'up')}</code>
   if (offline) return <Banner tone="bad">連不到 DevDomain，container 可能停了。在 DevDomain 的資料夾執行 {up} 就會恢復。</Banner>
   if (!state) return null
@@ -42,8 +44,8 @@ export function Banners({ cert }: { cert: boolean }) {
       {config?.paused && (
         <Banner tone="info">
           <span>全部網域都暫停中。</span>
-          <Button tone="fill" className="btn-small" busy={isBusy('service')} disabled={service.state !== 'running'} onClick={() => run('service', () => api.service('start'), { done: '已啟動全部網域' })}>
-            全部啟動
+          <Button tone="fill" className="btn-small" busy={pauseAll.busy} disabled={pauseAll.disabled} onClick={pauseAll.flip}>
+            {pauseAll.label}
           </Button>
         </Banner>
       )}

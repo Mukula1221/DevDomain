@@ -56,7 +56,7 @@
       <div class="route" aria-hidden="true"><i></i><b>{{$host}}</b><span></span><i></i>{{if $target}}<b>{{$target}}</b>{{end}}</div>
       {{if eq $page "paused"}}
       <h1>{{$host}} 暫停中</h1>
-      <p>{{if $all}}所有網域都暫停了。{{else}}這個網域暫停了。{{end}}{{if $cmd}}執行 <code>{{$run}} start{{if not $all}} {{$host}}{{end}}</code>{{else if $all}}在 DevDomain 按「全部啟動」{{else}}在 DevDomain 打開這個網域的開關{{end}}之後，這一頁會自己打開。</p>
+      <p>{{if $all}}所有網域都暫停了。{{else}}這個網域暫停了。{{end}}{{if $cmd}}執行 <code>{{$run}} start{{if not $all}} {{$host}}{{end}}</code>{{else if $all}}在 DevDomain 按「恢復全部網域」{{else}}在 DevDomain 打開這個網域的開關{{end}}之後，這一頁會自己打開。</p>
       {{else if eq $page "unreachable"}}
       <h1>{{$target}} 沒有回應</h1>
       <p id="closed">網域是通的，但是開發 server 還沒開。開好之後，這一頁會自己打開。</p>

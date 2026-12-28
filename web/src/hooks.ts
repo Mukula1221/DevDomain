@@ -3,7 +3,7 @@ import { copyText } from './lib/browser'
 import { type Live, requests, type Row } from './lib/live'
 import { errorsFrom, type FieldErrors, messageOf } from './lib/problems'
 import type { LogEntry } from './lib/types'
-import { animate, useSearch, useUnsaved } from './router'
+import { useSearch, useUnsaved } from './router'
 import { useApp } from './state'
 
 const nothing = () => () => {}
@@ -29,17 +29,6 @@ export function useTrips(keyOf: (entry: LogEntry) => string | null | undefined):
     if (keys.length > 0) setTrips((old) => keys.reduce((all, k) => ({ ...all, [k]: (all[k] ?? 0) + 1 }), old))
   }, [rows])
   return trips
-}
-
-/** 排法變了先留著原本的，等動畫開始才換過去。sign 一樣代表排法沒變，直接用新的內容。 */
-export function useGlide<T>(fresh: T, sign: string): T {
-  const [shown, setShown] = useState(sign)
-  const last = useRef(fresh)
-  if (shown === sign) last.current = fresh
-  useEffect(() => {
-    if (shown !== sign) animate(() => setShown(sign), 'zone')
-  }, [shown, sign])
-  return last.current
 }
 
 export function useCopy() {
