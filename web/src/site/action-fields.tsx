@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { api } from '../lib/api'
-import { actionLabels, redirectCodes, schemes } from '../lib/labels'
+import { actionLabels, contentTypes, redirectCodes, schemes } from '../lib/labels'
 import type { FieldErrors } from '../lib/problems'
 import { decodeServer, encodeServer, serverOptions } from '../lib/projects'
 import { isOnComputer } from '../lib/sites'
@@ -19,6 +19,36 @@ function useFolders(needed: boolean): string[] | null {
     api.folders().then(setFolders, () => setFolders([]))
   }, [needed])
   return folders
+}
+
+interface ContentTypeProps {
+  value: string
+  onChange: (value: string) => void
+  id?: string
+  'aria-invalid'?: true
+  'aria-describedby'?: string
+}
+
+/** 常用的用選的，其他的自己填。 */
+function ContentType({ value, onChange, ...rest }: ContentTypeProps) {
+  // 記下自己填的，打到一半剛好跟常用的一樣時，格子才不會不見
+  const [typed, setTyped] = useState<string>()
+  const own = value === typed || !contentTypes.some(([type]) => type === value)
+  const type = (text: string) => {
+    setTyped(text)
+    onChange(text)
+  }
+  const pick = (choice: string) => {
+    if (choice === 'other') return type('')
+    setTyped(undefined)
+    onChange(choice)
+  }
+  return (
+    <>
+      <Select {...rest} value={own ? 'other' : value} options={contentTypes} more={['other', '其他']} onChange={pick} />
+      {own && <Text aria-label="其他的內容類型" placeholder="text/css" autoCapitalize="none" value={value} onChange={type} />}
+    </>
+  )
 }
 
 interface Props {
@@ -105,16 +135,7 @@ export function ActionFields({ value, prefix = '', errors, onChange }: Props) {
             {(p) => <NumberInput {...p} min={200} max={599} value={value.status} onChange={(status) => onChange({ status })} />}
           </Field>
           <Field label={actionLabels.contentType} error={err('contentType')}>
-            {(p) => (
-              <>
-                <Text {...p} list="content-types" value={value.contentType} onChange={(contentType) => onChange({ contentType })} />
-                <datalist id="content-types">
-                  <option value="text/plain; charset=utf-8" />
-                  <option value="text/html; charset=utf-8" />
-                  <option value="application/json" />
-                </datalist>
-              </>
-            )}
+            {(p) => <ContentType {...p} value={value.contentType} onChange={(contentType) => onChange({ contentType })} />}
           </Field>
           <Field label={actionLabels.body} wide error={err('body')}>
             {(p) => <CodeInput {...p} value={value.body} onChange={(body) => onChange({ body })} />}

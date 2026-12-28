@@ -22,6 +22,11 @@ export const redirectCodes = [
   ['307', '暫時，保留方法（307）'],
   ['308', '永久，保留方法（308）'],
 ] as const
+export const contentTypes = [
+  ['text/plain; charset=utf-8', '純文字（text/plain）'],
+  ['text/html; charset=utf-8', '網頁（text/html）'],
+  ['application/json', 'JSON（application/json）'],
+] as const
 export const httpsModes: Choices<Options['https']> = [
   ['redirect', '自動轉到 HTTPS'],
   ['both', 'HTTP 和 HTTPS 都開'],

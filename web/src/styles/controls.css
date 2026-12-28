@@ -198,6 +198,77 @@ a.btn-quiet:hover {
 .field .select {
   width: 100%;
 }
+/* 打開後跟「更多操作」的選單一樣。不支援的瀏覽器照自己原本的樣子 */
+@supports (appearance: base-select) {
+  .select,
+  .select::picker(select) {
+    appearance: base-select;
+  }
+  .select {
+    display: inline-flex;
+    gap: 10px;
+    /* 選到的名稱太長時只露出第一行。這裡的字在瀏覽器裡面，不能用刪節號縮短 */
+    height: calc(1lh + 12px);
+    overflow: clip;
+    overflow-clip-margin: content-box;
+    word-break: break-all;
+  }
+  .input.select:open {
+    border-color: var(--brand);
+  }
+  .select::picker-icon {
+    content: '';
+    flex: none;
+    align-self: center;
+    width: 8px;
+    height: 8px;
+    margin: 0 2px 4px auto;
+    border: solid var(--ink-soft);
+    border-width: 0 1.5px 1.5px 0;
+    rotate: 45deg;
+  }
+  .select::picker(select) {
+    /* 平常往下打開，放不下才往上。不寫的話，瀏覽器會挑空間大的那一邊，擋住前面的欄位 */
+    position-try-order: normal;
+    max-width: 90vw;
+    max-height: min(340px, 60vh);
+    margin-block: 5px;
+    padding: 5px;
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    background: var(--raised);
+    color: var(--ink);
+    box-shadow: var(--shadow-high);
+    scrollbar-width: thin;
+    scrollbar-color: var(--rule-strong) transparent;
+  }
+  .select option {
+    gap: 14px;
+    min-height: 0;
+    padding: 7px 12px 7px 10px;
+    border-radius: 8px;
+    white-space: normal;
+    word-break: normal;
+    overflow-wrap: anywhere;
+  }
+  .select option:is(:hover, :focus-visible) {
+    outline: 0;
+    background: var(--zone-strong);
+  }
+  .select option:checked {
+    font-weight: 600;
+  }
+  .select option::checkmark {
+    order: 1;
+    margin-left: auto;
+    color: var(--brand);
+  }
+  .select hr {
+    margin: 5px 0;
+    border: 0;
+    border-top: 1px solid var(--rule);
+  }
+}
 .with-suffix {
   display: flex;
   align-items: center;
@@ -840,6 +911,10 @@ progress {
   .search input,
   .check {
     min-height: 44px;
+  }
+  /* 高度變了，還是只能露出一行 */
+  .select {
+    padding-block: calc((42px - 1lh) / 2);
   }
   .icon-btn {
     width: 44px;

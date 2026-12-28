@@ -365,6 +365,27 @@ it('選專案的清單可以直接新增專案，取消的話原本選的不會�
   expect(fields({ host: { enabled: true, online: false, state: null } }).choices).not.toContain('＋ 新增專案')
 })
 
+it('固定回應的內容類型用選的，不是常用的那三種才自己填', () => {
+  const field = (contentType: string) => {
+    given([])
+    const got: object[] = []
+    const { find, count, parts } = open(<ActionFields value={site('a', { type: 'respond', contentType })} errors={{}} onChange={(part) => got.push(part)} />)
+    const own = count('aria-label', '其他的內容類型') === 1 ? find('aria-label', '其他的內容類型') : undefined
+    return { got, own, select: find('className', 'input select '), choices: parts.filter((p) => p.type === 'option').map((p) => p.props.children) }
+  }
+  const page = field('text/html; charset=utf-8')
+  expect(page.choices).toEqual(['純文字（text/plain）', '網頁（text/html）', 'JSON（application/json）', '其他'])
+  expect([page.select.value, page.own]).toEqual(['text/html; charset=utf-8', undefined])
+  page.select.onChange({ target: { value: 'application/json' } })
+  page.select.onChange({ target: { value: 'other' } })
+  expect(page.got).toEqual([{ contentType: 'application/json' }, { contentType: '' }])
+
+  const css = field('text/css') // 以前自己打的
+  expect([css.select.value, css.own?.value]).toEqual(['other', 'text/css'])
+  css.own!.onChange({ target: { value: 'image/svg+xml' } })
+  expect(css.got).toEqual([{ contentType: 'image/svg+xml' }])
+})
+
 it('資料夾可以直接填電腦上的位置，沒有背景程式時只能選 sites 裡面的', () => {
   const fields = (over: Partial<AppState> = {}, folder = '') => {
     given([], over)
