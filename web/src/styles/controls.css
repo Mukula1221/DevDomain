@@ -82,6 +82,22 @@ a.btn-quiet:hover {
 .btn-small small {
   font-size: 13px;
 }
+/* 兩條都是邊框。瀏覽器會讓邊框對齊像素，縮放多少都一樣粗。加上兩旁的空白，跟旁邊的 svg 圖示一樣寬 */
+.pause {
+  flex: none;
+  width: 8px;
+  height: 12px;
+  margin-inline: 4px;
+  border: solid currentColor;
+  border-width: 0 3px;
+}
+.btn-small .pause {
+  height: 11px;
+  margin-inline: 3px;
+}
+.menu .pause {
+  color: var(--ink-soft);
+}
 .split {
   display: inline-flex;
 }

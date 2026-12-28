@@ -1,4 +1,4 @@
-import { ExternalLink, Pause, Play, Square } from 'lucide-react'
+import { ExternalLink, Play, Square } from 'lucide-react'
 import { useMemo } from 'react'
 import { looseTitle } from '../lib/groups'
 import { nameOf } from '../lib/items'
@@ -11,7 +11,7 @@ import { Link } from '../router'
 import { PauseButton, StartMissing, StopButton, switchKey, usePauseAll, usePower, useStart, useStopAll, useSwitch } from '../site/power'
 import { Alarm, FailureNote, FreePort } from '../site/status'
 import { useApp } from '../state'
-import { Button, IconButton, OpenButton } from '../ui/controls'
+import { Button, OpenButton, PauseIcon } from '../ui/controls'
 import { Dot, Head } from '../ui/page'
 
 function TroubleNote({ item, failure, conflict }: Trouble) {
@@ -27,6 +27,9 @@ function TroubleNote({ item, failure, conflict }: Trouble) {
 }
 
 const sitesOf = (line: Line): Site[] => line.domains.flatMap((d) => d.site ?? [])
+
+/** 電腦上的位置。放不下時會縮短，滑過去看得到完整的。 */
+const Folder = ({ path }: { path?: string }) => (path ? <code title={path}>{path}</code> : null)
 
 /** 專案的「停止」。都改用別台主機時沒有伺服器可以停，換成暫停網域。 */
 function ProjectActions({ line, project }: { line: Line; project: Project }) {
@@ -46,7 +49,8 @@ function UpRow({ line }: { line: Line }) {
   const name = nameOf(item)
   const shown = tone === 'moving' || tone === 'bad' // 在跑的看圓點就知道
   const log = project?.copies.flatMap((c) => c.servers).find((s) => s.line)?.line
-  const where = project ? whereText(project) : item.wrong ? item.text : describeAction(site!)
+  const folder = project?.folder ?? (site!.type === 'files' && !item.wrong ? describeAction(site!) : '')
+  const where = project ? whereText(project) : item.wrong ? item.text : folder ? '' : describeAction(site!)
   return (
     <li>
       <Dot tone={tone} label={shown ? undefined : item.text} />
@@ -54,12 +58,13 @@ function UpRow({ line }: { line: Line }) {
         {name}
       </Link>
       <div className="row-text">
+        {tone !== 'moving' && !log && <Folder path={folder} />}
         {shown && (
           <span className="state" data-tone={tone}>
             {item.text}
           </span>
         )}
-        {log ? <code title={log}>{log}</code> : !shown && <small title={where}>{where}</small>}
+        {log ? <code title={log}>{log}</code> : !shown && where && <small title={where}>{where}</small>}
       </div>
       <div className="row-actions">
         <OpenButton className="btn-small" url={item.url} tone={tone === 'on' ? 'fill' : 'plain'} label={`打開${after(name)}`}>
@@ -93,7 +98,7 @@ interface DownRowProps {
   onPick: (on: boolean) => void
 }
 
-/** 還沒開的一列：沒在跑的專案，或暫停中的網域。播放鍵一定在，開不起來的按了會說明原因。 */
+/** 還沒開的一列：沒在跑的專案，或暫停中的網域。按鈕一定在，開不起來的按了會說明原因。 */
 function DownRow({ line, picked, locked, onPick }: DownRowProps) {
   const { isBusy } = useApp()
   const launch = useLaunch()
@@ -101,6 +106,7 @@ function DownRow({ line, picked, locked, onPick }: DownRowProps) {
   const { project, tone, text } = item
   const name = nameOf(item)
   const busy = isBusy(switchKey(item)) || isBusy(`project:${project?.id}`)
+  const act = project ? '啟動' : '恢復'
   return (
     <li>
       <label className="tick">
@@ -110,6 +116,7 @@ function DownRow({ line, picked, locked, onPick }: DownRowProps) {
         {name}
       </Link>
       <div className="row-text">
+        <Folder path={project?.folder} />
         {tone === 'bad' ? (
           <span className="state" data-tone={tone}>
             {text}
@@ -120,9 +127,10 @@ function DownRow({ line, picked, locked, onPick }: DownRowProps) {
         {needsCommand(item) && <Link to={`${item.path}/settings?edit=command`}>還沒填啟動指令</Link>}
       </div>
       <div className="row-actions">
-        <IconButton label={`啟動${after(name)}`} disabled={busy || locked} onClick={() => launch([line])}>
-          {busy ? <span className="spin" aria-hidden="true" /> : <Play />}
-        </IconButton>
+        <Button className="btn-small" aria-label={`${act}${after(name)}`} busy={busy} disabled={locked} onClick={() => launch([line])}>
+          {!busy && <Play />}
+          {act}
+        </Button>
       </div>
     </li>
   )
@@ -171,7 +179,7 @@ export function OverviewPage() {
           </Button>
         )}
         <Button busy={pauseAll.busy} disabled={pauseAll.disabled} onClick={pauseAll.flip}>
-          {!pauseAll.busy && (pauseAll.paused ? <Play /> : <Pause />)}
+          {!pauseAll.busy && (pauseAll.paused ? <Play /> : <PauseIcon />)}
           {pauseAll.label}
         </Button>
         <Button busy={stopAll.busy} disabled={stopAll.none} onClick={stopAll.stop}>

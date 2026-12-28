@@ -33,6 +33,9 @@ export function IconButton({ label, children, className = '', ...rest }: ButtonH
   )
 }
 
+/** lucide 的暫停是兩個空心的細框，螢幕縮放 125% 時粗細不一、中間發灰，所以自己畫。 */
+export const PauseIcon = () => <span className="pause" aria-hidden="true" />
+
 /** 名詞需要解釋時，滑過去或用鍵盤移過去才顯示。 */
 function Term({ tip, children }: { tip?: string; children: ReactNode }) {
   const id = useId()

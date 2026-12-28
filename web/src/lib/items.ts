@@ -81,11 +81,17 @@ const checking: Status = { tone: 'off', text: '檢查中' }
 
 /** 哪幾個目標不對，原因一樣的寫在一起。 */
 function troubleOf(targets: string[], reach: Record<string, Reach>): string {
-  const say = (states: Reach[], words: (names: string) => string) => {
+  const say = (states: Reach[], words: (names: string, several: boolean) => string) => {
     const found = targets.filter((t) => states.includes(reach[t]!))
-    return found.length > 0 ? words(found.join('、')) : ''
+    return found.length > 0 ? words(found.join('、'), found.length > 1) : ''
   }
-  return [say(['unresolved'], (names) => `找不到 ${names.replace(/:\d+/g, '')} 這台主機`), say(['hidden'], (names) => `連不到 ${names}`), say(['refused', 'timeout'], (names) => `${names} 沒有回應`)].filter(Boolean).join('，')
+  return [
+    say(['unresolved'], (names, several) => `找不到 ${names.replace(/:\d+/g, '')} ${several ? '這幾台' : '這台'}主機`),
+    say(['hidden'], (names) => `連不到 ${names}`),
+    say(['refused', 'timeout'], (names, several) => `${names} ${several ? '都' : ''}沒有回應`), // 少了「都」，看起來像只有最後一個
+  ]
+    .filter(Boolean)
+    .join('，')
 }
 
 /** 連不到背景程式時 projects 是 undefined，專案還在，只是看不到。 */

@@ -1,11 +1,11 @@
-import { Play } from 'lucide-react'
+import { Globe, Play } from 'lucide-react'
 import { type Address, type Branch, branchesOf, type BranchServer, type Remote } from '../lib/branches'
 import type { Group } from '../lib/groups'
 import type { Status } from '../lib/items'
 import { after } from '../lib/projects'
 import type { Project } from '../lib/types'
 import { useApp } from '../state'
-import { Button, IconButton } from '../ui/controls'
+import { Button } from '../ui/controls'
 import { Dot } from '../ui/page'
 import { StartCopy, StopButton, useAway, usePower } from './power'
 
@@ -30,6 +30,7 @@ function Addresses({ list, several }: { list: Address[]; several: boolean }) {
       {list.map((a) => (
         <li key={a.text}>
           <a href={a.url} target="_blank" rel="noreferrer" data-follows={a.follows || undefined} title={several ? (a.follows ? '跟著使用中的分支換' : '固定打開這個分支') : undefined}>
+            <Globe />
             {a.text}
           </a>
           {a.paused && <small>暫停中</small>}
@@ -64,12 +65,13 @@ function ServerLine({ project, branch, at, several }: ServerLineProps) {
         <Line text={running?.line} />
       </div>
       {running ? (
-        <StopButton project={project} power={power} name={title} copy={branch.copy} server={server} icon />
+        <StopButton project={project} power={power} name={title} copy={branch.copy} server={server} />
       ) : (
         !project.off && (
-          <IconButton label={`啟動${after(title)}`} disabled={power.blocked} onClick={() => power.start(branch.key, [server.path])}>
-            {power.busy ? <span className="spin" aria-hidden="true" /> : <Play />}
-          </IconButton>
+          <Button className="btn-small" aria-label={`啟動${after(title)}`} busy={power.busy} disabled={power.blocked} onClick={() => power.start(branch.key, [server.path])}>
+            {!power.busy && <Play />}
+            啟動
+          </Button>
         )
       )}
     </li>
@@ -97,7 +99,7 @@ function BranchRow({ project, branch, several, idle }: BranchRowProps) {
         <div className="branch-name">
           <b>{title}</b>
           {used && several && <span className="sr-only">使用中</span>}
-          {branch.branch && <small title={branch.branch}>{branch.branch}</small>}
+          {branch.branch && <small title={branch.branch}>git 分支：{branch.branch}</small>}
         </div>
         {shown && <StatusText status={branch} />}
         <div className="row-actions">

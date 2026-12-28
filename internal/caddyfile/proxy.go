@@ -66,11 +66,14 @@ func renderProxy(w *writer, a config.Action, o config.Options, env Env) {
 		}
 		upstreams = append(upstreams, a.Scheme+"://"+net.JoinHostPort(t.Host, strconv.Itoa(t.Port)))
 	}
-	label := strings.Join(labels, ", ")
+	label, silent := strings.Join(labels, "、"), " 沒有回應"
+	if len(labels) > 1 {
+		silent = " 都沒有回應" // 少了「都」，看起來像只有最後一個
+	}
 	w.p("vars {")
 	w.p("dd_page unreachable")
 	w.p("dd_target %s", quote(label))
-	w.p("dd_text %s", quote(label+" 沒有回應"))
+	w.p("dd_text %s", quote(label+silent))
 	w.p("}")
 
 	// 先請 devdomain-host 連，server 只開在 ::1 時 container 連不到。devdomain-host 沒開時才直接連。

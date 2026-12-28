@@ -1,4 +1,4 @@
-import { ChevronDown, ExternalLink, Pause, Play, Square } from 'lucide-react'
+import { ChevronDown, ExternalLink, Play, Square } from 'lucide-react'
 import { useState } from 'react'
 import { useRest } from '../hooks'
 import { api } from '../lib/api'
@@ -6,7 +6,7 @@ import { type Item, powerOf } from '../lib/items'
 import { after, before, currentCopy, isIdle, missing, serverTitle, startable } from '../lib/projects'
 import type { Project, ProjectCopy, ProjectServer, Site } from '../lib/types'
 import { linkOf, useApp } from '../state'
-import { Button, IconButton, OpenButton } from '../ui/controls'
+import { Button, IconButton, OpenButton, PauseIcon } from '../ui/controls'
 import { Confirm, Menu } from '../ui/overlay'
 
 interface StartOptions {
@@ -258,7 +258,7 @@ export function PauseButton({ item, name, sites }: PauseProps) {
   const busy = isBusy(switchKey(item))
   return (
     <Button className="btn-small" aria-label={`暫停${after(name)}`} busy={busy} onClick={() => flip(item, false, sites)}>
-      {!busy && <Pause />}
+      {!busy && <PauseIcon />}
       暫停
     </Button>
   )

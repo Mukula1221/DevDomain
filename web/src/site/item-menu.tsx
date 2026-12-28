@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowLeftRight, ArrowUp, Copy, CopyPlus, Ellipsis, FolderOpen, Pause, Play, RotateCw, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowLeftRight, ArrowUp, Copy, CopyPlus, Ellipsis, FolderOpen, Play, RotateCw, Trash2 } from 'lucide-react'
 import { useCopy } from '../hooks'
 import { api } from '../lib/api'
 import { moved, orderOf } from '../lib/groups'
@@ -7,6 +7,7 @@ import { before, hostOf, ours, serverTitle } from '../lib/projects'
 import type { Project } from '../lib/types'
 import { navigate } from '../router'
 import { useApp } from '../state'
+import { PauseIcon } from '../ui/controls'
 import { Menu, type MenuItem } from '../ui/overlay'
 import { useAway, usePower, useSwitch } from './power'
 import { useRemove } from './remove'
@@ -80,7 +81,7 @@ export function ItemMenu({ item, name }: ItemMenuProps) {
         items={[
           [
             // 全部暫停時，只恢復一個沒有用
-            ...(state?.config?.paused ? [] : [{ label: off ? '恢復網域' : '暫停網域', icon: off ? <Play /> : <Pause />, run: () => void flip(item, off, sites) }]),
+            ...(state?.config?.paused ? [] : [{ label: off ? '恢復網域' : '暫停網域', icon: off ? <Play /> : <PauseIcon />, run: () => void flip(item, off, sites) }]),
             ...common,
             ...(site && !project ? [{ label: '複製一份', icon: <CopyPlus />, run: () => navigate(`/new?from=${site.id}`) }] : []),
           ],

@@ -25,7 +25,7 @@ export interface BranchServer extends Status {
 export interface Branch extends Status {
   key: string
   title: string
-  /** git 的分支名稱，跟上面的名稱一樣時是空白。 */
+  /** git 的分支名稱，不知道的時候是空白。 */
   branch: string
   used: boolean
   /** 在跑或正在變的才有。 */
@@ -97,7 +97,7 @@ export function branchesOf({ item, domains }: Group, { app, config }: AppState):
         const failed = project.failures.find((f) => f.copy === key && f.path === server.path)
         return [{ server, title: serverTitle(project, server), running, addresses: addressesOf(server, key, running), ...stateOf(running, failed) }]
       })
-      return { key, title, branch: branch === title ? '' : branch, used: key === used, copy, servers, ...sumUp(servers) }
+      return { key, title, branch, used: key === used, copy, servers, ...sumUp(servers) }
     }),
   }
 }

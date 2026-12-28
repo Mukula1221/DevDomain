@@ -215,7 +215,7 @@ func TestAgainstRealCaddy(t *testing.T) {
 	front, back := httptest.NewServer(echo("front")), httptest.NewServer(echo("back"))
 	secure := httptest.NewTLSServer(echo("secure"))
 	t.Cleanup(func() { front.Close(); back.Close(); secure.Close() })
-	closed := fmt.Sprintf("localhost:%d", freePort(t))
+	closed, closedToo := fmt.Sprintf("localhost:%d", freePort(t)), fmt.Sprintf("localhost:%d", freePort(t))
 
 	with := func(domain, target string, edit func(*config.Site)) config.Site {
 		s := proxySite(domain, target)
@@ -274,6 +274,7 @@ func TestAgainstRealCaddy(t *testing.T) {
 			s.Type, s.Body, s.Status, s.ContentType = config.TypeRespond, "{\n  \"ok\": \"是\"\n}", 201, "application/json"
 		}),
 		with("down", closed, nil),
+		with("both-down", closed, func(s *config.Site) { s.Targets = append(s.Targets, closedToo) }),
 		with("paused", plain, func(s *config.Site) { s.Paused = true }),
 		with("custom", plain, func(s *config.Site) {
 			s.Options.Custom = "@health path /health\nrespond @health \"custom ok\"\ntls {\n\tcurves x25519\n}\nheader X-Custom yes"
@@ -422,6 +423,13 @@ func TestAgainstRealCaddy(t *testing.T) {
 		r = s.get(t, s.https("down.localhost", "/"), "Accept", "application/json")
 		if r.status != 502 || r.body != "DevDomain: "+closed+" 沒有回應" {
 			t.Errorf("程式得到 %d %q", r.status, r.body)
+		}
+		both := closed + "、" + closedToo + " 都沒有回應" // 只寫「A、B 沒有回應」，看起來像只有 B
+		if r := s.get(t, s.https("both-down.localhost", "/"), "Accept", "text/html"); !strings.Contains(r.body, "<h1>"+both+"</h1>") {
+			t.Errorf("兩個目標都沒開，瀏覽器得到 %d %s", r.status, r.body)
+		}
+		if r := s.get(t, s.https("both-down.localhost", "/")); r.body != "DevDomain: "+both {
+			t.Errorf("兩個目標都沒開，程式得到 %d %q", r.status, r.body)
 		}
 		if r := s.get(t, s.https("shop.localhost", "/down"), "Accept", "text/html"); !strings.Contains(r.body, closed) {
 			t.Errorf("要顯示路徑規則的目標：%s", r.body)

@@ -72,11 +72,18 @@
   border-end-start-radius: 11px;
   border-end-end-radius: 11px;
 }
+/* 圓點或勾選框、名稱、說明、按鈕。每一列用同樣的寬度，說明才會從同一個地方開始 */
+.rows {
+  display: grid;
+  grid-template-columns: auto fit-content(45%) minmax(0, 1fr) auto;
+}
 .rows li {
   position: relative;
-  display: flex;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 12px;
+  column-gap: 12px;
   min-height: 52px;
   padding: 7px 10px 7px 16px;
 }
@@ -88,8 +95,6 @@
   margin-inline: 3.5px;
 }
 .row-name {
-  flex: none;
-  max-width: 45%;
   overflow: hidden;
   color: var(--ink);
   font-weight: 600;
@@ -112,7 +117,6 @@
   outline-offset: -3px;
 }
 .row-text {
-  flex: 1;
   display: flex;
   align-items: baseline;
   gap: 10px;
@@ -128,6 +132,11 @@
 :is(.row-text, .branch-text) > code {
   color: var(--ink-soft);
 }
+/* 放不下時只縮短路徑，後面的狀態要看得到。10px 是中間的空白 */
+.row-text > code ~ * {
+  flex: none;
+  max-width: calc(100% - 10px);
+}
 /* 整列都點得到，裡面的連結要在上面 */
 .row-text a {
   position: relative;
@@ -139,16 +148,21 @@
   flex: none;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
 }
-.row-actions .icon-btn,
-.branch-servers .icon-btn {
-  width: 30px;
-  height: 30px;
-}
-:is(.row-actions, .branch-servers) .icon-btn svg {
-  width: 14px;
-  height: 14px;
+/* 不夠寬時，說明移到名稱下面 */
+@media (max-width: 1200px) {
+  .rows {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .row-text {
+    grid-row: 2;
+    grid-column: 2 / -1;
+  }
+  .row-text:empty {
+    display: none;
+  }
 }
 /* 方塊很小，旁邊也要按得到 */
 .tick {
@@ -167,8 +181,8 @@
 
 .branches > li {
   display: grid;
-  gap: 1px;
-  padding: 9px 10px 11px 16px;
+  gap: 4px;
+  padding: 9px 10px 12px 16px;
 }
 .branches > li[data-used] {
   background: var(--brand-soft);
@@ -207,23 +221,38 @@
 .addresses {
   display: flex;
   flex-wrap: wrap;
-  gap: 1px 18px;
+  gap: 6px;
 }
 .addresses a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 11px 1px 8px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 14px;
+  background: var(--ground);
   color: var(--ink-soft);
+  font-size: 13.5px;
   text-decoration: none;
   overflow-wrap: anywhere;
 }
 .addresses a:hover {
-  text-decoration: underline;
+  border-color: var(--brand);
+}
+.addresses svg {
+  width: 14px;
+  height: 14px;
 }
 /* 跟著使用中的分支換的 */
 .addresses a[data-follows] {
   color: var(--ink);
   font-weight: 600;
 }
+.addresses a[data-follows] svg {
+  color: var(--brand);
+}
 /* 還沒開，打開只會看到說明 */
-.branches li[data-tone='off'] > .branch-text a {
+.branches li[data-tone='off'] > .branch-text :is(a, svg) {
   color: var(--ink-soft);
   font-weight: 400;
 }
@@ -241,7 +270,7 @@
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
   align-items: center;
-  min-height: 36px;
+  min-height: 40px;
   padding-block: 3px;
 }
 .branch-servers .branch-text {
@@ -678,24 +707,26 @@ section.card {
 }
 
 @media (max-width: 760px) {
-  .rows li {
-    flex-wrap: wrap;
-  }
-  .row-name {
-    max-width: 70%;
-  }
-  .rows .row-actions {
-    margin-left: auto;
-  }
   .branch-head {
     flex-wrap: wrap;
   }
   .branch-head .row-actions {
     margin-left: auto;
   }
+  /* 分支名稱移到下面 */
+  .branch-name {
+    flex-wrap: wrap;
+    gap: 0 10px;
+  }
+  .branch-name small {
+    flex-basis: 100%;
+  }
   /* 網址移到名稱下面 */
   .branch-servers {
     grid-template-columns: 12px minmax(0, 1fr) auto;
+  }
+  .branch-servers > li {
+    row-gap: 5px;
   }
   .branch-servers .branch-text {
     grid-row: 2;

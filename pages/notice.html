@@ -58,7 +58,7 @@
       <h1>{{$host}} 暫停中</h1>
       <p>{{if $all}}所有網域都暫停了。{{else}}這個網域暫停了。{{end}}{{if $cmd}}執行 <code>{{$run}} start{{if not $all}} {{$host}}{{end}}</code>{{else if $all}}在 DevDomain 按「恢復全部網域」{{else}}在 DevDomain 按「恢復」{{end}}之後，這一頁會自己打開。</p>
       {{else if eq $page "unreachable"}}
-      <h1>{{$target}} 沒有回應</h1>
+      <h1>{{$target}} {{if contains "、" $target}}都{{end}}沒有回應</h1>
       <p id="closed">網域是通的，但是伺服器還沒開。開好之後，這一頁會自己打開。</p>
       <p id="unreached" hidden>伺服器有開，但是 DevDomain 連不到。{{if $listen}}重新啟動伺服器，加上 <code>--host {{$listen}}</code> 就會通，例如 <code>npm run dev -- --host {{$listen}}</code>。{{else}}在 DevDomain 的資料夾執行 <code>{{$run}} up</code> 就會通。{{end}}</p>
       {{else if eq $page "stopped"}}

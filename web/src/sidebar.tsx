@@ -1,4 +1,4 @@
-import { Activity, ChevronRight, CircleHelp, LayoutDashboard, Palette, Pause, Play, Plus, Power as PowerIcon, RotateCw, Search, Settings, Stethoscope } from 'lucide-react'
+import { Activity, ChevronRight, CircleHelp, LayoutDashboard, Palette, Play, Plus, Power as PowerIcon, RotateCw, Search, Settings, Stethoscope } from 'lucide-react'
 import { type CSSProperties, type DragEvent, type HTMLAttributes, type KeyboardEvent, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { api } from './lib/api'
 import { type Group, looseTitle, moved, orderOf } from './lib/groups'
@@ -10,7 +10,7 @@ import { Link, navigate } from './router'
 import { QuickPower, usePauseAll, useStopAll } from './site/power'
 import { useApp } from './state'
 import { Appearance } from './ui/appearance'
-import { IconButton } from './ui/controls'
+import { IconButton, PauseIcon } from './ui/controls'
 import { Dialog, Menu } from './ui/overlay'
 import { Dot } from './ui/page'
 
@@ -145,7 +145,7 @@ function StatusMenu() {
       align="start"
       items={[
         [
-          { label: pauseAll.label, icon: pauseAll.paused ? <Play /> : <Pause />, disabled: pauseAll.disabled || pauseAll.busy, run: pauseAll.flip },
+          { label: pauseAll.label, icon: pauseAll.paused ? <Play /> : <PauseIcon />, disabled: pauseAll.disabled || pauseAll.busy, run: pauseAll.flip },
           { label: '重新啟動 Caddy', icon: <RotateCw />, disabled: !usable || isBusy('restart'), run: () => void run('restart', () => api.service('restart'), { done: '已重新啟動' }) },
         ],
         !stopAll.none ? [{ label: stopAll.label, icon: <PowerIcon />, disabled: stopAll.busy, run: stopAll.stop }] : [],

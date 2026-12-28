@@ -13,6 +13,9 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
+// 測試用的 server 開在這支程式裡。留在 repo 的話，正在用的 DevDomain 會把 repo 當成在跑的專案。
+// 找 engine 要一兩秒，所以一開始就離開
+process.chdir(os.tmpdir())
 const engine = process.env.DEVDOMAIN_ENGINE ?? ['docker', 'podman'].find((e) => {
   try {
     execFileSync(e, ['ps'], { stdio: 'ignore' })
@@ -21,8 +24,6 @@ const engine = process.env.DEVDOMAIN_ENGINE ?? ['docker', 'podman'].find((e) => 
     return false
   }
 })
-// 測試用的 server 開在這支程式裡。留在 repo 的話，正在用的 DevDomain 會把 repo 當成在跑的專案
-process.chdir(os.tmpdir())
 const ports = { http: 18080, https: 18443, ui: 18900, host: 18901 }
 const windows = process.platform === 'win32'
 // Docker 直接裝在 Linux 上時，container 連不到這台電腦的 127.0.0.1。自己新增的網域，server 要開在 Docker 橋接網路的位址

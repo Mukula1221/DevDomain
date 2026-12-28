@@ -1,4 +1,4 @@
-import { Pause, Play, Search, Trash2 } from 'lucide-react'
+import { Play, Search, Trash2 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { useLive } from '../hooks'
 import { api } from '../lib/api'
@@ -8,7 +8,7 @@ import { clock } from '../lib/time'
 import type { LogEntry, MessageEntry } from '../lib/types'
 import { useRemembered } from '../preferences'
 import { useApp } from '../state'
-import { Button, Check } from '../ui/controls'
+import { Button, Check, PauseIcon } from '../ui/controls'
 import { Empty, Loading } from '../ui/page'
 
 /** 這幾個網域的連線。all 是全部的網域，要都看過才知道是誰的。 */
@@ -107,7 +107,7 @@ export function LogToolbar({ live, onLive, query, onQuery, children, extra }: To
       <span className="grow" />
       {extra}
       <Button onClick={() => onLive(!live)}>
-        {live ? <Pause /> : <Play />}
+        {live ? <PauseIcon /> : <Play />}
         {live ? '停在這裡' : '繼續更新'}
       </Button>
     </div>
