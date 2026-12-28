@@ -12,10 +12,12 @@ import { Backup } from './pages/backup'
 import { NewPage, StrayPage } from './pages/new'
 import { OverviewPage } from './pages/overview'
 import { Sidebar } from './sidebar'
+import { ActionFields } from './site/action-fields'
 import { Detail } from './site/detail'
+import { NewProjectDialog } from './site/new-project'
 import { ProjectDetail } from './site/project-detail'
 import { RemoveDialog } from './site/remove'
-import { SiteForm } from './site/site-form'
+import { SiteForm, TypePicker } from './site/site-form'
 import type { useApp } from './state'
 import { Menu, type MenuItem } from './ui/overlay'
 
@@ -141,24 +143,27 @@ it('打開先看到總覽，一個網域都沒有時教使用者怎麼開始', (
     return open(<App />).text
   }
   for (const path of ['/', '/overview']) {
-    expect(home(path, [site('shop')])).toContain('沒開的')
+    expect(home(path, [site('shop')])).toContain('暫停全部網域')
     expect(home(path, [])).toContain('開始使用')
   }
 })
 
 const idle = (id: string, over = {}) => project({ id, name: id, missing: ['web'], ...over })
+/** 總覽上寫著這幾個字的按鈕。 */
+const button = (words: string) => open(<OverviewPage />).parts.find((p) => p.type === 'button' && open(p).text.includes(words))!.props
 
-it('總覽的三區各有該有的按鈕', () => {
+it('總覽分成專案和網域。開著的有兩個按鈕，其他的是勾選框和播放鍵，不會因為連不到就不見', () => {
   const failed = { job: 'j', copy: 'main', title: '主資料夾', path: 'web', ran: false, code: 1, lines: ['A.cs: warning CS1', 'CSC : error CS2'], log: true }
   fake.view = {}
-  given([site('iam'), site('hello', { paused: true }), site('ok', { type: 'respond' })], {}, [idle('bad', { failures: [failed] }), idle('up', { missing: [], copies: [started(copy('main', {}), 'web')] }), idle('off')])
-  const { text, count, menus } = open(<OverviewPage />)
-  for (const word of ['停掉全部伺服器', '暫停全部網域', '要處理的', '沒有啟動成功', 'error CS2', '在跑的', '沒開的', '設定啟動方式', '暫停中', '固定回應 200']) expect(text).toContain(word)
-  expect(text).not.toContain('warning CS1')
-  const labels = ['打開 up', '停止 up', '打開 ok', '暫停 ok', '啟動 off', '啟動 hello']
+  given([site('iam'), site('hello', { paused: true }), site('ok', { type: 'respond' })], { reach: { 'localhost:5173': 'refused' } }, [idle('bad', { failures: [failed] }), idle('up', { missing: [], copies: [started(copy('main', {}), 'web')] }), idle('off')])
+  const { text, count, menus, parts } = open(<OverviewPage />)
+  expect(parts.filter((p) => p.type === 'h2').map((p) => open(p).text)).toEqual(['要處理的', '專案', '沒有專案的網域'])
+  for (const word of ['停掉全部伺服器', '暫停全部網域', '沒有啟動成功', 'error CS2', 'localhost:5173 沒有回應', '暫停中', '固定回應 200']) expect(text).toContain(word)
+  for (const word of ['warning CS1', '設定啟動方式', '沒有在跑']) expect(text).not.toContain(word)
+  const labels = ['打開 up', '停止 up', '打開 ok', '暫停 ok', '打開 iam', '暫停 iam', '啟動 bad', '啟動 off', '啟動 hello']
   expect(labels.filter((name) => count('aria-label', name) !== 1)).toEqual([])
-  expect(['/project/up', '/project/off', '/site/s-hello'].filter((to) => count('href', to) !== 1)).toEqual([])
-  expect([count('type', 'checkbox'), menus.length]).toEqual([2, 0]) // 能啟動的都是播放鍵。其他的點進去改
+  expect(['/project/up', '/project/off', '/site/s-hello', '/site/s-iam'].filter((to) => count('href', to) !== 1)).toEqual([])
+  expect([count('type', 'checkbox'), menus.length]).toEqual([3, 0])
 })
 
 it('總覽一個專案一列，用專案的名稱，看得出有幾個分支在跑', () => {
@@ -185,20 +190,39 @@ it('總覽的「停止」停掉整個專案，每個分支都停。有不是從�
   expect(await stop(shop({ copies: [started(copy('main', {}), 'web'), copy('fix-cart', { web: [3006] })] }))).toEqual([])
 })
 
-it('全部暫停時，總覽只能先恢復全部，不能一個一個啟動', () => {
+it('只有一個目標沒有回應時，看得出還是有在跑', () => {
   fake.view = {}
-  const sites = [site('shop'), site('hello', { type: 'respond' })]
-  given(sites, { config: { ...app(sites).config!, paused: true } }, [idle('a')])
-  const { text, count } = open(<OverviewPage />)
-  expect(text).toContain('恢復全部網域')
-  expect([count('type', 'checkbox'), count('aria-label', '啟動 a')]).toEqual([0, 0])
+  given([site('orders', { targets: ['localhost:1', 'localhost:2'] })], { reach: { 'localhost:1': 'refused', 'localhost:2': 'ok' } })
+  expect(open(<OverviewPage />).text).toContain('在跑，localhost:1 沒有回應')
 })
 
-it('不知道怎麼啟動的沒有勾選框，直接帶去填啟動指令', () => {
+it('都改用別台主機的專案沒有伺服器可以停，可以暫停網域', async () => {
   fake.view = {}
-  given([], {}, [idle('x', { guesses: { web: '', api: '' } })])
-  const { count } = open(<OverviewPage />)
-  expect([count('type', 'checkbox'), count('href', '/project/x/settings?edit=command')]).toEqual([0, 1])
+  given([linked('my-shop')], {}, [shop({ servers: [{ ...web, remote: 'https://test.example.com', away: true }] })])
+  const sent = record()
+  const { find, count } = open(<OverviewPage />)
+  expect([count('aria-label', '打開 shop'), count('aria-label', '停止 shop')]).toEqual([1, 0])
+  await find('aria-label', '暫停 shop').onClick()
+  expect([sent[0], JSON.parse(sent[1]!.replace('PUT host/project ', '')).off]).toEqual(['POST sites/s-my-shop/pause {}', true])
+})
+
+it('全部暫停時按鈕變灰，先恢復全部才能一個一個啟動', () => {
+  fake.view = { start: 'a' }
+  const sites = [site('shop'), site('hello', { type: 'respond' })]
+  given(sites, { config: { ...app(sites).config!, paused: true } }, [idle('a')])
+  const { text, parts, find } = open(<OverviewPage />)
+  expect(text).toContain('恢復全部網域')
+  expect(parts.filter((p) => p.props.type === 'checkbox').map((p) => p.props.disabled)).toEqual([true, true, true])
+  expect(['啟動 a', '啟動 shop', '啟動 hello'].map((name) => find('aria-label', name).disabled)).toEqual([true, true, true])
+  expect(button('啟動勾選的').disabled).toBe(true)
+})
+
+it('不知道怎麼啟動的，和資料夾不見的，寫出原因，播放鍵照樣在', () => {
+  fake.view = {}
+  given([], {}, [idle('x', { guesses: { web: '', api: '' } }), idle('y', { gone: true, missing: [], folders: [] })])
+  const { text, count } = open(<OverviewPage />)
+  for (const word of ['還沒填啟動指令', '找不到資料夾']) expect(text).toContain(word)
+  expect([count('type', 'checkbox'), count('aria-label', '啟動 x'), count('aria-label', '啟動 y'), count('href', '/project/x/settings?edit=command')]).toEqual([2, 1, 1, 1])
 })
 
 it('勾選的會記住，按一次就全部啟動', async () => {
@@ -216,7 +240,7 @@ it('勾選的會記住，按一次就全部啟動', async () => {
   expect(fake.view.start).toBe('a,c')
   const page = open(<OverviewPage />)
   expect(page.text).toContain('啟動勾選的 2 個')
-  await page.find('className', 'btn btn-fill btn-small').onClick()
+  await button('啟動勾選的 2 個').onClick()
   expect(sent).toEqual(['a', 'c'])
 })
 
@@ -265,6 +289,87 @@ it('按 + 先問資料夾和啟動指令，也可以改成新增網域', () => {
   expect(page('?port=5816', loose(false))).not.toContain('新增並啟動') // 還開著，不用再啟動一個
 })
 
+it('「接到哪裡」先列專案再列伺服器，新增時預設選專案', () => {
+  const kinds = (over: Partial<AppState> = {}) => {
+    fake.search = '?kind=site'
+    given([], over, [shop()])
+    const { parts } = open(<NewPage />)
+    return parts.filter((p) => p.type === 'label' && ['專案', '伺服器', '資料夾', '轉址', '固定回應'].includes(open(p).text) && open(p).parts.some((x) => x.props.type === 'radio')).map((p) => open(p).text + (open(p).find('type', 'radio').checked ? ' 選到' : ''))
+  }
+  expect(kinds().slice(-5)).toEqual(['專案 選到', '伺服器', '資料夾', '轉址', '固定回應'])
+  expect(kinds({ host: { enabled: true, online: false, state: null } })).toEqual(['伺服器 選到', '資料夾', '轉址', '固定回應']) // 沒有背景程式就沒有專案可以選
+  fake.search = ''
+})
+
+it('填了兩個以上的目標，下面就問怎麼分，只有一個時不問', () => {
+  const asks = (over: Partial<Site>, opt = {}) => {
+    given([])
+    const { parts, text } = open(<SiteForm site={site('portal', over, opt)} />)
+    const details = parts.filter((p) => p.type === 'details').map((p) => open(p).text)
+    return [text.split('多個目標怎麼分').length - 1, details.some((t) => t.includes('多個目標怎麼分')), details.some((t) => t.includes('改了'))]
+  }
+  const two = ['localhost:1', 'localhost:2']
+  const rule = { ...site('r', { targets: two }), path: '/api', stripPrefix: false }
+  expect(asks({ targets: ['localhost:1'] })).toEqual([0, false, false])
+  expect(asks({ targets: ['localhost:1', ' '] })).toEqual([0, false, false])
+  expect(asks({ targets: two }, { balance: 'round_robin' })).toEqual([1, false, false]) // 在外面就看得到，「進階」不用再說改過
+  expect(asks({ targets: ['localhost:1'], rules: [rule] })).toEqual([1, true, false]) // 只有路徑規則用得到的留在「進階」
+})
+
+it('選專案的清單可以直接新增專案，取消的話原本選的不會變', () => {
+  const fields = (over: Partial<AppState> = {}, projects = [shop()]) => {
+    given([], over, projects)
+    const got: object[] = []
+    const { find, parts } = open(<ActionFields value={site('a', { type: 'project', project: 'x', server: 'web' })} errors={{}} onChange={(part) => got.push(part)} />)
+    const choices = parts.filter((p) => p.type === 'option').map((p) => p.props.children)
+    return { got, choices, pick: (value: string) => find('className', 'input select ').onChange({ target: { value } }) }
+  }
+  const { got, choices, pick } = fields()
+  expect(choices).toEqual(['選一個專案', 'shop 的 web', 'shop 的 api', '＋ 新增專案'])
+  pick('new')
+  expect(got).toEqual([])
+  pick('["x","api"]')
+  expect(got).toEqual([{ project: 'x', server: 'api' }])
+  expect(fields({}, []).choices).toContain('＋ 新增專案') // 一個專案都沒有時也能新增
+  expect(fields({ host: { enabled: true, online: false, state: null } }).choices).not.toContain('＋ 新增專案')
+})
+
+it('資料夾可以直接填電腦上的位置，沒有背景程式時只能選 sites 裡面的', () => {
+  const fields = (over: Partial<AppState> = {}, folder = '') => {
+    given([], over)
+    return open(<ActionFields value={site('a', { type: 'files', folder })} errors={{}} onChange={() => {}} />)
+  }
+  const offline = { host: { enabled: true, online: false, state: null } }
+  expect([fields().count('className', 'input mono'), fields().count('className', 'input select ')]).toEqual([1, 0])
+  expect([fields(offline).count('className', 'input mono'), fields(offline).count('className', 'input select ')]).toEqual([0, 1])
+  expect(fields(offline, 'C:\\work\\docs').find('className', 'input mono').value).toBe('C:\\work\\docs') // 選過的不能變成看不到
+})
+
+it('第一次換成資料夾時，先打開「列出檔案」，之後照使用者選的', () => {
+  const pick = (over: Partial<Site>) => {
+    given([])
+    const got: object[] = []
+    const { parts } = open(<TypePicker value={site('a', over)} onChange={(part) => got.push(part)} />)
+    parts.filter((p) => p.type === 'label' && open(p).text === '資料夾').map((p) => open(p).find('type', 'radio').onChange())
+    return got
+  }
+  expect(pick({})).toEqual([{ type: 'files', browse: true }])
+  expect(pick({ folder: 'docs' })).toEqual([{ type: 'files' }])
+})
+
+it('新增好的專案直接選起來，送出時不會連外面的網域一起存', async () => {
+  given([])
+  const sent: string[] = []
+  vi.stubGlobal('fetch', async (url: string, { body }: { body: string }) => (sent.push(`${url.replace('/api/', '')} ${body}`), new Response('{"project":"y","server":"web","copy":"main","domain":"blog","new":true}')))
+  const did: unknown[] = []
+  const { find, count } = open(<NewProjectDialog onClose={() => did.push('關掉')} onAdded={(added) => did.push([added.project, added.server])} />)
+  expect([count('data-edit', 'folder'), count('data-edit', 'command')]).toEqual([1, 1])
+  const event = { preventDefault: () => did.push('不換頁'), stopPropagation: () => did.push('外面的表單不會送出') }
+  await find('className', 'form').onSubmit(event)
+  await vi.waitFor(() => expect(did).toEqual(['不換頁', '外面的表單不會送出', ['y', 'web'], '關掉']))
+  expect(sent).toEqual(['host/project {"folder":"","command":"","port":0}'])
+})
+
 it('只填了 port 的網域，設定裡有地方填資料夾', () => {
   const asks = (over: Partial<Site>, state: Partial<AppState> = {}) => {
     given([], state)
@@ -275,6 +380,19 @@ it('只填了 port 的網域，設定裡有地方填資料夾', () => {
   expect(asks({ targets: ['localhost:5816', 'localhost:5817'] })).toBe(false)
   expect(asks({ targets: ['localhost:5816'], scheme: 'https' })).toBe(false)
   expect(asks({ targets: ['localhost:5816'] }, { host: { enabled: true, online: false, state: null } })).toBe(false)
+  given([])
+  const labels = open(<SiteForm site={site('iam', { targets: ['localhost:5816'] })} />).parts.filter((p) => p.type === 'label').map((p) => open(p).text)
+  expect([labels.filter((l) => l === '資料夾').length, labels.some((l) => l.startsWith('伺服器的資料夾'))]).toEqual([1, true]) // 「接到哪裡」也有一個「資料夾」，叫一樣的會分不出來
+})
+
+it('伺服器只是還沒開時，不會叫使用者改啟動方式。有開但是連不到才說要加什麼', () => {
+  const page = (reach: AppState['reach']) => {
+    given([site('portal', { targets: ['localhost:1', 'localhost:2'] })], { reach, app: { ...app([]).app, listenHint: '127.0.0.1' } })
+    return open(<Detail item={(fake.shared as Shared).own[0]!} tab="settings" />).text
+  }
+  const closed = page({ 'localhost:1': 'refused', 'localhost:2': 'refused' })
+  expect([closed.includes('localhost:1、localhost:2 沒有回應'), closed.includes('--host')]).toEqual([true, false])
+  expect(page({ 'localhost:1': 'ok', 'localhost:2': 'hidden' })).toContain('--host 127.0.0.1')
 })
 
 it('網域頁只有設定和連線，啟動、停止和 log 都在專案裡面', () => {
@@ -392,10 +510,13 @@ it('改用別台主機的，另外一列寫是哪一台，可以改回來', asyn
   expect(JSON.parse(sent[0]!.replace('PUT host/project ', '')).servers[0].away).toBe(false)
 })
 
-it('猜不出怎麼啟動的，帶去填啟動指令', () => {
-  given([], {}, [shop({ servers: [web], guesses: { web: '' } })])
-  const { count } = inside()
-  expect([count('href', '/project/x/settings?edit=command'), count('aria-label', '啟動主資料夾'), count('aria-label', '啟動 fix-cart')]).toEqual([1, 0, 0])
+it('猜不出怎麼啟動的，說明是哪一個、帶去填啟動指令，每個分支的「啟動」照樣在', () => {
+  given([], {}, [shop({ guesses: { web: 'npm run dev', api: '' }, missing: ['web', 'api'] })])
+  const { count, text } = inside()
+  expect(text).toContain('還不知道怎麼啟動 api')
+  expect([count('href', '/project/x/settings?edit=command'), count('aria-label', '啟動主資料夾'), count('aria-label', '啟動 fix-cart'), count('aria-label', '啟動 api')]).toEqual([1, 1, 1, 1])
+  given([], {}, [shop({ guesses: { web: '', api: '' }, copies: [copy('main', { web: [3000], api: [5000] })] })])
+  expect(inside().text).not.toContain('還不知道怎麼啟動') // 已經從別的地方開好了
 })
 
 it('不是每天會按的，在專案的「更多操作」和「設定」', () => {
@@ -431,8 +552,10 @@ it('左邊照專案分組，平常收起來，展開過的會記住，找的時�
   expect(fake.view.unfolded).toBe('x,y')
   for (const word of [':3000', ':5173']) expect(side.text).toContain(word)
   expect([side.count('href', '/projects'), side.count('aria-label', '停止 shop')]).toEqual([0, 1])
+  const titles = () => open(<Sidebar currentPath="/" page="home" problems={0} />).parts.filter((p) => p.type === 'h2').map((p) => p.props.children)
+  expect(titles()).toEqual(['專案', '沒有專案的網域'])
   given([site('hello')])
-  expect(open(<Sidebar currentPath="/" page="home" problems={0} />).text).not.toContain('沒有專案的網域')
+  expect(titles()).toEqual(['網域']) // 沒有專案時不用分
 })
 
 it('刪除之前先說會刪掉什麼，還在跑的先停掉', async () => {

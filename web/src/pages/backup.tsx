@@ -17,7 +17,7 @@ function Import({ file, config, onClose }: { file: Config; config: Config; onClo
   const [mode, setMode] = useState<'add' | 'all'>(fresh.length > 0 ? 'add' : 'all')
   const load = async () => {
     const { waiting } = await api.importConfig(file, mode === 'add')
-    if (waiting.length > 0) notify(`${waiting.join('、')} 先暫停了。密碼和標頭裡的 token 不會匯出，到這些網域的「設定」重新填好，再打開開關。`, 'bad')
+    if (waiting.length > 0) notify(`${waiting.join('、')} 先暫停了。匯出的檔案不含密碼、標頭裡的 token 和資料夾的位置，到這些網域的「設定」填好，再按「恢復」。`, 'bad')
   }
   return (
     <Confirm title="匯入設定" confirm="匯入" safe={mode === 'add'} busyKey="import" onClose={onClose} onConfirm={() => run('import', load, { done: mode === 'add' ? `已加進 ${fresh.length} 個網域` : '已匯入設定' })}>
@@ -91,7 +91,7 @@ export function Backup({ config }: { config: Config }) {
     <>
       <section>
         <h2>匯出和匯入</h2>
-        <p className="fine">匯出的檔案不含密碼、標頭裡的 token 和憑證的私鑰，可以給別人。</p>
+        <p className="fine">匯出的檔案不含密碼、標頭裡的 token、資料夾的位置和憑證的私鑰，可以給別人。</p>
         <div className="row">
           <a className="btn btn-plain" href="/api/export" download>
             <Download />

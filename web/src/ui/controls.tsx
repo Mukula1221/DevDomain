@@ -87,10 +87,12 @@ export function NumberInput({ value, onChange, ...rest }: Omit<TextProps, 'value
 type SelectProps<T extends string> = Omit<SelectHTMLAttributes<HTMLSelectElement>, 'value' | 'onChange'> & {
   value: T
   options: readonly (readonly [T, string])[]
+  /** 排在最下面、用線隔開的，例如新增一個。 */
+  more?: readonly [T, string]
   onChange: (v: T) => void
 }
 
-export function Select<T extends string>({ value, options, onChange, className = '', ...rest }: SelectProps<T>) {
+export function Select<T extends string>({ value, options, more, onChange, className = '', ...rest }: SelectProps<T>) {
   return (
     <select className={`input select ${className}`} value={value} onChange={(e) => onChange(e.target.value as T)} {...rest}>
       {options.map(([v, text]) => (
@@ -98,6 +100,12 @@ export function Select<T extends string>({ value, options, onChange, className =
           {text}
         </option>
       ))}
+      {more && (
+        <>
+          <hr />
+          <option value={more[0]}>{more[1]}</option>
+        </>
+      )}
     </select>
   )
 }

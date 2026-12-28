@@ -15,7 +15,33 @@ var (
 	labelRE  = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 	digitsRE = regexp.MustCompile(`^[0-9]+$`)
 	hostRE   = regexp.MustCompile(`^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$`)
+	driveRE  = regexp.MustCompile(`^[A-Za-z]:[\\/]`)
 )
+
+// isAbsolute 是電腦上的完整位置，不是 sites 裡面的。
+func isAbsolute(folder string) bool {
+	return strings.HasPrefix(folder, "/") || driveRE.MatchString(folder)
+}
+
+// onNetwork 是別台電腦分享的資料夾，打開時 Windows 會把登入資訊送過去。
+func onNetwork(folder string) bool {
+	return strings.HasPrefix(folder, `\\`) || strings.HasPrefix(folder, "//")
+}
+
+// normalizeFolder 整理資料夾的位置。檔案總管的「複製路徑」會加引號。
+func normalizeFolder(raw string) string {
+	s := strings.TrimSpace(strings.Trim(strings.TrimSpace(raw), `"`))
+	switch {
+	case onNetwork(s): // 留著原本的寫法，Validate 才說得出原因
+		return s
+	case driveRE.MatchString(s):
+		s = strings.ReplaceAll(s, "/", `\`)
+		return s[:3] + strings.Trim(s[3:], `\`)
+	case strings.HasPrefix(s, "/"):
+		return "/" + strings.Trim(s, "/")
+	}
+	return strings.Trim(strings.ReplaceAll(s, `\`, "/"), "/")
+}
 
 // NormalizeDomain 把貼進來的網址或名稱整理成網域。沒寫結尾就補上 .localhost。
 func NormalizeDomain(raw string) (string, error) {

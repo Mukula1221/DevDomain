@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { api, app, copy, project, site, started, web } from './fixtures'
-import { type Group, groupsOf, moved, orderOf, removalOf, rowsOf } from './groups'
+import { type Group, groupsOf, moved, orderOf, removalOf } from './groups'
 import { itemsOf, nameOf } from './items'
 import type { AppState, Project, Site } from './types'
 
@@ -44,9 +44,9 @@ describe('照專案分組', () => {
     expect([groups.length, loose.map((i) => i.domain)]).toEqual([0, ['my-shop.localhost']])
   })
 
-  it('總覽一個專案一列，用專案的名稱，沒有專案的網域也是一列', () => {
-    const rows = rowsOf(lists(app([site('hello', { domains: ['hello.test'] }), own('my-shop'), own('shop-api', { server: 'api' })], [project(), blog])))
-    expect(rows.map((r) => [nameOf(r.item), r.domains.length])).toEqual([['shop', 2], ['blog', 1], ['hello.test', 1]])
+  it('專案用專案的名稱，沒有專案的網域用網域', () => {
+    const { groups, loose } = lists(app([site('hello', { domains: ['hello.test'] }), own('my-shop'), own('shop-api', { server: 'api' })], [project(), blog]))
+    expect([...groups.map((g) => g.item), ...loose].map(nameOf)).toEqual(['shop', 'blog', 'hello.test'])
   })
 
   it('專案和沒有專案的網域各自調整順序，一個專案的網域一起動', () => {

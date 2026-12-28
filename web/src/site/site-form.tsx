@@ -9,7 +9,7 @@ import { noLaunch } from '../lib/launch'
 import { type FieldErrors, messageOf } from '../lib/problems'
 import { mainServer } from '../lib/projects'
 import { domainsNeedingHosts, keepUp } from '../lib/sites'
-import type { Options, Rule, Site } from '../lib/types'
+import type { Action, Options, Rule, Site } from '../lib/types'
 import { navigate } from '../router'
 import { useApp } from '../state'
 import { Button, Check, CodeInput, Field, IconButton, Segmented, Select, Text } from '../ui/controls'
@@ -73,10 +73,24 @@ export function HostsHelp({ domains }: { domains: string[] }) {
   )
 }
 
-/** 可以選的類型。沒有專案時，不用列「專案」。 */
+/** 可以選的類型。背景程式沒有在跑時看不到專案，不用列。 */
 function useTypes(current: Site['type']) {
   const { state } = useApp()
-  return typeNames.filter(([type]) => type !== 'project' || current === 'project' || (state?.host.state?.projects.length ?? 0) > 0)
+  return typeNames.filter(([type]) => type !== 'project' || current === 'project' || state?.host.online)
+}
+
+/** 換成另一種。第一次換成資料夾時先打開「列出檔案」，不然沒有 index.html 就什麼都看不到。 */
+const turnInto = (a: Action, type: Action['type']): Partial<Action> => (type === 'files' && !a.folder ? { type, browse: true } : { type })
+
+export function TypePicker({ value, onChange }: { value: Site; onChange: (part: Partial<Site>) => void }) {
+  return <Segmented label={actionLabels.type} value={value.type} options={useTypes(value.type)} onChange={(type) => onChange(turnInto(value, type))} />
+}
+
+/** 填了兩個以上的目標，要決定怎麼分。 */
+const isSplit = (a: Action) => a.type === 'proxy' && a.targets.filter((t) => t.trim()).length > 1
+
+function BalanceField({ value, onChange }: { value: string; onChange: (part: Partial<Options>) => void }) {
+  return <Field label={optionLabels.balance}>{(p) => <Select {...p} value={value as (typeof balances)[number][0]} options={balances} onChange={(balance) => onChange({ balance })} />}</Field>
 }
 
 interface RulesProps {
@@ -101,7 +115,7 @@ function Rules({ site, errors, onChange, make }: RulesProps) {
                 {(p) => <Text {...p} value={r.path} placeholder="/api" autoCapitalize="none" onChange={(path) => set(i, { path })} />}
               </Field>
               <Field label="轉到" error={errors[`${prefix}type`]}>
-                {(p) => <Select {...p} value={r.type} options={types} onChange={(type) => set(i, { type })} />}
+                {(p) => <Select {...p} value={r.type} options={types} onChange={(type) => set(i, turnInto(r, type))} />}
               </Field>
               <ActionFields value={r} prefix={prefix} errors={errors} onChange={(part) => set(i, part)} />
               {['proxy', 'project', 'files'].includes(r.type) && (
@@ -148,8 +162,10 @@ interface AdvancedProps {
 /** 進階設定。平常收起來，改過的會寫改了幾項。 */
 function Advanced({ site, password, errors, onOptions, onPassword, onPreview }: AdvancedProps) {
   const { state } = useApp()
-  const defaults = state!.defaults.site.options
   const o = site.options
+  const preset = state!.defaults.site.options
+  // 怎麼分寫在目標下面的話，不算在這裡
+  const defaults = isSplit(site) ? { ...preset, balance: o.balance } : preset
   const err = (name: string) => errors[`options.${name}`]
   const all = [site, ...site.rules].filter((a) => a.type === 'proxy')
   const section = { options: o, defaults, errors }
@@ -164,7 +180,7 @@ function Advanced({ site, password, errors, onOptions, onPassword, onPreview }: 
       <Section title="連線" keys={sections.connection} {...section}>
         <Field label={optionLabels.https}>{(p) => <Select {...p} value={o.https} options={httpsModes} onChange={(https) => onOptions({ https })} />}</Field>
         <Field label={optionLabels.minTLS}>{(p) => <Select {...p} value={o.minTLS === 'tls1.3' ? 'tls1.3' : ''} options={tlsVersions} onChange={(minTLS) => onOptions({ minTLS })} />}</Field>
-        <Field label={optionLabels.hostHeader} tip="開發伺服器說不認得這個網域時，改成目標位址。">
+        <Field label={optionLabels.hostHeader} tip="伺服器說不認得這個網域時，改成目標位址。">
           {(p) => <Select {...p} value={o.hostHeader} options={hostModes} onChange={(hostHeader) => onOptions({ hostHeader })} />}
         </Field>
         {o.hostHeader === 'custom' && (
@@ -177,7 +193,7 @@ function Advanced({ site, password, errors, onOptions, onPassword, onPreview }: 
             {(p) => <Select {...p} value={o.verifyTarget} options={verifyModes} onChange={(verifyTarget) => onOptions({ verifyTarget })} />}
           </Field>
         )}
-        {all.some((a) => a.targets.length > 1) && <Field label={optionLabels.balance}>{(p) => <Select {...p} value={o.balance as (typeof balances)[number][0]} options={balances} onChange={(balance) => onOptions({ balance })} />}</Field>}
+        {!isSplit(site) && site.rules.some(isSplit) && <BalanceField value={o.balance} onChange={onOptions} />}
         {text('dialTimeout', '3s')}
         {text('responseTimeout', '不限')}
         {text('streamCloseDelay', '馬上中斷', '改設定時，熱更新用的連線多久之後才斷。太短的話，正在開發的頁面會重新載入。')}
@@ -268,7 +284,6 @@ export function SiteForm({ site: saved, adding = false, onCreated, onCancel, sug
   const [previewing, setPreviewing] = useState(false)
   const port = adding ? 0 : launchPort(site, state!.host)
   const look = useLook(port > 0 ? launch.folder : '')
-  const types = useTypes(site.type)
   useEditFocus(form)
   useEffect(() => {
     if (adding) form.current?.querySelector('input')?.focus({ preventScroll: true })
@@ -312,9 +327,10 @@ export function SiteForm({ site: saved, adding = false, onCreated, onCancel, sug
       </div>
       <section>
         <h2>接到哪裡</h2>
-        <Segmented label={actionLabels.type} value={site.type} options={types} onChange={(type) => change({ type })} />
+        <TypePicker value={site} onChange={change} />
         <div className="fields">
           <ActionFields value={site} errors={errors} onChange={change} />
+          {isSplit(site) && <BalanceField value={site.options.balance} onChange={(part) => change({ options: { ...site.options, ...part } })} />}
         </div>
         {suggestions?.(change)}
         {port > 0 && <LaunchFields value={launch} look={look} errors={errors} onChange={(part) => set({ launch: { ...launch, ...part } })} optional />}

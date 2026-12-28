@@ -45,6 +45,7 @@ describe('左邊的清單', () => {
   it('右邊一律寫 port，平常的 port 接得過來就寫平常的', () => {
     const hints = (state: Parameters<typeof itemsOf>[0]) => Object.values(itemsOf(state)).flat().map((i) => ('hint' in i ? i.hint : i.port))
     expect(hints(app([site('a', { targets: ['localhost:8080'] }), site('b', { targets: ['nas:80'] })], [up]))).toEqual([':8080', '', ':3000'])
+    expect(hints(app([site('a', { targets: ['localhost:8080', 'nas:80', 'localhost:8081'] })]))).toEqual([':8080、:8081']) // 只寫一個的話，看起來像只接到那裡
     const other = { now: 'fix-cart', copies: [copy('fix-cart', { web: [3006] })] }
     expect(hints(app([], [project(other), project({ ...other, id: 'y', picked: true }), project({ id: 'z' })]))).toEqual([':3006', ':3000', ''])
   })
@@ -54,7 +55,8 @@ describe('左邊的清單', () => {
     ['server 沒開', app([site('a')], [], { reach: { 'localhost:5173': 'refused' } }), 'off'],
     ['https 的目標連不到', app([site('a', { scheme: 'https' })], [], { reach: { 'localhost:5173': 'refused' } }), 'off'],
     ['還沒檢查過', app([site('a')]), 'off'],
-    ['別台主機連不到', app([site('a', { targets: ['nas:80'] })], [], { reach: { 'nas:80': 'timeout' } }), 'bad'],
+    ['別台主機連不到', app([site('a', { targets: ['nas:80'] })], [], { reach: { 'nas:80': 'timeout' } }), 'off'],
+    ['名稱打錯，找不到主機', app([site('a', { targets: ['nsa:80'] })], [], { reach: { 'nsa:80': 'unresolved' } }), 'bad'],
     ['其中一個目標連得到', app([site('a', { targets: ['nas:80', 'nas:81'] })], [], { reach: { 'nas:80': 'timeout', 'nas:81': 'ok' } }), 'on'],
     ['暫停中', app([site('a', { paused: true })], [], { reach: { 'localhost:5173': 'ok' } }), 'paused'],
     ['固定回應不用檢查', app([site('a', { type: 'respond' })]), 'on'],
@@ -62,10 +64,29 @@ describe('左邊的清單', () => {
     ['接到的專案不見了', app([own('a')]), 'off'],
   ])('%s', (_name, state, tone) => expect(itemsOf(state).own[0]!.tone).toBe(tone))
 
+  it.each<[string, Partial<Site>, Record<string, string>, string]>([
+    ['連得到', {}, { 'localhost:5173': 'ok' }, '在跑'],
+    ['還沒檢查過', {}, {}, '檢查中'],
+    ['沒有回應的寫出是哪個 port', {}, { 'localhost:5173': 'refused' }, 'localhost:5173 沒有回應'],
+    ['好幾個都沒有回應', { targets: ['localhost:1', 'localhost:2'] }, { 'localhost:1': 'refused', 'localhost:2': 'timeout' }, 'localhost:1、localhost:2 沒有回應'],
+    ['只開了一個', { targets: ['localhost:1', 'localhost:2'] }, { 'localhost:1': 'ok', 'localhost:2': 'refused' }, '在跑，localhost:2 沒有回應'],
+    ['一個還沒檢查完', { targets: ['localhost:1', 'localhost:2'] }, { 'localhost:1': 'refused' }, '檢查中'],
+    ['別台主機', { targets: ['nas:80'] }, { 'nas:80': 'timeout' }, 'nas:80 沒有回應'],
+    ['名稱打錯', { targets: ['nsa:80'] }, { 'nsa:80': 'unresolved' }, '找不到 nsa 這台主機'],
+    ['有開，但是 container 連不到', { scheme: 'https' }, { 'localhost:5173': 'hidden' }, '連不到 localhost:5173'],
+    ['電腦上的資料夾還在', { type: 'files', folder: 'C:\\work\\docs' }, { 'C:\\work\\docs': 'ok' }, '正常'],
+    ['電腦上的資料夾不見了', { type: 'files', folder: 'C:\\work\\docs' }, { 'C:\\work\\docs': 'gone' }, '找不到 C:\\work\\docs'],
+    ['電腦上的資料夾還沒檢查', { type: 'files', folder: 'C:\\work\\docs' }, {}, '檢查中'],
+    ['sites 裡面的不用檢查', { type: 'files', folder: 'docs' }, {}, '正常'],
+    ['每個目標的原因不一樣', { targets: ['localhost:1', 'nsa:80'] }, { 'localhost:1': 'refused', 'nsa:80': 'unresolved' }, '找不到 nsa 這台主機，localhost:1 沒有回應'],
+  ])('沒有專案的網域，狀態寫得出是哪個目標：%s', (_name, over, reach, want) => expect(itemsOf(app([site('a', over)], [], { reach })).own[0]!.text).toBe(want))
+
   it('背景程式沒開時，不會說專案不在清單上', () => {
     const text = (host: object) => itemsOf(app([own('a')], [], { host })).own[0]!.text
     expect(text({ enabled: true, online: false, state: null })).toBe('現在看不到狀態')
     expect(text({ enabled: true, online: true, state: { projects: [], unknown: [] } })).toBe('專案不在清單上')
+    const files = app([site('docs', { type: 'files', folder: 'C:\\work\\docs' })], [], { host: { enabled: true, online: false, state: null } })
+    expect([itemsOf(files).own[0]!.text, isSettling(files)]).toEqual(['現在看不到狀態', false]) // 問不到的時候不用一直急著問
   })
 
   it('設定好網域的 server，不再列在還沒有網域的', () => {
@@ -131,5 +152,7 @@ describe('啟動', () => {
     expect(isSettling(app([site('a')]))).toBe(true)
     expect(isSettling(app([site('a')], [], { reach: { 'localhost:5173': 'refused' } }))).toBe(false)
     expect(isSettling(app([site('a', { paused: true })]))).toBe(false)
+    expect(isSettling(app([site('docs', { type: 'files', folder: 'C:\\work\\docs' })]))).toBe(true)
+    expect(isSettling(app([site('docs', { type: 'files', folder: 'C:\\work\\docs' })], [], { reach: { 'C:\\work\\docs': 'gone' } }))).toBe(false)
   })
 })

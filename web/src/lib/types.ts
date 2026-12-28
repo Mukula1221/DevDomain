@@ -89,7 +89,8 @@ export interface Config {
   sites: Site[]
 }
 
-export type Reach = 'ok' | 'refused' | 'timeout' | 'unresolved'
+/** hidden 是有開，但是開在 container 連不到的位址。gone 是資料夾不見了。 */
+export type Reach = 'ok' | 'refused' | 'timeout' | 'unresolved' | 'hidden' | 'gone'
 
 export interface CaddyStatus {
   current: string

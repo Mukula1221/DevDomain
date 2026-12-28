@@ -27,8 +27,8 @@ export function groupsOf({ own, auto }: { own: Item[]; auto: Item[] }, state: Ap
   return { groups, loose: own.filter((i) => !i.project) }
 }
 
-/** 總覽的一列：一個專案，或一個沒有專案的網域。 */
-export const rowsOf = ({ groups, loose }: Lists): Group[] => [...groups, ...loose.map((item) => ({ item, domains: [item] }))]
+/** 沒有專案的網域那一區叫什麼。都沒有專案時不用分。 */
+export const looseTitle = ({ groups }: Pick<Lists, 'groups'>) => (groups.length > 0 ? '沒有專案的網域' : '網域')
 
 /** 可以調整順序的單位，內容是網域的編號：先是每個專案，再來是沒有專案的網域。專案的網域都沒有存過時不能調整。 */
 export const orderOf = ({ groups, loose }: Lists): string[][] => [...groups.map((g) => g.domains).filter((all) => all.some((d) => d.site)), ...loose.map((i) => [i])].map((all) => all.flatMap((d) => d.site?.id ?? []))

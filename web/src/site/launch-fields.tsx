@@ -1,12 +1,11 @@
-import { FolderOpen } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { currentOS } from '../lib/browser'
 import type { Launch } from '../lib/launch'
 import { messageOf } from '../lib/problems'
 import type { Proposal } from '../lib/types'
-import { useApp } from '../state'
 import { Button, CodeInput, Field, NumberInput, Text } from '../ui/controls'
+import { exampleFolder, FolderField } from './folder-field'
 
 interface Look {
   folder: string
@@ -50,29 +49,11 @@ interface Props {
 
 /** 要從 DevDomain 啟動的是哪個資料夾、用什麼指令。新增專案和只填了 port 的網域用同一組。環境變數這些在專案的設定。 */
 export function LaunchFields({ value, look, errors, optional, onChange }: Props) {
-  const { run, isBusy } = useApp()
   const inside = look.found?.inside ?? []
   const chosen = value.folder.trim() !== ''
-  const pick = () =>
-    run('pick', async () => {
-      const folder = await api.host.pick()
-      if (folder) onChange({ folder })
-    })
   return (
     <div className="fields">
-      <Field label="資料夾" tip={optional ? '選好就能從 DevDomain 啟動。' : undefined} wide error={(chosen ? look.error : errors.folder) || undefined}>
-        {(p) => (
-          <div className="row row-tight">
-            <Text {...p} className="mono" data-edit="folder" value={value.folder} placeholder={windows ? 'C:\\work\\shop\\web' : '/home/me/shop/web'} onChange={(folder) => onChange({ folder })} />
-            {windows && (
-              <Button busy={isBusy('pick')} onClick={pick}>
-                <FolderOpen />
-                選資料夾
-              </Button>
-            )}
-          </div>
-        )}
-      </Field>
+      <FolderField label={optional ? '伺服器的資料夾' : undefined} value={value.folder} placeholder={exampleFolder('shop/web')} tip={optional ? '選好就能從 DevDomain 啟動。' : undefined} error={(chosen ? look.error : errors.folder) || undefined} edit="folder" onChange={(folder) => onChange({ folder })} />
       {inside.length > 0 && (
         <div className="field field-wide suggest">
           <p>裡面可以啟動的：</p>

@@ -125,7 +125,8 @@ type Attached struct {
 	Copy   string `json:"copy"`
 }
 
-// Ports 是要檢查的 port，回答裡只有連得到的。
-type Ports struct {
-	Ports []int `json:"ports"`
+// Reach 是要檢查的 port 和資料夾，回答裡只有連得到的和還在的。
+type Reach struct {
+	Ports   []int    `json:"ports"`
+	Folders []string `json:"folders"`
 }

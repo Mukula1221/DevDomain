@@ -1,10 +1,10 @@
 import { Activity, ChevronRight, CircleHelp, LayoutDashboard, Palette, Pause, Play, Plus, Power as PowerIcon, RotateCw, Search, Settings, Stethoscope } from 'lucide-react'
 import { type CSSProperties, type DragEvent, type HTMLAttributes, type KeyboardEvent, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { api } from './lib/api'
-import { type Group, moved, orderOf, rowsOf } from './lib/groups'
+import { type Group, looseTitle, moved, orderOf } from './lib/groups'
 import { type Item, matches, shortName, type Stray } from './lib/items'
 import type { AppState } from './lib/types'
-import { zonesOf } from './lib/zones'
+import { countRunning } from './lib/zones'
 import { useRemembered } from './preferences'
 import { Link, navigate } from './router'
 import { QuickPower, usePauseAll, useStopAll } from './site/power'
@@ -133,8 +133,7 @@ function StrayRow({ stray, current }: { stray: Stray; current: boolean }) {
 
 function StatusMenu() {
   const { state, groups, loose, offline, run, isBusy } = useApp()
-  const active = zonesOf(rowsOf({ groups, loose })).running.length // 跟總覽「在跑的」一樣多
-  const { tone, text } = headline(state, offline, active)
+  const { tone, text } = headline(state, offline, countRunning({ groups, loose }))
   const usable = !offline && state?.config != null && state.service.state === 'running'
   const stopAll = useStopAll()
   const pauseAll = usePauseAll()
@@ -265,16 +264,19 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
       )}
       <nav className="lists" aria-label="專案和網域" onKeyDown={onKeyDown}>
         {shownGroups.length > 0 && (
-          <ul className="groups">
-            {shownGroups.map(({ group, domains }) => {
-              const { id } = group.item.project!
-              return <GroupRow key={group.item.key} group={group} domains={domains} folded={words === '' && !unfolded.includes(id)} onFold={(on) => unfold(id, !on)} currentPath={currentPath} sort={sort(placeOf(group.domains))} />
-            })}
-          </ul>
+          <section>
+            <h2>專案</h2>
+            <ul className="groups">
+              {shownGroups.map(({ group, domains }) => {
+                const { id } = group.item.project!
+                return <GroupRow key={group.item.key} group={group} domains={domains} folded={words === '' && !unfolded.includes(id)} onFold={(on) => unfold(id, !on)} currentPath={currentPath} sort={sort(placeOf(group.domains))} />
+              })}
+            </ul>
+          </section>
         )}
         {shownLoose.length > 0 && (
           <section>
-            <h2>{groups.length > 0 ? '沒有專案的網域' : '網域'}</h2>
+            <h2>{looseTitle({ groups })}</h2>
             <ul>
               {shownLoose.map((item) => (
                 <li key={item.key} style={rowName(item)} {...sort(placeOf([item]))}>

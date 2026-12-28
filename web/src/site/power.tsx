@@ -5,7 +5,6 @@ import { api } from '../lib/api'
 import { type Item, powerOf } from '../lib/items'
 import { after, before, currentCopy, isIdle, missing, serverTitle, startable } from '../lib/projects'
 import type { Project, ProjectCopy, ProjectServer, Site } from '../lib/types'
-import { Link } from '../router'
 import { linkOf, useApp } from '../state'
 import { Button, IconButton, OpenButton } from '../ui/controls'
 import { Confirm, Menu } from '../ui/overlay'
@@ -170,19 +169,12 @@ interface StartCopyProps {
   open?: boolean
 }
 
-/** 某個分支的「啟動」。有好幾個伺服器時，旁邊可以選只開其中一個。猜不出怎麼啟動的，帶去填。 */
+/** 某個分支的「啟動」。有好幾個伺服器時，旁邊可以選只開其中一個。不知道怎麼啟動的，按了會說明原因。 */
 export function StartCopy({ project, copy, name, power, fill, open }: StartCopyProps) {
   const alone = project.servers.length === 1 // 只剩一個時一定可以啟動，就算設成不要跟專案一起啟動
   const left = startable(project, copy).filter((s) => alone || open !== true || s.together)
   const together = left.filter((s) => s.together)
-  const known = left.some((s) => project.guesses[s.path] || project.servers.find((x) => x.path === s.path)!.command)
   if (left.length === 0 || (alone && project.servers[0]!.away)) return null // 改用別台主機的，要先改回來
-  if (!known)
-    return copy === project.now ? (
-      <Link className="btn btn-quiet btn-small" to={`/project/${project.id}/settings?edit=command`}>
-        填啟動指令
-      </Link>
-    ) : null
   return (
     <span className="split">
       {(alone || together.length > 0) && (
@@ -252,13 +244,20 @@ export function OpenItem({ item, name, sites, up = item.tone === 'on' }: OpenIte
   )
 }
 
+interface PauseProps {
+  item: Item
+  name: string
+  /** 專案底下的全部網域。 */
+  sites?: Site[]
+}
+
 /** 沒有 server 可以停的，只能暫停網域。 */
-export function PauseButton({ item, name }: { item: Item; name: string }) {
+export function PauseButton({ item, name, sites }: PauseProps) {
   const { isBusy } = useApp()
   const flip = useSwitch()
   const busy = isBusy(switchKey(item))
   return (
-    <Button className="btn-small" aria-label={`暫停${after(name)}`} busy={busy} onClick={() => flip(item, false)}>
+    <Button className="btn-small" aria-label={`暫停${after(name)}`} busy={busy} onClick={() => flip(item, false, sites)}>
       {!busy && <Pause />}
       暫停
     </Button>

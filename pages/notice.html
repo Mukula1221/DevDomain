@@ -36,8 +36,8 @@
       .route span { flex: 1 0 60px; height: 4px; border-radius: 2px; background: repeating-linear-gradient(90deg, var(--line) 0 9px, transparent 9px 16px); }
       [data-page='starting'] .route { --line: var(--link); }
       [data-page='starting'] .route span { animation: flow 0.6s linear infinite; }
-      [data-page='unreachable'] .route span, [data-page='away'] .route span, [data-page='untrusted'] .route span, [data-page='nohost'] .route span { background: linear-gradient(var(--line), var(--line)) 0 / calc(100% - 44px) 100% no-repeat, repeating-linear-gradient(90deg, transparent 0 6px, var(--bad) 6px 12px) 100% / 40px 100% no-repeat; }
-      [data-page='unreachable'] .route i:last-of-type, [data-page='away'] .route i:last-of-type, [data-page='untrusted'] .route i:last-of-type, [data-page='nohost'] .route i:last-of-type { border-color: var(--bad); }
+      :is([data-page='unreachable'], [data-page='away'], [data-page='untrusted'], [data-page='nohost'], [data-page='nofolder']) .route span { background: linear-gradient(var(--line), var(--line)) 0 / calc(100% - 44px) 100% no-repeat, repeating-linear-gradient(90deg, transparent 0 6px, var(--bad) 6px 12px) 100% / 40px 100% no-repeat; }
+      :is([data-page='unreachable'], [data-page='away'], [data-page='untrusted'], [data-page='nohost'], [data-page='nofolder']) .route i:last-of-type { border-color: var(--bad); }
       @keyframes flow { to { background-position: 16px 0; } }
       h1 { margin: 0 0 12px; font-size: clamp(24px, 5vw, 32px); line-height: 1.3; overflow-wrap: anywhere; }
       p { margin: 0 0 12px; }
@@ -56,29 +56,35 @@
       <div class="route" aria-hidden="true"><i></i><b>{{$host}}</b><span></span><i></i>{{if $target}}<b>{{$target}}</b>{{end}}</div>
       {{if eq $page "paused"}}
       <h1>{{$host}} 暫停中</h1>
-      <p>{{if $all}}所有網域都暫停了。{{else}}這個網域暫停了。{{end}}{{if $cmd}}執行 <code>{{$run}} start{{if not $all}} {{$host}}{{end}}</code>{{else if $all}}在 DevDomain 按「恢復全部網域」{{else}}在 DevDomain 打開這個網域的開關{{end}}之後，這一頁會自己打開。</p>
+      <p>{{if $all}}所有網域都暫停了。{{else}}這個網域暫停了。{{end}}{{if $cmd}}執行 <code>{{$run}} start{{if not $all}} {{$host}}{{end}}</code>{{else if $all}}在 DevDomain 按「恢復全部網域」{{else}}在 DevDomain 按「恢復」{{end}}之後，這一頁會自己打開。</p>
       {{else if eq $page "unreachable"}}
       <h1>{{$target}} 沒有回應</h1>
-      <p id="closed">網域是通的，但是開發伺服器還沒開。開好之後，這一頁會自己打開。</p>
-      <p id="unreached" hidden>開發伺服器有開，但是 DevDomain 連不到。{{if $listen}}重新啟動伺服器，加上 <code>--host {{$listen}}</code> 就會通，例如 <code>npm run dev -- --host {{$listen}}</code>。{{else}}在 DevDomain 的資料夾執行 <code>{{$run}} up</code> 就會通。{{end}}</p>
+      <p id="closed">網域是通的，但是伺服器還沒開。開好之後，這一頁會自己打開。</p>
+      <p id="unreached" hidden>伺服器有開，但是 DevDomain 連不到。{{if $listen}}重新啟動伺服器，加上 <code>--host {{$listen}}</code> 就會通，例如 <code>npm run dev -- --host {{$listen}}</code>。{{else}}在 DevDomain 的資料夾執行 <code>{{$run}} up</code> 就會通。{{end}}</p>
       {{else if eq $page "stopped"}}
       <h1>{{$host}} 沒有在跑</h1>
-      <p>把開發伺服器開起來，或{{if $cmd}}執行 <code>{{$run}} server start</code>{{else}}在 DevDomain 按「啟動」{{end}}，這一頁會自己打開。</p>
+      <p>把伺服器開起來，或{{if $cmd}}執行 <code>{{$run}} server start</code>{{else}}在 DevDomain 按「啟動」{{end}}，這一頁會自己打開。</p>
       {{else if eq $page "off"}}
       <h1>{{$host}} 暫停中</h1>
-      <p>{{if $cmd}}用 <code>{{$run}} server edit</code> 把 auto 改成 on{{else}}在 DevDomain 打開這個專案的開關{{end}}之後，這一頁會自己打開。</p>
+      <p>{{if $cmd}}用 <code>{{$run}} server edit</code> 把 auto 改成 on{{else}}在 DevDomain 按「恢復」{{end}}之後，這一頁會自己打開。</p>
       {{else if eq $page "starting"}}
       <h1>{{$host}} 正在啟動</h1>
       <p>好了之後，這一頁會自己打開。</p>
       {{else if or (eq $page "away") (eq $page "untrusted")}}
       <h1>連不到別台主機</h1>
       <p>{{placeholder "http.vars.dd_detail" | html}}。{{if eq $page "untrusted"}}{{if $cmd}}用 <code>{{$run}} server edit</code> 把 verify 改成 off{{else}}到專案的「設定」關掉「檢查憑證」{{end}}就會通。{{end}}</p>
+      {{else if eq $page "nofolder"}}
+      <h1>找不到這個資料夾</h1>
+      <p>{{placeholder "http.vars.dd_detail" | html}}，可能移走或刪掉了。放回去之後，這一頁會自己打開。</p>
+      {{else if eq $page "nofile"}}
+      <h1>找不到這個檔案</h1>
+      <p>{{placeholder "http.vars.dd_detail" | html}}。檔案放進去之後，這一頁會自己打開。</p>
       {{else if eq $page "nohost"}}
-      <h1>現在接不到開發伺服器</h1>
+      <h1>現在接不到伺服器</h1>
       <p>在 DevDomain 的資料夾執行 <code>{{$run}} up</code>，這一頁會自己打開。</p>
       {{else}}
       <h1>沒有 {{$host}} 這個網域</h1>
-      <p>把專案的開發伺服器開起來，就會自動有網域。</p>
+      <p>把專案的伺服器開起來，就會自動有網域。</p>
       {{with compact (splitList " " (printf "%s %s" (placeholder "http.vars.dd_sites") (placeholder "http.vars.dd_detail")))}}
       <p>目前有這些網域：</p>
       <ul>{{range .}}<li><a href="{{. | html}}/">{{trimPrefix "http://" (trimPrefix "https://" .) | html}}</a></li>{{end}}</ul>

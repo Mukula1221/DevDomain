@@ -4,6 +4,7 @@ package config
 import (
 	"crypto/rand"
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -85,7 +86,7 @@ type Action struct {
 	Project string `json:"project"` // 專案的編號，從這台電腦的資料夾位置算的
 	Server  string `json:"server"`  // 專案裡的哪一個 server
 
-	Folder string `json:"folder"`
+	Folder string `json:"folder"` // 電腦上的完整位置，或 sites 裡面的資料夾。空白是 sites 最上層
 	SPA    bool   `json:"spa"`
 	Browse bool   `json:"browse"`
 
@@ -98,8 +99,22 @@ type Action struct {
 	ContentType string `json:"contentType"`
 }
 
-// Forwards 是會把請求轉給別的 server，對方可能沒有開。
-func (a Action) Forwards() bool { return a.Type == TypeProxy || a.Type == TypeProject }
+// Forwards 是會把請求轉給別的程式，對方可能沒有開。
+func (a Action) Forwards() bool {
+	return a.Type == TypeProxy || a.Type == TypeProject || a.OnComputer()
+}
+
+// OnComputer 是接到電腦上的資料夾。container 看不到，要請 devdomain-host 讀。
+func (a Action) OnComputer() bool { return a.Type == TypeFiles && isAbsolute(a.Folder) }
+
+// Actions 是整個網域和每個路徑規則要做的事，可以直接改。
+func (s *Site) Actions() []*Action {
+	out := []*Action{&s.Action}
+	for i := range s.Rules {
+		out = append(out, &s.Rules[i].Action)
+	}
+	return out
+}
 
 type HeaderRule struct {
 	Op    string `json:"op"` // set、add、remove
@@ -198,6 +213,7 @@ func NewAction() Action {
 		Scheme:       "http",
 		RedirectCode: 302,
 		KeepPath:     true,
+		Browse:       true,
 		Status:       200,
 		ContentType:  "text/plain; charset=utf-8",
 	}
@@ -208,7 +224,7 @@ func DefaultOptions() Options {
 		HTTPS:        HTTPSRedirect,
 		HostHeader:   HostAuto,
 		VerifyTarget: VerifyAuto,
-		Balance:      "random",
+		Balance:      "first",
 		DialTimeout:  "3s",
 		// 熱更新用的連線一斷，正在開發的頁面就會整頁重新載入，所以改設定時先留著舊連線。
 		StreamCloseDelay: "24h",
@@ -229,6 +245,10 @@ func (s *Site) UnmarshalJSON(b []byte) error {
 		return err
 	}
 	*s = Site(v)
+	// 只有一個目標時沒有在分，存著的可能是舊的預設。不換掉的話，之後加第二個目標就會用到
+	if len(s.Targets) < 2 && !slices.ContainsFunc(s.Rules, func(r Rule) bool { return len(r.Targets) > 1 }) {
+		s.Options.Balance = DefaultOptions().Balance
+	}
 	return nil
 }
 

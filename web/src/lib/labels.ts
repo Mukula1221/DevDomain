@@ -5,9 +5,9 @@ import type { Action, ActionType, HeaderRule, Options, Settings } from './types'
 type Choices<T extends string> = readonly (readonly [T, string])[]
 
 export const typeNames: Choices<ActionType> = [
-  ['proxy', '開發伺服器'],
   ['project', '專案'],
-  ['files', '資料夾網站'],
+  ['proxy', '伺服器'],
+  ['files', '資料夾'],
   ['redirect', '轉址'],
   ['respond', '固定回應'],
 ]
@@ -43,9 +43,9 @@ export const verifyModes: Choices<Options['verifyTarget']> = [
   ['off', '不檢查'],
 ]
 export const balances = [
-  ['random', '隨機'],
+  ['first', '照順序，前面的沒開才用下一個'],
   ['round_robin', '輪流'],
-  ['first', '第一個連得到的'],
+  ['random', '隨機'],
   ['least_conn', '連線最少的'],
   ['ip_hash', '同一個來源固定同一個'],
   ['cookie', '用 cookie 固定'],

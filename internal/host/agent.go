@@ -85,7 +85,7 @@ func newAgent(ctx context.Context, o control.Options, r *registry.Registry, g *g
 		o.Only = real
 	}
 	a := &agent{ctx: ctx, o: o, registry: r, gate: g, wake: make(chan struct{}, 1), ended: make(chan struct{}, 1), started: time.Now().UnixNano(), known: map[int]*entry{}, launched: map[int]launched{}}
-	a.show, a.choose = tray.Open, func() (string, error) { return tray.Choose("選專案的資料夾") }
+	a.show, a.choose = tray.Open, func() (string, error) { return tray.Choose("選資料夾") }
 	if o.Only != "" { // 整體測試時，不要在使用者的畫面上跳出視窗
 		a.show, a.choose = func(string) error { return nil }, func() (string, error) { return a.o.Only, nil }
 	}

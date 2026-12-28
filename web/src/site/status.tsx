@@ -1,11 +1,11 @@
 import { X } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { api } from '../lib/api'
-import { isDirect, type Item, nameOf } from '../lib/items'
+import { type Item, nameOf } from '../lib/items'
 import { linkOf } from '../lib/launch'
 import { reasonOf } from '../lib/log'
 import { tabPath } from '../lib/places'
-import { after, before, currentCopy, mainServer, offUsual, serverDomain, serverTitle } from '../lib/projects'
+import { after, before, currentCopy, mainServer, missing, offUsual, serverDomain, serverTitle } from '../lib/projects'
 import { describeAction } from '../lib/sites'
 import type { Failure, Project } from '../lib/types'
 import { Link } from '../router'
@@ -108,6 +108,7 @@ export function Notes({ item, project }: { item: Item; project: Project }) {
   const { blocked } = usePower(project)
   const now = currentCopy(project)
   const usual = offUsual(project).join('、')
+  const unknown = project.off ? [] : missing(project).filter((s) => !s.command && !project.guesses[s.path])
   return (
     <>
       {project.gone && (
@@ -119,6 +120,11 @@ export function Notes({ item, project }: { item: Item; project: Project }) {
         </Note>
       )}
       <TakenNote project={project} />
+      {unknown.length > 0 && (
+        <Note>
+          還不知道怎麼啟動{after(unknown.map((s) => serverTitle(project, s)).join('、'))}。<Link to={tabPath(item, 'settings') + '?edit=command'}>填啟動指令</Link>
+        </Note>
+      )}
       {usual && now && (
         <Note>
           不是開在平常的 {usual}。
@@ -141,13 +147,13 @@ export function Notes({ item, project }: { item: Item; project: Project }) {
 /** 網域打不開的時候，除了伺服器沒開之外的原因。 */
 export function DomainNotes({ item: { site, project, tone } }: { item: Item }) {
   const { state } = useApp()
-  const unreached = tone !== 'paused' && site && [site, ...site.rules].some((a) => isDirect(a) && a.targets.every((t) => state!.reach[t] && state!.reach[t] !== 'ok'))
+  const hidden = tone !== 'paused' && site && [site, ...site.rules].some((a) => a.type === 'proxy' && a.targets.some((t) => state!.reach[t] === 'hidden'))
   return (
     <>
       {!site && project && <TakenNote project={project} />}
-      {unreached && (
+      {hidden && (
         <Note>
-          伺服器已經開了還是連不到的話，啟動時加上 <code>--host {state!.app.listenHint}</code>。
+          伺服器有開，但是 DevDomain 連不到。啟動時加上 <code>--host {state!.app.listenHint}</code> 就會通。
         </Note>
       )}
     </>

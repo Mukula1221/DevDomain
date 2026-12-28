@@ -215,7 +215,7 @@ main:focus-visible {
   position: relative;
 }
 /* 圓點之間的細線，畫到上一列的圓點為止 */
-.lists section li + li::before {
+.lists section > ul:not(.groups) > li + li::before {
   content: '';
   position: absolute;
   left: 15px;
@@ -748,7 +748,7 @@ main > .skeleton {
   .pages a {
     min-height: 44px;
   }
-  .lists section li + li::before {
+  .lists section > ul:not(.groups) > li + li::before {
     top: -13px;
     height: 26px;
   }

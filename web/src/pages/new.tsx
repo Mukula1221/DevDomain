@@ -23,7 +23,8 @@ function NewForm({ from, to }: { from: string | null; to: string | null }) {
     const copied = own.find((i) => i.site?.id === from)?.site
     const project = state!.host.state?.projects.find((p) => p.id === to)
     if (project) return { ...structuredClone(state!.defaults.site), type: 'project', project: project.id, server: mainServer(project)?.path ?? '' }
-    return copied ? { ...structuredClone(copied), id: '', rev: 0, domains: [], name: copied.name && `${copied.name} 2` } : structuredClone(state!.defaults.site)
+    if (copied) return { ...structuredClone(copied), id: '', rev: 0, domains: [], name: copied.name && `${copied.name} 2` }
+    return { ...structuredClone(state!.defaults.site), type: state!.host.online ? 'project' : 'proxy' }
   })
   return (
     <SiteForm
@@ -82,7 +83,7 @@ function NewProject({ port, to }: { port: number; to: string | null }) {
       )}
       {taken && (
         <p className="error">
-          {domain} 已經用了。換一個名稱，或到<Link to={`${taken.path}?edit=folder`}>這個網域的設定</Link>填「資料夾」。
+          {domain} 已經用了。換一個名稱，或到<Link to={`${taken.path}?edit=folder`}>這個網域的設定</Link>填「伺服器的資料夾」。
         </p>
       )}
       {found?.project && (

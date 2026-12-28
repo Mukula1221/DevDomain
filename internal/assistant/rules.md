@@ -1,4 +1,4 @@
-DevDomain 管理這台電腦的開發伺服器。每個專案有固定的網址，例如 https://shop.localhost，每個 worktree 也有自己的，例如 https://shop-fix-cart.localhost。
+DevDomain 管理這台電腦上每個專案的伺服器。每個專案有固定的網址，例如 https://shop.localhost，每個 worktree 也有自己的，例如 https://shop-fix-cart.localhost。
 
 Use start_server whenever a local dev server should be run or opened, not npm run dev, preview_start or .claude/launch.json. Also use these tools when a port is in use and to debug local web apps.
 

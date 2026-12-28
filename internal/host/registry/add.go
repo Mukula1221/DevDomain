@@ -50,8 +50,8 @@ func problem(field, message string) error {
 	return config.Problems{{Field: field, Message: message}}
 }
 
-// onThisComputer 只收這台電腦的磁碟機上的完整路徑。打開網路上的資料夾時，Windows 會把登入資訊送給那台主機。
-func onThisComputer(folder string) bool {
+// OnThisComputer 只收這台電腦的磁碟機上的完整路徑。打開網路上的資料夾時，Windows 會把登入資訊送給那台主機。
+func OnThisComputer(folder string) bool {
 	return filepath.IsAbs(folder) && (filepath.Separator != '\\' || onDrive.MatchString(folder))
 }
 
@@ -61,7 +61,7 @@ func read(folder string) (x Running, command string, err error) {
 	if folder == "" {
 		return x, "", problem("folder", "還沒填資料夾")
 	}
-	if folder = project.Native(folder); !onThisComputer(folder) {
+	if folder = project.Native(folder); !OnThisComputer(folder) {
 		example := "/home/me/shop"
 		if runtime.GOOS == "windows" {
 			example = `C:\work\shop`

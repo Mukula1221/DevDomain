@@ -26,11 +26,15 @@ export function siteUrl(site: Pick<Site, 'domains' | 'options'>, app: Ports, dom
   return `${plain ? 'http' : 'https'}://${domain.replace(/^\*\./, 'www.')}${suffix}`
 }
 
+/** 電腦上的完整位置，不是 sites 裡面的。 */
+export const isOnComputer = (folder: string) => /^([A-Za-z]:[\\/]|\/)/.test(folder)
+
 export function describeAction(a: Action): string {
   switch (a.type) {
     case 'project':
       return '自動接上的專案'
     case 'files':
+      if (isOnComputer(a.folder)) return a.folder
       return a.folder ? `sites/${a.folder}` : 'sites'
     case 'redirect':
       return a.redirectTo.replace(/^https?:\/\//, '')

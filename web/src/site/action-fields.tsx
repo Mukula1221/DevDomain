@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { api } from '../lib/api'
 import { actionLabels, redirectCodes, schemes } from '../lib/labels'
 import type { FieldErrors } from '../lib/problems'
 import { decodeServer, encodeServer, serverOptions } from '../lib/projects'
+import { isOnComputer } from '../lib/sites'
 import type { Action } from '../lib/types'
 import { useApp } from '../state'
 import { Check, CodeInput, Field, NumberInput, Select, Text } from '../ui/controls'
 import { TextList } from '../ui/lists'
+import { exampleFolder, FolderField } from './folder-field'
+import { NewProjectDialog } from './new-project'
 
 function useFolders(needed: boolean): string[] | null {
   const [folders, setFolders] = useState<string[] | null>(null)
@@ -27,7 +31,8 @@ interface Props {
 /** 收到請求之後要做什麼。整個網域和路徑規則用同一組欄位。 */
 export function ActionFields({ value, prefix = '', errors, onChange }: Props) {
   const { state } = useApp()
-  const folders = useFolders(value.type === 'files')
+  const folders = useFolders(value.type === 'files' && !state?.host.online)
+  const [adding, setAdding] = useState(false)
   const err = (name: string) => errors[prefix + name]
 
   switch (value.type) {
@@ -37,19 +42,25 @@ export function ActionFields({ value, prefix = '', errors, onChange }: Props) {
       const options = [['', '選一個專案'] as const, ...serverOptions(projects)]
       if (chosen && !options.some(([v]) => v === chosen)) options.push([chosen, state?.host.state ? '不在清單上的專案' : '現在看不到的專案'])
       return (
-        <Field label={actionLabels.project} tip="切換分支時會跟著換，不用改 port。" error={err('project')}>
-          {(p) => (
-            <Select
-              {...p}
-              value={chosen}
-              options={options}
-              onChange={(v) => {
-                const [project, server] = v ? decodeServer(v) : ['', '']
-                onChange({ project, server })
-              }}
-            />
-          )}
-        </Field>
+        <>
+          <Field label={actionLabels.project} tip="切換分支時會跟著換，不用改 port。" error={err('project')}>
+            {(p) => (
+              <Select
+                {...p}
+                value={chosen}
+                options={options}
+                more={state?.host.online ? ['new', '＋ 新增專案'] : undefined}
+                onChange={(v) => {
+                  if (v === 'new') return setAdding(true)
+                  const [project, server] = v ? decodeServer(v) : ['', '']
+                  onChange({ project, server })
+                }}
+              />
+            )}
+          </Field>
+          {/* 表單裡面不能再放一個表單，所以放到外面 */}
+          {adding && createPortal(<NewProjectDialog onClose={() => setAdding(false)} onAdded={({ project, server }) => onChange({ project, server })} />, document.body)}
+        </>
       )
     }
     case 'files': {
@@ -58,12 +69,17 @@ export function ActionFields({ value, prefix = '', errors, onChange }: Props) {
       if (value.folder && !known.includes(value.folder)) options.push([value.folder, folders ? `${value.folder}（找不到）` : value.folder])
       return (
         <>
-          <Field label={actionLabels.folder} tip="把資料夾放進 DevDomain 的 sites 裡，這裡就選得到。" error={err('folder')}>
-            {(p) => <Select {...p} value={value.folder} options={options} onChange={(folder) => onChange({ folder })} />}
-          </Field>
+          {state?.host.online || isOnComputer(value.folder) ? (
+            <FolderField value={value.folder} placeholder={exampleFolder('docs')} error={err('folder')} onChange={(folder) => onChange({ folder })} />
+          ) : (
+            // 沒有背景程式可以讀電腦上的檔案，只能選 container 看得到的
+            <Field label={actionLabels.folder} tip="把資料夾放進 DevDomain 的 sites 裡，這裡就選得到。" error={err('folder')}>
+              {(p) => <Select {...p} value={value.folder} options={options} onChange={(folder) => onChange({ folder })} />}
+            </Field>
+          )}
           <div className="field field-wide">
-            <Check checked={value.spa} label={actionLabels.spa} tip="React、Vue 這類單頁應用要打開。" onChange={(spa) => onChange({ spa })} />
             <Check checked={value.browse} label={actionLabels.browse} onChange={(browse) => onChange({ browse })} />
+            <Check checked={value.spa} label={actionLabels.spa} tip="React、Vue 這類單頁應用要打開。" onChange={(spa) => onChange({ spa })} />
           </div>
         </>
       )

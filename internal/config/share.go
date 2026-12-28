@@ -12,12 +12,17 @@ import (
 	"devdomain/internal/mask"
 )
 
-// Shared 是可以給別人的一份：登入的密碼、標頭裡的 token 和這台電腦的位址都拿掉。其他的照原樣，包含自己寫的 Caddyfile 指令。
+// Shared 是可以給別人的一份：登入的密碼、標頭裡的 token、這台電腦的位址和資料夾的位置都拿掉。其他的照原樣，包含自己寫的 Caddyfile 指令。
 func (c Config) Shared() Config {
 	out := c.Clone()
 	Normalize(&out)
 	out.Settings.HostAddress = ""
 	for i := range out.Sites {
+		for _, a := range out.Sites[i].Actions() {
+			if isAbsolute(a.Folder) || onNetwork(a.Folder) {
+				a.Folder = ""
+			}
+		}
 		o := &out.Sites[i].Options
 		o.PasswordHash = ""
 		for _, h := range o.headers() {
@@ -30,7 +35,7 @@ func (c Config) Shared() Config {
 }
 
 // Refill 把 Shared 拿掉的補回來：current 有同一筆網域，而且送去的地方一樣，就沿用。
-// 補不回來的先暫停，不然本來要登入的網站會變成誰都打得開。回傳先暫停的網域。
+// 補不回來的先暫停，不然本來要登入的網站會變成誰都打得開。電腦上的資料夾也要跟現在的一樣，才會直接打開。回傳先暫停的網域。
 func (c *Config) Refill(current Config) []string {
 	waiting := []string{}
 	Normalize(c)
@@ -39,11 +44,16 @@ func (c *Config) Refill(current Config) []string {
 	trusted := c.Settings.GlobalOptions == current.Settings.GlobalOptions
 	for i := range c.Sites {
 		s := &c.Sites[i]
-		// 檔案可能是別人給的，只有網域同名。不比對的話，這台電腦的 token 會送到檔案裡寫的主機
-		if j := current.twin(*s); j >= 0 && trusted && s.sendsTo() == current.Sites[j].sendsTo() {
-			s.Options.refill(current.Sites[j].Options)
+		j, mine := current.twin(*s), Site{}
+		if j >= 0 {
+			mine = current.Sites[j]
 		}
-		if s.Options.incomplete() {
+		known := s.refillFolders(mine)
+		// 檔案可能是別人給的，只有網域同名。不比對的話，這台電腦的 token 會送到檔案裡寫的主機
+		if j >= 0 && trusted && s.sendsTo() == mine.sendsTo() {
+			s.Options.refill(mine.Options)
+		}
+		if !known || s.Options.incomplete() {
 			s.Paused = true
 			waiting = append(waiting, s.Title())
 		}
@@ -61,10 +71,38 @@ func (c Config) twin(s Site) int {
 	return -1
 }
 
-// sendsTo 是請求會送到哪裡：目標或專案、路徑規則的，還有自訂指令。
+// refillFolders 補回拿掉的資料夾，mine 是現在的同一筆。每個都跟現在的一樣時回傳 true。
+func (s *Site) refillFolders(mine Site) (known bool) {
+	before := map[string]Action{"": mine.Action}
+	for _, r := range mine.Rules {
+		before[r.Path] = r.Action
+	}
+	known = true
+	for i, a := range s.Actions() {
+		at := ""
+		if i > 0 {
+			at = s.Rules[i-1].Path
+		}
+		old := before[at]
+		if a.Folder == "" && isAbsolute(old.Folder) {
+			a.Folder = old.Folder
+		}
+		if a.Type == TypeFiles && (a.Folder == "" || a.OnComputer()) && !(old.OnComputer() && old.Folder == a.Folder) {
+			known = false
+		}
+	}
+	return known
+}
+
+// sendsTo 是請求會送到哪裡：目標、專案或資料夾，路徑規則的，還有自訂指令。
 func (s Site) sendsTo() string {
 	out := []string{s.Options.Custom}
-	add := func(a Action) { out = append(out, a.Type, a.Scheme, strings.Join(a.Targets, " "), a.Project, a.Server) }
+	add := func(a Action) {
+		out = append(out, a.Type, a.Scheme, strings.Join(a.Targets, " "), a.Project, a.Server)
+		if a.Type == TypeFiles {
+			out = append(out, a.Folder)
+		}
+	}
 	add(s.Action)
 	for _, r := range s.Rules {
 		out = append(out, r.Path)

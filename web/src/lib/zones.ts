@@ -1,9 +1,9 @@
-import type { Group } from './groups'
+import type { Group, Lists } from './groups'
 import type { Item } from './items'
 import { missing } from './projects'
 import type { Failure, Project } from './types'
 
-/** 要處理的一件事。兩個都沒有的，是自己新增的網域連不到別台主機。 */
+/** 要處理的一件事：沒有開成功，或平常的 port 被佔住。 */
 export interface Trouble {
   key: string
   item: Item
@@ -11,43 +11,44 @@ export interface Trouble {
   conflict?: Project['conflicts'][number]
 }
 
+/** 總覽的一列。up 是已經開著的：有東西在跑的專案，或沒有暫停的網域。 */
+export interface Line extends Group {
+  up: boolean
+}
+
 interface Zones {
   troubles: Trouble[]
-  running: Group[]
-  idle: Group[]
+  projects: Line[]
+  /** 沒有專案的網域。 */
+  sites: Line[]
 }
 
-/** 有東西可以打開的。一個伺服器在跑、另一個失敗時也算。 */
-const isUp = ({ tone, project }: Item) => tone !== 'paused' && (tone === 'on' || tone === 'moving' || (project ? project.copies.length > 0 || project.servers.some((s) => s.away) : false))
+/** 專案看有沒有東西在跑，一個伺服器在跑、另一個失敗時也算。網域看有沒有暫停，跟目標連不連得到無關。 */
+const isUp = ({ tone, project }: Item) => tone !== 'paused' && (!project || tone === 'on' || tone === 'moving' || project.copies.length > 0 || project.servers.some((s) => s.away))
+
+/** 已經開著的排前面，其他照原本的順序。 */
+const arrange = (rows: Group[]): Line[] => rows.map((row) => ({ ...row, up: isUp(row.item) })).toSorted((a, b) => Number(b.up) - Number(a.up))
+
+const troublesOf = (item: Item): Trouble[] => {
+  if (item.tone === 'paused') return []
+  const { id, failures, conflicts } = item.project!
+  return [...failures.map((failure) => ({ key: failure.job, item, failure })), ...conflicts.map((conflict) => ({ key: `${id}:${conflict.port}`, item, conflict }))]
+}
 
 /** 總覽的三區。 */
-export function zonesOf(rows: Group[]): Zones {
-  const troubles = rows.flatMap(({ item }): Trouble[] => {
-    if (item.tone === 'paused') return []
-    const { id, failures, conflicts } = item.project ?? { id: '', failures: [], conflicts: [] }
-    const all = [...failures.map((failure) => ({ key: failure.job, item, failure })), ...conflicts.map((conflict) => ({ key: `${id}:${conflict.port}`, item, conflict }))]
-    return item.tone === 'bad' && failures.length === 0 ? [...all, { key: item.key, item }] : all
-  })
-  return { troubles, running: rows.filter((r) => isUp(r.item)), idle: rows.filter((r) => !isUp(r.item) && r.item.tone !== 'bad') }
-}
+export const zonesOf = ({ groups, loose }: Lists): Zones => ({
+  troubles: groups.flatMap((g) => troublesOf(g.item)),
+  projects: arrange(groups),
+  sites: arrange(loose.map((item) => ({ item, domains: [item] }))),
+})
 
-/** 還沒開、也知道怎麼啟動的 server。 */
-const ready = (project: Project) => missing(project).some((s) => s.command !== '' || Boolean(project.guesses[s.path]))
-
-/** 有 server 還沒開，而且沒有暫停、資料夾也還在。 */
-const waiting = ({ tone, project }: Item): Project | undefined => (tone !== 'paused' && project && !project.gone && missing(project).length > 0 ? project : undefined)
-
-/** 按播放鍵會跑起來的：還沒開的 server，或暫停中的網域。全部暫停時要先恢復全部，只恢復一個沒有用。 */
-export function canStart(item: Item, allPaused = false): boolean {
-  if (item.tone === 'paused') return !allPaused
-  const project = waiting(item)
-  return project !== undefined && ready(project)
-}
+/** 有幾個在跑，啟動中的也算。連不到目標的網域不算。 */
+export const countRunning = ({ groups, loose }: Lists): number => groups.filter((g) => isUp(g.item)).length + loose.filter((i) => i.tone === 'on').length
 
 /** 猜不出怎麼啟動，使用者也還沒填指令。 */
-export function needsCommand(item: Item): boolean {
-  const project = waiting(item)
-  return project !== undefined && !ready(project)
+export function needsCommand({ tone, project }: Item): boolean {
+  const need = tone === 'paused' || !project || project.gone ? [] : missing(project)
+  return need.length > 0 && !need.some((s) => s.command !== '' || Boolean(project!.guesses[s.path]))
 }
 
 /** 啟動這個專案時，會順便開起來的其他專案。對方也有設定的話，一路算下去，跟背景程式一樣。 */
@@ -62,11 +63,14 @@ export interface Launch {
   copy: string
 }
 
-/** 勾了好幾個時，要分別啟動哪些專案。已經會順便開起來的不能再啟動一次，不然會說已經在跑了。 */
+/** 恢復之後還要不要啟動。都在跑了，或都改用別台主機的，只要恢復。 */
+const waits = (project: Project) => missing(project).length > 0 || (project.copies.length === 0 && project.servers.some((s) => !s.away))
+
+/** 要分別啟動哪些專案。已經會順便開起來的不能再啟動一次，不然會說已經在跑了。啟動不了的也照樣送出去，背景程式會說明原因。 */
 export function launches(items: Item[], projects: Project[]): Launch[] {
   const along = new Set<string>()
   return items.flatMap(({ project }) => {
-    if (!project || project.gone || along.has(project.id) || !ready(project)) return []
+    if (!project || along.has(project.id) || !waits(project)) return []
     for (const other of together(project.id, projects)) along.add(other.id)
     return [{ project: project.id, copy: project.now }]
   })

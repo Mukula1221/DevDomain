@@ -28,7 +28,7 @@ func (s *assistant) start(ctx context.Context, c mcp.Call) (string, error) {
 		return "", err
 	}
 	if x.project.Off { // 就算 server 開著，網址也打不開
-		return "", fmt.Errorf("%s 暫停中。請使用者先在 DevDomain 打開 %[1]s 的開關", x.project.Name)
+		return "", fmt.Errorf("%s 暫停中。請使用者先到 DevDomain 的 %[1]s 按「恢復」", x.project.Name)
 	}
 	wanted := x.servers
 	if len(wanted) == 0 {

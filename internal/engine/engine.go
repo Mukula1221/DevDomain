@@ -326,6 +326,11 @@ func (e *Engine) SaveSite(ctx context.Context, in SiteInput) (config.Site, error
 	named := config.Config{Sites: []config.Site{site}}.Clone()
 	config.Normalize(&named)
 	label += named.Sites[0].Title()
+	if c, err := e.Store.Load(); err == nil { // 讀不出來的話，下面會說明
+		if err := e.checkFolders(ctx, c, named.Sites[0]); err != nil {
+			return site, err
+		}
+	}
 
 	err := e.Change(ctx, label, func(c *config.Config) error {
 		if adding {
@@ -403,6 +408,10 @@ func (e *Engine) PauseSite(ctx context.Context, key string, paused bool) error {
 		i := c.SiteIndex(s.ID)
 		if i < 0 {
 			return ErrGone
+		}
+		// 匯入之後還沒選資料夾的。空白是 sites 最上層，不擋的話會打開別的東西
+		if !paused && e.Host(c.Settings) != nil && slices.ContainsFunc(c.Sites[i].Actions(), func(a *config.Action) bool { return a.Type == config.TypeFiles && a.Folder == "" }) {
+			return config.Problems{{Site: s.ID, Field: "folder", Message: s.Title() + " 還沒選資料夾"}}
 		}
 		c.Sites[i].Paused = paused
 		c.Sites[i].Rev++

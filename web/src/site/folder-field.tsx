@@ -1,0 +1,46 @@
+import { FolderOpen } from 'lucide-react'
+import { api } from '../lib/api'
+import { currentOS } from '../lib/browser'
+import { useApp } from '../state'
+import { Button, Field, Text } from '../ui/controls'
+
+const windows = currentOS() === 'windows'
+
+/** 照這台電腦的寫法舉例，path 是 shop/web 這種。 */
+export const exampleFolder = (path: string) => (windows ? `C:\\work\\${path.replaceAll('/', '\\')}` : `/home/me/${path}`)
+
+interface Props {
+  label?: string
+  value: string
+  placeholder: string
+  tip?: string
+  error: string | undefined
+  /** 從別的地方的按鈕過來填時，用這個名稱認。 */
+  edit?: string
+  onChange: (folder: string) => void
+}
+
+/** 電腦上的一個資料夾。在 Windows 上可以跳出視窗選。 */
+export function FolderField({ label = '資料夾', value, placeholder, tip, error, edit, onChange }: Props) {
+  const { run, isBusy } = useApp()
+  const pick = () =>
+    run('pick', async () => {
+      const folder = await api.host.pick()
+      if (folder) onChange(folder)
+    })
+  return (
+    <Field label={label} tip={tip} wide error={error}>
+      {(p) => (
+        <div className="row row-tight">
+          <Text {...p} className="mono" data-edit={edit} value={value} placeholder={placeholder} autoCapitalize="none" onChange={onChange} />
+          {windows && (
+            <Button busy={isBusy('pick')} onClick={pick}>
+              {!isBusy('pick') && <FolderOpen />}
+              選資料夾
+            </Button>
+          )}
+        </div>
+      )}
+    </Field>
+  )
+}

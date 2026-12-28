@@ -4,7 +4,6 @@ import type { Group } from '../lib/groups'
 import type { Status } from '../lib/items'
 import { after } from '../lib/projects'
 import type { Project } from '../lib/types'
-import { Link } from '../router'
 import { useApp } from '../state'
 import { Button, IconButton } from '../ui/controls'
 import { Dot } from '../ui/page'
@@ -67,16 +66,11 @@ function ServerLine({ project, branch, at, several }: ServerLineProps) {
       {running ? (
         <StopButton project={project} power={power} name={title} copy={branch.copy} server={server} icon />
       ) : (
-        !project.off &&
-        (server.command || project.guesses[server.path] ? (
+        !project.off && (
           <IconButton label={`啟動${after(title)}`} disabled={power.blocked} onClick={() => power.start(branch.key, [server.path])}>
             {power.busy ? <span className="spin" aria-hidden="true" /> : <Play />}
           </IconButton>
-        ) : (
-          <Link className="btn btn-quiet btn-small" to={`/project/${project.id}/settings?edit=command`}>
-            填啟動指令
-          </Link>
-        ))
+        )
       )}
     </li>
   )

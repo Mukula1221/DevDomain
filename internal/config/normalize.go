@@ -84,7 +84,7 @@ func (a *Action) normalize() {
 	}
 
 	a.Project, a.Server = strings.TrimSpace(a.Project), strings.TrimSpace(a.Server)
-	a.Folder = strings.Trim(strings.ReplaceAll(strings.TrimSpace(a.Folder), `\`, "/"), "/")
+	a.Folder = normalizeFolder(a.Folder)
 
 	a.RedirectTo = strings.TrimSpace(a.RedirectTo)
 	if a.RedirectTo != "" && !strings.HasPrefix(a.RedirectTo, "/") && !strings.Contains(a.RedirectTo, "://") {

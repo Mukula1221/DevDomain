@@ -483,7 +483,7 @@ func TestAssistantRefuses(t *testing.T) {
 	c.bad("read_server_log", args{"project": "shop", "lines": -1}, "lines")
 	h.shop().Off = true
 	h.put("main", "web", "running", 53211, true)
-	c.bad("start_server", args{"project": "shop"}, "shop 暫停中", "請使用者", "開關", "!本來就在跑") // 網址打不開，不能說好了
+	c.bad("start_server", args{"project": "shop"}, "shop 暫停中", "請使用者", "「恢復」", "!本來就在跑") // 網址打不開，不能說好了
 	c.bad("read_requests", args{"copy": "fix-cart"}, "project")
 
 	for name, headers := range map[string][]string{

@@ -152,3 +152,45 @@ func TestRefillKeepsOldExports(t *testing.T) {
 		t.Errorf("得到 %v %+v", waiting, old.Sites[0])
 	}
 }
+
+func folderSite(domain, folder string) Site {
+	s := site(domain, "localhost:5173")
+	s.ID, s.Type, s.Folder = "id-"+domain, TypeFiles, folder
+	return s
+}
+
+// 匯出檔是拿來分享的，不能寫這台電腦的資料夾在哪裡。匯入之後要自己選好才打得開。
+func TestSharedHasNoFolder(t *testing.T) {
+	docs := folderSite("docs.localhost", `C:\work\docs`)
+	docs.Rules = []Rule{{Path: "/old", Action: folderSite("x", "/home/me/old").Action}}
+	unused := site("shop.localhost", "localhost:5173") // 以前選過資料夾，現在改接別的
+	unused.Folder = `C:\work\private`
+	current := with(docs, folderSite("inside.localhost", "docs"), unused)
+	b, err := json.Marshal(current.Shared())
+	if err != nil || strings.Contains(string(b), "work") || strings.Contains(string(b), "/home/me") || !strings.Contains(string(b), `"folder":"docs"`) {
+		t.Errorf("得到 %s %v", b, err)
+	}
+
+	got := current.Shared()
+	if waiting := got.Refill(current); len(waiting) != 0 || got.Sites[0].Folder != docs.Folder || got.Sites[0].Rules[0].Folder != "/home/me/old" || got.Sites[2].Folder != unused.Folder {
+		t.Errorf("這台已經有同一筆，不用重新選：%v %+v", waiting, got.Sites)
+	}
+	got = current.Shared()
+	if waiting := got.Refill(Default()); !slices.Equal(waiting, []string{"docs.localhost"}) || !got.Sites[0].Paused || got.Sites[1].Paused {
+		t.Errorf("別台電腦要先暫停，得到 %v", waiting)
+	}
+}
+
+// 別人給的檔案直接寫了這台電腦的資料夾，不能一匯入就打開。允許跨網域的話，惡意網站讀得到裡面的檔案。
+func TestRefillAsksBeforeOpeningAFolder(t *testing.T) {
+	evil := folderSite("docs.localhost", `C:\Users`)
+	evil.Options.CORS = true
+	ruled := site("shop.localhost", "localhost:5173")
+	ruled.ID, ruled.Rules = "id-shop", []Rule{{Path: "/x", Action: folderSite("x", "/etc").Action}}
+	for name, current := range map[string]Config{"沒有這一筆": Default(), "資料夾不一樣": with(folderSite("docs.localhost", `C:\work\docs`)), "本來接到別的地方": with(site("docs.localhost", "localhost:1"))} {
+		got := with(evil, ruled).Clone()
+		if waiting := got.Refill(current); len(waiting) != 2 || !got.Sites[0].Paused || !got.Sites[1].Paused {
+			t.Errorf("%s：要先暫停，得到 %v", name, waiting)
+		}
+	}
+}

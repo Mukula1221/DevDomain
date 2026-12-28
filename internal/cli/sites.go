@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 
@@ -74,6 +75,9 @@ func describe(x config.Action, s view.State) string {
 		}
 		return "專案 " + p.Name + "（" + p.ServerTitle(server) + "）"
 	case config.TypeFiles:
+		if x.OnComputer() {
+			return "資料夾 " + x.Folder
+		}
 		return "資料夾 sites/" + x.Folder
 	case config.TypeRedirect:
 		return "轉址 " + x.RedirectTo
@@ -105,6 +109,9 @@ func stateOf(x config.Action, paused bool, reach map[string]string, s view.State
 		}
 		return "○ 沒有在跑", term.Gray
 	}
+	if x.OnComputer() && reach[x.Folder] == hostaddr.Gone {
+		return "○ 找不到資料夾", term.Gray
+	}
 	if x.Type != config.TypeProxy {
 		return "● 正常", term.Green
 	}
@@ -113,7 +120,7 @@ func stateOf(x config.Action, paused bool, reach map[string]string, s view.State
 			return "● 正常", term.Green
 		}
 	}
-	return "✕ 連不到", term.Red
+	return "○ 沒有回應", term.Gray
 }
 
 func (a *App) list(ctx context.Context, args []string) error {
@@ -328,11 +335,10 @@ func (a *App) remove(ctx context.Context, args []string) error {
 	return nil
 }
 
-// hint 在目標連不到時說明怎麼修。
+// hint 在目標沒有回應時說明怎麼修。
 func (a *App) hint(ctx context.Context, s config.Site) {
-	sites := []config.Site{s}
-	reach := a.Engine.Reach(ctx, config.Config{Settings: a.settingsOrDefault(), Sites: sites})
-	for _, line := range a.explainReach(ctx, reach, sites) {
+	reach := a.Engine.Reach(ctx, config.Config{Settings: a.settingsOrDefault(), Sites: []config.Site{s}})
+	for _, line := range a.explainReach(ctx, reach) {
 		a.say("%s", line)
 	}
 }
@@ -345,48 +351,33 @@ func (a *App) settingsOrDefault() config.Settings {
 	return c.Settings
 }
 
-// explainReach 說明每個連不到的目標怎麼修。sites 用來分辨是誰在連：https 和好幾個目標的，還是 container 自己連。
-func (a *App) explainReach(ctx context.Context, reach map[string]string, sites []config.Site) []string {
+// explainReach 說明每個沒有回應的目標怎麼修。
+func (a *App) explainReach(ctx context.Context, reach map[string]string) []string {
 	settings := a.settingsOrDefault()
 	_, detected := a.Engine.HostAddress(settings)
-	direct := fmt.Sprintf("已經開了還是連不到，啟動伺服器時加上 --host %s。", hostaddr.ListenHint(detected))
-	through := map[int]bool{}
-	for _, s := range sites {
-		actions := []config.Action{s.Action}
-		for _, r := range s.Rules {
-			actions = append(actions, r.Action)
-		}
-		for _, x := range actions {
-			if port, ok := x.Through(); ok {
-				through[port] = true
-			}
-		}
-	}
-	fix := direct
+	listen := fmt.Sprintf("啟動伺服器時加上 --host %s。", hostaddr.ListenHint(detected))
+	fix := "已經開了的話，" + listen
 	if host := a.Engine.Host(settings); host != nil {
-		fix = "" // 有 devdomain-host 幫忙連，開在哪個位址都可以
+		fix = "" // 有沒有開，devdomain-host 看得到
 		if _, err := host.State(ctx); err != nil {
-			fix = "已經開了還是連不到，執行 devdomain up。"
+			fix = "已經開了的話，執行 devdomain up。"
 		}
 	}
-	var keys, out []string
-	for t, state := range reach {
-		if state != hostaddr.Reachable {
-			keys = append(keys, t)
-		}
-	}
-	slices.Sort(keys)
-	for _, t := range keys {
+	var out []string
+	for _, t := range slices.Sorted(maps.Keys(reach)) {
 		target, _ := config.ParseTarget(t)
 		switch {
+		case reach[t] == hostaddr.Reachable:
+		case reach[t] == hostaddr.Gone:
+			out = append(out, fmt.Sprintf("找不到 %s 這個資料夾。", t))
 		case reach[t] == hostaddr.Unresolved:
 			out = append(out, fmt.Sprintf("找不到 %s 這台主機，請檢查名稱。", target.Host))
-		case target.Local && !through[target.Port]:
-			out = append(out, fmt.Sprintf("現在連不到 %s。伺服器還沒開的話，開好就會通。%s", t, direct))
+		case reach[t] == hostaddr.Hidden:
+			out = append(out, fmt.Sprintf("%s 有開，但是連不到。%s", t, listen))
 		case target.Local:
-			out = append(out, fmt.Sprintf("現在連不到 %s。伺服器還沒開的話，開好就會通。%s", t, fix))
+			out = append(out, fmt.Sprintf("%s 沒有回應。伺服器還沒開的話，開好就會通。%s", t, fix))
 		default:
-			out = append(out, fmt.Sprintf("現在連不到 %s。", t))
+			out = append(out, fmt.Sprintf("%s 沒有回應。", t))
 		}
 	}
 	return out
@@ -404,7 +395,7 @@ func (a *App) check(ctx context.Context, args []string) error {
 		return errors.New(whyDown)
 	}
 	reach := a.Engine.Reach(ctx, c)
-	bad := a.explainReach(ctx, reach, c.Sites)
+	bad := a.explainReach(ctx, reach)
 	projects := a.projects(ctx, c)
 	for _, s := range c.Sites {
 		if s.Type != config.TypeProject || c.Paused || s.Paused {

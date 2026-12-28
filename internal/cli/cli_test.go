@@ -68,6 +68,16 @@ func contains(t *testing.T, text string, wants ...string) {
 	}
 }
 
+// 有開但是連不到的，要說啟動時加什麼。只是還沒開的，不用叫使用者改啟動方式。
+func TestExplainReach(t *testing.T) {
+	s := open(t, nil)
+	hint := "--host " + hostaddr.ListenHint(false)
+	got := s.app.explainReach(t.Context(), map[string]string{"localhost:5001": hostaddr.Hidden, "localhost:5002": hostaddr.Reachable, "nas:80": hostaddr.Unresolved, "old:80": hostaddr.Timeout})
+	if len(got) != 3 || !strings.HasPrefix(got[0], "localhost:5001 有開，") || !strings.Contains(got[0], hint) || !strings.Contains(got[1], "找不到 nas") || got[2] != "old:80 沒有回應。" {
+		t.Errorf("得到 %q", got)
+	}
+}
+
 func TestEverydayCommands(t *testing.T) {
 	s := open(t, nil)
 	closed := fmt.Sprint(testkit.FreePort(t))
@@ -77,7 +87,7 @@ func TestEverydayCommands(t *testing.T) {
 	s.ok("add", "hello", "type=respond", "body=hi")
 
 	list := s.ok("ls")
-	contains(t, list, "✕ 連不到", "● 正常", "https://shop.localhost", "/api", "購物網站", "固定回應 200")
+	contains(t, list, "○ 沒有回應", "● 正常", "https://shop.localhost", "/api", "購物網站", "固定回應 200")
 	if strings.Contains(list, "\x1b[") {
 		t.Error("不是終端機時不能有顏色碼")
 	}

@@ -49,18 +49,11 @@
   color: inherit;
 }
 
-/* 總覽：要處理的、在跑的、沒開的 */
+/* 總覽：要處理的、專案、沒有專案的網域 */
 
 .alarms {
   display: grid;
   gap: 10px;
-}
-.zone-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 12px;
 }
 
 .rows,
@@ -135,6 +128,12 @@
 :is(.row-text, .branch-text) > code {
   color: var(--ink-soft);
 }
+/* 整列都點得到，裡面的連結要在上面 */
+.row-text a {
+  position: relative;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
 .row-actions {
   position: relative;
   flex: none;
@@ -159,6 +158,9 @@
   margin: -14px -12px -14px -16px;
   padding: 14px 12px 14px 16px;
   cursor: pointer;
+}
+.tick:has(:disabled) {
+  cursor: default;
 }
 
 /* 專案裡一個分支一列，下面是會打開它的網址 */

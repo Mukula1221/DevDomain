@@ -15,8 +15,8 @@ import (
 	"devdomain/internal/reply"
 )
 
-// maxPorts 是一次最多檢查幾個 port。每個都要真的連一次。
-const maxPorts = 500
+// maxReach 是一次最多檢查幾個 port 和資料夾。每個都要真的試一次。
+const maxReach = 500
 
 func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 	api := http.NewServeMux()
@@ -142,14 +142,14 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 		return a.show(folder)
 	})
 	answer("POST "+control.Path+"reach", func(r *http.Request) (any, error) {
-		var b control.Ports
+		var b control.Reach
 		if err := reply.Read(r, &b); err != nil {
 			return nil, err
 		}
-		if len(b.Ports) > maxPorts {
-			return nil, reply.Because(http.StatusUnprocessableEntity, "一次問太多 port")
+		if len(b.Ports)+len(b.Folders) > maxReach {
+			return nil, reply.Because(http.StatusUnprocessableEntity, "一次問太多")
 		}
-		return control.Ports{Ports: a.gate.Open(r.Context(), b.Ports)}, nil
+		return control.Reach{Ports: a.gate.Open(r.Context(), b.Ports), Folders: a.gate.Folders(b.Folders)}, nil
 	})
 	handle("POST "+control.Path+"quit", func(*http.Request) error { quit(); return nil })
 

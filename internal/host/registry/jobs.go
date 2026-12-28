@@ -283,7 +283,7 @@ var onDrive = regexp.MustCompile(`^[A-Za-z]:[\\/]`)
 // Find 找出一個資料夾屬於清單上的哪個專案、哪一份。
 func (r *Registry) Find(folder string) (id, copy string, err error) {
 	folder = project.Native(folder)
-	if !onThisComputer(folder) {
+	if !OnThisComputer(folder) {
 		return "", "", errors.New("資料夾要寫這台電腦上的完整路徑")
 	}
 	place, found := project.Locate(folder)

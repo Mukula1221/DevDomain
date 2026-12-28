@@ -42,6 +42,12 @@ func hostProgram(t *testing.T) (*httptest.Server, func(*Env)) {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
+		if page, _, found := strings.Cut(r.Host, "-page"); found { // 例如 nofile-page.localhost
+			w.Header().Set("X-DevDomain-Page", page)
+			w.Header().Set("X-DevDomain-Detail", "docs/a<b>.txt 不存在")
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
 		if strings.HasPrefix(r.Host, "away") {
 			w.Header().Set("X-DevDomain-Page", "away")
 			w.Header().Set("X-DevDomain-Detail", "找不到 test.example.com <b>")

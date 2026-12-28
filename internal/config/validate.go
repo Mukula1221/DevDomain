@@ -39,7 +39,7 @@ var (
 )
 
 var (
-	Balances  = []string{"random", "round_robin", "first", "least_conn", "ip_hash", "cookie"}
+	Balances  = []string{"first", "round_robin", "random", "least_conn", "ip_hash", "cookie"}
 	LogLevels = []string{"DEBUG", "INFO", "WARN", "ERROR"}
 	protocols = []string{"h1", "h2", "h3"}
 )
@@ -126,8 +126,11 @@ func validateAction(a Action, ports Ports, report func(field, msg string)) {
 			report("project", "還沒選專案")
 		}
 	case TypeFiles:
-		if clean := path.Clean("/" + a.Folder); strings.Trim(clean, "/") != a.Folder || strings.ContainsAny(a.Folder, "\n\x00") {
-			report("folder", "資料夾只能選 sites 裡面的")
+		switch inSites := strings.Trim(path.Clean("/"+a.Folder), "/"); {
+		case onNetwork(a.Folder):
+			report("folder", "只能選這台電腦上的資料夾，不能選別台電腦分享的")
+		case strings.ContainsAny(a.Folder, "\n\x00"), !a.OnComputer() && (inSites != a.Folder || strings.Contains(a.Folder, ":")):
+			report("folder", `要寫完整的位置，例如 C:\work\docs 或 /home/me/docs`)
 		}
 	case TypeRedirect:
 		if a.RedirectTo == "" {

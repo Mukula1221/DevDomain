@@ -47,14 +47,14 @@ export function checkAll({ app, service, caddy, config, error, host }: AppState,
 
   const local = host.state
   if (!host.enabled) add('host', 'warn', '不會自動接上專案', { fix: 'DevDomain 不是用 up 啟動的。執行這個指令，專案就會自己出現：', command: up })
-  else if (!host.online || !local) add('host', 'bad', '認不到這台電腦上的開發伺服器', { fix: '背景程式 devdomain-host 沒有在跑。執行這個指令就會恢復：', command: up })
+  else if (!host.online || !local) add('host', 'bad', '認不到這台電腦上的伺服器', { fix: '背景程式 devdomain-host 沒有在跑。執行這個指令就會恢復：', command: up })
   else if (local.version !== app.version) add('host', 'warn', '背景程式的版本不一樣', { fix: `背景程式是 ${local.version}，DevDomain 是 ${app.version}。執行這個指令會換成同一版：`, command: up })
   else if (local.elevated) add('host', 'warn', '背景程式有系統管理員權限', { fix: '從這裡啟動的伺服器也會有。用一般的終端機重新執行一次：', command: `${commandOf(os, 'down')}\n${up}` })
   else add('host', 'ok', '會自動接上專案')
 
   // 有背景程式時，自己新增的網域也是它在連，開在哪個位址都連得到
   if (app.hostDetected || host.online) add('address', 'ok', '連得回這台電腦')
-  else add('address', 'warn', '自己新增的網域，伺服器要換一個位址', { fix: `開發伺服器開在 127.0.0.1 時連不到，啟動時加上 --host ${app.listenHint}。` })
+  else add('address', 'warn', '自己新增的網域，伺服器要換一個位址', { fix: `伺服器開在 127.0.0.1 時連不到，啟動時加上 --host ${app.listenHint}。` })
 
   const open = openServers(local?.projects ?? [])
   if (open.length > 0) add('network', 'warn', '有伺服器開給整個網路', { fix: `${open.join('、')}。同一個網路的人打開你電腦的位址就看得到。啟動指令加上 --host 127.0.0.1（Next.js 是 -H 127.0.0.1），就只有這台電腦能連，網域照樣能用。` })

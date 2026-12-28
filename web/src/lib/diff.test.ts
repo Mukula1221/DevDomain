@@ -20,7 +20,7 @@ describe('還原會變什麼', () => {
 
   it('換類型時只寫有在用的欄位', () => {
     const [found] = changes(config([site('a')]), config([site('a', { type: 'files', folder: 'docs' })]))
-    expect(found!.details).toEqual(['類型：開發伺服器 → 資料夾網站', '資料夾：沒有填 → docs'])
+    expect(found!.details).toEqual(['類型：伺服器 → 資料夾', '資料夾：沒有填 → docs'])
   })
 
   it('路徑規則用路徑對應', () => {

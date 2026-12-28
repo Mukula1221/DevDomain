@@ -120,6 +120,10 @@ func (g *Gate) serveTo(w http.ResponseWriter, r *http.Request, text string) {
 		page(w, r.Host, registry.Missing)
 		return
 	}
+	if to.Folder != "" {
+		g.serveFolder(w, r, to)
+		return
+	}
 	if to.Project == "" { // 這種網域的 CORS 是使用者自己設定的，內容不能動
 		g.send(w, r, &trip{target: g.local(to.Port), port: to.Port})
 		return

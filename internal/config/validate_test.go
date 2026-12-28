@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -224,6 +225,60 @@ func TestParseSize(t *testing.T) {
 		got, err := ParseSize(in)
 		if (err != nil) != (want < 0) || (err == nil && got != want) {
 			t.Errorf("%q 得到 %d %v，要的是 %d", in, got, err, want)
+		}
+	}
+}
+
+// 有好幾個目標時，沒有特別選的話要知道會打開哪一個。以前存的是隨機，更新之後不能自己變。
+func TestBalance(t *testing.T) {
+	if got := NewSite().Options.Balance; got != "first" {
+		t.Errorf("新的網域要照順序，得到 %q", got)
+	}
+	var old Site
+	if err := json.Unmarshal([]byte(`{"targets":["localhost:1","localhost:2"],"options":{"balance":"random"}}`), &old); err != nil || old.Options.Balance != "random" {
+		t.Errorf("存過的不能變，得到 %q %v", old.Options.Balance, err)
+	}
+}
+
+// 只有一個目標時沒有在分，存著的是舊的預設。之後加第二個目標，要用新的預設。
+func TestBalanceUnused(t *testing.T) {
+	for text, want := range map[string]string{
+		`{"targets":["localhost:1"],"options":{"balance":"random"}}`:                                                                   "first",
+		`{"targets":["localhost:1"],"rules":[{"path":"/api","targets":["localhost:2","localhost:3"]}],"options":{"balance":"random"}}`: "random",
+		`{"type":"respond","targets":["localhost:1","localhost:2"],"options":{"balance":"cookie"}}`:                                    "cookie", // 類型切回來時，填過的要還在
+	} {
+		var s Site
+		if err := json.Unmarshal([]byte(text), &s); err != nil || s.Options.Balance != want {
+			t.Errorf("%s 得到 %q %v，要的是 %q", text, s.Options.Balance, err, want)
+		}
+	}
+}
+
+// 資料夾可以是電腦上的完整位置，也可以是 sites 裡面的。
+func TestFolder(t *testing.T) {
+	for typed, want := range map[string]string{
+		` "C:\work\my docs\" `: `C:\work\my docs`, "c:/work/docs/": `c:\work\docs`, `D:\`: `D:\`, "/home/me/docs/": "/home/me/docs", "/": "/",
+		`docs\guide\`: "docs/guide", "docs": "docs", "": "",
+	} {
+		c := with(folderSite("docs.localhost", typed))
+		Normalize(&c)
+		if got := c.Sites[0].Folder; got != want {
+			t.Errorf("%q 整理成 %q，要的是 %q", typed, got, want)
+		}
+		if ps := Validate(c, Ports{}); len(ps) > 0 {
+			t.Errorf("%q 應該可以用：%v", typed, ps)
+		}
+	}
+	for typed, want := range map[string]string{`\\server\share`: "這台電腦", "//server/share": "這台電腦", "C:docs": "完整的位置", "../secret": "完整的位置", "a\nb": "完整的位置"} {
+		c := with(folderSite("docs.localhost", typed))
+		Normalize(&c)
+		if ps := Validate(c, Ports{}); len(ps) != 1 || ps[0].Field != "folder" || !strings.Contains(ps[0].Message, want) {
+			t.Errorf("%q 要說「%s」，得到 %v", typed, want, ps)
+		}
+	}
+	for folder, want := range map[string]bool{`C:\work`: true, "/home/me": true, "docs": false, "": false} {
+		if got := folderSite("a", folder).OnComputer(); got != want {
+			t.Errorf("%q 要不要請 devdomain-host 讀：%v", folder, got)
 		}
 	}
 }

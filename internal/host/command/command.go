@@ -22,7 +22,7 @@ import (
 )
 
 // Usage 列在 devdomain help 後面。
-const Usage = `專案（自動接上的開發伺服器）：
+const Usage = `專案（自動接上的伺服器）：
   server [--json]                     列出專案、每一份的分支和 port。--json 給腳本和 AI 工具讀
   server start <專案> [分支] [--use]  啟動，等到打得開才結束。加 --use 會切換過去
   server stop <專案> [分支] [--yes]   停掉伺服器。server stop --all 停掉全部從 DevDomain 啟動的
@@ -168,7 +168,7 @@ func (c *command) list() error {
 	}
 	c.state = s
 	if len(s.Projects) == 0 {
-		c.say("還沒有任何專案。把開發伺服器開起來，就會自己出現。")
+		c.say("還沒有任何專案。把伺服器開起來，就會自己出現。")
 	} else {
 		rows, colors := [][]string{{"專案", "目前使用", "port", "網址", "分支"}}, []string{term.Bold}
 		for _, p := range s.Projects {

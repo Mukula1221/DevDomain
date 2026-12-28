@@ -369,8 +369,8 @@ func TestToNeedsToken(t *testing.T) {
 	if got := ask(token); got != "secret /x" {
 		t.Errorf("Caddy 送來的要接過去，得到 %q", got)
 	}
-	var got control.Ports
-	if err := control.Local(k.o).Call(t.Context(), "POST", "reach", control.Ports{Ports: []int{secret.port, freePort(t)}}, &got); err != nil || len(got.Ports) != 1 || got.Ports[0] != secret.port {
+	var got control.Reach
+	if err := control.Local(k.o).Call(t.Context(), "POST", "reach", control.Reach{Ports: []int{secret.port, freePort(t)}}, &got); err != nil || len(got.Ports) != 1 || got.Ports[0] != secret.port {
 		t.Errorf("連得到的是 %v %v", got, err)
 	}
 }

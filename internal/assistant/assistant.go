@@ -41,7 +41,7 @@ func New(e *engine.Engine, version string) http.Handler {
 		},
 		{
 			Name: "start_server", Title: "啟動", Repeatable: true, Slow: true, Run: s.start,
-			Description: "啟動伺服器：把專案的開發伺服器開起來，等到打得開才回答網址。已經在跑就直接回答網址，不會多開一個。port 由 DevDomain 給，不用自己挑。" +
+			Description: "啟動伺服器：把專案的伺服器開起來，等到打得開才回答網址。已經在跑就直接回答網址，不會多開一個。port 由 DevDomain 給，不用自己挑。" +
 				"Use when asked to start or run a local dev server, to open or test a web app in the browser, to run a git worktree side by side, or when a port is already in use. Use this instead of npm run dev, preview_start or .claude/launch.json.",
 			Input: schema(nil, folder, project, copy, server),
 		},

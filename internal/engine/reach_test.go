@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -42,15 +43,19 @@ func sites(targets ...[]string) (c config.Config) {
 }
 
 // 能請 devdomain-host 連的就問它，其他的 container 自己連。
+// container 連不到、devdomain-host 說有開的，是伺服器開在 container 到不了的位址，不是還沒開。
 func TestReach(t *testing.T) {
 	var asked []int
 	program := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var b control.Ports
+		var b control.Reach
 		if err := json.NewDecoder(r.Body).Decode(&b); err != nil || r.Header.Get(control.TokenHeader) != "secret" || r.URL.Path != control.Path+"reach" {
 			t.Errorf("問法不對：%v %s %v", err, r.URL.Path, r.Header)
 		}
 		asked = b.Ports
-		reply.JSON(w, http.StatusOK, control.Ports{Ports: []int{5173}}) // 只開在 ::1，container 自己連不到
+		if !slices.Equal(b.Folders, []string{`C:\gone`, `C:\work`}) {
+			t.Errorf("要問電腦上的資料夾，問了 %v", b.Folders)
+		}
+		reply.JSON(w, http.StatusOK, control.Reach{Ports: []int{5173, 5997}, Folders: []string{`C:\work`}}) // 只開在 ::1，container 自己連不到
 	}))
 	open, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -59,19 +64,25 @@ func TestReach(t *testing.T) {
 	defer open.Close()
 	direct := open.Addr().(*net.TCPAddr).Port
 	e := &Engine{Options: Options{DataDir: t.TempDir(), HostOverride: "127.0.0.1", HostPort: portOf(t, program.URL), HostToken: "secret"}}
-	c := sites([]string{"5173"}, []string{"5999"}, []string{strconv.Itoa(direct), "5998"}, []string{"https://localhost:" + strconv.Itoa(direct)})
+	c := sites([]string{"5173"}, []string{"5999"}, []string{strconv.Itoa(direct), "5998", "5997"}, []string{"https://localhost:" + strconv.Itoa(direct)})
 	c.Sites = append(c.Sites, config.NewSite())
 	c.Sites[4].Paused, c.Sites[4].Targets = true, []string{"localhost:1"}
+	for _, folder := range []string{`C:\work`, `C:\gone`, "docs"} { // docs 在 sites 裡面，container 自己讀得到
+		s := config.NewSite()
+		s.Type, s.Folder = config.TypeFiles, folder
+		c.Sites = append(c.Sites, s)
+	}
 
 	got := e.Reach(t.Context(), c)
-	want := map[string]string{"localhost:5173": hostaddr.Reachable, "localhost:5999": hostaddr.Refused, "localhost:" + strconv.Itoa(direct): hostaddr.Reachable, "localhost:5998": hostaddr.Refused}
+	want := map[string]string{"localhost:5173": hostaddr.Reachable, "localhost:5999": hostaddr.Refused, "localhost:" + strconv.Itoa(direct): hostaddr.Reachable, "localhost:5998": hostaddr.Refused, "localhost:5997": hostaddr.Hidden, `C:\work`: hostaddr.Reachable, `C:\gone`: hostaddr.Gone}
 	for target, state := range want {
 		if got[target] != state {
 			t.Errorf("%s 得到 %q，要的是 %q", target, got[target], state)
 		}
 	}
-	if len(got) != len(want) || len(asked) != 2 {
-		t.Errorf("得到 %v，問了 %v", got, asked)
+	slices.Sort(asked)
+	if ports := slices.Sorted(slices.Values([]int{5173, 5997, 5998, 5999, direct})); len(got) != len(want) || !slices.Equal(asked, ports) {
+		t.Errorf("得到 %v，問了 %v，要的是 %v", got, asked, ports)
 	}
 
 	program.Close()

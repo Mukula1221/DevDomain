@@ -294,6 +294,10 @@ func renderBlock(w *writer, s config.Site, scheme string, allPaused bool, env En
 		w.p("@dd_rule%d path %s %s", i+1, quote(r.Path), quote(r.Path+"/*"))
 		w.p("handle @dd_rule%d {", i+1)
 		if r.StripPrefix {
+			if r.Type == config.TypeFiles { // 結尾沒有 / 的話，頁面裡的相對位置會少一層
+				w.p("@dd_bare%d path %s", i+1, quote(r.Path))
+				w.p("redir @dd_bare%d %s 307", i+1, quote(r.Path+"/{?query}"))
+			}
 			w.p("uri strip_prefix %s", quote(r.Path))
 		}
 		renderAction(w, r.Action, s.Options, env, true)
@@ -392,6 +396,10 @@ func renderCORS(w *writer, origins []string) {
 func renderAction(w *writer, a config.Action, o config.Options, env Env, rule bool) {
 	switch a.Type {
 	case config.TypeFiles:
+		if a.OnComputer() {
+			renderHost(w, control.To{Folder: a.Folder, SPA: a.SPA, Browse: a.Browse}, o, env)
+			return
+		}
 		root := env.SitesDir
 		if a.Folder != "" {
 			root += "/" + a.Folder
@@ -415,7 +423,7 @@ func renderAction(w *writer, a config.Action, o config.Options, env Env, rule bo
 		w.p("header Content-Type %s", quote(a.ContentType))
 		w.p("respond %s %d", quote(a.Body), a.Status)
 	case config.TypeProject:
-		renderProject(w, control.To{Project: a.Project, Server: a.Server, Rule: rule}, o, env)
+		renderHost(w, control.To{Project: a.Project, Server: a.Server, Rule: rule}, o, env)
 	default:
 		renderProxy(w, a, o, env)
 	}

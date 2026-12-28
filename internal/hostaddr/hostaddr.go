@@ -94,12 +94,14 @@ func addressOf(name string) string {
 	return found[0].Unmap().String()
 }
 
-// 目標連不連得到。
+// 目標連不連得到，或資料夾在不在。
 const (
 	Reachable  = "ok"
 	Refused    = "refused"    // 那個 port 沒有程式在聽
 	Timeout    = "timeout"    // 沒有回應
 	Unresolved = "unresolved" // 找不到這個主機名稱
+	Hidden     = "hidden"     // 有開，但是開在 container 連不到的位址
+	Gone       = "gone"       // 資料夾不見了
 )
 
 // Check 從 container 連一次目標。

@@ -467,6 +467,33 @@ try {
     }
   })
 
+  await step('接到電腦上的資料夾：列出檔案，點開頭的不給看，移走會說找不到，放回來就好', async () => {
+    const docs = path.join(work, '我的 文件')
+    fs.mkdirSync(path.join(docs, 'guide'), { recursive: true })
+    for (const [file, body] of [['a b.txt', '內容'], ['guide/index.html', '<h1>說明書</h1>'], ['.env', 'SECRET=1']]) fs.writeFileSync(path.join(docs, file), body)
+    const typo = await api('POST', '/api/sites', { site: site('docs', 0, { type: 'files', folder: path.join(work, 'nope') }) })
+    assert.deepEqual([typo.status, typo.body.problems?.[0].message], [422, '找不到這個資料夾'])
+    const made = await create(site('docs', 0, { type: 'files', folder: docs }))
+    const list = await text(at('docs.localhost'))
+    assert.match(list, /href="\.\/a%20b\.txt"/)
+    assert.doesNotMatch(list, /\.env/)
+    assert.equal(await text(at('docs.localhost', '/a%20b.txt')), '內容')
+    assert.equal(await text(at('docs.localhost', '/guide/')), '<h1>說明書</h1>')
+    assert.equal((await open(at('docs.localhost', '/.env'))).status, 404)
+    const borrowed = await usual(ports.host, '/a%20b.txt', { 'X-DevDomain-To': `folder/-b/${encodeURIComponent(docs)}` })
+    assert.notEqual(borrowed.text, '內容', '沒有 token 的不能借 devdomain-host 讀檔案')
+
+    fs.renameSync(docs, `${docs} 2`)
+    const gone = await open(at('docs.localhost'), { headers: { Accept: 'text/html' } })
+    assert.equal(gone.status, 404)
+    assert.match(gone.text, /<h1>找不到這個資料夾<\/h1>/)
+    await until('畫面顯示找不到', async () => (await state()).reach[docs] === 'gone', 10_000)
+    fs.renameSync(`${docs} 2`, docs)
+    await until('放回來就好', async () => (await open(at('docs.localhost'))).status === 200, 5000)
+    assert.ok(!(await (await fetch(`${ui}/api/export`)).text()).includes('我的 文件'), '匯出檔不能寫資料夾的位置')
+    await api('DELETE', `/api/sites/${made.id}`)
+  })
+
   await step('開發 server 停掉馬上重開，port 不會被佔住', async () => {
     for (const [folder, label, address, old] of [['web', 'main-web', '0.0.0.0', web], ['api', 'main-api', '127.0.0.1', back2]]) {
       await old.stop()

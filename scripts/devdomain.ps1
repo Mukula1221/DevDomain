@@ -332,7 +332,7 @@ function Test-Everything {
     else {
         $env:DEVDOMAIN_HOST_DIR = $hostDir
         & $hostExe server 2>&1 | Out-Null
-        if ($LASTEXITCODE -ne 0) { Bad '認不到這台電腦上的開發伺服器' "背景程式沒有在跑，執行 devdomain up。原因可能在 $(Join-Path $hostDir 'devdomain-host.log')。" }
+        if ($LASTEXITCODE -ne 0) { Bad '認不到這台電腦上的伺服器' "背景程式沒有在跑，執行 devdomain up。原因可能在 $(Join-Path $hostDir 'devdomain-host.log')。" }
         elseif ((Get-Hash $hostExe) -ne "$(& $engine exec $name sha256sum /opt/devdomain/host/devdomain-host 2>$null)".Split(' ')[0]) { Bad '背景程式的版本不一樣' '執行 devdomain up，會換成同一版。' }
         else { Good '會自動接上專案' }
     }

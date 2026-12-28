@@ -6,11 +6,17 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"devdomain/internal/config"
+	"devdomain/internal/host/control"
+	"devdomain/internal/reply"
+	"devdomain/internal/testkit"
 )
 
 type hostAnswer struct {
@@ -97,4 +103,91 @@ func TestHostProgram(t *testing.T) {
 	if json.Unmarshal(w.Body.Bytes(), &body); w.Code != 503 || body.Code != "host-down" || !strings.Contains(body.Message, `.\devdomain up`) {
 		t.Errorf("得到 %d %s", w.Code, w.Body)
 	}
+}
+
+// 接到電腦上的資料夾：打錯字當場就說，資料夾後來不見了還是可以改其他設定。
+func TestFolderSite(t *testing.T) {
+	c := open(t, nil)
+	var there atomic.Value
+	there.Store([]string{`C:\work\docs`})
+	program := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var asked, answer control.Reach
+		json.NewDecoder(r.Body).Decode(&asked)
+		answer.Ports = []int{}
+		for _, folder := range asked.Folders {
+			if slices.Contains(there.Load().([]string), folder) {
+				answer.Folders = append(answer.Folders, folder)
+			}
+		}
+		reply.JSON(w, http.StatusOK, answer)
+	}))
+	defer program.Close()
+	c.s.Engine.HostPort = testkit.PortOf(t, program.URL)
+
+	docs := func(domain, folder string) config.Site {
+		s := site(domain)
+		s.Type, s.Folder = config.TypeFiles, folder
+		return s
+	}
+	refused := func(s config.Site, field, message string) {
+		t.Helper()
+		var body struct{ Problems config.Problems }
+		w := c.send("POST", "/api/sites", siteBody{Site: s})
+		if s.ID != "" {
+			w = c.send("PUT", "/api/sites/"+s.ID, siteBody{Site: s})
+		}
+		if c.want(w, 422, &body); len(body.Problems) != 1 || body.Problems[0].Field != field || !strings.Contains(body.Problems[0].Message, message) {
+			t.Errorf("要在 %s 說「%s」，得到 %v", field, message, body.Problems)
+		}
+	}
+	saved := func(s config.Site) (out config.Site) {
+		t.Helper()
+		if s.ID == "" {
+			c.want(c.send("POST", "/api/sites", siteBody{Site: s}), 200, &out)
+		} else {
+			c.want(c.send("PUT", "/api/sites/"+s.ID, siteBody{Site: s}), 200, &out)
+		}
+		return out
+	}
+
+	refused(docs("docs", `C:\work\docs`), "folder", "看不到電腦上的資料夾") // 沒有 devdomain-host 可以幫忙讀
+	inside := saved(docs("inside", ""))                           // 空白是 sites 最上層
+	c.s.Engine.HostToken = "secret"
+	refused(docs("docs", ""), "folder", "還沒選資料夾")
+	refused(docs("docs", `C:\work\nope`), "folder", "找不到這個資料夾")
+	ruled := site("shop")
+	ruled.Rules = []config.Rule{{Path: "/docs", Action: docs("x", `C:\work\nope`).Action}}
+	refused(ruled, "rules[0].folder", "找不到這個資料夾")
+	inside.Name = "改名稱"
+	saved(inside) // 以前就存成這樣的不擋
+
+	one := saved(docs("docs", `C:\work\docs`))
+	reach := func(want string) {
+		t.Helper()
+		var got struct{ Reach map[string]string }
+		for end := time.Now().Add(5 * time.Second); got.Reach[one.Folder] != want; time.Sleep(20 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("要是 %q，得到 %v", want, got.Reach)
+			}
+			c.want(c.send("GET", "/api/state", nil), 200, &got)
+		}
+	}
+	reach("ok")
+	there.Store([]string{}) // 外接硬碟拔掉了
+	one.Name = "文件"
+	one = saved(one)
+	reach("gone")
+	one.Folder = `C:\work\other`
+	refused(one, "folder", "找不到這個資料夾")
+
+	one.Folder, one.Paused = "", true // 剛匯入的，還沒選
+	one = saved(one)
+	var body struct{ Problems config.Problems }
+	if c.want(c.send("POST", "/api/sites/"+one.ID+"/start", nil), 422, &body); len(body.Problems) != 1 || !strings.Contains(body.Problems[0].Message, "還沒選資料夾") {
+		t.Errorf("沒選好不能恢復，得到 %v", body.Problems)
+	}
+	one.Folder = `C:\work\docs`
+	program.Close() // 問不到的時候不能擋
+	one = saved(one)
+	c.want(c.send("POST", "/api/sites/"+one.ID+"/start", nil), 200, nil)
 }

@@ -18,8 +18,8 @@ func (e Env) hostProgram() string {
 // hostToken 在執行的時候才讀，不寫進 Caddyfile，匯出和預覽都看不到。
 const hostToken = "{env.DEVDOMAIN_HOST_TOKEN}"
 
-// renderProject 接到自動接上的專案。現在是哪一份由 devdomain-host 決定，切換之後不用重新載入設定。
-func renderProject(w *writer, to control.To, o config.Options, env Env) {
+// renderHost 交給 devdomain-host：自動接上的專案，或電腦上的資料夾。專案現在是哪一份由 devdomain-host 決定，切換之後不用重新載入設定。
+func renderHost(w *writer, to control.To, o config.Options, env Env) {
 	renderNoHost(w)
 	if env.HostPort == 0 {
 		w.p("import dd_notice 502")

@@ -1,5 +1,5 @@
 import { before, copyDomain, hostOf, mainServer, missing, narrow, openPort, runningServer, serverDomain, serverTitle } from './projects'
-import { isLocalTarget, localPorts, siteUrl } from './sites'
+import { isLocalTarget, isOnComputer, localPorts, siteUrl } from './sites'
 import type { Action, AppState, Failure, Project, ProjectServer, Reach, RunningServer, Site } from './types'
 
 /** 狀態的圓點要用哪一種：在跑、正在變、沒有在跑、暫停、有問題。 */
@@ -8,6 +8,8 @@ type Tone = 'on' | 'moving' | 'off' | 'paused' | 'bad'
 export interface Status {
   tone: Tone
   text: string
+  /** 有地方不對，text 寫了是哪裡，例如哪個目標沒有回應。 */
+  wrong?: true
 }
 
 /** 一個網域：存過的，或專案自動的。 */
@@ -68,27 +70,44 @@ export function projectStatus(project: Project): Status {
 }
 
 /** 目標用 https 或有好幾個時，container 自己連這台電腦，server 開在 ::1 就連不到。 */
-export const isDirect = (a: Action) => a.type === 'proxy' && a.targets.some(isLocalTarget) && (a.scheme !== 'http' || a.targets.length > 1)
+const isDirect = (a: Action) => a.type === 'proxy' && a.targets.some(isLocalTarget) && (a.scheme !== 'http' || a.targets.length > 1)
 
 /** 接到這台電腦的一個 port 時，可以改成從 DevDomain 啟動。回傳是哪個 port，不行就是 0。 */
 export const launchPort = (site: Site, host: AppState['host']): number =>
   site.id !== '' && host.online && !isDirect(site) && site.targets.length === 1 ? (localPorts({ ...site, rules: [] })[0] ?? 0) : 0
 
+const wrong = (tone: Tone, text: string): Status => ({ tone, text, wrong: true })
+const checking: Status = { tone: 'off', text: '檢查中' }
+
+/** 哪幾個目標不對，原因一樣的寫在一起。 */
+function troubleOf(targets: string[], reach: Record<string, Reach>): string {
+  const say = (states: Reach[], words: (names: string) => string) => {
+    const found = targets.filter((t) => states.includes(reach[t]!))
+    return found.length > 0 ? words(found.join('、')) : ''
+  }
+  return [say(['unresolved'], (names) => `找不到 ${names.replace(/:\d+/g, '')} 這台主機`), say(['hidden'], (names) => `連不到 ${names}`), say(['refused', 'timeout'], (names) => `${names} 沒有回應`)].filter(Boolean).join('，')
+}
+
 /** 連不到背景程式時 projects 是 undefined，專案還在，只是看不到。 */
 function actionStatus(action: Action, reach: Record<string, Reach>, projects: Project[] | undefined): Status {
   if (action.type === 'project') {
-    if (!projects) return { tone: 'off', text: '現在看不到狀態' }
+    if (!projects) return wrong('off', '現在看不到狀態')
     const project = projects.find((p) => p.id === action.project)
     const server = project?.servers.find((s) => s.path === action.server)
-    if (!project || !server) return { tone: 'off', text: '專案不在清單上' }
+    if (!project || !server) return wrong('off', '專案不在清單上')
     return project.off ? paused : serverStatus(project, server)
+  }
+  if (action.type === 'files' && isOnComputer(action.folder)) {
+    const state = reach[action.folder]
+    if (!projects) return wrong('off', '現在看不到狀態')
+    if (state !== 'ok') return state ? wrong('off', `找不到 ${action.folder}`) : checking
   }
   if (action.type !== 'proxy') return { tone: 'on', text: '正常' }
   const known = action.targets.map((t) => reach[t])
-  if (known.includes('ok')) return { tone: 'on', text: '在跑' }
-  if (known.some((r) => !r)) return { tone: 'off', text: '檢查中' }
-  if (action.targets.some(isLocalTarget)) return { tone: 'off', text: isDirect(action) ? '連不到' : '伺服器還沒開' }
-  return { tone: 'bad', text: known.every((r) => r === 'unresolved') ? '找不到這台主機' : '連不到' }
+  const trouble = troubleOf(action.targets, reach)
+  if (known.includes('ok')) return trouble ? wrong('on', `在跑，${trouble}`) : { tone: 'on', text: '在跑' }
+  if (known.some((r) => !r)) return checking
+  return wrong(known.includes('unresolved') ? 'bad' : 'off', trouble)
 }
 
 /** 這筆網域代表哪個專案。接到後端這種次要 server 的只管那一個，整個專案還是留在下面。 */
@@ -108,7 +127,7 @@ export const isWhole = (item: Item, id: string) => item.whole && item.project?.i
 export const itemStarted = (items: Item[], id: string, servers: string[]): Item | undefined =>
   items.filter((i) => i.project?.id === id && servers.every((path) => i.project!.servers.some((s) => s.path === path))).toSorted((a, b) => a.project!.servers.length - b.project!.servers.length)[0] ?? items.find((i) => isWhole(i, id))
 
-const siteHint = (site: Site) => (site.type === 'proxy' && isLocalTarget(site.targets[0] ?? '') ? `:${site.targets[0]!.split(':')[1]}` : '')
+const siteHint = (site: Site) => localPorts({ ...site, rules: [] }).map((port) => `:${port}`).join('、')
 
 export function hintOf(project: Project): string {
   const main = mainServer(project)
@@ -189,5 +208,6 @@ export function isSettling(state: AppState): boolean {
   const projects = state.host.state?.projects ?? []
   if (projects.some((p) => p.copies.some((c) => c.servers.some((s) => s.state !== 'running')))) return true
   if (!state.config || state.config.paused) return false
-  return state.config.sites.some((s) => !s.paused && [s, ...s.rules].some((a) => a.type === 'proxy' && a.targets.some((t) => !state.reach[t])))
+  const asked = (a: Action) => (a.type === 'proxy' ? a.targets : a.type === 'files' && state.host.online && isOnComputer(a.folder) ? [a.folder] : [])
+  return state.config.sites.some((s) => !s.paused && [s, ...s.rules].flatMap(asked).some((what) => !state.reach[what]))
 }

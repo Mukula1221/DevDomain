@@ -63,7 +63,7 @@ function Advanced({ app, ...group }: GroupProps & { app: AppState['app'] }) {
           <TextSetting {...group} name="writeTimeout" placeholder="不限" />
           <TextSetting {...group} name="maxHeaderSize" placeholder="1MB" />
           <TextSetting {...group} name="gracePeriod" placeholder="一直等" tip="時間到還沒結束的連線會被中斷。" />
-          <Field label={settingLabels.hostAddress} tip="container 用這個位址連到你的開發伺服器。通常不用改。" error={err('hostAddress')}>
+          <Field label={settingLabels.hostAddress} tip="container 用這個位址連到你的伺服器。通常不用改。" error={err('hostAddress')}>
             {(p) => <Text {...p} value={draft.hostAddress} placeholder={`自動（${app.hostAddress}）`} onChange={(hostAddress) => set({ hostAddress })} />}
           </Field>
           <div className="field field-end">

@@ -103,6 +103,8 @@ describe('專案', () => {
   it('說得出要轉去哪裡', () => {
     expect(describeAction(action({ scheme: 'https', targets: ['localhost:7001'] }))).toBe('https://localhost:7001')
     expect(describeAction(action({ type: 'files', folder: 'docs' }))).toBe('sites/docs')
+    expect(describeAction(action({ type: 'files', folder: 'C:\\work\\docs' }))).toBe('C:\\work\\docs')
+    expect(describeAction(action({ type: 'files', folder: '/home/me/docs' }))).toBe('/home/me/docs')
     expect(describeAction(action({ type: 'redirect', redirectTo: 'https://a.localhost' }))).toBe('a.localhost')
   })
 })
