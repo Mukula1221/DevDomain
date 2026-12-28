@@ -2,11 +2,13 @@ import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import { App } from './app'
-import { app, options, settings, site } from './lib/fixtures'
+import { Banners } from './banners'
+import { app, options, project, settings, site } from './lib/fixtures'
 import { itemsOf } from './lib/items'
 import type { AppState } from './lib/types'
 import { Backup } from './pages/backup'
 import { Sidebar } from './sidebar'
+import { Detail } from './site/detail'
 import { SiteForm } from './site/site-form'
 import type { useApp } from './state'
 
@@ -17,16 +19,16 @@ const fake = vi.hoisted(() => {
   vi.stubGlobal('window', Object.assign(new EventTarget(), { matchMedia: () => ({ matches: true }) }))
   vi.stubGlobal('location', { pathname: '/', search: '' })
   vi.stubGlobal('history', { state: null, replaceState: () => {} })
-  return { path: '/', shared: null as unknown }
+  return { path: '/', search: '', shared: null as unknown }
 })
 vi.mock('./state', () => ({ useApp: () => fake.shared }))
 // 沒有瀏覽器時，React 不能訂閱網址的變化，直接給
-vi.mock('./router', async (load) => ({ ...(await load<typeof import('./router')>()), usePath: () => fake.path, useSearch: () => '' }))
+vi.mock('./router', async (load) => ({ ...(await load<typeof import('./router')>()), usePath: () => fake.path, useSearch: () => fake.search }))
 
 /** 後端說現在是這樣。回傳通知過使用者哪幾種訊息。 */
-function given(sites: Parameters<typeof app>[0], over: Partial<AppState> = {}): string[] {
+function given(sites: Parameters<typeof app>[0], over: Partial<AppState> = {}, projects: Parameters<typeof app>[1] = []): string[] {
   const told: string[] = []
-  const state = app(sites, [], {
+  const state = app(sites, projects, {
     service: { state: 'running', message: '', notice: '', done: 0, total: 0 }, caddy: { current: 'v2.11.9', newer: false }, update: null, error: null, defaults: { site: site(''), settings }, ...over,
   })
   fake.shared = {
@@ -53,7 +55,8 @@ function open(screen: ReactElement) {
   const Screen = () => (walk(screen), null)
   renderToStaticMarkup(<Screen />)
   const find = (name: string, value: string) => parts.find((p) => p.props[name] === value)!.props
-  return { find, text }
+  const count = (name: string, value: string) => parts.filter((p) => p.props[name] === value).length
+  return { find, count, text }
 }
 
 it.each([
@@ -105,4 +108,37 @@ it('進階設定有改過，才有換回預設值的按鈕', () => {
   const hasButton = (changed: Partial<typeof options>) => open(<SiteForm site={site('shop', {}, changed)} />).text.includes('換回預設值')
   expect(hasButton({})).toBe(false)
   expect(hasButton({ dialTimeout: '9s' })).toBe(true)
+})
+
+it('全部暫停時，看得出來，也有地方恢復', () => {
+  const look = (paused: boolean) => {
+    given([site('shop')], { config: { ...app([site('shop')]).config!, paused } })
+    const { find } = open(<Detail item={(fake.shared as Shared).own[0]!} tab="settings" />)
+    const { 'aria-checked': on, disabled } = find('role', 'switch')
+    return { resume: open(<Banners cert={false} />).text.includes('全部啟動'), on, disabled: Boolean(disabled) }
+  }
+  expect(look(true)).toEqual({ resume: true, on: false, disabled: true })
+  expect(look(false)).toEqual({ resume: false, on: true, disabled: false })
+})
+
+it('從「填啟動指令」過來時，看得到要填的那一格，存成自己新增的也一樣', () => {
+  const saved = site('shop', { type: 'project', project: 'x', server: 'web' })
+  const command = (sites: Parameters<typeof given>[0], search: string) => {
+    fake.search = search
+    given(sites, {}, [project({ guesses: { web: 'npm run dev', api: '' } })])
+    const { own, auto } = fake.shared as Shared
+    return open(<Detail item={[...own, ...auto][0]!} tab="settings" />).count('data-edit', 'command')
+  }
+  expect(command([], '?edit=command')).toBe(1) // 前端猜得出來，只有後端要填
+  expect(command([saved], '?edit=command')).toBe(1)
+  expect(command([saved], '')).toBe(0) // 平常打開的是網域的設定
+})
+
+it.each([
+  ['Windows NT 10.0', '.\\devdomain up'],
+  ['X11; Linux x86_64', './devdomain.sh up'],
+])('%s 看到的指令照著打就能用', (userAgent, command) => {
+  vi.stubGlobal('navigator', { userAgent })
+  given([], { host: { enabled: true, online: false, state: null } })
+  expect(open(<Banners cert={false} />).text).toContain(command)
 })

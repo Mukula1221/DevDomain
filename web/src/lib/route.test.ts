@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 function fakeBrowser(start: string) {
   const pages: { url: string; state: unknown }[] = [{ url: start, state: null }]
   let i = 0
-  const window = Object.assign(new EventTarget(), { scrollTo: () => {} })
+  let tops = 0 // 捲回最上面幾次
+  const window = Object.assign(new EventTarget(), { scrollTo: () => tops++ })
   const url = () => new URL(pages[i]!.url, 'http://localhost')
   const history = {
     get state() {
@@ -13,8 +14,8 @@ function fakeBrowser(start: string) {
     pushState: (state: unknown, _: string, to: string) => {
       pages.splice(++i, Infinity, { url: to, state })
     },
-    replaceState: (state: unknown) => {
-      pages[i]!.state = state
+    replaceState: (state: unknown, _: string, to?: string) => {
+      pages[i] = { url: to ?? pages[i]!.url, state }
     },
     go: (n: number) =>
       setTimeout(() => {
@@ -33,7 +34,7 @@ function fakeBrowser(start: string) {
   vi.stubGlobal('window', window)
   vi.stubGlobal('history', history)
   vi.stubGlobal('location', location)
-  return { back: () => history.go(-1), address: () => pages[i]!.url }
+  return { back: () => history.go(-1), address: () => pages[i]!.url, tops: () => tops }
 }
 
 const settled = () => new Promise((r) => setTimeout(r, 20))
@@ -52,6 +53,14 @@ describe('有還沒存的修改時，離開之前先問', () => {
     route.navigate('/settings')
   })
   afterEach(() => vi.unstubAllGlobals())
+
+  it('換頁會捲到最上面，只是換成新的網址就不會', () => {
+    const before = browser.tops()
+    route.navigate('/project/x/settings')
+    expect(browser.tops()).toBe(before + 1)
+    route.navigate('/site/a/settings', { replace: true, same: true }) // 畫面可能已經捲到要填的那一格
+    expect([route.current().path, browser.tops()]).toEqual(['/site/a/settings', before + 1])
+  })
 
   it('沒有修改就直接走', async () => {
     route.navigate('/help')

@@ -19,7 +19,7 @@ func distantTransport(anyCert bool) *http.Transport {
 	return &http.Transport{
 		Proxy: http.ProxyFromEnvironment, DialContext: (&net.Dialer{Timeout: 10 * time.Second}).DialContext, ForceAttemptHTTP2: true,
 		TLSHandshakeTimeout: 10 * time.Second, IdleConnTimeout: 90 * time.Second, DisableCompression: true,
-		TLSClientConfig: &tls.Config{InsecureSkipVerify: anyCert}, // 使用者在「編輯」關掉檢查時才會是 true
+		TLSClientConfig: &tls.Config{InsecureSkipVerify: anyCert}, // 使用者關掉檢查時才會是 true
 	}
 }
 
@@ -57,18 +57,18 @@ func comeBack(h http.Header, remote *url.URL) {
 	h.Set("Location", path)
 }
 
-// whyNot 說明為什麼連不到別台主機。
-func whyNot(host string, err error) string {
+// whyNot 說明為什麼連不到別台主機。憑證的問題使用者可以自己決定不檢查，所以是另一種提示。
+func whyNot(host string, err error) (page, reason string) {
 	var dns *net.DNSError
 	var cert *tls.CertificateVerificationError
 	var slow net.Error
 	switch {
 	case errors.As(err, &dns):
-		return "找不到 " + host + " 這台主機"
+		return "away", "找不到 " + host + " 這台主機"
 	case errors.As(err, &cert):
-		return host + " 的憑證不被這台電腦信任，在「編輯」可以關掉檢查"
+		return "untrusted", host + " 的憑證不被這台電腦信任"
 	case errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &slow) && slow.Timeout()):
-		return host + " 沒有回應"
+		return "away", host + " 沒有回應"
 	}
-	return "連不上 " + host
+	return "away", "連不上 " + host
 }

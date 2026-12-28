@@ -27,7 +27,7 @@ function Steps({ os, sha1 }: { os: OS; sha1: string }) {
         <Copyable label="信任憑證的指令" text={commandOf(os, 'trust')} />
       </li>
       <li>{asks[os]}</li>
-      <li>回到這一頁，上面會變成「已經信任」。沒有變的話，把瀏覽器全部關掉再打開。</li>
+      <li>回到這一頁，上面會變成「這個瀏覽器已經信任憑證」。沒有變的話，把瀏覽器全部關掉再打開。</li>
       <li>
         不用了就移除：
         <Copyable label="移除憑證的指令" text={os === 'mac' ? `security delete-certificate -Z ${sha1} ~/Library/Keychains/login.keychain-db` : commandOf(os, 'untrust')} />

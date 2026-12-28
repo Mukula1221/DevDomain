@@ -1,4 +1,5 @@
-import { useDraft, useSubmit } from '../hooks'
+import { useEffect } from 'react'
+import { useDraft, useEdit, useSubmit } from '../hooks'
 import { api } from '../lib/api'
 import { currentOS } from '../lib/browser'
 import { hostOf, serverTitle } from '../lib/projects'
@@ -18,6 +19,11 @@ export function ProjectForm({ project }: { project: Project }) {
   const { state, trusted, refresh, notify } = useApp()
   const { draft, dirty, set, stored, discard } = useDraft(editable(project))
   const { form, busy, errors, submit, clear } = useSubmit(project.id)
+  const edit = useEdit()
+  useEffect(() => {
+    const place = [...(form.current?.querySelectorAll<HTMLElement>('[data-edit]') ?? [])].find((e) => e.dataset.edit === edit)
+    ;(place?.querySelector('input') ?? place)?.focus()
+  }, [edit, form])
   const others = (state?.host.state?.projects ?? []).filter((p) => p.id !== project.id)
   const change = (i: number, part: Partial<ProjectServer>) => set({ servers: draft.servers.map((s, j) => (j === i ? { ...s, ...part } : s)) })
   const main = draft.servers.find((_, i) => project.servers[i]?.label === '')
@@ -81,13 +87,13 @@ export function ProjectForm({ project }: { project: Project }) {
                 {(p) => <NumberInput {...p} min={1} max={65535} value={s.port} onChange={(port) => change(i, { port })} />}
               </Field>
               <Field label="啟動指令" tip="port 會自動帶進去。要自己決定放在哪裡的話，寫 {port}。" wide error={errors[`${at}command`]}>
-                {(p) => <Text {...p} className="mono" value={s.command} placeholder={project.guesses[s.path] || 'python app.py --port {port}'} onChange={(command) => change(i, { command })} />}
+                {(p) => <Text {...p} className="mono" data-edit={s.command || project.guesses[s.path] ? undefined : 'command'} value={s.command} placeholder={project.guesses[s.path] || 'python app.py --port {port}'} onChange={(command) => change(i, { command })} />}
               </Field>
               <Field label="環境變數" tip={`一行一個，可以引用原本的，例如 ${windows ? '%PATH%' : '$PATH'}。會用文字檔存在這台電腦，不要放密碼。`} wide error={errors[`${at}env`]}>
                 {(p) => <CodeInput {...p} value={s.env} placeholder={windows ? 'JAVA_HOME=C:\\jdk-21' : 'JAVA_HOME=/opt/jdk-21'} onChange={(env) => change(i, { env })} />}
               </Field>
               {project.servers.length > 1 && (
-                <div className="field field-wide">
+                <div className="field field-wide" data-edit="start">
                   <Check checked={!s.skip} label="啟動專案時一起啟動" onChange={(on) => change(i, { skip: !on })} />
                 </div>
               )}

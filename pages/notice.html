@@ -5,6 +5,8 @@
 {{$listen := placeholder "http.vars.dd_listen" | html}}
 {{$cmd := eq (env "DEVDOMAIN_MODE") "cmd"}}
 {{$all := eq (placeholder "http.vars.dd_scope") "all"}}
+{{$os := env "DEVDOMAIN_HOST_OS"}}
+{{$run := "devdomain"}}{{if eq $os "windows"}}{{$run = ".\\devdomain"}}{{else if $os}}{{$run = "./devdomain.sh"}}{{end}}
 <html lang="zh-Hant-TW" data-page="{{$page | html}}">
   <head>
     <meta charset="utf-8" />
@@ -34,8 +36,8 @@
       .route span { flex: 1 0 60px; height: 4px; border-radius: 2px; background: repeating-linear-gradient(90deg, var(--line) 0 9px, transparent 9px 16px); }
       [data-page='starting'] .route { --line: var(--link); }
       [data-page='starting'] .route span { animation: flow 0.6s linear infinite; }
-      [data-page='unreachable'] .route span, [data-page='away'] .route span, [data-page='nohost'] .route span { background: linear-gradient(var(--line), var(--line)) 0 / calc(100% - 44px) 100% no-repeat, repeating-linear-gradient(90deg, transparent 0 6px, var(--bad) 6px 12px) 100% / 40px 100% no-repeat; }
-      [data-page='unreachable'] .route i:last-of-type, [data-page='away'] .route i:last-of-type, [data-page='nohost'] .route i:last-of-type { border-color: var(--bad); }
+      [data-page='unreachable'] .route span, [data-page='away'] .route span, [data-page='untrusted'] .route span, [data-page='nohost'] .route span { background: linear-gradient(var(--line), var(--line)) 0 / calc(100% - 44px) 100% no-repeat, repeating-linear-gradient(90deg, transparent 0 6px, var(--bad) 6px 12px) 100% / 40px 100% no-repeat; }
+      [data-page='unreachable'] .route i:last-of-type, [data-page='away'] .route i:last-of-type, [data-page='untrusted'] .route i:last-of-type, [data-page='nohost'] .route i:last-of-type { border-color: var(--bad); }
       @keyframes flow { to { background-position: 16px 0; } }
       h1 { margin: 0 0 12px; font-size: clamp(24px, 5vw, 32px); line-height: 1.3; overflow-wrap: anywhere; }
       p { margin: 0 0 12px; }
@@ -54,27 +56,26 @@
       <div class="route" aria-hidden="true"><i></i><b>{{$host}}</b><span></span><i></i>{{if $target}}<b>{{$target}}</b>{{end}}</div>
       {{if eq $page "paused"}}
       <h1>{{$host}} 暫停中</h1>
-      <p>{{if $all}}所有網域都暫停了。{{else}}這個網域暫停了。{{end}}啟動之後，這一頁會自己打開。</p>
-      {{if $cmd}}<p>啟動的指令：<code>devdomain start{{if not $all}} {{$host}}{{end}}</code></p>{{end}}
+      <p>{{if $all}}所有網域都暫停了。{{else}}這個網域暫停了。{{end}}{{if $cmd}}執行 <code>{{$run}} start{{if not $all}} {{$host}}{{end}}</code>{{else if $all}}在 DevDomain 按「全部啟動」{{else}}在 DevDomain 打開這個網域的開關{{end}}之後，這一頁會自己打開。</p>
       {{else if eq $page "unreachable"}}
       <h1>{{$target}} 沒有回應</h1>
       <p id="closed">網域是通的，但是開發 server 還沒開。開好之後，這一頁會自己打開。</p>
-      <p id="unreached" hidden>開發 server 有開，但是 DevDomain 連不到。{{if $listen}}重新啟動 server，加上 <code>--host {{$listen}}</code> 就會通，例如 <code>npm run dev -- --host {{$listen}}</code>。{{else}}在 DevDomain 的資料夾執行 <code>devdomain up</code> 就會通。{{end}}</p>
+      <p id="unreached" hidden>開發 server 有開，但是 DevDomain 連不到。{{if $listen}}重新啟動 server，加上 <code>--host {{$listen}}</code> 就會通，例如 <code>npm run dev -- --host {{$listen}}</code>。{{else}}在 DevDomain 的資料夾執行 <code>{{$run}} up</code> 就會通。{{end}}</p>
       {{else if eq $page "stopped"}}
       <h1>{{$host}} 沒有在跑</h1>
-      <p>把開發 server 開起來，或{{if $cmd}}執行 <code>devdomain server start</code>{{else}}在 DevDomain 按「啟動」{{end}}，這一頁會自己打開。</p>
+      <p>把開發 server 開起來，或{{if $cmd}}執行 <code>{{$run}} server start</code>{{else}}在 DevDomain 按「啟動」{{end}}，這一頁會自己打開。</p>
       {{else if eq $page "off"}}
       <h1>{{$host}} 暫停中</h1>
-      <p>打開這個專案的開關之後，這一頁會自己打開。</p>
+      <p>{{if $cmd}}用 <code>{{$run}} server edit</code> 把 auto 改成 on{{else}}在 DevDomain 打開這個專案的開關{{end}}之後，這一頁會自己打開。</p>
       {{else if eq $page "starting"}}
       <h1>{{$host}} 正在啟動</h1>
       <p>好了之後，這一頁會自己打開。</p>
-      {{else if eq $page "away"}}
+      {{else if or (eq $page "away") (eq $page "untrusted")}}
       <h1>連不到別台主機</h1>
-      <p>{{placeholder "http.vars.dd_detail" | html}}。</p>
+      <p>{{placeholder "http.vars.dd_detail" | html}}。{{if eq $page "untrusted"}}{{if $cmd}}用 <code>{{$run}} server edit</code> 把 verify 改成 off{{else}}到專案的「設定」關掉「檢查憑證」{{end}}就會通。{{end}}</p>
       {{else if eq $page "nohost"}}
       <h1>現在接不到開發 server</h1>
-      <p>在 DevDomain 的資料夾執行 <code>devdomain up</code>，這一頁會自己打開。</p>
+      <p>在 DevDomain 的資料夾執行 <code>{{$run}} up</code>，這一頁會自己打開。</p>
       {{else}}
       <h1>沒有 {{$host}} 這個網域</h1>
       <p>把專案的開發 server 開起來，就會自動有網域。</p>
@@ -84,7 +85,7 @@
       {{end}}
       {{end}}
       {{if $cmd}}
-      <p>看目前有哪些專案：<code>devdomain server</code></p>
+      <p>看目前有哪些專案：<code>{{$run}} server</code></p>
       {{else}}
       <a class="go" href="http://localhost:{{env "DEVDOMAIN_UI_PORT" | default "8900"}}/?domain={{$host}}">在 DevDomain 打開</a>
       {{end}}

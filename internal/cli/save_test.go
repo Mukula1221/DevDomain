@@ -38,6 +38,7 @@ func TestSave(t *testing.T) {
 	s := open(t, nil)
 	s.fails(1, "改用 devdomain up", "save", "shop")
 	p := withProjects(t, s)
+	port := s.app.Engine.HostPort
 	contains(t, s.ok("save", "shop"), "已把 shop 存成自己新增的", "https://shop.localhost")
 	if got := s.site("shop"); got.Type != config.TypeProject || got.Project != "ab12cd34" || got.Server != "web" || got.Paused {
 		t.Errorf("得到 %+v", got)
@@ -51,6 +52,12 @@ func TestSave(t *testing.T) {
 	p.Copies = nil
 	contains(t, s.ok("list"), "○ 沒有在跑")
 	s.fails(1, "有 2 個目標連不到", "check")
+	s.app.Engine.HostPort = 1
+	contains(t, s.ok("list"), "○ 看不到狀態")
+	if _, out, _ := s.run("", "check"); !strings.Contains(out, "執行 devdomain up") || strings.Contains(out, "server start") {
+		t.Errorf("背景程式沒開時，叫使用者啟動專案也沒用：\n%s", out)
+	}
+	s.app.Engine.HostPort = port
 	p.Off = true
 	contains(t, s.ok("save", "shop", "off"), "off.localhost")
 	if !s.site("off").Paused {

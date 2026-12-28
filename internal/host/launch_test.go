@@ -420,7 +420,7 @@ func TestLaunchTogether(t *testing.T) {
 	k.want(0, []string{"server", "edit", "shop", "with=search"}, "已修改")
 	k.want(1, []string{"server", "edit", "shop", "with=nope"}, "找不到「nope」這個專案")
 
-	k.want(0, []string{"server", "start", "shop"}, "好了", "search 沒有一起啟動：不知道怎麼啟動")
+	k.want(0, []string{"server", "start", "shop"}, "好了", "search 沒有一起啟動：不知道怎麼啟動", "用 devdomain server edit search 填啟動指令")
 	k.send("POST", "stop", map[string]any{"project": project("shop").ID})
 	set("search", func(p *registry.Project) { p.Servers[0].Port, p.Servers[0].Command = usualPort(t), self("search") })
 	k.want(0, []string{"server", "start", "shop"}, "也一起啟動：search")
@@ -581,11 +581,11 @@ func TestAdvice(t *testing.T) {
 		return map[string]any{"project": id, "copy": "main", "servers": []string{"web"}, "by": by}
 	}
 	for what, got := range map[string]string{"other 還不在清單上": refused("locate", map[string]any{"folder": other}), "不知道怎麼啟動前端": refused("start", web("claude-code"))} {
-		if !strings.Contains(got, what) || !strings.Contains(got, "devdomain run npm run dev") || strings.Contains(got, "按「編輯」") {
+		if !strings.Contains(got, what) || !strings.Contains(got, "devdomain run npm run dev") || strings.Contains(got, "按「") {
 			t.Errorf("要說「%s」，還有可以照著打的指令，得到 %s", what, got)
 		}
 	}
-	if got := refused("start", web("")); !strings.Contains(got, "按「編輯」填啟動指令") || strings.Contains(got, "run npm") {
-		t.Errorf("使用者自己按的，跟原本一樣，得到 %s", got)
+	if got := refused("start", web("")); got != "不知道怎麼啟動前端" {
+		t.Errorf("使用者自己按的只說原因，要按哪裡由畫面說明，得到 %s", got)
 	}
 }

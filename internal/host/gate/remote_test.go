@@ -98,11 +98,11 @@ func TestRemote(t *testing.T) {
 func TestRemoteFails(t *testing.T) {
 	s := distant(t)
 	host := strings.TrimPrefix(s.URL, "https://")
-	check := func(k *kit, want ...string) {
+	check := func(k *kit, page string, want ...string) {
 		t.Helper()
 		res, body := send(t, "GET", k.data.URL, "api.shop.localhost", "Origin", "https://shop.localhost")
 		detail := res.Header.Get(DetailHeader)
-		if res.StatusCode != 502 || res.Header.Get(PageHeader) != "away" {
+		if res.StatusCode != 502 || res.Header.Get(PageHeader) != page {
 			t.Errorf("得到 %d %v", res.StatusCode, res.Header)
 		}
 		for _, w := range want {
@@ -112,15 +112,15 @@ func TestRemoteFails(t *testing.T) {
 		}
 	}
 	k, _ := away(t, s.URL, false)
-	check(k, host, "憑證")
+	check(k, "untrusted", host, "憑證")
 	k, _ = away(t, s.URL, true)
 	if res, _ := send(t, "GET", k.data.URL, "api.shop.localhost"); res.StatusCode != 200 {
 		t.Errorf("不檢查憑證時要會通，得到 %d", res.StatusCode)
 	}
 	s.Close()
-	check(k, host, "連不上")
+	check(k, "away", host, "連不上")
 	k, _ = away(t, "http://devdomain-no-such-host.invalid", false)
-	check(k, "devdomain-no-such-host.invalid", "找不到")
+	check(k, "away", "devdomain-no-such-host.invalid", "找不到")
 }
 
 func TestMissingPageListsDomains(t *testing.T) {

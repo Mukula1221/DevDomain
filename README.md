@@ -52,7 +52,7 @@ podman machine start
 
 Windows 11 會先把新的圖示收在 `^` 裡，拖出來就會一直顯示。不想看到圖示的話，在 Windows 的「設定 → 個人化 → 工作列」關掉。
 
-從 DevDomain 啟動的 server 自己停掉時，右下角也會跳通知。
+從 DevDomain 啟動的 server 自己停掉時，右下角也會跳通知，點了會打開那個專案。
 
 macOS 和 Linux 沒有圖示，管理畫面的網址 <https://devdomain.localhost> 一樣不用記 port。
 
@@ -98,7 +98,7 @@ macOS 和 Linux 沒有圖示，管理畫面的網址 <https://devdomain.localhos
 
 **CORS。** 從 https 網域呼叫後端時會自動處理。正式環境還是要由專案自己設定。
 
-**認不出專案的 server** 會列在左邊最下面，可以直接取一個網域，或指定是哪個專案。認不出來的常見原因：
+**認不出專案的 server** 會列在左邊最下面，可以直接取一個網域，或指定是哪個專案。有網域之後就會移到上面。認不出來的常見原因：
 
 - server 是用系統管理員身分開的。
 - 編譯結果複製到專案外面才執行。

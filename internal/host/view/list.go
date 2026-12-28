@@ -7,7 +7,7 @@ type Project struct {
 	Folder    string      `json:"folder"`
 	URL       string      `json:"url"`
 	Now       string      `json:"now"`       // url 現在接到哪一份
-	Paused    bool        `json:"paused"`    // 在畫面上關掉了，網域和啟動都不能用
+	Paused    bool        `json:"paused"`    // 使用者暫停了，網域和啟動都不能用
 	Copies    []Copy      `json:"copies"`    // 在跑的每一份
 	Startable []Startable `json:"startable"` // 可以啟動的每一份，不管有沒有在跑
 	Failures  []Failure   `json:"failures"`

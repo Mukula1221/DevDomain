@@ -281,6 +281,8 @@ export interface ErrorBody {
   code: string
   message: string
   problems?: Problem[]
+  /** 到這個專案的設定改了就會好。 */
+  project?: string
 }
 
 /** 匯入的結果。skipped 是已經有、沒有動的，waiting 是少了密碼或 token、先暫停的。 */

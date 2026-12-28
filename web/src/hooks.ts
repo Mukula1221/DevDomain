@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { copyText } from './lib/browser'
 import type { Live, Row } from './lib/live'
 import { errorsFrom, type FieldErrors, messageOf } from './lib/problems'
-import { useUnsaved } from './router'
+import { useSearch, useUnsaved } from './router'
 import { useApp } from './state'
 
 const nothing = () => () => {}
@@ -16,6 +16,9 @@ export function useCopy() {
   const { notify } = useApp()
   return async (text: string, done = '已複製') => ((await copyText(text)) ? notify(done) : notify('複製不了，請自己選取文字', 'bad'))
 }
+
+/** 從錯誤訊息的按鈕過來時，要改專案的哪一項。 */
+export const useEdit = () => new URLSearchParams(useSearch()).get('edit')
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 

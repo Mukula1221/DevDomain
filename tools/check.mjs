@@ -1,9 +1,10 @@
-// 檢查版本號、檔案格式和流程檔。CI 每次都會跑。
+// 檢查版本號、檔案格式、訊息裡的按鈕名稱和流程檔。CI 每次都會跑。
 // 執行：node tools/check.mjs。發版時加 --tag v0.5.0，確認標籤跟版本號一樣。
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { missingNames } from './names.mjs'
 
 process.chdir(path.dirname(path.dirname(fileURLToPath(import.meta.url))))
 const problems = []
@@ -45,6 +46,8 @@ for (const file of files) {
 }
 const modes = execFileSync('git', ['ls-files', '-s', 'devdomain.sh'], { encoding: 'utf8' })
 need(modes.startsWith('100755'), 'devdomain.sh 沒有執行權限。執行 git update-index --chmod=+x devdomain.sh')
+
+problems.push(...missingNames(files, read))
 
 // 標籤可以被改成別的內容，固定在 commit 才不會執行到被換掉的 Action
 for (const file of files.filter((f) => f.startsWith('.github/workflows/'))) {

@@ -100,11 +100,11 @@ start_host() {
     fi
     "$engine" cp "$name:$inside" "$host_exe" >/dev/null 2>&1 && chmod +x "$host_exe"
     if [ "$new" != "$(hash_of "$host_exe")" ]; then
-      echo 'devdomain-host 複製不出來，不會自動接上專案。手動新增的網域不受影響。'
+      echo 'devdomain-host 複製不出來，不會自動接上專案。自己新增的網域不受影響。'
       return
     fi
   fi
-  "$host_exe" start || echo 'devdomain-host 沒有開起來，原因在上面。手動新增的網域不受影響。'
+  "$host_exe" start || echo 'devdomain-host 沒有開起來，原因在上面。自己新增的網域不受影響。'
 }
 
 up() {

@@ -226,9 +226,9 @@ func (g *Gate) fail(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	if remote := t.target.Remote; remote != nil {
-		reason := whyNot(remote.Host, err)
+		page, reason := whyNot(remote.Host, err)
 		w.Header().Set(DetailHeader, reason)
-		notice(w, "away", http.StatusBadGateway, reason)
+		notice(w, page, http.StatusBadGateway, reason)
 		return
 	}
 	page(w, cmp.Or(r.Header.Get("X-Forwarded-Host"), r.Host), registry.Stopped)

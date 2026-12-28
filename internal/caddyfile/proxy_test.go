@@ -93,7 +93,7 @@ func TestThroughHostProgram(t *testing.T) {
 	if r := s.get(t, s.https("shop.localhost", "/a?b=1")); r.echo.Server != "direct" || r.echo.Path != "/a?b=1" || r.echo.Header.Get("X-DevDomain-Token") != "" {
 		t.Errorf("devdomain-host 沒開時要直接連，而且不能把 token 交給開發 server：%+v", r)
 	}
-	if r := s.get(t, s.https("mine.localhost", "/"), "Accept", "text/html"); r.status != 502 || !strings.Contains(r.body, "devdomain up") {
+	if r := s.get(t, s.https("mine.localhost", "/"), "Accept", "text/html"); r.status != 502 || !strings.Contains(r.body, `<code>.\devdomain up</code>`) {
 		t.Errorf("接到專案的，要說明怎麼讓 devdomain-host 開起來：%d %s", r.status, r.body)
 	}
 }
@@ -137,7 +137,7 @@ func TestRecoverWithoutHostProgram(t *testing.T) {
 func TestProjectWithoutHostProgram(t *testing.T) {
 	t.Parallel()
 	s := startCaddy(t, newConfig(t, projectSite("mine")), nil)
-	if r := s.get(t, s.https("mine.localhost", "/"), "Accept", "text/html"); r.status != 502 || !strings.Contains(r.body, "devdomain up") {
+	if r := s.get(t, s.https("mine.localhost", "/"), "Accept", "text/html"); r.status != 502 || !strings.Contains(r.body, `<code>.\devdomain up</code>`) {
 		t.Errorf("得到 %d %s", r.status, r.body)
 	}
 }

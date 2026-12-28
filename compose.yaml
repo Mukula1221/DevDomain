@@ -7,10 +7,10 @@ services:
     build:
       context: .
       args:
-        VERSION: 0.8.0
+        VERSION: 0.8.1
         HOST_OS: ${DEVDOMAIN_HOST_OS:-}
         HOST_ARCH: ${DEVDOMAIN_HOST_ARCH:-}
-    image: devdomain:0.8.0
+    image: devdomain:0.8.1
     container_name: ${DEVDOMAIN_NAME:-devdomain}
     restart: unless-stopped
     environment:
@@ -21,6 +21,7 @@ services:
       DEVDOMAIN_HOST: ${DEVDOMAIN_HOST:-}
       DEVDOMAIN_HOST_PORT: ${DEVDOMAIN_HOST_PORT:-8901}
       DEVDOMAIN_HOST_TOKEN: ${DEVDOMAIN_HOST_TOKEN:-}
+      DEVDOMAIN_HOST_OS: ${DEVDOMAIN_HOST_OS:-}
       DEVDOMAIN_PROXY: ${DEVDOMAIN_PROXY:-}
       DEVDOMAIN_MCP_WAIT: ${DEVDOMAIN_MCP_WAIT:-90s}
       DEVDOMAIN_MCP_MAX_TEXT: ${DEVDOMAIN_MCP_MAX_TEXT:-20000}

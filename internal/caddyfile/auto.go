@@ -13,7 +13,7 @@ const askPath = "/.devdomain/ask"
 // 規則是固定的，專案增加或減少都不用重新載入設定。
 //
 // 網址要寫 https:// 代表全部，不能寫 https://*.localhost。寫成萬用網域時，
-// Caddy 會以為手動新增的 shop.localhost 已經有憑證了，結果連不上。
+// Caddy 會以為自己新增的 shop.localhost 已經有憑證了，結果連不上。
 func renderAuto(w *writer, c config.Config, env Env) {
 	w.p("")
 	w.p("# 自動接上的專案")
@@ -34,7 +34,7 @@ func renderAuto(w *writer, c config.Config, env Env) {
 		w.p("reverse_proxy %s {", env.hostProgram())
 		w.p("header_up Host {hostport}")
 		o := config.DefaultOptions()
-		renderTransport(w, config.Options{DialTimeout: o.DialTimeout, StreamCloseDelay: o.StreamCloseDelay}, false, false) // 跟手動新增的網域一樣，改設定時不要中斷熱更新
+		renderTransport(w, config.Options{DialTimeout: o.DialTimeout, StreamCloseDelay: o.StreamCloseDelay}, false, false) // 跟自己新增的網域一樣，改設定時不要中斷熱更新
 		w.p("import dd_from_host")
 		w.p("}")
 		w.p("}")

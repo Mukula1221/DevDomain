@@ -25,7 +25,7 @@ const engine = process.env.DEVDOMAIN_ENGINE ?? ['docker', 'podman'].find((e) => 
 process.chdir(os.tmpdir())
 const ports = { http: 18080, https: 18443, ui: 18900, host: 18901 }
 const windows = process.platform === 'win32'
-// Docker 直接裝在 Linux 上時，container 連不到這台電腦的 127.0.0.1。手動新增的網域，server 要開在 Docker 橋接網路的位址
+// Docker 直接裝在 Linux 上時，container 連不到這台電腦的 127.0.0.1。自己新增的網域，server 要開在 Docker 橋接網路的位址
 const native = process.platform === 'linux' && engine === 'docker'
 const listen = native ? execFileSync('docker', ['network', 'inspect', 'bridge', '-f', '{{(index .IPAM.Config 0).Gateway}}'], { encoding: 'utf8' }).trim() : '127.0.0.1'
 // 這個資料夾底下是測試用的專案。devdomain-host 只認這裡，不會碰到正在用的 server。

@@ -48,7 +48,7 @@ func (a *App) projects(ctx context.Context, c config.Config) (s view.State) {
 		return s.Type == config.TypeProject || slices.ContainsFunc(s.Rules, func(r config.Rule) bool { return r.Type == config.TypeProject })
 	})
 	if host := a.Engine.Host(c.Settings); uses && host != nil {
-		s, _ = host.State(ctx) // 問不到就當作沒有在跑
+		s, _ = host.State(ctx) // 問不到時 Projects 是 nil
 	}
 	return s
 }
@@ -88,6 +88,9 @@ func describe(x config.Action, s view.State) string {
 func stateOf(x config.Action, paused bool, reach map[string]string, s view.State) (string, string) {
 	if paused {
 		return "○ 暫停", term.Gray
+	}
+	if x.Type == config.TypeProject && s.Projects == nil { // 問不到 devdomain-host，不是沒有在跑
+		return "○ 看不到狀態", term.Gray
 	}
 	if p, server, ok := projectOf(s, x); x.Type == config.TypeProject {
 		now := view.StateOf(p, p.Now, server.Path)
@@ -401,7 +404,14 @@ func (a *App) check(ctx context.Context, args []string) error {
 	bad := a.explainReach(ctx, reach, c.Sites)
 	projects := a.projects(ctx, c)
 	for _, s := range c.Sites {
-		if state, _ := stateOf(s.Action, c.Paused || s.Paused, reach, projects); s.Type == config.TypeProject && strings.HasSuffix(state, "沒有在跑") {
+		if s.Type != config.TypeProject || c.Paused || s.Paused {
+			continue
+		}
+		if projects.Projects == nil {
+			bad = append(bad, "背景程式沒有在跑，看不到專案的狀態。執行 devdomain up。")
+			break
+		}
+		if state, _ := stateOf(s.Action, false, reach, projects); strings.HasSuffix(state, "沒有在跑") {
 			bad = append(bad, fmt.Sprintf("%s 的專案沒有在跑。用 devdomain server start 啟動。", s.Title()))
 		}
 	}

@@ -83,7 +83,7 @@ export function App() {
   const here = item && 'tab' in place ? tabPath(item, place.tab) : path
   const moved = state && (movedTo(path, search, items) ?? (here === path ? null : here + search))
   useEffect(() => {
-    if (moved) navigate(moved, { replace: true })
+    if (moved) navigate(moved, { replace: true, same: true })
   }, [moved])
   const problems = state ? checkAll(state, trusted, currentOS()).filter((c) => c.tone === 'bad').length : 0
   return (

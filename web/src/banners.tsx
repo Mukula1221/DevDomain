@@ -1,6 +1,8 @@
 import { X } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { api } from './lib/api'
+import { currentOS } from './lib/browser'
+import { commandOf } from './lib/checks'
 import { Link } from './router'
 import { useApp } from './state'
 import { Button, IconButton } from './ui/controls'
@@ -21,9 +23,10 @@ function Banner({ tone, children, onClose }: { tone: 'info' | 'bad' | 'ok'; chil
 /** 整個服務的狀況，每一頁最上面都看得到。cert 是要不要提醒憑證，正在處理的那一頁就不用。 */
 export function Banners({ cert }: { cert: boolean }) {
   const { state, offline, trusted, run, isBusy } = useApp()
-  if (offline) return <Banner tone="bad">連不到 DevDomain，container 可能停了。在 DevDomain 的資料夾執行 devdomain up 就會恢復。</Banner>
+  const up = <code>{commandOf(currentOS(), 'up')}</code>
+  if (offline) return <Banner tone="bad">連不到 DevDomain，container 可能停了。在 DevDomain 的資料夾執行 {up} 就會恢復。</Banner>
   if (!state) return null
-  const { service, caddy, update, error, host } = state
+  const { service, caddy, config, update, error, host } = state
   const clear = () => void run('notice', api.clearNotice)
 
   return (
@@ -35,7 +38,15 @@ export function Banners({ cert }: { cert: boolean }) {
           {error.code === 'broken' && <Link to="/settings/history">打開變更紀錄</Link>}
         </Banner>
       )}
-      {host.enabled && !host.online && <Banner tone="bad">現在認不到這台電腦上的開發 server。在 DevDomain 的資料夾執行 devdomain up 就會恢復。</Banner>}
+      {host.enabled && !host.online && <Banner tone="bad">現在認不到這台電腦上的開發 server。在 DevDomain 的資料夾執行 {up} 就會恢復。</Banner>}
+      {config?.paused && (
+        <Banner tone="info">
+          <span>全部網域都暫停中。</span>
+          <Button tone="fill" className="btn-small" busy={isBusy('service')} disabled={service.state !== 'running'} onClick={() => run('service', () => api.service('start'), { done: '已啟動全部網域' })}>
+            全部啟動
+          </Button>
+        </Banner>
+      )}
       {cert && trusted === false && (
         <Banner tone="info">
           <span>這個瀏覽器還不信任憑證，打開網域會看到警告。</span>

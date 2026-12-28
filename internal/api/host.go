@@ -20,8 +20,6 @@ type hostView struct {
 	State   json.RawMessage `json:"state"`
 }
 
-const hostDown = "devdomain-host 沒有在跑。在 DevDomain 的資料夾執行 devdomain up"
-
 func (s *Server) hostState(ctx context.Context, settings config.Settings) hostView {
 	host := s.Engine.Host(settings)
 	if host == nil {
@@ -50,7 +48,7 @@ func (s *Server) hostAction(w http.ResponseWriter, r *http.Request) error {
 	}
 	host := s.Engine.Host(c.Settings)
 	if host == nil {
-		return reply.Because(http.StatusNotFound, "這樣啟動沒有自動接上的功能，改用 devdomain up")
+		return reply.Because(http.StatusNotFound, "這樣啟動沒有自動接上的功能，在 DevDomain 的資料夾改用 "+s.Engine.Command("up")+" 啟動")
 	}
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -62,7 +60,7 @@ func (s *Server) hostAction(w http.ResponseWriter, r *http.Request) error {
 	}
 	status, answer, err := host.Do(r.Context(), r.Method, action, body)
 	if err != nil {
-		reply.JSON(w, http.StatusServiceUnavailable, reply.Error{Code: "host-down", Message: hostDown})
+		reply.JSON(w, http.StatusServiceUnavailable, reply.Error{Code: "host-down", Message: "背景程式沒有在跑。在 DevDomain 的資料夾執行 " + s.Engine.Command("up")})
 		return nil
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")

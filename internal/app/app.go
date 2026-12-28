@@ -49,6 +49,7 @@ func OptionsFromEnv() (engine.Options, error) {
 		SeedCaddy:    env("DEVDOMAIN_CADDY", "/opt/devdomain/caddy"),
 		HostOverride: os.Getenv("DEVDOMAIN_HOST"),
 		HostToken:    os.Getenv("DEVDOMAIN_HOST_TOKEN"),
+		HostOS:       os.Getenv("DEVDOMAIN_HOST_OS"),
 	}
 	switch mode := env("DEVDOMAIN_MODE", "ui"); mode {
 	case "ui":

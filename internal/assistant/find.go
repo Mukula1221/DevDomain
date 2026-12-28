@@ -25,10 +25,10 @@ func (s *assistant) tell(ctx context.Context, method, action string, body, into 
 	}
 	host := s.engine.Host(c.Settings)
 	if host == nil {
-		return errors.New("DevDomain 這樣啟動沒有自動接上專案的功能。請使用者改用 devdomain up 啟動")
+		return errors.New("DevDomain 這樣啟動沒有自動接上專案的功能。請使用者在 DevDomain 的資料夾改用 " + s.engine.Command("up") + " 啟動")
 	}
 	if err = host.Call(ctx, method, action, body, into); errors.Is(err, control.ErrDown) {
-		return errors.New("DevDomain 的背景程式沒有在跑。請使用者在 DevDomain 的資料夾執行 devdomain up")
+		return errors.New("DevDomain 的背景程式沒有在跑。請使用者在 DevDomain 的資料夾執行 " + s.engine.Command("up"))
 	}
 	return err
 }

@@ -13,6 +13,7 @@ import (
 
 	"devdomain/internal/config"
 	"devdomain/internal/host/project"
+	"devdomain/internal/reply"
 )
 
 // disk 建一個真的有檔案的專案：主資料夾有前端和後端，fix-cart 只有前端。
@@ -124,8 +125,12 @@ func TestPlan(t *testing.T) {
 	os.Remove(filepath.Join(main, "api", "Shop.Api.csproj"))
 	want("猜不出來的先跳過", "/web:npm run dev:fast", "", "main")
 	want("指定猜不出來的", "", "不知道怎麼啟動後端", "main", "api")
+	var e *reply.Error
+	if _, err := r.Plan(shop, "main", []string{"api"}); !errors.As(err, &e) || e.Code != NoCommand || e.Project != shop {
+		t.Errorf("要說是哪個專案、哪一種原因，網頁才知道要帶使用者去哪裡：%+v", e)
+	}
 	change(func(p *Project) { p.Off = true })
-	want("關掉的專案", "", "先打開", "main")
+	want("暫停的專案", "", "shop 暫停中", "main")
 	if _, err := r.Plan("nope", "main", nil); err == nil {
 		t.Error("沒有這個專案要說明")
 	}

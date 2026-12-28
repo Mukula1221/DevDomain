@@ -80,7 +80,7 @@ func TestAutoRule(t *testing.T) {
 	html := []string{"Accept", "text/html"}
 
 	if r := s.get(t, s.https("shop.localhost", "/")); r.body != "手動的" {
-		t.Errorf("手動新增的網域要優先，得到 %q", r.body)
+		t.Errorf("自己新增的網域要優先，得到 %q", r.body)
 	}
 	r := s.get(t, s.https("api.other.localhost", "/a?b=1"))
 	if r.echo.Server != "host" || r.echo.Path != "/a?b=1" || r.echo.Host != "api.other.localhost:"+strconv.Itoa(s.env.HTTPSPort) || r.echo.Header.Get("X-Forwarded-Proto") != "https" {
@@ -144,7 +144,7 @@ func TestMissingPageListsDomains(t *testing.T) {
 		}
 	}
 	if own, auto := strings.Index(r.body, ">shop.localhost"), strings.Index(r.body, ">auto.localhost"); own > auto {
-		t.Error("自己新增的要排在前面，跟「網域」頁一樣")
+		t.Error("自己新增的要排在前面，跟管理畫面一樣")
 	}
 	for _, no := range []string{"paused.localhost", "wild.localhost"} {
 		if strings.Contains(r.body, no) {

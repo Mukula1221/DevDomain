@@ -12,6 +12,7 @@ import (
 
 	"devdomain/internal/config"
 	"devdomain/internal/host/registry"
+	"devdomain/internal/reply"
 )
 
 // State 是 devdomain-host 回答的狀態。
@@ -29,9 +30,9 @@ type State struct {
 // StartAnswer 除了最新的狀態，還有這次啟動了哪些 server。
 type StartAnswer struct {
 	State
-	Started []string `json:"started"`
-	Also    []string `json:"also"`    // 一起啟動的其他專案
-	Skipped []string `json:"skipped"` // 應該要一起啟動，但是開不了的，寫了原因
+	Started []string      `json:"started"`
+	Also    []string      `json:"also"`    // 一起啟動的其他專案
+	Skipped []reply.Error `json:"skipped"` // 應該要一起啟動，但是開不了的，寫了原因
 }
 
 // Ours 是有幾個 server 是從 DevDomain 啟動的。
@@ -201,6 +202,20 @@ func LogsCommand(p registry.ProjectState, f registry.Failure) string {
 		text += " --only " + p.ServerTitle(ServerOf(p, f.Path))
 	}
 	return text
+}
+
+// FixCommand 說明用指令要怎麼修。沒辦法用指令修的是空白。
+func FixCommand(e *reply.Error, name string) string {
+	edit := "用 devdomain server edit " + name
+	switch e.Code {
+	case registry.NoCommand:
+		return edit + " 填啟動指令"
+	case registry.NothingToStart:
+		return edit + " 改"
+	case registry.Paused:
+		return edit + " auto=on 恢復"
+	}
+	return ""
 }
 
 func Join[T any](list []T, text func(T) string) string {

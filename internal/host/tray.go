@@ -3,6 +3,7 @@ package host
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -18,6 +19,7 @@ import (
 	"devdomain/internal/host/runner"
 	"devdomain/internal/host/tray"
 	"devdomain/internal/host/view"
+	"devdomain/internal/reply"
 )
 
 // corner 接上右下角的圖示和清單上的動作。跟指令一樣透過 API 做事，規則才會一致。
@@ -66,7 +68,7 @@ func (c *corner) watch(ended <-chan struct{}) {
 			for _, f := range p.Failures {
 				if f.Ran && !told[f.Job] { // 還沒打開過就失敗的，啟動的人已經會看到
 					told[f.Job] = true
-					c.icon.Notify(stopped(p, f), c.how(p, f), c.look())
+					c.icon.Notify(stopped(p, f), c.how(p, f), c.look(p, ""))
 				}
 			}
 		}
@@ -80,12 +82,30 @@ func stopped(p registry.ProjectState, f registry.Failure) string {
 	return fmt.Sprintf("%s 的%s自己停掉了", p.Name, registry.Before(registry.After(p.ServerTitle(view.ServerOf(p, f.Path)))))
 }
 
-// look 是點失敗的通知要做的事。cmd 版沒有管理畫面可以打開。
-func (c *corner) look() func() {
+// look 是點失敗的通知要做的事：打開那個專案，首頁看到的可能是別的。cmd 版沒有管理畫面可以打開。
+func (c *corner) look(p registry.ProjectState, tab string) func() {
 	if c.o.UIPort == 0 {
 		return nil
 	}
-	return c.home
+	return func() { c.open(c.page() + "/project/" + p.ID + tab) }
+}
+
+// wayOut 是不能啟動時通知要寫什麼、點了去哪裡。改設定就會好的，直接到要改的地方。
+func (c *corner) wayOut(p registry.ProjectState, err error) (text string, click func()) {
+	var e *reply.Error
+	if !errors.As(err, &e) || e.Project == "" {
+		return err.Error(), c.look(p, "")
+	}
+	if c.o.UIPort == 0 {
+		return e.Message + "。" + view.FixCommand(e, p.Name) + "。", nil
+	}
+	switch e.Code {
+	case registry.NoCommand:
+		return e.Message + "。點這裡填啟動指令。", c.look(p, "/settings?edit=command")
+	case registry.NothingToStart:
+		return e.Message + "。點這裡改設定。", c.look(p, "/settings?edit=start")
+	}
+	return e.Message + "。點這裡打開專案。", c.look(p, "")
 }
 
 func (c *corner) how(p registry.ProjectState, f registry.Failure) string {
@@ -111,7 +131,9 @@ func (c *corner) primary() func() {
 	return c.home
 }
 
-func (c *corner) home() { c.open("http://localhost:" + strconv.Itoa(c.o.UIPort)) }
+func (c *corner) page() string { return "http://localhost:" + strconv.Itoa(c.o.UIPort) }
+
+func (c *corner) home() { c.open(c.page()) }
 
 // open 打開網頁。container 沒在跑時要說明，不然只會看到瀏覽器說連不上。
 func (c *corner) open(address string) {
@@ -122,7 +144,7 @@ func (c *corner) open(address string) {
 	}
 	conn, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", cmp.Or(u.Port(), "443")), 2*time.Second)
 	if err != nil {
-		c.icon.Notify("DevDomain 的 container 沒有在跑", "先開 Docker 或 Podman，再執行 devdomain up。", nil)
+		c.icon.Notify("DevDomain 的 container 沒有在跑", `先開 Docker 或 Podman，再到 DevDomain 的資料夾執行 .\devdomain up。`, nil)
 		return
 	}
 	conn.Close()
@@ -134,23 +156,23 @@ func (c *corner) open(address string) {
 
 // start 啟動專案，好了或失敗時跳通知。
 func (c *corner) start(p registry.ProjectState) {
-	failed := func(why string) {
+	failed := func(why string, click func()) {
 		if c.ctx.Err() == nil {
-			c.icon.Notify(p.Name+" 沒有啟動成功", why, c.look())
+			c.icon.Notify(p.Name+" 沒有啟動成功", why, click)
 		}
 	}
 	var got view.StartAnswer
 	if err := c.client.Call(c.ctx, "POST", "start", map[string]any{"project": p.ID, "copy": p.Now}, &got); err != nil {
-		failed(err.Error())
+		failed(c.wayOut(p, err))
 		return
 	}
 	ready := false
 	last, failures, err := view.Follow(func() (view.State, error) { return c.client.State(c.ctx) }, p.ID, p.Now, got.Started, func(_ registry.ProjectState, _, state string) { ready = ready || state == "running" })
 	switch {
 	case err != nil:
-		failed(err.Error())
+		failed(err.Error(), c.look(p, ""))
 	case len(failures) > 0:
-		failed(c.reason(last, failures))
+		failed(c.reason(last, failures), c.look(p, ""))
 	case ready:
 		_, at, _ := inUse(last)
 		address := view.State{HTTPSPort: c.o.HTTPSPort}.Address(last, last.Now, at)
@@ -180,7 +202,7 @@ func (c *corner) quit() {
 	if s, err := c.client.State(c.ctx); err == nil && s.Ours() > 0 {
 		text += fmt.Sprintf("從 DevDomain 啟動的 %d 個 server 也會停掉。", s.Ours())
 	}
-	if !c.icon.Ask("DevDomain", text+"\n要再用的時候，執行 devdomain up。") {
+	if !c.icon.Ask("DevDomain", text+"\n要再用的時候，到 DevDomain 的資料夾執行 .\\devdomain up。") {
 		return
 	}
 	c.closing.Store(true)
@@ -193,7 +215,7 @@ func (c *corner) quit() {
 	// 順利的話，自己會先被關掉，不會走到這裡
 	logf("沒有關成功：%v", err)
 	c.closing.Store(false)
-	c.icon.Notify("沒有關成功", "在終端機執行 devdomain down 可以看到原因。", nil)
+	c.icon.Notify("沒有關成功", `到 DevDomain 的資料夾執行 .\devdomain down 可以看到原因。`, nil)
 }
 
 // actions 是右下角的清單可以做的事。

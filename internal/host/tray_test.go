@@ -212,9 +212,19 @@ func TestTrayStart(t *testing.T) {
 		t.Errorf("失敗時得到 %q", text)
 	}
 	c.o.UIPort = port
-	if click(); (*opened)[len(*opened)-1] != "http://localhost:"+strconv.Itoa(port) {
-		t.Errorf("點失敗的通知要打開管理畫面，打開了 %v", *opened)
+	page := "http://localhost:" + strconv.Itoa(port) + "/project/" + k.shop().ID
+	if click(); (*opened)[len(*opened)-1] != page {
+		t.Errorf("點失敗的通知要打開那個專案，首頁看到的可能是別的，打開了 %v", *opened)
 	}
+	k.edit(func(p *registry.Project) { p.Servers[0].Command = "" })
+	c.start(k.shop())
+	if text, click = p.last(); text != "shop 沒有啟動成功：不知道怎麼啟動前端。點這裡填啟動指令。" {
+		t.Errorf("得到 %q", text)
+	}
+	if click(); (*opened)[len(*opened)-1] != page+"/settings?edit=command" {
+		t.Errorf("要直接到填啟動指令的地方，打開了 %v", *opened)
+	}
+	k.edit(func(p *registry.Project) { p.Servers[0].Command = "echo oops&& exit 3" })
 
 	c.o.UIPort = 0
 	if c.start(k.shop()); true {
@@ -224,7 +234,7 @@ func TestTrayStart(t *testing.T) {
 	}
 	k.edit(func(p *registry.Project) { p.Servers[0].Skip = true })
 	if c.start(k.shop()); true {
-		if text, _ = p.last(); !strings.Contains(text, "沒有要一起啟動的 server") {
+		if text, _ = p.last(); !strings.Contains(text, "沒有要一起啟動的 server。用 devdomain server edit shop 改") {
 			t.Errorf("不能啟動時要說原因，得到 %q", text)
 		}
 	}
@@ -344,7 +354,8 @@ func TestTrayQuit(t *testing.T) {
 
 func TestTrayCrash(t *testing.T) {
 	k, _, _ := remembered(t)
-	c, p, _ := onPaper(t, k)
+	c, p, opened := onPaper(t, k)
+	c.o.UIPort = k.o.Port // 代替管理畫面，看的只是 port 有沒有開
 	ended := make(chan struct{}, 1)
 	go c.watch(ended)
 	k.send("POST", "start", map[string]any{"project": k.shop().ID})
@@ -358,6 +369,10 @@ func TestTrayCrash(t *testing.T) {
 		text, _ := p.last()
 		return text == "shop 的前端自己停掉了：點這裡看原因。"
 	})
+	_, click := p.last()
+	if click(); len(*opened) != 1 || !strings.HasSuffix((*opened)[0], "/project/"+k.shop().ID) {
+		t.Errorf("點通知要打開停掉的那個專案，打開了 %v", *opened)
+	}
 	ended <- struct{}{}
 	time.Sleep(100 * time.Millisecond)
 	if p.mu.Lock(); len(p.notices) != 1 {

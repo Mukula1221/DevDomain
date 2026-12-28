@@ -120,7 +120,7 @@ func (h *fakeHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // started 是啟動之後的回答。
 func (h *fakeHost) started(servers ...string) view.StartAnswer {
-	return view.StartAnswer{State: h.state, Started: servers, Also: []string{}, Skipped: []string{}}
+	return view.StartAnswer{State: h.state, Started: servers, Also: []string{}, Skipped: []reply.Error{}}
 }
 
 func openAssistant(t *testing.T) (*client, *fakeHost) {
@@ -218,7 +218,7 @@ func TestAssistantStart(t *testing.T) {
 		h.put("fix-cart", "api", "starting", 0, true)
 		polls = 0
 		a := h.started("web", "api")
-		a.Also, a.Skipped = []string{"auth"}, []string{"search 沒有一起啟動：不知道怎麼啟動"}
+		a.Also, a.Skipped = []string{"auth"}, []reply.Error{{Message: "search 沒有一起啟動：不知道怎麼啟動"}}
 		return a, nil
 	}
 	h.tick = func() {
@@ -330,7 +330,7 @@ func TestAssistantStartProblems(t *testing.T) {
 	h.shop().Copies = nil
 	h.put("main", "web", "running", 53211, false)
 	h.on["start"] = func(map[string]any) (any, error) {
-		return nil, fmt.Errorf("不知道怎麼啟動後端，按「編輯」填啟動指令")
+		return nil, fmt.Errorf("不知道怎麼啟動後端")
 	}
 	c.good("start_server", folder, "本來就在跑", "http://localhost:53211", "不知道怎麼啟動後端")
 	c.bad("start_server", args{"project": "shop", "server": "後端"}, "不知道怎麼啟動後端", "!53211")
@@ -483,7 +483,7 @@ func TestAssistantRefuses(t *testing.T) {
 	c.bad("read_server_log", args{"project": "shop", "lines": -1}, "lines")
 	h.shop().Off = true
 	h.put("main", "web", "running", 53211, true)
-	c.bad("start_server", args{"project": "shop"}, "關掉了", "請使用者", "!本來就在跑") // 網址打不開，不能說好了
+	c.bad("start_server", args{"project": "shop"}, "shop 暫停中", "請使用者", "開關", "!本來就在跑") // 網址打不開，不能說好了
 	c.bad("read_requests", args{"copy": "fix-cart"}, "project")
 
 	for name, headers := range map[string][]string{
@@ -496,13 +496,13 @@ func TestAssistantRefuses(t *testing.T) {
 	if w := c.send("GET", "/mcp", nil); w.Code != 405 {
 		t.Errorf("GET 得到 %d", w.Code)
 	}
-	c.s.Engine.HostPort = 1
+	c.s.Engine.HostPort, c.s.Engine.HostOS = 1, "windows"
 	for _, name := range []string{"list_projects", "start_server", "stop_server", "restart_server", "read_server_log"} {
 		args := args{"project": "shop"}
 		if name == "list_projects" {
 			args = nil
 		}
-		c.bad(name, args, "devdomain up", "使用者")
+		c.bad(name, args, `.\devdomain up`, "使用者")
 	}
 	c.s.Engine.HostToken = ""
 	c.bad("list_projects", nil, "devdomain up")

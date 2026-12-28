@@ -104,10 +104,10 @@ function Start-HostProgram {
         }
         & $engine cp "${name}:$inside" $hostExe 2>&1 | Out-Null
         Get-ChildItem $hostDir -Filter '*.old' | Remove-Item -ErrorAction SilentlyContinue # 還在用的留到下次
-        if ((Get-Hash $hostExe) -ne $new) { return 'devdomain-host 複製不出來，不會自動接上專案。手動新增的網域不受影響。' }
+        if ((Get-Hash $hostExe) -ne $new) { return 'devdomain-host 複製不出來，不會自動接上專案。自己新增的網域不受影響。' }
     }
     & $hostExe start
-    if ($LASTEXITCODE -ne 0) { return 'devdomain-host 沒有開起來，原因在上面。手動新增的網域不受影響。' }
+    if ($LASTEXITCODE -ne 0) { return 'devdomain-host 沒有開起來，原因在上面。自己新增的網域不受影響。' }
     $me = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
     if ($me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
         '目前是用系統管理員身分執行，devdomain-host 也會有系統管理員權限。平常用一般的終端機執行就好。'

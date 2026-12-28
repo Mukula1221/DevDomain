@@ -173,8 +173,11 @@ func (c *command) list() error {
 					ports = "平常是 " + view.Join(p.Servers, func(s registry.Server) string { return strconv.Itoa(s.Port) })
 				}
 				why := "○ 沒有在跑"
-				if p.Gone {
+				switch {
+				case p.Gone:
 					why = "○ 找不到資料夾"
+				case p.Off:
+					why = "○ 暫停中"
 				}
 				rows, colors = append(rows, []string{p.Name, why, ports, "", ""}), append(colors, term.Gray)
 			}
@@ -184,7 +187,7 @@ func (c *command) list() error {
 					row[1], row[3], color = "● "+x.Title, c.state.URL(p.Name+".localhost"), term.Green
 				}
 				if p.Off {
-					row[1], color = "○ "+x.Title+"（已關閉）", term.Gray
+					row[1], color = "○ "+x.Title+"（暫停中）", term.Gray
 				}
 				if i == 0 {
 					row[0] = p.Name

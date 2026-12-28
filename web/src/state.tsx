@@ -1,11 +1,11 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { api, OfflineError } from './lib/api'
+import { api, ApiError, OfflineError } from './lib/api'
 import { browserTrusts } from './lib/browser'
 import { isSettling, type Item, itemsOf, launchUrl, steady, type Stray } from './lib/items'
 import { poll } from './lib/poll'
-import { messageOf } from './lib/problems'
-import type { AppState } from './lib/types'
-import { animate } from './router'
+import { fixOf, messageOf } from './lib/problems'
+import type { AppState, ErrorBody } from './lib/types'
+import { animate, navigate } from './router'
 
 interface ToastAction {
   label: string
@@ -61,6 +61,12 @@ export function useApp(): AppContext {
   const value = useContext(Context)
   if (!value) throw new Error('要放在 AppProvider 裡面')
   return value
+}
+
+/** 錯誤訊息旁邊的按鈕，直接帶使用者到要改的地方。通知幾秒就不見，用文字說明會來不及記。 */
+export function linkOf(error: ErrorBody): ToastAction | undefined {
+  const fix = fixOf(error)
+  return fix && { label: fix.label, run: () => navigate(fix.to) }
 }
 
 const SLOW = 2500
@@ -177,7 +183,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (options?.done) notify(options.done, 'ok', options.action)
         return true
       } catch (e) {
-        notify(messageOf(e), 'bad')
+        notify(messageOf(e), 'bad', e instanceof ApiError ? linkOf(e.body) : undefined)
         return false
       } finally {
         setBusy((old) => {

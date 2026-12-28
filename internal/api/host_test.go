@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -90,9 +91,10 @@ func TestHostProgram(t *testing.T) {
 	if view.Host.Online || time.Since(start) > time.Second {
 		t.Errorf("devdomain-host 沒開時要馬上知道：%+v，花了 %s", view, time.Since(start))
 	}
-	var body struct{ Code string }
+	var body struct{ Code, Message string }
+	c.s.Engine.HostOS = "windows"
 	w := c.send("POST", "/api/host/use", map[string]string{})
-	if json.Unmarshal(w.Body.Bytes(), &body); w.Code != 503 || body.Code != "host-down" {
+	if json.Unmarshal(w.Body.Bytes(), &body); w.Code != 503 || body.Code != "host-down" || !strings.Contains(body.Message, `.\devdomain up`) {
 		t.Errorf("得到 %d %s", w.Code, w.Body)
 	}
 }

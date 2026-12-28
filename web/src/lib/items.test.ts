@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { api, app, copy, project, site, started, web } from './fixtures'
+import { action, api, app, copy, project, site, started, web } from './fixtures'
 import { isSettling, itemOfHost, itemsOf, launchUrl, lineOf, linesOf, matches, powerOf, projectStatus, steady } from './items'
 import type { Project, Site } from './types'
 
@@ -37,6 +37,21 @@ describe('左邊的清單', () => {
     ['接到專案', app([own('a')], [up]), 'on'],
     ['接到的專案不見了', app([own('a')]), 'off'],
   ])('%s', (_name, state, tone) => expect(itemsOf(state).own[0]!.tone).toBe(tone))
+
+  it('背景程式沒開時，不會說專案不在清單上', () => {
+    const text = (host: object) => itemsOf(app([own('a')], [], { host })).own[0]!.text
+    expect(text({ enabled: true, online: false, state: null })).toBe('現在看不到狀態')
+    expect(text({ enabled: true, online: true, state: { projects: [], unknown: [] } })).toBe('專案不在清單上')
+  })
+
+  it('設定好網域的 server，不再列在還沒有網域的', () => {
+    const unknown = [5816, 5817, 5818].map((port) => ({ pid: port, port, command: 'dotnet App.dll' }))
+    const left = (...sites: Site[]) => itemsOf(app(sites, [], { host: { enabled: true, online: true, state: { projects: [], unknown } } })).stray.map((s) => s.port)
+    expect(left()).toEqual([5816, 5817, 5818])
+    expect(left(site('iam', { targets: ['localhost:5816'] }))).toEqual([5817, 5818])
+    expect(left(site('iam', { targets: ['localhost:5816'], paused: true, rules: [{ ...action({ targets: ['localhost:5818'] }), path: '/api', stripPrefix: false }] }))).toEqual([5817])
+    expect(left(site('nas', { targets: ['nas:5816'] }))).toEqual([5816, 5817, 5818])
+  })
 
   it('專案的狀態先寫正在變的，再寫壞掉的', () => {
     const failure = { job: 'j', copy: 'main', title: '主資料夾', path: 'api', ran: false, code: 1, lines: [], log: true }

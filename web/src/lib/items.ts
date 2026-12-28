@@ -1,5 +1,5 @@
 import { before, copyDomain, currentCopy, hostOf, mainServer, missing, ours, runningServer, serverDomain, serverTitle } from './projects'
-import { describeAction, isLocalTarget, siteUrl } from './sites'
+import { describeAction, isLocalTarget, localPorts, siteUrl } from './sites'
 import type { Action, AppState, Project, ProjectServer, Reach, Site } from './types'
 
 /** 狀態的圓點要用哪一種：在跑、正在變、沒有在跑、暫停、有問題。 */
@@ -59,8 +59,10 @@ export function projectStatus(project: Project): Status {
 /** 目標用 https 或有好幾個時，container 自己連這台電腦，server 開在 ::1 就連不到。 */
 export const isDirect = (a: Action) => a.type === 'proxy' && a.targets.some(isLocalTarget) && (a.scheme !== 'http' || a.targets.length > 1)
 
-function actionStatus(action: Action, reach: Record<string, Reach>, projects: Project[]): Status {
+/** 連不到背景程式時 projects 是 undefined，專案還在，只是看不到。 */
+function actionStatus(action: Action, reach: Record<string, Reach>, projects: Project[] | undefined): Status {
   if (action.type === 'project') {
+    if (!projects) return { tone: 'off', text: '現在看不到狀態' }
     const project = projects.find((p) => p.id === action.project)
     const server = project?.servers.find((s) => s.path === action.server)
     if (!project || !server) return { tone: 'off', text: '專案不在清單上' }
@@ -91,10 +93,11 @@ function hintOf(project: Project): string {
 
 export function itemsOf(state: AppState): { own: Item[]; auto: Item[]; stray: Stray[] } {
   const { app, config, reach, host } = state
-  const projects = host.state?.projects ?? []
+  const known = host.state?.projects
+  const projects = known ?? []
   const own = (config?.sites ?? []).map((site): Item => {
     const project = projectOf(site, projects)
-    const status = config?.paused || site.paused ? paused : project ? projectStatus(project) : actionStatus(site, reach, projects)
+    const status = config?.paused || site.paused ? paused : project ? projectStatus(project) : actionStatus(site, reach, known)
     return { key: project?.id ?? site.id, path: `/site/${site.id}`, domain: site.domains[0] ?? '', url: siteUrl(site, app), hint: project ? hintOf(project) : portOf(site), site, project, ...status }
   })
   const moved = new Set(own.map((i) => i.project?.id))
@@ -104,7 +107,8 @@ export function itemsOf(state: AppState): { own: Item[]; auto: Item[]; stray: St
       const domain = serverDomain(project, mainServer(project))
       return { key: project.id, path: `/project/${project.id}`, domain, url: secureUrl(domain, app.httpsPort), hint: hintOf(project), project, ...(config?.paused ? paused : projectStatus(project)) }
     })
-  const stray = (host.state?.unknown ?? []).map((u) => ({ ...u, path: `/server/${u.port}` }))
+  const done = new Set((config?.sites ?? []).flatMap(localPorts)) // 已經有網域接過去了
+  const stray = (host.state?.unknown ?? []).filter((u) => !done.has(u.port)).map((u) => ({ ...u, path: `/server/${u.port}` }))
   return { own, auto, stray }
 }
 
@@ -161,7 +165,7 @@ export function linesOf(item: Item, state: AppState): Line[] {
     const project = projects.find((p) => p.id === a.project)
     const server = project?.servers.find((s) => s.path === a.server)
     if (a.type === 'project' && project && server) return item.project === project ? toServer(project, server) : { ...toServer(project, server), to: `${project.name} 的${serverTitle(project, server)}` }
-    return { to: describeAction(a), detail: '', ...actionStatus(a, reach, projects) }
+    return { to: describeAction(a), detail: '', ...actionStatus(a, reach, state.host.state?.projects) }
   }
   const { site, project } = item
   if (site) {

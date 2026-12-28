@@ -10,11 +10,16 @@ import (
 )
 
 // Error 是送給網頁和指令的錯誤。Problems 有值時，代表某些欄位要修改。
+// Project 有值時，代表到那個專案的設定改了就會好。Message 只說發生什麼事，不寫要按哪裡：
+// 網頁、指令、通知和 AI 工具的做法不一樣，各自看 Code 說明。
 type Error struct {
 	Code     string          `json:"code"`
 	Message  string          `json:"message"`
 	Problems config.Problems `json:"problems,omitempty"`
+	Project  string          `json:"project,omitempty"`
 }
+
+func (e *Error) Error() string { return e.Message }
 
 // Status 是帶有 HTTP 狀態碼的錯誤。
 type Status struct {
@@ -39,9 +44,14 @@ func Fail(err error) (status int, body Error, known bool) {
 	var problems config.Problems
 	var coded *Status
 	var tooBig *http.MaxBytesError
+	var told *Error
 	switch {
 	case errors.As(err, &problems):
-		return http.StatusUnprocessableEntity, Error{"invalid", "有欄位要修改", problems}, true
+		return http.StatusUnprocessableEntity, Error{Code: "invalid", Message: "有欄位要修改", Problems: problems}, true
+	case errors.As(err, &told):
+		body = *told
+		body.Message = err.Error() // 可能跟別的原因放在一起
+		return http.StatusConflict, body, true
 	case errors.As(err, &tooBig):
 		return http.StatusRequestEntityTooLarge, Error{Code: "too-big", Message: "內容太大了"}, true
 	case errors.As(err, &coded):

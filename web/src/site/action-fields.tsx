@@ -35,7 +35,7 @@ export function ActionFields({ value, prefix = '', errors, onChange }: Props) {
       const projects = state?.host.state?.projects ?? []
       const chosen = value.project && encodeServer(value.project, value.server)
       const options = [['', '選一個專案'] as const, ...serverOptions(projects)]
-      if (chosen && !options.some(([v]) => v === chosen)) options.push([chosen, '不在清單上的專案'])
+      if (chosen && !options.some(([v]) => v === chosen)) options.push([chosen, state?.host.state ? '不在清單上的專案' : '現在看不到的專案'])
       return (
         <Field label={actionLabels.project} tip="切換分支時會跟著換，不用改 port。" error={err('project')}>
           {(p) => (

@@ -91,7 +91,7 @@ export const api = {
     save: (project: Project) => json<unknown>('PUT', '/api/host/project', project),
     forget: (id: string) => json<unknown>('DELETE', `/api/host/project/${id}`),
     /** 沒寫 servers 就是這一份缺的全部。use 是開好之後切換過去。 */
-    start: (what: { project: string; copy: string; servers?: string[]; use?: boolean; together?: boolean }) => json<{ started: string[]; skipped: string[] }>('POST', '/api/host/start', what),
+    start: (what: { project: string; copy: string; servers?: string[]; use?: boolean; together?: boolean }) => json<{ started: string[]; skipped: ErrorBody[] }>('POST', '/api/host/start', what),
     restart: (what: { project: string; copy: string }) => post('/api/host/restart', what),
     /** ours 是只停從 DevDomain 啟動的，all 是每個專案都停。 */
     stop: (what: { pid: number } | { project: string; copy: string; ours?: boolean } | { all: true }) => post('/api/host/stop', what),

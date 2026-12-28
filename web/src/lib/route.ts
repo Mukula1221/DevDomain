@@ -41,21 +41,21 @@ export function hold(within = '') {
 }
 const loses = (path: string) => [...unsaved.values()].some((within) => !within || !path.startsWith(within))
 
-function arrive(next: number) {
+function arrive(next: number, top = true) {
   at = next
   paint(() => {
     place = here()
     for (const fn of listeners) fn()
-    window.scrollTo(0, 0)
+    if (top) window.scrollTo(0, 0)
   })
 }
 
-/** replace 是換掉目前這一頁，按上一頁不會再回來，用在舊網址轉到新位置。 */
-export function navigate(to: string, { replace = false } = {}) {
+/** replace 是換掉目前這一頁，按上一頁不會再回來。same 是同一頁換成新的網址，捲到哪裡就留在哪裡。 */
+export function navigate(to: string, { replace = false, same = false } = {}) {
   const go = () => {
     if (replace) history.replaceState({ at }, '', to)
     else history.pushState({ at: at + 1 }, '', to)
-    arrive(replace ? at : at + 1)
+    arrive(replace ? at : at + 1, !same)
   }
   if (loses(to)) ask(go)
   else go()

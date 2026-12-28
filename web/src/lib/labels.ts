@@ -1,6 +1,6 @@
 import type { Action, ActionType, HeaderRule, Options, Settings } from './types'
 
-// 欄位和選項的稱呼。編輯畫面和「還原會變什麼」用同一份，兩邊的說法才會一樣。
+// 欄位和選項的稱呼。設定的表單和還原前列出的差異用同一份，兩邊的說法才會一樣。
 
 type Choices<T extends string> = readonly (readonly [T, string])[]
 

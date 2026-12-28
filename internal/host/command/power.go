@@ -14,6 +14,7 @@ import (
 	"devdomain/internal/host/control"
 	"devdomain/internal/host/registry"
 	"devdomain/internal/host/view"
+	"devdomain/internal/reply"
 	"devdomain/internal/term"
 )
 
@@ -98,11 +99,22 @@ func (c *command) restart(p registry.ProjectState, args []string) error {
 	return c.launch("restart", p, x.Key, x.Title, map[string]any{"project": p.ID, "copy": x.Key, "servers": servers})
 }
 
+// withFix 補上用指令要怎麼修。
+func (c *command) withFix(err error) error {
+	var e *reply.Error
+	if errors.As(err, &e) {
+		if fix := view.FixCommand(e, c.nameOf(e.Project)); fix != "" {
+			return fmt.Errorf("%w。%s", err, fix)
+		}
+	}
+	return err
+}
+
 // launch 送出之後等到都打得開，或有人失敗。
 func (c *command) launch(action string, p registry.ProjectState, key, title string, body map[string]any) error {
 	var got view.StartAnswer
 	if err := c.call("POST", action, body, &got); err != nil {
-		return err
+		return c.withFix(err)
 	}
 	c.state = got.State
 	c.say("正在啟動 %s 的%s：%s", p.Name, registry.After(title), view.Join(got.Started, func(path string) string { return p.ServerTitle(view.ServerOf(p, path)) }))
@@ -110,7 +122,7 @@ func (c *command) launch(action string, p registry.ProjectState, key, title stri
 		c.say("也一起啟動：%s", strings.Join(got.Also, "、"))
 	}
 	for _, why := range got.Skipped {
-		c.say("%s", why)
+		c.say("%v", c.withFix(&why))
 	}
 	begin, told := time.Now(), false
 	look := func() (s view.State, err error) {

@@ -56,5 +56,7 @@ describe('舊的網址轉到新的位置', () => {
     ['/', '?domain=nope.localhost', '/'],
     ['/', '', null],
     ['/project/y', '', null],
+    ['/server/5173', '', '/site/s-nas'],
+    ['/server/9000', '', null],
   ])('%s%s', (path, search, to) => expect(movedTo(path, search, items)).toBe(to))
 })

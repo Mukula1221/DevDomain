@@ -4,7 +4,7 @@ import { api } from '../lib/api'
 import { powerOf } from '../lib/items'
 import { after, currentCopy, missing, ours, serverTitle, startable } from '../lib/projects'
 import type { Project } from '../lib/types'
-import { useApp } from '../state'
+import { linkOf, useApp } from '../state'
 import { Button } from '../ui/controls'
 import { Menu, type MenuItem } from '../ui/overlay'
 
@@ -31,7 +31,7 @@ export function usePower(project: Project) {
     start: (copy = project.now, options: StartOptions = {}) =>
       act(async () => {
         const { started, skipped } = await api.host.start({ project: project.id, copy, ...options })
-        for (const why of skipped) notify(why, 'bad')
+        for (const why of skipped) notify(why.message, 'bad', linkOf(why))
         watch({ project: project.id, copy, servers: started })
       }),
     /** 只停從 DevDomain 啟動的。別的程式開的不在這裡停，免得不小心關掉 Visual Studio 的偵錯。 */

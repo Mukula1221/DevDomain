@@ -84,7 +84,7 @@ func (c *Client) Call(ctx context.Context, method, action string, body, into any
 		if len(failed.Problems) > 0 {
 			return failed.Problems
 		}
-		return errors.New(failed.Message)
+		return &failed
 	}
 	if into == nil {
 		return nil

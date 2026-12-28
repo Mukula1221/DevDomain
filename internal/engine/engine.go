@@ -28,7 +28,7 @@ import (
 )
 
 var (
-	ErrStale = errors.New("這筆網域在別的地方改過了，請重新打開再改")
+	ErrStale = errors.New("這筆網域剛剛在別的地方改過了，再試一次")
 	ErrGone  = errors.New("找不到這筆網域，可能已經刪掉了")
 )
 
@@ -47,11 +47,23 @@ type Options struct {
 	HostOverride string
 	HostPort     int    // devdomain-host 開在哪個 port
 	HostToken    string // 跟 devdomain-host 說話要帶的密碼。空白代表沒有自動接上的功能
+	HostOS       string // 使用者電腦的系統，請使用者執行指令時，寫法不一樣
 	Source       versions.Source
 
 	// 給 AI 工具用的功能
 	MCPWait    time.Duration // 啟動 server 最多等多久才先回答
 	MCPMaxText int           // 看 log 時一次最多給幾個字
+}
+
+// Command 是請使用者在 DevDomain 的資料夾執行的指令，照著打就能用。rest 例如 up。
+func (o Options) Command(rest string) string {
+	switch o.HostOS {
+	case "windows":
+		return `.\devdomain ` + rest
+	case "": // 直接用 docker compose 開的，不知道是哪個系統
+		return "devdomain " + rest
+	}
+	return "./devdomain.sh " + rest
 }
 
 type Engine struct {

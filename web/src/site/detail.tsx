@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowLeftRight, ArrowUp, BookmarkPlus, Copy, CopyPlus, Ellipsis, ExternalLink, FolderOpen, RotateCw, Trash2, Undo2 } from 'lucide-react'
-import { useState } from 'react'
-import { useCopy } from '../hooks'
+import { useEffect, useState } from 'react'
+import { useCopy, useEdit } from '../hooks'
 import { api } from '../lib/api'
 import { type Item, serverStatus, shortName } from '../lib/items'
 import { type Tab, tabPath } from '../lib/places'
@@ -119,21 +119,26 @@ function StatusLine({ item }: { item: Item }) {
 }
 
 function OnOff({ item }: { item: Item }) {
-  const { run, isBusy } = useApp()
+  const { state, run, isBusy } = useApp()
   const { site, project } = item
   const key = site ? `site:${site.id}` : `project:${project!.id}`
-  const on = !site?.paused && !project?.off
+  const all = state?.config?.paused ?? false // 這時候每個網域都不通，要從最上面的「全部啟動」恢復
+  const on = !all && !site?.paused && !project?.off
   const flip = async (next: boolean) => {
     if (site) await api.siteAction(site.id, next ? 'start' : 'pause')
     if (project && project.off === next) await api.host.save({ ...project, off: !next })
   }
-  return <Switch checked={on} label={`${item.domain} 的開關`} title={on ? '暫停這個網域' : '啟動這個網域'} busy={isBusy(key)} onChange={(next) => run(key, () => flip(next), { done: `${next ? '已啟動' : '已暫停'} ${item.domain}` })} />
+  return <Switch checked={on} label={`${item.domain} 的開關`} title={all ? '全部網域都暫停中' : on ? '暫停這個網域' : '啟動這個網域'} busy={isBusy(key)} disabled={all} onChange={(next) => run(key, () => flip(next), { done: `${next ? '已啟動' : '已暫停'} ${item.domain}` })} />
 }
 
 function SettingsTab({ item }: { item: Item }) {
   const { isBusy } = useApp()
   const { site, project } = item
-  const [part, setPart] = useState<'site' | 'project'>('site')
+  const edit = useEdit()
+  const [part, setPart] = useState<'site' | 'project'>(edit ? 'project' : 'site')
+  useEffect(() => {
+    if (edit) setPart('project')
+  }, [edit])
   const keep = useKeep(project)
   if (!site)
     return (

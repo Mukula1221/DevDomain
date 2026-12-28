@@ -1,5 +1,5 @@
 import { ApiError } from './api'
-import type { Problem } from './types'
+import type { ErrorBody, Problem } from './types'
 
 /** 欄位名稱 → 錯誤說明。 */
 export type FieldErrors = Record<string, string>
@@ -19,8 +19,22 @@ export function errorsFrom(e: unknown, siteId = ''): FieldErrors | null {
   return null
 }
 
+/** 後端只說發生什麼事，要按網頁上哪個按鈕在這裡說明。 */
+const guides: Record<string, string> = {
+  stale: '別的地方改過這個網域了。按「放棄修改」換成最新的內容，再改一次。',
+}
+
 /** 沒有欄位可以標的時候要說什麼，例如直接按開關啟動。 */
 export function messageOf(e: unknown): string {
-  if (e instanceof ApiError && e.body.problems?.length) return e.body.problems[0]!.message
+  if (e instanceof ApiError) return e.body.problems?.[0]?.message ?? guides[e.body.code] ?? e.message
   return e instanceof Error ? e.message : String(e)
+}
+
+/** 到專案的設定改了就會好的錯誤，要帶使用者去哪裡。網址的 edit 是要改哪一項。 */
+export function fixOf({ code, project }: ErrorBody): { label: string; to: string } | undefined {
+  if (!project) return undefined
+  const page = `/project/${project}`
+  if (code === 'no-command') return { label: '填啟動指令', to: `${page}/settings?edit=command` }
+  if (code === 'nothing-to-start') return { label: '打開設定', to: `${page}/settings?edit=start` }
+  return { label: '看專案', to: page }
 }

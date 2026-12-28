@@ -43,6 +43,9 @@ export function describeAction(a: Action): string {
 
 export const isLocalTarget = (target: string) => target.startsWith('localhost:')
 
+/** 接到這台電腦的哪些 port，包含路徑規則。 */
+export const localPorts = (site: Site) => [site, ...site.rules].flatMap((a) => (a.type === 'proxy' ? a.targets.filter(isLocalTarget).map((t) => Number(t.split(':')[1])) : []))
+
 const content = ({ rev: _, paused: __, ...rest }: Site) => JSON.stringify(rest)
 
 /** 填到一半時按了開關，草稿也要換成新的版本，不然會當成別的地方改過而存不進去。內容真的被改過的照樣擋下來。 */

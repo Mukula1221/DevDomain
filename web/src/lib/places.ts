@@ -1,4 +1,5 @@
 import { type Item, itemOfHost } from './items'
+import { localPorts } from './sites'
 
 export const tabs = ['overview', 'log', 'requests', 'settings'] as const
 export type Tab = (typeof tabs)[number]
@@ -41,7 +42,7 @@ export function itemAt(place: Place, items: Item[], before: string | null): Item
   return items.find((i) => (place.page === 'site' ? i.site : i.project)?.id === place.id) ?? items.find((i) => i.key === before)
 }
 
-/** 0.7 以前的網址，和提示頁給的 ?domain=，換成現在的位置。不用換的回傳 null。 */
+/** 0.7 以前的網址、提示頁給的 ?domain=，和已經有網域的 server，換成現在的位置。不用換的回傳 null。 */
 export function movedTo(path: string, search: string, items: Item[]): string | null {
   const old: Record<string, string> = { '/cert': '/settings/cert', '/version': '/settings/caddy', '/history': '/settings/history' }
   if (old[path]) return old[path]
@@ -56,6 +57,8 @@ export function movedTo(path: string, search: string, items: Item[]): string | n
     const item = id.startsWith('p:') ? byProject(id.slice(2)) : items.find((i) => i.site?.id === id)
     return item ? tabPath(item, 'requests') : '/logs'
   }
+  const place = parsePlace(path)
+  if (place.page === 'server') return items.find((i) => i.site && localPorts(i.site).includes(place.port))?.path ?? null
   const domain = q.get('domain')
   if (path === '/' && domain) return itemOfHost(items, domain)?.path ?? '/'
   return null

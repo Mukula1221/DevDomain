@@ -17,7 +17,7 @@ function Import({ file, config, onClose }: { file: Config; config: Config; onClo
   const [mode, setMode] = useState<'add' | 'all'>(fresh.length > 0 ? 'add' : 'all')
   const load = async () => {
     const { waiting } = await api.importConfig(file, mode === 'add')
-    if (waiting.length > 0) notify(`${waiting.join('、')} 先暫停了。密碼和標頭裡的 token 不會匯出，在「設定」重新填好再啟動。`, 'bad')
+    if (waiting.length > 0) notify(`${waiting.join('、')} 先暫停了。密碼和標頭裡的 token 不會匯出，到這些網域的「設定」重新填好，再打開開關。`, 'bad')
   }
   return (
     <Confirm title="匯入設定" confirm="匯入" safe={mode === 'add'} busyKey="import" onClose={onClose} onConfirm={() => run('import', load, { done: mode === 'add' ? `已加進 ${fresh.length} 個網域` : '已匯入設定' })}>

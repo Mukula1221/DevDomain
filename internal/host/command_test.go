@@ -66,6 +66,22 @@ func TestStartCommand(t *testing.T) {
 	k.want(1, []string{"server", "start", "shop", "--only", "api"}, "還沒安裝套件", filepath.Join(main, "api"))
 }
 
+// 用指令操作的人看不到網頁的按鈕，要說的是可以照著打的指令。
+func TestStartCommandWayOut(t *testing.T) {
+	k, _, _ := remembered(t)
+	k.edit(func(p *registry.Project) { p.Servers[0].Command = "" })
+	k.want(1, []string{"server", "start", "shop", "--only", "web"}, "不知道怎麼啟動前端。用 devdomain server edit shop 填啟動指令")
+	k.edit(func(p *registry.Project) { p.Servers[0].Skip, p.Servers[1].Skip = true, true })
+	k.want(1, []string{"server", "start", "shop"}, "shop 沒有要一起啟動的 server。用 devdomain server edit shop 改")
+	k.edit(func(p *registry.Project) { p.Off = true })
+	k.want(1, []string{"server", "start", "shop"}, "shop 暫停中。用 devdomain server edit shop auto=on 恢復")
+	k.want(0, []string{"server"}, "○ 暫停中")
+	k.want(0, []string{"server", "edit", "shop", "auto=on"}, "已修改")
+	if k.shop().Off {
+		t.Error("照著打要真的恢復")
+	}
+}
+
 func TestStopCommand(t *testing.T) {
 	k, main, _ := remembered(t)
 	k.want(0, []string{"server", "start", "shop"})

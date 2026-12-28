@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from './api'
 import { currentOS } from './browser'
-import { errorsFrom, fieldErrors, messageOf } from './problems'
+import { errorsFrom, fieldErrors, fixOf, messageOf } from './problems'
 import { action, api as back, copy, project, site, started, web } from './fixtures'
 import { after, before, missing, offUsual, ours, portsText, serverTitle, startable } from './projects'
 import { completeDomain, describeAction, domainsNeedingHosts, keepUp, siteUrl } from './sites'
@@ -112,6 +112,16 @@ describe('錯誤', () => {
     const problems = [{ site: 'a', field: 'options.password', message: '還沒設定密碼' }]
     expect(messageOf(new ApiError(422, { code: 'invalid', message: '有欄位要修改', problems }))).toBe('還沒設定密碼')
     expect(messageOf(new ApiError(500, { code: 'failed', message: 'x' }))).toBe('x')
+    expect(messageOf(new ApiError(409, { code: 'stale', message: '再試一次' }))).toContain('放棄修改')
+  })
+
+  it.each([
+    ['no-command', '填啟動指令', '/project/x/settings?edit=command'],
+    ['nothing-to-start', '打開設定', '/project/x/settings?edit=start'],
+    ['paused', '看專案', '/project/x'],
+  ])('改專案的設定就會好的，附上直接過去的按鈕：%s', (code, label, to) => {
+    expect(fixOf({ code, message: '', project: 'x' })).toEqual({ label, to })
+    expect(fixOf({ code, message: '' })).toBeUndefined()
   })
 })
 

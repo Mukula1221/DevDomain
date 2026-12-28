@@ -75,7 +75,7 @@ func startCaddy(t *testing.T, c config.Config, siteFiles map[string]string, adju
 
 	var logs bytes.Buffer
 	cmd := exec.Command("caddy", "run", "--config", file, "--adapter", "caddyfile")
-	cmd.Env = append(os.Environ(), "XDG_DATA_HOME="+dir, "XDG_CONFIG_HOME="+dir, "DEVDOMAIN_HOST_TOKEN=secret-token")
+	cmd.Env = append(os.Environ(), "XDG_DATA_HOME="+dir, "XDG_CONFIG_HOME="+dir, "DEVDOMAIN_HOST_TOKEN=secret-token", "DEVDOMAIN_HOST_OS=windows")
 	cmd.Stderr = &logs
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -488,7 +488,7 @@ func TestPausingEverything(t *testing.T) {
 	c.Sites = []config.Site{proxySite("shop", "5173")}
 	s := startCaddy(t, c, nil)
 	r := s.get(t, s.https("shop.localhost", "/"), "Accept", "text/html")
-	if r.status != 503 || !strings.Contains(r.body, "所有網域都暫停了") {
+	if r.status != 503 || !strings.Contains(r.body, "所有網域都暫停了") || !strings.Contains(r.body, "「全部啟動」") {
 		t.Errorf("得到 %d %s", r.status, r.body)
 	}
 	if r := s.get(t, s.https(config.ReservedDomain, TrustPath)); r.status != 204 {

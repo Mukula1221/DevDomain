@@ -28,7 +28,7 @@ func (s *assistant) start(ctx context.Context, c mcp.Call) (string, error) {
 		return "", err
 	}
 	if x.project.Off { // 就算 server 開著，網址也打不開
-		return "", fmt.Errorf("%s 在「網域」頁關掉了。請使用者先打開開關", x.project.Name)
+		return "", fmt.Errorf("%s 暫停中。請使用者先在 DevDomain 打開 %[1]s 的開關", x.project.Name)
 	}
 	wanted := x.servers
 	if len(wanted) == 0 {
@@ -49,7 +49,10 @@ func (s *assistant) start(ctx context.Context, c mcp.Call) (string, error) {
 		if len(got.Also) > 0 {
 			notes = append(notes, "也一起啟動了："+strings.Join(got.Also, "、"))
 		}
-		return s.wait(ctx, c, x, already, append(waiting, got.Started...), "可以用了", append(notes, got.Skipped...))
+		for _, why := range got.Skipped {
+			notes = append(notes, why.Message)
+		}
+		return s.wait(ctx, c, x, already, append(waiting, got.Started...), "可以用了", notes)
 	}
 	// 別的對話可能剛好也在啟動同一份，或是有些本來就在跑。看最新的狀態，有得用就用
 	if x.state, err = s.look(ctx); err != nil {

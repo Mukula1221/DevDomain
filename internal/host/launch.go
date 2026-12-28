@@ -177,7 +177,7 @@ func (a *agent) jobs(c chosen) (ids, servers []string) {
 }
 
 // together 找出要一起啟動的其他專案。已經在跑的，或是開關關掉的，不用理。
-func (a *agent) together(id string) (list []registry.Start, also, skipped []string) {
+func (a *agent) together(id string) (list []registry.Start, also []string, skipped []reply.Error) {
 	projects := a.registry.State().Projects
 	for _, other := range a.registry.Together(id) {
 		i := slices.IndexFunc(projects, func(p registry.ProjectState) bool { return p.ID == other })
@@ -186,7 +186,9 @@ func (a *agent) together(id string) (list []registry.Start, also, skipped []stri
 		}
 		p := projects[i]
 		if got, err := a.registry.Plan(p.ID, p.Now, nil); err != nil {
-			skipped = append(skipped, p.Name+" 沒有一起啟動："+err.Error())
+			_, why, _ := reply.Fail(err)
+			why.Message = p.Name + " 沒有一起啟動：" + why.Message
+			skipped = append(skipped, why)
 		} else {
 			list, also = append(list, got...), append(also, p.Name)
 		}
@@ -195,7 +197,7 @@ func (a *agent) together(id string) (list []registry.Start, also, skipped []stri
 }
 
 func (a *agent) answerStart(list []registry.Start) view.StartAnswer {
-	out := view.StartAnswer{Started: []string{}, Also: []string{}, Skipped: []string{}}
+	out := view.StartAnswer{Started: []string{}, Also: []string{}, Skipped: []reply.Error{}}
 	for _, s := range list {
 		out.Started = append(out.Started, s.Server)
 	}
@@ -223,7 +225,8 @@ func (a *agent) start(r *http.Request) (any, error) {
 		return nil, refused(err)
 	}
 	var others []registry.Start
-	var also, skipped []string
+	var also []string
+	var skipped []reply.Error
 	if b.Together || len(b.Servers) == 0 {
 		others, also, skipped = a.together(b.Project)
 	}
@@ -242,14 +245,16 @@ func (a *agent) start(r *http.Request) (any, error) {
 // 一般身分的 devdomain-host 看不到那種程式在哪個資料夾，開了也認不出是哪個專案。
 func (a *agent) advise(err error) error {
 	var unlisted registry.Unlisted
-	var unknown registry.NoCommand
+	var fixable *reply.Error
 	run := a.o.Command() + " run "
 	how := "在 server 的資料夾執行 " + run + "加上平常的啟動指令，例如 " + run + "npm run dev。"
 	switch {
 	case errors.As(err, &unlisted):
 		return errors.New(err.Error() + "。" + how + "開過一次就會記住，之後可以用 start_server。")
-	case errors.As(err, &unknown):
-		return errors.New("DevDomain 不知道怎麼啟動" + registry.After(unknown.Title) + "。" + how + "使用者在「編輯」填好啟動指令之後，就能用 start_server。")
+	case errors.As(err, &fixable) && fixable.Code == registry.NoCommand:
+		return errors.New("DevDomain " + err.Error() + "。" + how + "使用者在 DevDomain 到這個專案的「設定」填好啟動指令之後，就能用 start_server。")
+	case errors.As(err, &fixable) && fixable.Code == registry.NothingToStart:
+		return errors.New(err.Error() + "。用 server 指定要啟動哪一個。")
 	}
 	return err
 }

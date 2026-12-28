@@ -15,6 +15,7 @@ import (
 
 	"devdomain/internal/config"
 	"devdomain/internal/host/project"
+	"devdomain/internal/reply"
 )
 
 // Job 是從 DevDomain 啟動的 server。失敗的會留著，直到再啟動一次或使用者關掉。
@@ -84,12 +85,12 @@ func (p Project) ServerTitle(s Server) string {
 	return filepath.Base(filepath.FromSlash(s.Path))
 }
 
-// NoCommand 是從專案的檔案猜不出怎麼啟動，使用者也沒有填。
-type NoCommand struct{ Title string }
-
-func (e NoCommand) Error() string {
-	return "不知道怎麼啟動" + After(e.Title) + "，按「編輯」填啟動指令"
-}
+// 不能啟動、但是到專案的設定改了就會好的原因。
+const (
+	NoCommand      = "no-command"       // 從專案的檔案猜不出怎麼啟動，使用者也沒有填
+	NothingToStart = "nothing-to-start" // 每個 server 都設成不要一起啟動
+	Paused         = "paused"           // 使用者暫停了這個專案
+)
 
 // Unlisted 是 DevDomain 還沒看過的專案。
 type Unlisted struct{ Name string }
@@ -112,6 +113,7 @@ func (r *Registry) Plan(id, copy string, servers []string) ([]Start, error) {
 	root := copies[i].Root
 	var out []Start
 	var skipped error
+	var unknown []string
 	for _, s := range wanted {
 		folder := filepath.Join(root, filepath.FromSlash(s.Path))
 		start := Start{Place: copies[i], Project: id, Title: p.ServerTitle(s), Folder: folder, Command: s.Command, Env: s.Env, Usual: s.Port, Log: logFolder(p, s.Path)}
@@ -124,10 +126,13 @@ func (r *Registry) Plan(id, copy string, servers []string) ([]Start, error) {
 			start.Command = project.Command(folder, root)
 		}
 		if start.Command == "" {
-			skipped = errors.Join(skipped, NoCommand{start.Title})
+			unknown = append(unknown, start.Title)
 			continue
 		}
 		out = append(out, start)
+	}
+	if len(unknown) > 0 {
+		skipped = errors.Join(skipped, &reply.Error{Code: NoCommand, Project: id, Message: "不知道怎麼啟動" + After(strings.Join(unknown, "、"))})
 	}
 	if len(out) == 0 || (skipped != nil && len(servers) > 0) {
 		return nil, skipped
@@ -145,7 +150,7 @@ func (r *Registry) wanted(id, copy string, servers []string) (Project, []Server,
 	p := r.data.Projects[i]
 	p.Servers = slices.Clone(p.Servers)
 	if p.Off {
-		return p, nil, fmt.Errorf("%s 關掉了，先打開開關再啟動", p.Name)
+		return p, nil, &reply.Error{Code: Paused, Project: id, Message: p.Name + " 暫停中"}
 	}
 	var out []Server
 	running := false
@@ -172,7 +177,7 @@ func (r *Registry) wanted(id, copy string, servers []string) (Project, []Server,
 	case running:
 		return p, nil, fmt.Errorf("%s 都在跑了（%s）", p.Name, titleOf(copy))
 	}
-	return p, nil, fmt.Errorf("%s 沒有要一起啟動的 server，按「編輯」可以改", p.Name)
+	return p, nil, &reply.Error{Code: NothingToStart, Project: id, Message: p.Name + " 沒有要一起啟動的 server"}
 }
 
 // Together 是啟動這個專案時，還要一起啟動哪些。對方也有設定的話，一路算下去。
