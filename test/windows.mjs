@@ -235,10 +235,12 @@ try {
   })
   test('還有別套時，移除只動自己的憑證', () => {
     const got = devdomain('uninstall --yes', others)
+    assert.equal(got.status, 0, got.stdout + got.stderr)
     assert.deepEqual(calls('certutil'), [], '別套的憑證不能刪') // 這台電腦信任過 DevDomain 的憑證時才測得到
     assert.deepEqual(calls('docker').filter((c) => c[0] === 'rmi'), [], '別套還在用同一個 image')
-    assert.ok(!fs.existsSync(shortcut), '捷徑要拿掉')
-    assert.equal(got.status, 0, got.stdout + got.stderr)
+    // Windows 的搜尋剛好在讀的話，刪掉之後還會看得到一下子
+    for (let i = 0; fs.existsSync(shortcut) && i < 50; i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
+    assert.ok(!fs.existsSync(shortcut), `捷徑要拿掉：${got.stdout}${got.stderr}`)
   })
 } finally {
   fs.rmSync(shortcut, { force: true })
