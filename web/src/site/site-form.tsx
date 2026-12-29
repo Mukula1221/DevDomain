@@ -13,10 +13,10 @@ import { domainsNeedingHosts, keepUp } from '../lib/sites'
 import type { Action, Options, Rule, Site } from '../lib/types'
 import { navigate } from '../router'
 import { useApp } from '../state'
-import { Button, Check, CodeInput, Field, IconButton, Segmented, Select, Text } from '../ui/controls'
+import { Button, Check, CheckField, CodeInput, Field, IconButton, Segmented, Select, Text } from '../ui/controls'
 import { HeaderList, TextList } from '../ui/lists'
 import { Copyable, Dialog } from '../ui/overlay'
-import { Form } from '../ui/page'
+import { Fold, Form } from '../ui/page'
 import { ActionFields } from './action-fields'
 import { LaunchFields, useLook } from './launch-fields'
 
@@ -28,10 +28,15 @@ const sections = {
   custom: ['custom'],
 } satisfies Record<string, (keyof Options)[]>
 
+/** 改了別的才會出現的欄位。 */
+const later: (keyof Options)[] = ['hostHeaderValue', 'verifyTarget', 'balance', 'corsOrigins', 'passwordHash']
+
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 interface SectionProps {
   title: string
+  /** 沒有寫就列出裡面的欄位。 */
+  note?: string
   keys: (keyof Options)[]
   options: Options
   defaults: Options
@@ -39,21 +44,23 @@ interface SectionProps {
   children: ReactNode
 }
 
-function Section({ title, keys, options, defaults, errors, children }: SectionProps) {
+function Section({ title, note, keys, options, defaults, errors, children }: SectionProps) {
   const changed = keys.filter((k) => !same(options[k], defaults[k])).length
   const broken = Object.keys(errors).some((e) => keys.some((k) => e.startsWith(`options.${k}`)) || (e === 'options.password' && keys.includes('username')))
   const [open, setOpen] = useState(false)
   useEffect(() => {
     if (broken) setOpen(true)
   }, [broken])
+  const heading = (
+    <>
+      {title}
+      {changed > 0 && <small>{t('改了{n}項', changed)}</small>}
+    </>
+  )
   return (
-    <details className="section" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>
-        {title}
-        {changed > 0 && <small>{t('改了{n}項', changed)}</small>}
-      </summary>
-      <div className="fields">{children}</div>
-    </details>
+    <Fold title={heading} note={note ?? list(keys.filter((k) => !later.includes(k)).map((k) => optionLabels()[k]))} open={open} onToggle={setOpen}>
+      {children}
+    </Fold>
   )
 }
 
@@ -65,7 +72,7 @@ export function HostsHelp({ domains }: { domains: string[] }) {
   const windows = currentOS() === 'windows'
   const command = windows ? `Add-Content $env:SystemRoot\\System32\\drivers\\etc\\hosts "\`n${line}"` : `echo "${line}" | sudo tee -a /etc/hosts`
   return (
-    <div className="field field-wide">
+    <div className="hosts">
       <p>
         {sentences(t('{names}要先加進 hosts 檔才打得開。', list(needed)), windows ? t('用系統管理員身分打開 PowerShell，執行：') : t('在終端機執行：'))}
       </p>
@@ -105,29 +112,32 @@ function Rules({ site, errors, onChange, make }: RulesProps) {
   const types = useTypes(site.rules.find((r) => r.type === 'project')?.type ?? site.type)
   const set = (i: number, part: Partial<Rule>) => onChange(site.rules.map((r, j) => (j === i ? { ...r, ...part } : r)))
   return (
-    <section className="rules">
+    <section>
       <h2>{t('路徑規則')}</h2>
+      <p className="fine">{t('某一段路徑要接到別的地方時才加，例如 /api 接到後端。')}</p>
       {site.rules.map((r, i) => {
         const prefix = `rules[${i}].`
         return (
-          <div className="rule" key={i}>
-            <div className="fields">
-              <Field label={t('路徑')} error={errors[`${prefix}path`]}>
-                {(p) => <Text {...p} value={r.path} placeholder={'\u200e/api'} autoCapitalize="none" onChange={(path) => set(i, { path })} />}
-              </Field>
-              <Field label={t('轉到')} error={errors[`${prefix}type`]}>
-                {(p) => <Select {...p} value={r.type} options={types} onChange={(type) => set(i, turnInto(r, type))} />}
-              </Field>
-              <ActionFields value={r} prefix={prefix} errors={errors} onChange={(part) => set(i, part)} />
-              {['proxy', 'project', 'files'].includes(r.type) && (
-                <div className="field field-wide">
-                  <Check checked={r.stripPrefix} label={t('去掉這段路徑再送出')} tip={t('{before}會變成{after}。', `${r.path || '/api'}/users`, '/users')} onChange={(stripPrefix) => set(i, { stripPrefix })} />
-                </div>
+          <div className="fields" key={i}>
+            <Field label={t('路徑')} error={errors[`${prefix}path`]}>
+              {(p) => (
+                <>
+                  <div className="row row-tight">
+                    <Text {...p} value={r.path} placeholder={'\u200e/api'} autoCapitalize="none" onChange={(path) => set(i, { path })} />
+                    <IconButton label={t('移除路徑規則{path}', r.path || i + 1)} onClick={() => onChange(site.rules.filter((_, j) => j !== i))}>
+                      <Trash2 />
+                    </IconButton>
+                  </div>
+                  {['proxy', 'project', 'files'].includes(r.type) && (
+                    <Check checked={r.stripPrefix} label={t('去掉這段路徑再送出')} tip={t('{before}會變成{after}。', `${r.path || '/api'}/users`, '/users')} onChange={(stripPrefix) => set(i, { stripPrefix })} />
+                  )}
+                </>
               )}
-            </div>
-            <IconButton label={t('移除路徑規則{path}', r.path || i + 1)} onClick={() => onChange(site.rules.filter((_, j) => j !== i))}>
-              <Trash2 />
-            </IconButton>
+            </Field>
+            <Field label={t('轉到')} error={errors[`${prefix}type`]}>
+              {(p) => <Select {...p} value={r.type} options={types} onChange={(type) => set(i, turnInto(r, type))} />}
+            </Field>
+            <ActionFields value={r} prefix={prefix} errors={errors} onChange={(part) => set(i, part)} />
           </div>
         )
       })}
@@ -178,61 +188,60 @@ function Advanced({ site, password, errors, onOptions, onPassword, onPreview }: 
   return (
     <section>
       <h2>{t('進階')}</h2>
-      <Section title={t('連線｜設定的分類')} keys={sections.connection} {...section}>
-        <Field label={optionLabels().https}>{(p) => <Select {...p} value={o.https} options={httpsModes()} onChange={(https) => onOptions({ https })} />}</Field>
-        <Field label={optionLabels().minTLS}>{(p) => <Select {...p} value={o.minTLS === 'tls1.3' ? 'tls1.3' : ''} options={tlsVersions} onChange={(minTLS) => onOptions({ minTLS })} />}</Field>
-        <Field label={optionLabels().hostHeader} tip={t('伺服器說不認得這個網域時，改成目標位址。')}>
-          {(p) => <Select {...p} value={o.hostHeader} options={hostModes()} onChange={(hostHeader) => onOptions({ hostHeader })} />}
-        </Field>
-        {o.hostHeader === 'custom' && (
-          <Field label={optionLabels().hostHeaderValue} error={err('hostHeaderValue')}>
-            {(p) => <Text {...p} value={o.hostHeaderValue} placeholder="localhost:5173" onChange={(hostHeaderValue) => onOptions({ hostHeaderValue })} />}
+      <p className="fine">{t('平常不用改。')}</p>
+      <div className="fields">
+        <Section title={t('連線｜設定的分類')} keys={sections.connection} {...section}>
+          <Field label={optionLabels().https}>{(p) => <Select {...p} value={o.https} options={httpsModes()} onChange={(https) => onOptions({ https })} />}</Field>
+          <Field label={optionLabels().minTLS}>{(p) => <Select {...p} value={o.minTLS === 'tls1.3' ? 'tls1.3' : ''} options={tlsVersions} onChange={(minTLS) => onOptions({ minTLS })} />}</Field>
+          <Field label={optionLabels().hostHeader} tip={t('伺服器說不認得這個網域時，改成目標位址。')}>
+            {(p) => <Select {...p} value={o.hostHeader} options={hostModes()} onChange={(hostHeader) => onOptions({ hostHeader })} />}
           </Field>
-        )}
-        {all.some((a) => a.scheme === 'https') && (
-          <Field label={optionLabels().verifyTarget} tip={t('自動：這台電腦上的伺服器不檢查，外部網站才檢查。')}>
-            {(p) => <Select {...p} value={o.verifyTarget} options={verifyModes()} onChange={(verifyTarget) => onOptions({ verifyTarget })} />}
+          {o.hostHeader === 'custom' && (
+            <Field label={optionLabels().hostHeaderValue} error={err('hostHeaderValue')}>
+              {(p) => <Text {...p} value={o.hostHeaderValue} placeholder="localhost:5173" onChange={(hostHeaderValue) => onOptions({ hostHeaderValue })} />}
+            </Field>
+          )}
+          {all.some((a) => a.scheme === 'https') && (
+            <Field label={optionLabels().verifyTarget} tip={t('自動：這台電腦上的伺服器不檢查，外部網站才檢查。')}>
+              {(p) => <Select {...p} value={o.verifyTarget} options={verifyModes()} onChange={(verifyTarget) => onOptions({ verifyTarget })} />}
+            </Field>
+          )}
+          {!isSplit(site) && site.rules.some(isSplit) && <BalanceField value={o.balance} onChange={onOptions} />}
+          {text('dialTimeout', '3s')}
+          {text('responseTimeout', t('不限'))}
+          {text('streamCloseDelay', t('馬上中斷'), t('改設定時，熱更新用的連線多久之後才斷。太短的話，正在開發的頁面會重新載入。'))}
+          {text('maxBody', t('不限'))}
+        </Section>
+        <Section title={t('CORS 和標頭')} keys={sections.headers} {...section}>
+          <CheckField checked={o.cors} label={optionLabels().cors} onChange={(cors) => onOptions({ cors })} />
+          {o.cors && (
+            <Field label={optionLabels().corsOrigins} error={err('corsOrigins')}>
+              {(p) => <TextList {...p} label={t('來源')} placeholder={t('全部都允許')} add={t('再加一個來源')} values={o.corsOrigins} onChange={(corsOrigins) => onOptions({ corsOrigins })} />}
+            </Field>
+          )}
+          <HeaderList label={optionLabels().requestHeaders} values={o.requestHeaders} errors={(i, part) => err(`requestHeaders[${i}].${part}`)} onChange={(requestHeaders) => onOptions({ requestHeaders })} />
+          <HeaderList label={optionLabels().responseHeaders} values={o.responseHeaders} errors={(i, part) => err(`responseHeaders[${i}].${part}`)} onChange={(responseHeaders) => onOptions({ responseHeaders })} />
+        </Section>
+        <Section title={t('帳號密碼')} note={t('填了之後，要先登入才看得到')} keys={sections.access} {...section}>
+          <Field label={optionLabels().username} error={err('username')}>
+            {(p) => <Text {...p} value={o.username} placeholder={t('不用登入')} onChange={(username) => onOptions({ username })} />}
           </Field>
-        )}
-        {!isSplit(site) && site.rules.some(isSplit) && <BalanceField value={o.balance} onChange={onOptions} />}
-        {text('dialTimeout', '3s')}
-        {text('responseTimeout', t('不限'))}
-        {text('streamCloseDelay', t('馬上中斷'), t('改設定時，熱更新用的連線多久之後才斷。太短的話，正在開發的頁面會重新載入。'))}
-        {text('maxBody', t('不限'))}
-      </Section>
-      <Section title={t('CORS 和標頭')} keys={sections.headers} {...section}>
-        <div className="field field-wide">
-          <Check checked={o.cors} label={optionLabels().cors} onChange={(cors) => onOptions({ cors })} />
-        </div>
-        {o.cors && (
-          <Field label={optionLabels().corsOrigins} wide error={err('corsOrigins')}>
-            {(p) => <TextList {...p} label={t('來源')} placeholder={t('全部都允許')} add={t('再加一個來源')} values={o.corsOrigins} onChange={(corsOrigins) => onOptions({ corsOrigins })} />}
+          {o.username && (
+            <Field label={optionLabels().passwordHash} error={err('password')}>
+              {(p) => <Text {...p} type="password" autoComplete="new-password" value={password} placeholder={o.passwordHash ? t('已設定，要換再填') : ''} onChange={onPassword} />}
+            </Field>
+          )}
+        </Section>
+        <Section title={t('其他')} keys={sections.other} {...section}>
+          <CheckField checked={o.compress} label={optionLabels().compress} onChange={(compress) => onOptions({ compress })} />
+          <CheckField checked={o.accessLog} label={optionLabels().accessLog} onChange={(accessLog) => onOptions({ accessLog })} />
+        </Section>
+        <Section title={t('自訂指令')} keys={sections.custom} {...section}>
+          <Field label={optionLabels().custom} tip={t('這裡的指令會比目標先處理。')} error={err('custom')}>
+            {(p) => <CodeInput {...p} value={o.custom} placeholder={'respond /health "ok"'} onChange={(custom) => onOptions({ custom })} />}
           </Field>
-        )}
-        <HeaderList label={optionLabels().requestHeaders} values={o.requestHeaders} errors={(i, part) => err(`requestHeaders[${i}].${part}`)} onChange={(requestHeaders) => onOptions({ requestHeaders })} />
-        <HeaderList label={optionLabels().responseHeaders} values={o.responseHeaders} errors={(i, part) => err(`responseHeaders[${i}].${part}`)} onChange={(responseHeaders) => onOptions({ responseHeaders })} />
-      </Section>
-      <Section title={t('帳號密碼')} keys={sections.access} {...section}>
-        <Field label={optionLabels().username} error={err('username')}>
-          {(p) => <Text {...p} value={o.username} placeholder={t('不用登入')} onChange={(username) => onOptions({ username })} />}
-        </Field>
-        {o.username && (
-          <Field label={optionLabels().passwordHash} error={err('password')}>
-            {(p) => <Text {...p} type="password" autoComplete="new-password" value={password} placeholder={o.passwordHash ? t('已設定，要換再填') : ''} onChange={onPassword} />}
-          </Field>
-        )}
-      </Section>
-      <Section title={t('其他')} keys={sections.other} {...section}>
-        <div className="field field-wide">
-          <Check checked={o.compress} label={optionLabels().compress} onChange={(compress) => onOptions({ compress })} />
-          <Check checked={o.accessLog} label={optionLabels().accessLog} onChange={(accessLog) => onOptions({ accessLog })} />
-        </div>
-      </Section>
-      <Section title={t('自訂指令')} keys={sections.custom} {...section}>
-        <Field label={optionLabels().custom} tip={t('這裡的指令會比目標先處理。')} wide error={err('custom')}>
-          {(p) => <CodeInput {...p} value={o.custom} placeholder={'respond /health "ok"'} onChange={(custom) => onOptions({ custom })} />}
-        </Field>
-      </Section>
+        </Section>
+      </div>
       <div className="row">
         <Button tone="quiet" className="add" onClick={onPreview}>
           {t('看 Caddyfile')}
@@ -255,10 +264,11 @@ function More({ errors, children }: { errors: FieldErrors; children: ReactNode }
     if (broken) setOpen(true)
   }, [broken])
   return (
-    <details className="section more" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>{t('路徑規則和進階')}</summary>
-      <div className="form">{children}</div>
-    </details>
+    <div className="more">
+      <Fold title={t('路徑規則和進階')} open={open} onToggle={setOpen}>
+        <div className="form">{children}</div>
+      </Fold>
+    </div>
   )
 }
 
@@ -318,24 +328,33 @@ export function SiteForm({ site: saved, adding = false, onCreated, onCancel, sug
   )
   return (
     <Form form={form} dirty={dirty} adding={adding} busy={busy} errors={errors} onSubmit={() => void save()} onDiscard={cancel}>
-      <div className="fields">
-        <Field label={t('網域')} error={errors.domains}>
-          {(p) => <TextList {...p} label={t('網域')} placeholder="shop" add={t('再加一個網域')} values={site.domains} onChange={(domains) => change({ domains })} />}
-        </Field>
-        <Field label={t('名稱')} error={errors.name}>
-          {(p) => <Text {...p} value={site.name} placeholder={t('可以不填')} onChange={(name) => change({ name })} />}
-        </Field>
-        <HostsHelp domains={site.domains} />
-      </div>
+      <section>
+        <h2>{t('基本')}</h2>
+        <div className="fields">
+          <Field label={t('網域')} error={errors.domains}>
+            {(p) => (
+              <>
+                <TextList {...p} label={t('網域')} placeholder="shop" add={t('再加一個網域')} values={site.domains} onChange={(domains) => change({ domains })} />
+                <HostsHelp domains={site.domains} />
+              </>
+            )}
+          </Field>
+          <Field label={t('名稱')} tip={t('顯示在標題下面，也可以用來搜尋。')} error={errors.name}>
+            {(p) => <Text {...p} value={site.name} placeholder={t('可以不填')} onChange={(name) => change({ name })} />}
+          </Field>
+        </div>
+      </section>
       <section>
         <h2>{t('接到哪裡')}</h2>
-        <TypePicker value={site} onChange={change} />
         <div className="fields">
+          <Field label={actionLabels().type}>
+            <TypePicker value={site} onChange={change} />
+          </Field>
           <ActionFields value={site} errors={errors} onChange={change} />
           {isSplit(site) && <BalanceField value={site.options.balance} onChange={(part) => change({ options: { ...site.options, ...part } })} />}
+          {port > 0 && <LaunchFields value={launch} look={look} errors={errors} onChange={(part) => set({ launch: { ...launch, ...part } })} optional />}
         </div>
         {suggestions?.(change)}
-        {port > 0 && <LaunchFields value={launch} look={look} errors={errors} onChange={(part) => set({ launch: { ...launch, ...part } })} optional />}
       </section>
       {adding ? <More errors={errors}>{rest}</More> : rest}
       {previewing && <Preview site={site} onClose={() => setPreviewing(false)} />}

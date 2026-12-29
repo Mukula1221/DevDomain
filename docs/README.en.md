@@ -94,9 +94,9 @@ Click a domain to see its [settings](#domain-settings) and requests. Starting, s
 
 ## Languages
 
-The DevDomain page, the tray icon and its notifications, the page shown when a domain can't be opened, and error messages are available in 18 languages: 繁體中文, 台語, English, 日本語, 한국어, Deutsch, Español, Français, Bahasa Indonesia, Italiano, Polski, Português (Brasil), Türkçe, Tiếng Việt, Русский, العربية, हिन्दी and ไทย.
+The DevDomain page, the tray icon and its notifications, the page shown when a domain can't be opened, and error messages are available in 18 languages: 繁體中文, 閩南語, English, 日本語, 한국어, Deutsch, Español, Français, Bahasa Indonesia, Italiano, Polski, Português (Brasil), Türkçe, Tiếng Việt, Русский, العربية, हिन्दी and ไทย.
 
-- **It follows your browser by default**, and uses English if your language isn't available. To change it, click the palette at the bottom left. Taiwanese (台語) has to be chosen there, because browsers don't offer it.
+- **It follows your browser by default**, and uses English if your language isn't available. To change it, click the palette at the bottom left. Taiwanese Hokkien (閩南語) has to be chosen there, because browsers don't offer it.
 - **Commands, the installer and the instructions for AI tools are only in Chinese and English.** They follow your system's language, or the language you chose on the DevDomain page. To set it yourself, use the environment variable `DEVDOMAIN_LANG`, for example `en`.
 
 Except for Chinese, the translations haven't been reviewed by native speakers yet. If something reads oddly, please [open an issue](../../../issues/new/choose). [CONTRIBUTING.md](../CONTRIBUTING.md#翻譯--translations) explains how to fix a translation or add a language.

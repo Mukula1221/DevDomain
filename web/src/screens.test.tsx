@@ -12,6 +12,7 @@ import type { AppState, Project, Site } from './lib/types'
 import { Backup } from './pages/backup'
 import { NewPage, StrayPage } from './pages/new'
 import { OverviewPage } from './pages/overview'
+import { SettingsPage } from './pages/settings'
 import { Sidebar } from './sidebar'
 import { ActionFields } from './site/action-fields'
 import { Detail } from './site/detail'
@@ -21,6 +22,7 @@ import { RemoveDialog } from './site/remove'
 import { LogToolbar } from './site/requests'
 import { SiteForm, TypePicker } from './site/site-form'
 import type { useApp } from './state'
+import { Field, Text } from './ui/controls'
 import { Menu, type MenuItem } from './ui/overlay'
 
 type Shared = ReturnType<typeof useApp>
@@ -487,7 +489,19 @@ it('每一種網域的設定都是同一頁', () => {
     return parts.filter((p) => p.type === 'h2').map((p) => open(p).text).join()
   }
   const all = [parts([site('iam')], []), parts([linked('my-shop')], [shop()]), parts([], [shop()])] // 只有 port 的、接到專案的、專案自動的
-  expect(new Set(all)).toEqual(new Set(['接到哪裡,路徑規則,進階']))
+  expect(new Set(all)).toEqual(new Set(['基本,接到哪裡,路徑規則,進階']))
+})
+
+it('網域的進階設定不用打開，就看得到每一項裡面有哪些設定', () => {
+  given([])
+  const folds = open(<SiteForm site={site('iam')} />).parts.filter((p) => p.type === 'details').map((p) => {
+    const { parts } = open(p)
+    const names = parts.filter((x) => x.props.className === 'field-name').map((x) => open(x.props.children[0]).text)
+    return { title: open(parts.find((x) => x.type === 'summary')!).text, names }
+  })
+  expect(folds).toHaveLength(5)
+  expect(folds.map(({ title, names }) => names.filter((name) => !title.includes(name)))).toEqual([[], [], [], [], []])
+  expect(folds.some(({ title }) => title.includes('自訂的 Host'))).toBe(false) // 選了「自訂」才會出現的不用列
 })
 
 it('什麼都沒改就不會送出去，自動的網域不會多存一筆', async () => {
@@ -589,6 +603,47 @@ it('不是每天會按的，在專案的「更多操作」和「設定」', () =
   expect(['刪除 web', '刪除 api'].filter((name) => count('aria-label', name) !== 1)).toEqual([])
   given([], {}, [shop({ servers: [web] })])
   expect(inside('settings').count('aria-label', '刪除伺服器')).toBe(0) // 只有一個時，刪除整個專案就好
+})
+
+it('專案的設定分成基本、伺服器、網域三塊', () => {
+  const page = (servers: Project['servers']) => {
+    given([linked('my-shop', servers[0]!.path)], {}, [shop({ servers })])
+    const { parts, text } = inside('settings')
+    const titles = (type: string) => parts.filter((p) => p.type === type).map((p) => open(p).text.trim())
+    return { blocks: titles('h2'), servers: titles('h3'), folders: text.split('C:\\work\\shop').length - 1 }
+  }
+  expect(page([web, api])).toEqual({ blocks: ['基本', '伺服器', '網域'], servers: ['web', 'api'], folders: 1 }) // 資料夾寫在標題下面，設定裡不用再寫一次
+  expect(page([{ ...api, path: 'src/Shop.Api' }])).toEqual({ blocks: ['基本', '伺服器 src/Shop.Api', '網域'], servers: [], folders: 1 })
+})
+
+it('「自動轉到 https」放在用專案網域的那個伺服器的 port 下面，沒有這種伺服器就不出現', () => {
+  const rows = (servers: Project['servers']) => {
+    given([], {}, [shop({ servers })])
+    return inside('settings').parts.filter((p) => p.props.className === 'field').map((p) => open(p).text).filter((row) => row.includes('自動轉到 https'))
+  }
+  const [row, ...more] = rows([api, web])
+  expect([row!.startsWith('平常的 port'), row!.includes('http://localhost:3000'), more]).toEqual([true, true, []])
+  expect(rows([api])).toEqual([])
+})
+
+it('每一格都有名稱，說明和錯誤也連得到，用聽的也知道在設定什麼', () => {
+  const lost = (screen: ReactElement) => {
+    const { parts } = open(screen)
+    const ids = new Set(parts.map((p) => p.props.id))
+    const named = new Set(parts.filter((p) => p.type === 'label').map((p) => p.props.htmlFor))
+    const about = (p: ReactElement<any>) => ['aria-labelledby', 'aria-describedby'].flatMap((name) => p.props[name]?.split(' ') ?? [])
+    const boxes = parts.filter((p) => ['input', 'select', 'textarea'].includes(p.type as string) && p.props.type !== 'radio') // 圓鈕直接包在名稱裡面
+    expect(boxes.length).toBeGreaterThan(0)
+    return [...boxes.filter((p) => !named.has(p.props.id) && !p.props['aria-label']), ...parts.filter((p) => about(p).some((id) => !ids.has(id)))]
+  }
+  const full = site('iam', { rules: [{ ...site('iam'), path: '/api', stripPrefix: true }] }, { cors: true, username: 'dev', hostHeader: 'custom', requestHeaders: [{ op: 'set', name: 'X-Debug', value: '1' }] })
+  given([full], {}, [shop({ servers: [{ ...web, remote: 'https://test.example.com' }, api] }), project({ id: 'y', name: 'blog' })])
+  expect(lost(<ProjectDetail group={(fake.shared as Shared).groups[0]!} tab="settings" />)).toEqual([])
+  expect(lost(<SiteForm site={full} />)).toEqual([])
+  expect(lost(<SettingsPage section="advanced" />)).toEqual([])
+  const { find, parts } = open(<Field label="名稱" tip="說明" error="不對">{(p) => <Text {...p} value="" onChange={() => {}} />}</Field>)
+  const said = find('aria-invalid', true as never)['aria-describedby'].split(' ').map((id: string) => open(parts.find((p) => p.props.id === id)!).text)
+  expect(said).toEqual(['說明', '不對'])
 })
 
 it('專案暫停中，標題旁邊是「恢復」，也不能啟動和改用別的分支', async () => {

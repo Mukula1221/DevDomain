@@ -1,4 +1,4 @@
-import { Plus, Trash2 } from 'lucide-react'
+import { ChevronRight, Plus, Trash2 } from 'lucide-react'
 import { useDraft, useEditFocus, useSubmit } from '../hooks'
 import { api } from '../lib/api'
 import type { Group } from '../lib/groups'
@@ -25,7 +25,7 @@ function RemoveServer({ item, server }: { item: Item; server: ProjectServer }) {
   )
 }
 
-/** 整個專案的設定：名稱、有哪些網域、每個伺服器怎麼啟動、要一起啟動哪些專案。 */
+/** 整個專案的設定：叫什麼名稱、每個伺服器怎麼啟動、有哪些網域。 */
 export function ProjectForm({ group: { item, domains } }: { group: Group }) {
   const project = item.project!
   const { state, trusted, refresh, notify } = useApp()
@@ -34,7 +34,8 @@ export function ProjectForm({ group: { item, domains } }: { group: Group }) {
   useEditFocus(form)
   const others = (state?.host.state?.projects ?? []).filter((p) => p.id !== project.id)
   const change = (i: number, part: Partial<ProjectServer>) => set({ servers: draft.servers.map((s, j) => (j === i ? { ...s, ...part } : s)) })
-  const main = draft.servers.find((_, i) => project.servers[i]?.label === '')
+  const many = project.servers.length > 1
+  const pathOf = (server: ProjectServer) => !['.', serverTitle(project, server)].includes(server.path) && <small>{server.path}</small>
 
   const save = () =>
     submit(async () => {
@@ -46,59 +47,66 @@ export function ProjectForm({ group: { item, domains } }: { group: Group }) {
 
   return (
     <Form form={form} dirty={dirty} busy={busy} errors={errors} onSubmit={() => void save()} onDiscard={() => (discard(), clear())}>
-      <div className="fields">
-        <Field label={t('專案名稱')} tip={t('自動的網域和每個分支的網域，都用這個名稱。')} error={errors.name}>
-          {(p) => (
-            <span className="with-suffix">
-              <Text {...p} value={draft.name} autoCapitalize="none" onChange={(name) => set({ name })} />
-              <span>.localhost</span>
-            </span>
-          )}
-        </Field>
-        <div className="field">
-          <span className="label">{t('資料夾')}</span>
-          <code className="path">{project.folder}</code>
-        </div>
-        {main && (
-          <div className="field field-wide">
-            <Check checked={draft.redirect} label={t('打開{url}時，自動轉到 https 網域', `http://localhost:${main.port || ''}`)} tip={t('專案要登入的話，先在登入服務登記 https 的網址。')} onChange={(redirect) => set({ redirect })} />
-            {draft.redirect && trusted === false && (
-              <p className="error">
-                {rich('這個瀏覽器還不信任憑證，轉過去會看到警告。<a>先處理憑證</a>', { a: (text) => <Link to="/settings/cert">{text}</Link> })}
-              </p>
-            )}
-          </div>
-        )}
-      </div>
       <section>
-        <h2>{t('網域｜標題，好幾個')}</h2>
-        <ul className="links">
-          {domains.map((d) => (
-            <li key={d.key}>
-              <Link to={d.path}>{d.domain}</Link>
-              {d.tone === 'paused' && <small>{t('暫停中')}</small>}
-            </li>
-          ))}
-        </ul>
-        <Link className="btn btn-quiet add" to={`/new?project=${project.id}`}>
-          <Plus />
-          {t('新增網域')}
-        </Link>
+        <h2>{t('基本')}</h2>
+        <div className="fields">
+          <Field label={t('專案名稱')} tip={t('自動的網域和每個分支的網域，都用這個名稱。')} error={errors.name}>
+            {(p) => (
+              <span className="with-suffix">
+                <Text {...p} value={draft.name} autoCapitalize="none" onChange={(name) => set({ name })} />
+                <span>.localhost</span>
+              </span>
+            )}
+          </Field>
+          {others.length > 0 && (
+            <Field label={t('一起啟動的專案')}>
+              <div className="checks">
+                {others.map((o) => (
+                  <Check key={o.id} checked={draft.with.includes(o.id)} label={o.name} onChange={(on) => set({ with: on ? [...draft.with, o.id] : draft.with.filter((id) => id !== o.id) })} />
+                ))}
+              </div>
+            </Field>
+          )}
+        </div>
       </section>
-      {draft.servers.map((s, i) => {
-        const before = project.servers[i]
-        if (!before) return null
-        const at = `servers[${i}].`
-        return (
-          <section className="card" key={s.path}>
-            <header>
-              <h2>
-                {serverTitle(project, before)} {!['.', serverTitle(project, before)].includes(s.path) && <small>{s.path}</small>}
-              </h2>
-              {project.servers.length > 1 && <RemoveServer item={item} server={before} />}
-            </header>
-            <div className="fields">
-              {(project.servers.length > 1 || before.label) && (
+      <section>
+        <h2>
+          <span>
+            {t('伺服器｜標題，好幾個')} {!many && project.servers[0] && pathOf(project.servers[0])}
+          </span>
+        </h2>
+        {draft.servers.map((s, i) => {
+          const before = project.servers[i]
+          if (!before) return null
+          const at = `servers[${i}].`
+          return (
+            <div className="fields" key={s.path} {...(many && { role: 'group', 'aria-label': serverTitle(project, before) })}>
+              {many && (
+                <header>
+                  <h3>
+                    {serverTitle(project, before)} {pathOf(before)}
+                  </h3>
+                  <RemoveServer item={item} server={before} />
+                </header>
+              )}
+              <CommandField value={s.command} guess={project.guesses[s.path]} error={errors[`${at}command`]} onChange={(command) => change(i, { command })}>
+                {many && (
+                  <div data-edit="start">
+                    <Check checked={!s.skip} label={t('啟動專案時一起啟動')} onChange={(on) => change(i, { skip: !on })} />
+                  </div>
+                )}
+              </CommandField>
+              <PortField value={s.port} error={errors[`${at}port`]} onChange={(port) => change(i, { port })}>
+                {before.label === '' && (
+                  <Check checked={draft.redirect} label={t('打開{url}時，自動轉到 https 網域', `http://localhost:${s.port || ''}`)} tip={t('專案要登入的話，先在登入服務登記 https 的網址。')} onChange={(redirect) => set({ redirect })} />
+                )}
+                {before.label === '' && draft.redirect && trusted === false && (
+                  <p className="error">
+                    {rich('這個瀏覽器還不信任憑證，轉過去會看到警告。<a>先處理憑證</a>', { a: (text) => <Link to="/settings/cert">{text}</Link> })}
+                  </p>
+                )}
+              </PortField>
+              {(many || before.label) && (
                 <Field label={t('自動的網域')} tip={t('不填就直接用專案的網域，只能有一個不填。')} error={errors[`${at}label`]}>
                   {(p) => (
                     <span className="with-suffix">
@@ -111,43 +119,44 @@ export function ProjectForm({ group: { item, domains } }: { group: Group }) {
                   )}
                 </Field>
               )}
-              <PortField value={s.port} error={errors[`${at}port`]} onChange={(port) => change(i, { port })} />
-              <CommandField value={s.command} guess={project.guesses[s.path]} error={errors[`${at}command`]} onChange={(command) => change(i, { command })} />
               <EnvField value={s.env} error={errors[`${at}env`]} onChange={(env) => change(i, { env })} />
-              {project.servers.length > 1 && (
-                <div className="field field-wide" data-edit="start">
-                  <Check checked={!s.skip} label={t('啟動專案時一起啟動')} onChange={(on) => change(i, { skip: !on })} />
-                </div>
-              )}
-              <Field label={t('別台主機的網址')} tip={t('例如測試環境。改用之後，這個伺服器平常的 port 和網域都會轉過去。')} wide error={errors[`${at}remote`]}>
-                {(p) => <Text {...p} value={s.remote} placeholder="https://test.example.com" autoCapitalize="none" onChange={(remote) => change(i, { remote, away: s.away && remote !== '' })} />}
+              <Field label={t('別台主機的網址')} tip={t('例如測試環境，改用之後都會轉過去。')} error={errors[`${at}remote`]}>
+                {(p) => (
+                  <>
+                    <Text {...p} value={s.remote} placeholder="https://test.example.com" autoCapitalize="none" onChange={(remote) => change(i, { remote, away: s.away && remote !== '' })} />
+                    {s.remote && <Check checked={s.away} label={t('改用{host}', hostOf(s.remote))} onChange={(away) => change(i, { away })} />}
+                    {s.remote.startsWith('https:') && <Check checked={!s.anyCert} label={t('檢查憑證')} onChange={(on) => change(i, { anyCert: !on })} />}
+                  </>
+                )}
               </Field>
-              {s.remote && (
-                <div className="field field-wide">
-                  <Check checked={s.away} label={t('改用{host}', hostOf(s.remote))} onChange={(away) => change(i, { away })} />
-                  {s.remote.startsWith('https:') && <Check checked={!s.anyCert} label={t('檢查憑證')} onChange={(on) => change(i, { anyCert: !on })} />}
-                </div>
-              )}
             </div>
-          </section>
-        )
-      })}
-      <Link className="btn btn-quiet add" to={`/new?add=${project.id}`}>
-        <Plus />
-        {t('新增伺服器')}
-      </Link>
-      {others.length > 0 && (
-        <fieldset className="field">
-          <legend>
-            <h2>{t('一起啟動的專案')}</h2>
-          </legend>
-          <div className="checks">
-            {others.map((o) => (
-              <Check key={o.id} checked={draft.with.includes(o.id)} label={o.name} onChange={(on) => set({ with: on ? [...draft.with, o.id] : draft.with.filter((id) => id !== o.id) })} />
+          )
+        })}
+        <Link className="btn btn-quiet add" to={`/new?add=${project.id}`}>
+          <Plus />
+          {t('新增伺服器')}
+        </Link>
+      </section>
+      <section>
+        <h2>{t('網域｜標題，好幾個')}</h2>
+        {domains.length > 0 && (
+          <ul className="fields links">
+            {domains.map((d) => (
+              <li key={d.key}>
+                <Link to={d.path}>
+                  <b>{d.domain}</b>
+                  {d.tone === 'paused' && <small>{t('暫停中')}</small>}
+                  <ChevronRight />
+                </Link>
+              </li>
             ))}
-          </div>
-        </fieldset>
-      )}
+          </ul>
+        )}
+        <Link className="btn btn-quiet add" to={`/new?project=${project.id}`}>
+          <Plus />
+          {t('新增網域')}
+        </Link>
+      </section>
     </Form>
   )
 }

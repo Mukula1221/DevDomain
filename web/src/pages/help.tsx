@@ -7,7 +7,7 @@ import { rich, t } from '../lib/lang'
 import { Link } from '../router'
 import { useApp } from '../state'
 import { Copyable } from '../ui/overlay'
-import { Head } from '../ui/page'
+import { Fold, Head } from '../ui/page'
 
 const icons = { ok: CircleCheck, warn: TriangleAlert, bad: CircleAlert, wait: LoaderCircle }
 const spoken = () => ({ ok: t('正常'), warn: t('注意'), bad: t('有問題'), wait: t('還沒好') })
@@ -99,12 +99,11 @@ export function HelpPage() {
         </section>
         <section>
           <h2>{t('遇到問題')}</h2>
-          <div>
+          <div className="fields">
             {troubles().map(([title, text]) => (
-              <details className="section" key={title}>
-                <summary>{title}</summary>
+              <Fold key={title} title={title}>
                 <p>{text}</p>
-              </details>
+              </Fold>
             ))}
           </div>
         </section>

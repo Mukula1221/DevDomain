@@ -49,15 +49,13 @@ function Advanced({ app, ...group }: GroupProps & { app: AppState['app'] }) {
       <section>
         <h2>{t('連線｜設定的分類')}</h2>
         <div className="fields">
-          <fieldset className="field field-wide" data-invalid={err('protocols') ? '' : undefined}>
-            <legend>{settingLabels().protocols}</legend>
+          <Field label={settingLabels().protocols} error={err('protocols')}>
             <div className="checks">
               {protocolNames.map(([v, name]) => (
                 <Check key={v} label={name} checked={draft.protocols.includes(v)} onChange={(on) => set({ protocols: on ? [...draft.protocols, v] : draft.protocols.filter((x) => x !== v) })} />
               ))}
             </div>
-            {err('protocols') && <p className="error">{err('protocols')}</p>}
-          </fieldset>
+          </Field>
           <TextSetting {...group} name="idleTimeout" placeholder={t('不限')} />
           <TextSetting {...group} name="readHeaderTimeout" placeholder={t('不限')} />
           <TextSetting {...group} name="readBodyTimeout" placeholder={t('不限')} />
@@ -65,13 +63,15 @@ function Advanced({ app, ...group }: GroupProps & { app: AppState['app'] }) {
           <TextSetting {...group} name="maxHeaderSize" placeholder="1MB" />
           <TextSetting {...group} name="gracePeriod" placeholder={t('一直等')} tip={t('時間到還沒結束的連線會被中斷。')} />
           <Field label={settingLabels().hostAddress} tip={t('container 用這個位址連到你的伺服器。通常不用改。')} error={err('hostAddress')}>
-            {(p) => <Text {...p} value={draft.hostAddress} placeholder={t('自動（{address}）', app.hostAddress)} onChange={(hostAddress) => set({ hostAddress })} />}
+            {(p) => (
+              <div className="row row-tight">
+                <Text {...p} value={draft.hostAddress} placeholder={t('自動（{address}）', app.hostAddress)} onChange={(hostAddress) => set({ hostAddress })} />
+                <Button busy={isBusy('detect')} onClick={() => run('detect', api.detectHost, { done: t('已重新偵測') })}>
+                  {t('重新偵測')}
+                </Button>
+              </div>
+            )}
           </Field>
-          <div className="field field-end">
-            <Button busy={isBusy('detect')} onClick={() => run('detect', api.detectHost, { done: t('已重新偵測') })}>
-              {t('重新偵測')}
-            </Button>
-          </div>
         </div>
       </section>
       <section>
@@ -96,10 +96,10 @@ function Advanced({ app, ...group }: GroupProps & { app: AppState['app'] }) {
       <section>
         <h2>{t('自訂 Caddyfile')}</h2>
         <div className="fields">
-          <Field label={settingLabels().globalOptions} tip={t('寫在 Caddyfile 最上面大括號裡的內容。')} wide error={err('globalOptions')}>
+          <Field label={settingLabels().globalOptions} tip={t('寫在 Caddyfile 最上面大括號裡的內容。')} error={err('globalOptions')}>
             {(p) => <CodeInput {...p} value={draft.globalOptions} placeholder="default_sni shop.localhost" onChange={(globalOptions) => set({ globalOptions })} />}
           </Field>
-          <Field label={settingLabels().extraCaddyfile} tip={t('現成的 Caddyfile 可以直接貼在這裡。')} wide error={err('extraCaddyfile')}>
+          <Field label={settingLabels().extraCaddyfile} tip={t('現成的 Caddyfile 可以直接貼在這裡。')} error={err('extraCaddyfile')}>
             {(p) => <CodeInput {...p} value={draft.extraCaddyfile} placeholder={'old.localhost {\n\trespond "hi"\n}'} onChange={(extraCaddyfile) => set({ extraCaddyfile })} />}
           </Field>
         </div>

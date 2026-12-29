@@ -409,11 +409,9 @@
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+
 .form section > .segmented {
   margin-bottom: 18px;
-}
-.form section > .fields + .fields {
-  margin-top: 18px;
 }
 
 /* 開始使用：三個步驟接成一條線 */
@@ -536,28 +534,27 @@
   border: 1px solid var(--rule);
   border-radius: 14px;
 }
-section.card {
-  padding: 18px 20px 20px;
-}
-.card > header {
+/* 每一列都可以點進去 */
+.links a {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 32px;
-  margin-bottom: 10px;
+  gap: 10px;
+  min-height: 48px;
+  padding-inline: 18px 14px;
+  border-radius: 11px;
+  color: inherit;
+  text-decoration: none;
 }
-.card > header .icon-btn {
-  width: 32px;
-  height: 32px;
+.links a:hover {
+  background: var(--zone);
 }
-.links {
-  display: grid;
-  gap: 4px;
-  margin-bottom: 6px;
+.links b {
+  font-weight: 500;
+  overflow-wrap: anywhere;
 }
-.links small {
-  margin-inline-start: 8px;
+.links svg {
+  margin-inline-start: auto;
+  color: var(--ink-soft);
 }
 .versions {
   display: grid;

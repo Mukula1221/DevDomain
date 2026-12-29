@@ -7,18 +7,21 @@ import { Field, Segmented, Select } from './controls'
 export function Appearance() {
   const { preferences, change } = usePreferences()
   return (
-    <div className="appearance">
-      <Segmented label={t('深淺色')} value={preferences.mode} options={modes().map((m) => [m.value, m.title] as const)} onChange={(mode) => change({ mode })} />
-      <fieldset className="swatches">
-        <legend className="sr-only">{t('色系')}</legend>
-        {colors().map((c) => (
-          <label key={c.value} className="swatch" data-color={c.value}>
-            <input type="radio" name="color" value={c.value} checked={preferences.color === c.value} onChange={() => change({ color: c.value })} />
-            <span aria-hidden="true" />
-            {c.title}
-          </label>
-        ))}
-      </fieldset>
+    <div className="fields">
+      <Field label={t('深淺色')}>
+        <Segmented label={t('深淺色')} value={preferences.mode} options={modes().map((m) => [m.value, m.title] as const)} onChange={(mode) => change({ mode })} />
+      </Field>
+      <Field label={t('色系')}>
+        <div className="swatches">
+          {colors().map((c) => (
+            <label key={c.value} className="swatch" data-color={c.value}>
+              <input type="radio" name="color" value={c.value} checked={preferences.color === c.value} onChange={() => change({ color: c.value })} />
+              <span aria-hidden="true" />
+              {c.title}
+            </label>
+          ))}
+        </div>
+      </Field>
       <Field label={t('語言')}>
         {(p) => <Select {...p} value={preferences.lang} options={[[auto, t('跟著瀏覽器')], ...languages.map((l) => [l.code, l.name, l.tag] as const)]} onChange={(lang) => change({ lang })} />}
       </Field>

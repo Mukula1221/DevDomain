@@ -1,4 +1,4 @@
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, ChevronRight } from 'lucide-react'
 import type { FormEvent, ReactNode, Ref } from 'react'
 import type { Status } from '../lib/items'
 import { t } from '../lib/lang'
@@ -36,6 +36,33 @@ export function Head({ title, below, children }: HeadProps) {
       </div>
       {children && <div className="head-actions">{children}</div>}
     </header>
+  )
+}
+
+interface FoldProps {
+  title: ReactNode
+  /** 裡面有什麼，不用打開就看得到。 */
+  note?: string
+  open?: boolean
+  onToggle?: (open: boolean) => void
+  children: ReactNode
+}
+
+/** 卡片裡可以收合的一列。 */
+export function Fold({ title, note, open, onToggle, children }: FoldProps) {
+  return (
+    <details className="section" open={open} onToggle={onToggle && ((e) => onToggle(e.currentTarget.open))}>
+      <summary>
+        <div>
+          <span>
+            <ChevronRight />
+            {title}
+          </span>
+          {note && <small>{note}</small>}
+        </div>
+      </summary>
+      {children}
+    </details>
   )
 }
 

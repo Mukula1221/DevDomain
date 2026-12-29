@@ -326,10 +326,13 @@ main:focus-visible {
 }
 /* 箭頭是往右指的，從右寫到左的語言要指另一邊 */
 .fold svg:dir(rtl),
-.back svg:dir(rtl) {
+.back svg:dir(rtl),
+.links svg:dir(rtl),
+.section summary svg:dir(rtl) {
   scale: -1 1;
 }
-.fold[aria-expanded='true'] svg:dir(rtl) {
+.fold[aria-expanded='true'] svg:dir(rtl),
+.section[open] > summary svg:dir(rtl) {
   rotate: -90deg;
 }
 .groups ul .item {
@@ -669,8 +672,7 @@ main:focus-visible {
 .head + .body {
   padding-top: 8px;
 }
-.body section > h2,
-.body legend > h2 {
+.body section > h2 {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -680,6 +682,10 @@ main:focus-visible {
 .body section > h2 a {
   font-size: 14px;
   font-weight: 500;
+}
+/* 標題下面的一句說明 */
+.body section > h2:has(+ .fine) {
+  margin-bottom: 2px;
 }
 .body section > p + * {
   margin-top: 12px;
@@ -694,6 +700,9 @@ main:focus-visible {
 .row-tight {
   flex-wrap: nowrap;
   gap: 8px;
+}
+.row-tight > .btn {
+  flex: none;
 }
 .stack {
   display: grid;

@@ -69,9 +69,9 @@ function NewProject({ port, to }: { port: number; to: string | null }) {
     })
   return (
     <Form form={form} dirty adding submit={open ? t('新增') : t('新增並啟動')} busy={busy} errors={errors} onSubmit={() => taken || void add()} onDiscard={() => navigate('/')}>
-      <LaunchFields value={draft} look={look} errors={errors} onChange={(part) => setDraft((old) => ({ ...old, ...part }))} />
-      {found?.project === '' && (
-        <div className="fields">
+      <div className="fields">
+        <LaunchFields value={draft} look={look} errors={errors} onChange={(part) => setDraft((old) => ({ ...old, ...part }))} />
+        {found?.project === '' && (
           <Field label={t('網域')} error={errors.name ?? errors.domains}>
             {(p) => (
               <span className="with-suffix">
@@ -80,8 +80,8 @@ function NewProject({ port, to }: { port: number; to: string | null }) {
               </span>
             )}
           </Field>
-        </div>
-      )}
+        )}
+      </div>
       {taken && (
         <p className="error">
           {rich('{domain}已經用了。換一個名稱，或到<a>這個網域的設定</a>填「伺服器的資料夾」。', { domain, a: (text) => <Link to={`${taken.path}?edit=folder`}>{text}</Link> })}
@@ -180,18 +180,18 @@ export function StrayPage({ port }: { port: number }) {
             <div className="fields">
               <Field label={t('網域')} error={errors.domains ?? errors.other}>
                 {(p) => (
-                  <span className="with-suffix">
-                    <Text {...p} value={domain} placeholder="shop" autoFocus autoCapitalize="none" onChange={setDomain} />
-                    {(!domain.trim() || completeDomain(domain) !== domain.trim().toLowerCase()) && <span>.localhost</span>}
-                  </span>
+                  <>
+                    <span className="with-suffix">
+                      <Text {...p} value={domain} placeholder="shop" autoFocus autoCapitalize="none" onChange={setDomain} />
+                      {(!domain.trim() || completeDomain(domain) !== domain.trim().toLowerCase()) && <span>.localhost</span>}
+                      <Button tone="fill" type="submit" busy={busy} disabled={!domain.trim()}>
+                        {t('新增')}
+                      </Button>
+                    </span>
+                    <HostsHelp domains={[domain]} />
+                  </>
                 )}
               </Field>
-              <div className="field field-end">
-                <Button tone="fill" type="submit" busy={busy} disabled={!domain.trim()}>
-                  {t('新增')}
-                </Button>
-              </div>
-              <HostsHelp domains={[domain]} />
             </div>
           </section>
           <section>

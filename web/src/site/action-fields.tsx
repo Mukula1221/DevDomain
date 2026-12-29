@@ -8,7 +8,7 @@ import { decodeServer, encodeServer, serverOptions } from '../lib/projects'
 import { isOnComputer } from '../lib/sites'
 import type { Action } from '../lib/types'
 import { useApp } from '../state'
-import { Check, CodeInput, Field, NumberInput, Select, Text } from '../ui/controls'
+import { CheckField, CodeInput, Field, NumberInput, Select, Text } from '../ui/controls'
 import { TextList } from '../ui/lists'
 import { exampleFolder, FolderField } from './folder-field'
 import { NewProjectDialog } from './new-project'
@@ -108,10 +108,8 @@ export function ActionFields({ value, prefix = '', errors, onChange }: Props) {
               {(p) => <Select {...p} value={value.folder} options={options} onChange={(folder) => onChange({ folder })} />}
             </Field>
           )}
-          <div className="field field-wide">
-            <Check checked={value.browse} label={actionLabels().browse} onChange={(browse) => onChange({ browse })} />
-            <Check checked={value.spa} label={actionLabels().spa} tip={t('React、Vue 這類單頁應用要打開。')} onChange={(spa) => onChange({ spa })} />
-          </div>
+          <CheckField checked={value.browse} label={actionLabels().browse} onChange={(browse) => onChange({ browse })} />
+          <CheckField checked={value.spa} label={actionLabels().spa} tip={t('React、Vue 這類單頁應用要打開。')} onChange={(spa) => onChange({ spa })} />
         </>
       )
     }
@@ -124,9 +122,7 @@ export function ActionFields({ value, prefix = '', errors, onChange }: Props) {
           <Field label={actionLabels().redirectCode} error={err('redirectCode')}>
             {(p) => <Select {...p} value={`${value.redirectCode}`} options={redirectCodes()} onChange={(v) => onChange({ redirectCode: Number(v) })} />}
           </Field>
-          <div className="field field-wide">
-            <Check checked={value.keepPath} label={actionLabels().keepPath} onChange={(keepPath) => onChange({ keepPath })} />
-          </div>
+          <CheckField checked={value.keepPath} label={actionLabels().keepPath} onChange={(keepPath) => onChange({ keepPath })} />
         </>
       )
     case 'respond':
@@ -138,7 +134,7 @@ export function ActionFields({ value, prefix = '', errors, onChange }: Props) {
           <Field label={actionLabels().contentType} error={err('contentType')}>
             {(p) => <ContentType {...p} value={value.contentType} onChange={(contentType) => onChange({ contentType })} />}
           </Field>
-          <Field label={actionLabels().body} wide error={err('body')}>
+          <Field label={actionLabels().body} error={err('body')}>
             {(p) => <CodeInput {...p} value={value.body} onChange={(body) => onChange({ body })} />}
           </Field>
         </>
@@ -146,10 +142,10 @@ export function ActionFields({ value, prefix = '', errors, onChange }: Props) {
   }
   return (
     <>
-      <Field label={actionLabels().targets} error={err('targets')}>
+      <Field label={actionLabels().targets} tip={t('伺服器的 port，或別台電腦的位址。')} error={err('targets')}>
         {(p) => <TextList {...p} label={actionLabels().targets} placeholder="5173" add={t('再加一個目標')} values={value.targets} onChange={(targets) => onChange({ targets })} />}
       </Field>
-      <Field label={actionLabels().scheme} error={err('scheme')}>
+      <Field label={actionLabels().scheme} tip={t('伺服器本身用 https 時才要改。')} error={err('scheme')}>
         {(p) => <Select {...p} value={value.scheme} options={schemes()} onChange={(scheme) => onChange({ scheme })} />}
       </Field>
     </>

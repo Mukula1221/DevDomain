@@ -1,6 +1,6 @@
 {
   "zh": { "code": "zh-TW", "name": "繁體中文", "tag": "zh-Hant-TW" },
-  "nan": { "code": "nan-TW", "name": "台語", "tag": "nan-Hant-TW" },
+  "nan": { "code": "nan-TW", "name": "閩南語", "tag": "nan-Hant-TW" },
   "en": { "code": "en", "name": "English", "tag": "en" },
   "ja": { "code": "ja", "name": "日本語", "tag": "ja" },
   "ko": { "code": "ko", "name": "한국어", "tag": "ko" },

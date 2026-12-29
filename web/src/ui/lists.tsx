@@ -2,7 +2,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { headerOps } from '../lib/labels'
 import { t } from '../lib/lang'
 import type { HeaderRule } from '../lib/types'
-import { Button, IconButton, Select, Text } from './controls'
+import { Button, Field, IconButton, Select, Text } from './controls'
 
 interface TextListProps {
   id: string
@@ -42,8 +42,7 @@ export function TextList({ id, label, values, placeholder, add, onChange, ...ari
 export function HeaderList({ label, values, errors, onChange }: { label: string; values: HeaderRule[]; errors: (i: number, part: string) => string | undefined; onChange: (values: HeaderRule[]) => void }) {
   const set = (i: number, part: Partial<HeaderRule>) => onChange(values.map((old, j) => (j === i ? { ...old, ...part } : old)))
   return (
-    <fieldset className="field field-wide">
-      <legend>{label}</legend>
+    <Field label={label}>
       <div className="stack">
         {values.map((h, i) => (
           <div key={i}>
@@ -63,6 +62,6 @@ export function HeaderList({ label, values, errors, onChange }: { label: string;
           {t('加標頭')}
         </Button>
       </div>
-    </fieldset>
+    </Field>
   )
 }

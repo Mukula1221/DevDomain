@@ -122,7 +122,7 @@ export const codesOf = (read) => Object.values(JSON.parse(read('lang/languages.j
 
 // 每種語言的整數會用到哪幾種說法。百萬才會用到的不算
 const formsOf = (code) => {
-  const rules = new Intl.PluralRules(code === 'nan-TW' ? SOURCE : code) // 台語不在清單裡，不換掉會變成照電腦的語言
+  const rules = new Intl.PluralRules(code === 'nan-TW' ? SOURCE : code) // 閩南語不在清單裡，不換掉會變成照電腦的語言
   return [...new Set(Array.from({ length: 200 }, (_, n) => rules.select(n)))]
 }
 

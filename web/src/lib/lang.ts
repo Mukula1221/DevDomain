@@ -36,7 +36,7 @@ interface Current {
   words: Words
   plural: Intl.PluralRules
 }
-// 瀏覽器不認得台語，不換掉會變成照電腦的語言分單複數
+// 瀏覽器不認得閩南語，不換掉會變成照電腦的語言分單複數
 const make = (code: Lang, words: Words): Current => ({ code, words, plural: new Intl.PluralRules(code === 'nan-TW' ? source : code) })
 
 let now = make(source, {})
@@ -135,5 +135,5 @@ export const list = (names: readonly (string | number)[]) => names.join(t('、')
 /** 好幾句接在一起。中文和日文直接接，別的語言中間要空一格。 */
 export const sentences = (...all: (string | false | null | undefined)[]) => all.filter(Boolean).join(spaced() ? '' : ' ')
 
-/** 日期的寫法。台語用台灣的，數字一律用 0 到 9。 */
+/** 日期的寫法。閩南語用台灣的，數字一律用 0 到 9。 */
 export const dateTag = () => `${now.code === 'nan-TW' ? source : now.code}-u-nu-latn`

@@ -94,9 +94,9 @@ macOS 和 Linux 沒有圖示，管理畫面的網址 <https://devdomain.localhos
 
 ## 語言
 
-管理畫面、右下角的圖示和通知、提示頁、錯誤訊息有 18 種語言：繁體中文、台語、English、日本語、한국어、Deutsch、Español、Français、Bahasa Indonesia、Italiano、Polski、Português (Brasil)、Türkçe、Tiếng Việt、Русский、العربية、हिन्दी、ไทย。
+管理畫面、右下角的圖示和通知、提示頁、錯誤訊息有 18 種語言：繁體中文、閩南語、English、日本語、한국어、Deutsch、Español、Français、Bahasa Indonesia、Italiano、Polski、Português (Brasil)、Türkçe、Tiếng Việt、Русский、العربية、हिन्दी、ไทย。
 
-- **預設跟著瀏覽器**，沒有支援的語言用英文。要換的話，按左下角的調色盤。台語要自己選，瀏覽器沒有台語介面。
+- **預設跟著瀏覽器**，沒有支援的語言用英文。要換的話，按左下角的調色盤。閩南語要自己選，瀏覽器沒有閩南語介面。
 - **指令、安裝程式和給 AI 工具的說明只有中文和英文**，跟著系統的語言。在畫面上選過語言的話，照選的。要另外指定，用環境變數 `DEVDOMAIN_LANG`，例如 `en`。
 
 除了中文，其他語言還沒有請母語的人看過。看到不通順的地方，歡迎[開 issue 告訴我](../../issues/new/choose)。

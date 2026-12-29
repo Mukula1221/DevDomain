@@ -283,52 +283,110 @@ a.btn-quiet:hover {
   overflow-wrap: anywhere;
 }
 
+/* 一張卡片是一組設定，一列是一個。左邊是名稱，右邊是要填的，每一列都從同一個地方開始 */
 .fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
-  gap: 18px 24px;
-  align-items: start;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  container-type: inline-size;
+}
+.fields + .fields {
+  margin-top: 14px;
+}
+.fields > * + *,
+.section > .field {
+  border-top: 1px solid var(--rule);
+}
+.fields > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 46px;
+  padding-block: 6px;
+  padding-inline: 18px 8px;
+  border-start-start-radius: 11px;
+  border-start-end-radius: 11px;
+  background: var(--zone);
 }
 .field {
   display: grid;
-  gap: 5px;
-  margin: 0;
-  padding: 0;
-  border: 0;
+  grid-template-columns: minmax(0, min(290px, 36%)) minmax(0, 1fr);
+  gap: 8px 32px;
+  padding: 13px 18px;
 }
-.field-wide {
-  grid-column: 1 / -1;
+/* 跟右邊那一格的第一行字對齊 */
+.field-name {
+  padding-top: 6px;
 }
-.field-end {
-  align-self: end;
-  justify-items: start;
-}
-.field > label,
-.field > legend,
-.field > .label {
-  padding: 0;
-  font-size: 14px;
+.field-name > :first-child {
   font-weight: 500;
 }
-.field > legend {
-  margin-bottom: 5px;
+.field-name small {
+  display: block;
+  margin-top: 1px;
 }
-.field .path {
-  padding: 7px 0;
+.field-value {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  align-content: center;
+  align-self: start;
+  min-height: 36px;
+}
+/* 指令、資料夾和標頭可能很長，其他的不用那麼寬 */
+.field-value > :is(.input, .stack, .with-suffix, .row):not(.mono, .input-short, :has(> .mono, .header-row)) {
+  max-width: 460px;
+}
+.hosts {
+  display: grid;
+  gap: 5px;
+}
+/* 對話框本身就是一張卡片，不用再框一次 */
+.dialog .fields {
+  border: 0;
+}
+.dialog .field {
+  padding: 0;
+}
+.dialog .field + .field {
+  margin-top: 18px;
+  border: 0;
+}
+/* 放不下兩欄，例如手機和對話框 */
+@container (max-width: 700px) {
+  .field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .field:has(> .field-value > [type='checkbox']) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .field-name {
+    padding-top: 0;
+  }
 }
 .add {
   justify-self: start;
   margin-inline-start: -10px;
 }
+.fields ~ .add,
+.fields ~ .row {
+  margin-top: 6px;
+}
 
 .check {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
   align-items: center;
-  gap: 9px;
+  column-gap: 9px;
   min-height: 30px;
 }
+.check small {
+  grid-column: 2;
+}
 .check input,
-.tick input {
+.tick input,
+.field-value > [type='checkbox'] {
   flex: none;
   width: 17px;
   height: 17px;
@@ -339,33 +397,6 @@ a.btn-quiet:hover {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 22px;
-}
-
-.term {
-  position: relative;
-  text-decoration: underline dotted var(--idle);
-  text-underline-offset: 4px;
-  cursor: help;
-}
-.term [role='tooltip'] {
-  position: absolute;
-  z-index: 6;
-  inset-inline-start: 0;
-  bottom: calc(100% + 8px);
-  width: max-content;
-  max-width: min(290px, 70vw);
-  padding: 8px 12px;
-  border-radius: var(--radius);
-  background: var(--ink);
-  color: var(--ground);
-  font-size: 13.5px;
-  font-weight: 400;
-  line-height: 1.5;
-  visibility: hidden;
-}
-.term:hover [role='tooltip'],
-.term:focus-visible [role='tooltip'] {
-  visibility: visible;
 }
 
 .segmented {
@@ -561,55 +592,86 @@ a.btn-quiet:hover {
   color: var(--ink-soft);
 }
 
-.rules {
-  display: grid;
-  gap: 10px;
-}
-.body .rules > h2 {
-  margin-bottom: 0;
-}
-.rule {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
-  padding: 16px;
-  border-radius: 12px;
-  background: var(--zone);
-}
 .field .header-row .select {
   flex: none;
   width: auto;
 }
-.section {
-  border-top: 1px solid var(--rule);
-}
-.section:last-of-type {
-  border-bottom: 1px solid var(--rule);
-}
-.more > .form {
-  padding: 10px 0 26px;
-}
+/* 收合的一列：標題跟上面的名稱一樣寬，旁邊寫裡面有什麼 */
 .section summary {
-  padding: 11px 0;
-  border-radius: 4px;
+  display: block;
+  padding: 12px 18px;
   font-weight: 500;
   cursor: pointer;
+}
+.section summary::-webkit-details-marker {
+  display: none;
+}
+.section summary > div:has(> small) {
+  display: grid;
+  grid-template-columns: minmax(0, min(290px, 36%)) minmax(0, 1fr);
+  gap: 2px 32px;
+  align-items: baseline;
+}
+.section summary span {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.section summary svg {
+  align-self: center;
+  width: 15px;
+  height: 15px;
+  color: var(--ink-soft);
+  transition: rotate 0.12s;
+}
+.section[open] > summary svg {
+  rotate: 90deg;
+}
+.section summary div > small {
+  font-weight: 400;
+}
+/* 打開就看得到了 */
+.section[open] > summary div > small {
+  display: none;
+}
+@container (max-width: 700px) {
+  .section summary > div:has(> small) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .section summary div > small {
+    padding-inline-start: 23px;
+  }
+}
+.section[open] > summary {
+  background: var(--zone);
+}
+.fields > .section:first-child > summary {
+  border-start-start-radius: 11px;
+  border-start-end-radius: 11px;
+}
+.fields > .section:last-child:not([open]) > summary {
+  border-end-start-radius: 11px;
+  border-end-end-radius: 11px;
+}
+.section > p {
+  padding: 12px 18px 14px;
+}
+/* 自己一列，不在卡片裡 */
+.more > .section > summary {
+  padding-inline: 0;
+  border-radius: 4px;
+}
+.more > .section[open] > summary {
+  background: none;
+}
+.more > .section > .form {
+  padding-top: 20px;
 }
 .section summary:hover {
   color: var(--brand);
 }
-.section summary::marker {
-  color: var(--ink-soft);
-}
-.section summary small {
-  margin-inline-start: 10px;
+.section summary span > small {
   color: var(--brand);
-}
-.section .fields {
-  padding: 6px 0 24px;
-}
-.section > p {
-  padding-bottom: 14px;
 }
 
 /* 對話框 */
@@ -864,24 +926,17 @@ progress {
 
 /* 外觀 */
 
-.appearance {
-  display: grid;
-  gap: 20px;
-  justify-items: start;
-}
 .swatches {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 4px;
-  margin: 0;
-  padding: 0;
-  border: 0;
+  margin-inline-start: -14px;
 }
 .swatch {
   display: grid;
   justify-items: center;
   gap: 6px;
-  width: 70px;
+  min-width: 70px;
   color: var(--ink-soft);
   font-size: 14px;
   cursor: pointer;

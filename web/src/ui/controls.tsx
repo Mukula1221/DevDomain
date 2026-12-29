@@ -36,42 +36,35 @@ export function IconButton({ label, children, className = '', ...rest }: ButtonH
 /** lucide 的暫停是兩個空心的細框，螢幕縮放 125% 時粗細不一、中間發灰，所以自己畫。 */
 export const PauseIcon = () => <span className="pause" aria-hidden="true" />
 
-/** 名詞需要解釋時，滑過去或用鍵盤移過去才顯示。 */
-function Term({ tip, children }: { tip?: string; children: ReactNode }) {
-  const id = useId()
-  if (!tip) return <>{children}</>
-  return (
-    <span className="term" tabIndex={0} aria-describedby={id}>
-      {children}
-      <span role="tooltip" id={id}>
-        {tip}
-      </span>
-    </span>
-  )
-}
-
 interface FieldProps {
   label: string
+  /** 名稱下面的說明。 */
   tip?: string
   error?: string
-  wide?: boolean
-  children: (props: { id: string; 'aria-invalid'?: true; 'aria-describedby'?: string }) => ReactNode
+  /** 只有一格時用函式，按名稱就會跳到那一格。好幾格，或只是給人看的，直接放內容。 */
+  children: ReactNode | ((props: { id: string; 'aria-invalid'?: true; 'aria-describedby'?: string }) => ReactNode)
 }
 
-export function Field({ label, tip, error, wide, children }: FieldProps) {
+/** 一列設定：左邊是名稱，右邊是要填的。 */
+export function Field({ label, tip, error, children }: FieldProps) {
   const id = useId()
-  const errorId = `${id}-error`
+  const [nameId, tipId, errorId] = [`${id}-name`, `${id}-tip`, `${id}-error`]
+  const about = [tip && tipId, error && errorId].filter(Boolean).join(' ') || undefined
+  const one = typeof children === 'function'
   return (
-    <div className={`field${wide ? ' field-wide' : ''}`} data-invalid={error ? '' : undefined}>
-      <label htmlFor={id}>
-        <Term tip={tip}>{label}</Term>
-      </label>
-      {children(error ? { id, 'aria-invalid': true, 'aria-describedby': errorId } : { id })}
-      {error && (
-        <p className="error" id={errorId}>
-          {error}
-        </p>
-      )}
+    <div className="field" data-invalid={error ? '' : undefined} {...(!one && { role: 'group', 'aria-labelledby': nameId, 'aria-describedby': about })}>
+      <div className="field-name">
+        {one ? <label htmlFor={id}>{label}</label> : <span id={nameId}>{label}</span>}
+        {tip && <small id={tipId}>{tip}</small>}
+      </div>
+      <div className="field-value">
+        {one ? children({ id, 'aria-describedby': about, ...(error && { 'aria-invalid': true as const }) }) : children}
+        {error && (
+          <p className="error" id={errorId}>
+            {error}
+          </p>
+        )}
+      </div>
     </div>
   )
 }
@@ -114,17 +107,31 @@ export function Select<T extends string>({ value, options, more, onChange, class
   )
 }
 
-export function Check({ checked, label, tip, onChange }: { checked: boolean; label: string; tip?: string; onChange: (on: boolean) => void }) {
+interface CheckProps {
+  checked: boolean
+  label: string
+  tip?: string
+  onChange: (on: boolean) => void
+}
+
+export function Check({ checked, label, tip, onChange }: CheckProps) {
   const id = useId()
+  const tipId = `${id}-tip`
   return (
     <div className="check">
-      <input id={id} type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      <label htmlFor={id}>
-        <Term tip={tip}>{label}</Term>
-      </label>
+      <input id={id} type="checkbox" checked={checked} aria-describedby={tip && tipId} onChange={(e) => onChange(e.target.checked)} />
+      <label htmlFor={id}>{label}</label>
+      {tip && <small id={tipId}>{tip}</small>}
     </div>
   )
 }
+
+/** 一整列只有開和關。 */
+export const CheckField = ({ checked, label, tip, onChange }: CheckProps) => (
+  <Field label={label} tip={tip}>
+    {(p) => <input {...p} type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />}
+  </Field>
+)
 
 export function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly (readonly [T, ReactNode])[]; onChange: (v: T) => void }) {
   const name = useId()
@@ -142,8 +149,8 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
 }
 
 /** 寫 Caddyfile 用的輸入框。左邊有行號，錯誤訊息說第幾行時才找得到。 */
-export function CodeInput({ value, onChange, ...rest }: { value: string; onChange: (v: string) => void; id?: string; placeholder?: string; 'aria-invalid'?: true; 'aria-describedby'?: string }) {
-  const lines = Math.max(value.split('\n').length, 4)
+export function CodeInput({ value, least = 4, onChange, ...rest }: { value: string; least?: number; onChange: (v: string) => void; id?: string; placeholder?: string; 'aria-invalid'?: true; 'aria-describedby'?: string }) {
+  const lines = Math.max(value.split('\n').length, least)
   return (
     <div className="code-input">
       <pre aria-hidden="true">{Array.from({ length: lines }, (_, i) => i + 1).join('\n')}</pre>

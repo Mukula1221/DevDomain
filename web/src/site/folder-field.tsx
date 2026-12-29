@@ -1,4 +1,5 @@
 import { FolderOpen } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { api } from '../lib/api'
 import { currentOS } from '../lib/browser'
 import { t } from '../lib/lang'
@@ -19,10 +20,12 @@ interface Props {
   /** 從別的地方的按鈕過來填時，用這個名稱認。 */
   edit?: string
   onChange: (folder: string) => void
+  /** 放在輸入框下面的。 */
+  children?: ReactNode
 }
 
 /** 電腦上的一個資料夾。在 Windows 上可以跳出視窗選。 */
-export function FolderField({ label = t('資料夾'), value, placeholder, tip, error, edit, onChange }: Props) {
+export function FolderField({ label = t('資料夾'), value, placeholder, tip, error, edit, onChange, children }: Props) {
   const { run, isBusy } = useApp()
   const pick = () =>
     run('pick', async () => {
@@ -30,17 +33,20 @@ export function FolderField({ label = t('資料夾'), value, placeholder, tip, e
       if (folder) onChange(folder)
     })
   return (
-    <Field label={label} tip={tip} wide error={error}>
+    <Field label={label} tip={tip} error={error}>
       {(p) => (
-        <div className="row row-tight">
-          <Text {...p} className="mono" data-edit={edit} value={value} placeholder={placeholder} autoCapitalize="none" onChange={onChange} />
-          {windows && (
-            <Button busy={isBusy('pick')} onClick={pick}>
-              {!isBusy('pick') && <FolderOpen />}
-              {t('選資料夾')}
-            </Button>
-          )}
-        </div>
+        <>
+          <div className="row row-tight">
+            <Text {...p} className="mono" data-edit={edit} value={value} placeholder={placeholder} autoCapitalize="none" onChange={onChange} />
+            {windows && (
+              <Button busy={isBusy('pick')} onClick={pick}>
+                {!isBusy('pick') && <FolderOpen />}
+                {t('選資料夾')}
+              </Button>
+            )}
+          </div>
+          {children}
+        </>
       )}
     </Field>
   )
