@@ -32,7 +32,7 @@ function TextSetting({ name, placeholder, tip, draft, errors, set }: GroupProps 
   )
 }
 
-function NumberSetting({ name, tip, draft, errors, set }: GroupProps & { name: 'logKeep' | 'historyKeep' | 'updateCheckHours'; tip?: string }) {
+function NumberSetting({ name, tip, draft, errors, set }: GroupProps & { name: 'logKeep' | 'historyKeep' | 'updateCheckHours' | 'statsDays' | 'statsPaths' | 'eventKeep'; tip?: string }) {
   return (
     <Field label={settingLabels()[name]} tip={tip} error={errors[`settings.${name}`]}>
       {(p) => <NumberInput {...p} min={0} value={draft[name]} onChange={(v) => set({ [name]: v })} />}
@@ -91,6 +91,10 @@ function Advanced({ app, ...group }: GroupProps & { app: AppState['app'] }) {
           <TextSetting {...group} name="logMaxSize" placeholder="5MB" />
           <NumberSetting {...group} name="logKeep" />
           <NumberSetting {...group} name="historyKeep" />
+          <NumberSetting {...group} name="statsDays" />
+          <NumberSetting {...group} name="statsPaths" />
+          <TextSetting {...group} name="eventMaxSize" placeholder="1MB" />
+          <NumberSetting {...group} name="eventKeep" />
         </div>
       </section>
       <section>

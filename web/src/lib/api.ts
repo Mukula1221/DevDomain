@@ -1,5 +1,5 @@
 import { t } from './lang'
-import type { Added, Config, ErrorBody, HistoryEntry, HostSettings, Imported, LogEntry, MessageEntry, Preferences, Project, Proposal, ServerLogPart, Settings, Site } from './types'
+import type { Added, Config, ErrorBody, EventEntry, HistoryEntry, HostSettings, Imported, LogEntry, MessageEntry, Preferences, Project, Proposal, ServerLogPart, Settings, Site, StatsRange, StatsReport } from './types'
 
 /** 後端回報的錯誤。problems 有值時，代表某些欄位要修改。 */
 export class ApiError extends Error {
@@ -77,6 +77,12 @@ export const api = {
   logs: (cursor: string, limit = 500) => json<LogPage<LogEntry>>('GET', `/api/logs?${after(cursor, limit)}`),
   messages: (cursor: string, limit = 500) => json<LogPage<MessageEntry>>('GET', `/api/messages?${after(cursor, limit)}`),
   clearLogs: () => json<unknown>('DELETE', '/api/logs'),
+  clearMessages: () => json<unknown>('DELETE', '/api/messages'),
+  /** hosts 是只看哪幾個網域，空的是全部。 */
+  stats: (range: StatsRange, hosts: string[]) => json<StatsReport>('GET', `/api/stats?${new URLSearchParams([['range', range], ...hosts.map((h) => ['host', h])])}`),
+  clearStats: () => json<unknown>('DELETE', '/api/stats'),
+  events: (cursor: string, limit = 500) => json<LogPage<EventEntry>>('GET', `/api/events?${after(cursor, limit)}`),
+  clearEvents: () => json<unknown>('DELETE', '/api/events'),
   folders: () => json<string[]>('GET', '/api/folders'),
   /** add 是只加進沒有的網域，不然整份換掉。 */
   importConfig: (config: Config, add: boolean) => json<Imported>('POST', `/api/import${add ? '?add' : ''}`, config),

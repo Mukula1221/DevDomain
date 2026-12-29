@@ -434,6 +434,67 @@ try {
     })
   }
 
+  const logged = async (want) => (await api('GET', '/api/logs?limit=2000')).body.entries.find(want)
+  const download = async (address) => {
+    const res = await fetch(ui + address)
+    assert.equal(res.status, 200, address)
+    return { file: /filename="([^"]+)"/.exec(res.headers.get('content-disposition'))?.[1], body: Buffer.from(await res.arrayBuffer()).toString() }
+  }
+  await step('連線記錄：接到哪個目標、多久開始回應、為什麼出錯都有，cookie 和 token 不會寫進檔案', async () => {
+    const headers = { 'User-Agent': 'e2e-browser/1', Referer: 'https://from.test/list', Cookie: 'sid=never-in-the-log', Authorization: 'Bearer never-in-the-log' }
+    const [direct, project] = [at('shop.localhost', '/seen?x=1'), at('api.cart.localhost', '/seen?x=2')]
+    await open(direct, { headers })
+    assert.equal((await open(project, { headers })).headers['x-devdomain-served'], `localhost:${back2.port}`, '開發者工具也看得到是誰回的')
+    const [one, two] = await until('連線記錄', async () => {
+      const both = [await logged((e) => e.uri === '/seen?x=1'), await logged((e) => e.uri === '/seen?x=2')]
+      return both.every(Boolean) && both
+    })
+    assert.deepEqual([one.target, one.proto, one.tls, one.ip, one.agent, one.referer, one.type, one.port], [`localhost:${front.port}`, 'HTTP/1.1', 'tls1.3', '127.0.0.1', 'e2e-browser/1', 'https://from.test/list', 'application/json', ports.https])
+    assert.ok(one.wait > 0 && one.wait <= one.millis, `${one.wait} ${one.millis}`)
+    assert.deepEqual([two.target, two.branch], [`localhost:${back2.port}`, undefined], '接到專案的，要是伺服器真正開的 port')
+    await open(at('later.localhost', '/seen?x=3'), { headers: { Accept: 'text/html' } })
+    const broken = await until('出錯的那一筆', () => logged((e) => e.uri === '/seen?x=3'))
+    assert.deepEqual([broken.status, broken.page], [502, 'unreachable'])
+    assert.ok(!(await inside('cat /data/devdomain/logs/*')).includes('never-in-the-log'))
+  })
+
+  await step('匯出：九種格式都下載得到，密碼會遮，條件有效', async () => {
+    await open(at('shop.localhost', '/login?token=e2e-export-secret'))
+    await until('連線記錄', () => logged((e) => e.uri.startsWith('/login')))
+    const shape = {
+      common: /^127\.0\.0\.1 - - \[.+\] "GET \/seen\?x=1 HTTP\/1\.1" 200 \d+$/m, combined: /"GET \/seen\?x=1 HTTP\/1\.1" 200 \d+ "https:\/\/from\.test\/list" "e2e-browser\/1"$/m, vcombined: new RegExp(`^shop\\.localhost:${ports.https} 127\\.0\\.0\\.1 - - `, 'm'),
+      w3c: /^#Software: DevDomain[^]*^#Fields: date time /m, csv: /^\ufefftime,[^]*\/seen\?x=1/, jsonl: /^\{.*"uri":"\/seen\?x=1"/m, har: /"version":"1\.2"/, ecs: /"ecs\.version":|"ecs":\{"version"/, otlp: /^\{"resourceLogs":/,
+    }
+    for (const [format, looks] of Object.entries(shape)) {
+      const { file, body } = await download(`/api/logs/export?format=${format}&host=shop.localhost&since=1h`)
+      assert.match(file, /^devdomain-requests-\d{8}-\d{4}\.\w+$/, format)
+      assert.match(body, looks, format)
+      assert.ok(!body.includes('e2e-export-secret') && !body.includes('cart.localhost'), `${format} 要遮掉 token，也只能有選的網域`)
+      if (['jsonl', 'ecs', 'otlp', 'har'].includes(format)) for (const line of format === 'har' ? [body] : body.trim().split('\n')) JSON.parse(line)
+    }
+    assert.ok((await download('/api/logs/export?format=jsonl&raw=1')).body.includes('e2e-export-secret'))
+    const failures = (await download('/api/logs/export?format=jsonl&status=problems')).body.trim().split('\n').map((l) => JSON.parse(l))
+    assert.ok(failures.length > 0 && failures.every((e) => e.status >= 400 || e.status === 0))
+    assert.match(await cli('logs', 'export', 'api.cart', '--format', 'common', '--search', '/strict'), /"GET \/strict HTTP\/1\.1" 200 \d+\n/, '自動接上的網域也可以')
+  })
+
+  await step('統計：每個網域、目標和路徑都算到，Prometheus 也讀得到', async () => {
+    const report = await until('統計', async () => {
+      const { body } = await api('GET', '/api/stats?range=1h&host=shop.localhost')
+      return body.total?.count > 0 && body
+    }, 15_000)
+    assert.deepEqual(report.hosts.map((h) => h.host), ['shop.localhost'])
+    const target = report.targets.find((t) => t.target === `localhost:${front.port}`)
+    assert.ok(target?.count > 0 && target.p95 > 0, JSON.stringify(report.targets))
+    assert.ok(report.cells.length >= 60 && report.cells.reduce((sum, c) => sum + c.count, 0) === report.total.count)
+    const { body: metrics } = await download('/metrics')
+    assert.match(metrics, /^devdomain_requests_total\{host="shop\.localhost",code="200"\} [1-9]/m)
+    assert.match(metrics, /^devdomain_request_duration_seconds_bucket\{host="shop\.localhost",le="\+Inf"\} [1-9]/m)
+    assert.match(metrics, /^devdomain_caddy_up 1$/m)
+    assert.match((await download('/api/stats/export?range=24h')).body, /^\ufefftime,host,requests,[^]*,shop\.localhost,/)
+    assert.match(await cli('stats', 'shop'), /shop\.localhost\/seen/)
+  })
+
   await step('切換分支，網址和平常的 port 都不變', async () => {
     branch = await launch(path.join(project.branch, 'web'), 'branch-web', '0.0.0.0', await freePort())
     await until('分支的網域', async () => (await text(at('cart-fix-cart.localhost'))) === 'branch-web', 8000)
@@ -620,6 +681,23 @@ try {
     assert.deepEqual([await states(), web.alive && back2.alive], ['', true], '全部停掉也只停從這裡啟動的')
   })
 
+  await step('事件：container 和電腦這邊的排在一起，寫得出是誰做的', async () => {
+    const { entries } = (await api('GET', '/api/events?limit=2000')).body
+    const has = (text, by) => assert.ok(entries.some((e) => text.test(e.text) && (e.by ?? '') === by), `${text} ${by}：\n${entries.map((e) => `${e.by ?? ''} ${e.text}`).join('\n')}`)
+    has(/^新增 shop\.localhost$/, 'web')
+    has(/^全部重設$|^重設/, 'web')
+    has(/^Caddy v[\d.]+ 已經啟動$/, '')
+    if (windows) has(/^修改專案 cart$/, 'web') // 上面打開自動轉址的那一段，只有 Windows 會跑
+    has(/^cart 改用 fix-cart$/, 'web')
+    has(/^啟動 desk 的 web$/, 'web')
+    has(/^desk 的 web 好了，花了 [\d.]+ 秒$/, '')
+    has(/^停掉 desk 的 web$/, 'command')
+    const times = entries.map((e) => Date.parse(e.at))
+    assert.deepEqual(times, times.toSorted((a, b) => a - b), '兩邊的照時間排')
+    assert.match(await cli('events', '-n', '3'), /^(\d\d\/\d\d \d\d:\d\d:\d\d {2}.+\n){3}$/)
+    assert.match((await download('/api/events/export?format=syslog')).body, /^<134>1 \S+ - devdomain - add - \ufeff新增 shop\.localhost（網頁）$/m)
+  })
+
   await step('自己新增專案：有網域的 server 補上資料夾，網域不中斷，兩個伺服器各自啟動、各自移除', async () => {
     const post = async (action, body) => {
       const { status, body: answer } = await api('POST', `/api/host/${action}`, body)
@@ -734,7 +812,7 @@ try {
         return r.text
       }
       await host('server', 'use', 'desk', 'main') // 前面切換過，停掉 30 秒內重開會接回去
-      assert.equal((await ask('tools/list')).tools.length, 7)
+      assert.equal((await ask('tools/list')).tools.length, 8)
       const before = await states()
       const list = JSON.parse(await good('list_projects', { folder: path.join(desk.branch, 'web') }))
       assert.deepEqual([list.projects.map((p) => p.name), list.projects[0].startable.map((c) => c.name)], [['desk'], ['main', 'fix-cart']])
@@ -757,6 +835,9 @@ try {
         return said.includes('id=7') && said
       })
       for (const said of [log, requests]) assert.ok(said.includes('access_token=<已遮蔽:密鑰>') && !said.includes(secret), said)
+      assert.ok(requests.includes(`→ ${own.replace('http://', '')} fix-cart`), `要寫接到哪個目標：${requests}`)
+      assert.match(await good('read_requests', { folder: desk.branch, slower_than: 600_000 }), /沒有符合的連線記錄/)
+      assert.match(await good('read_events', { folder: desk.branch }), /啟動 desk 的 web（fix-cart）（e2e-agent）/)
 
       assert.match(await good('switch_copy', { project: 'desk', copy: 'fix/cart' }), /現在接到 fix-cart/)
       assert.equal(await text(at('desk.localhost')), 'branch of desk-web')
@@ -823,7 +904,9 @@ try {
     await change(latest)
   })
 
+  let counted = 0
   await step('換成 cmd 版：設定都在，管理畫面關閉，只剩 Caddy 一個程式', async () => {
+    counted = (await api('GET', '/api/stats?range=24h&host=shop.localhost')).body.total.count
     await compose('cmd', 'up', '-d')
     await until('cmd 版啟動', async () => (await open(at('shop.localhost'))).status === 200)
     await assert.rejects(fetch(ui))
@@ -832,6 +915,9 @@ try {
     assert.match(await cli('status'), /cmd 版/)
     assert.match(await host('server', 'start', 'desk', '--only', 'api'), /api 好了/)
     assert.equal(await text(at('api.desk.localhost')), 'desk-api', '沒有網頁也能啟動')
+    assert.match(await cli('logs', 'export', 'shop', '--format', 'common'), /"GET \//)
+    assert.match(await cli('stats', 'shop'), /shop\.localhost/)
+    assert.match(await cli('events', '-n', '200'), /啟動 desk 的 api（指令）/)
     assert.match(await cli('save', 'cart', 'my-cart'), /已把 cart 的網域存起來/)
     assert.equal(await text(at('my-cart.localhost')), 'main-web')
     await cli('rm', 'my-cart')
@@ -858,6 +944,8 @@ try {
     assert.deepEqual(s.config.sites.map((x) => x.domains[0]).sort(), ['later.localhost', 'shop.localhost', 'tool.localhost'])
     assert.equal((await open(at('tool.localhost'))).status, 200, '根憑證沒變，才會通過檢查')
     assert.deepEqual([s.preferences.color, s.preferences.view.logs], ['violet', 'messages'], '重設和重新建立都不能影響偏好')
+    assert.ok((await api('GET', '/api/stats?range=24h&host=shop.localhost')).body.total.count > counted, '統計還在，cmd 版那段時間的也補算進去')
+    assert.ok((await api('GET', '/api/events?limit=2000')).body.entries.some((e) => e.text === '新增 shop.localhost' && e.by === 'web'), '事件也還在')
   })
 } finally {
   if (failed) console.log((await run(engine, ['logs', '--tail', '30', name]).catch((e) => e)).stderr)

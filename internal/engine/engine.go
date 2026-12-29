@@ -18,14 +18,15 @@ import (
 	"syscall"
 	"time"
 
+	"devdomain/internal/accesslog"
 	"devdomain/internal/caddy"
-	"devdomain/internal/caddyfile"
 	"devdomain/internal/config"
+	"devdomain/internal/events"
 	"devdomain/internal/fsutil"
 	"devdomain/internal/host/control"
 	"devdomain/internal/hostaddr"
 	"devdomain/internal/release"
-	"devdomain/internal/versions"
+	"devdomain/internal/stats"
 	"devdomain/lang"
 )
 
@@ -51,7 +52,7 @@ type Options struct {
 	HostPort     int    // devdomain-host 開在哪個 port
 	HostToken    string // 跟 devdomain-host 說話要帶的密碼。空白代表沒有自動接上的功能
 	HostOS       string // 使用者電腦的系統，請使用者執行指令時，寫法不一樣
-	Source       versions.Source
+	Source       caddy.Source
 	Releases     release.Source // DevDomain 自己的新版從哪裡來
 	Version      string         // DevDomain 的版本
 	Lang         lang.Code      // 使用者沒有選語言時，記錄和給程式看的文字用哪一種
@@ -74,10 +75,11 @@ func (o Options) Command(rest string) string {
 
 type Engine struct {
 	Options
-	Store    *config.Store
-	Versions *versions.Manager
-	Release  *release.Watcher
-	Admin    *caddy.Admin
+	Store   *config.Store
+	Release *release.Watcher
+	Caddy   *caddy.Server
+	Stats   *stats.Stats
+	Events  *events.Log // container 這邊的。使用者電腦的由 devdomain-host 記
 }
 
 func Open(o Options) (*Engine, error) {
@@ -85,34 +87,47 @@ func Open(o Options) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	vers, err := versions.Open(filepath.Join(o.DataDir, "devdomain"), o.SeedCaddy, o.Source)
+	server, err := caddy.Open(caddy.Options{DataDir: o.DataDir, RunDir: o.RunDir, Seed: o.SeedCaddy, Source: o.Source})
 	if err != nil {
 		return nil, err
 	}
-	e := &Engine{Options: o, Store: store, Versions: vers, Release: release.Watch(o.Releases, o.Version, filepath.Join(o.DataDir, "devdomain", "release.json"))}
+	e := &Engine{Options: o, Store: store, Caddy: server, Release: release.Watch(o.Releases, o.Version, filepath.Join(o.DataDir, "devdomain", "release.json"))}
 	if err := os.MkdirAll(e.LogDir(), 0o700); err != nil {
 		return nil, lang.T("建立記錄檔資料夾失敗：{why}", err)
 	}
-	e.Admin = caddy.NewAdmin(e.socket())
+	e.Stats = stats.Open(filepath.Join(o.DataDir, "devdomain", "stats.json.gz"), e.AccessLog(), func() stats.Options {
+		s := e.settings()
+		return stats.Options{Here: e.Here(), Days: s.StatsDays, Paths: s.StatsPaths}
+	})
+	e.Events = events.Open(filepath.Join(o.DataDir, "devdomain", "events.jsonl"), true, func() events.Limits {
+		s := e.settings()
+		size, _ := config.ParseSize(s.EventMaxSize) // 存進來時檢查過了
+		return events.Limits{Size: size, Keep: s.EventKeep}
+	})
 	return e, nil
 }
 
 func (e *Engine) LogDir() string { return filepath.Join(e.DataDir, "devdomain", "logs") }
 
+// settings 是目前的設定。設定檔壞掉時用預設的，照樣看得到記錄和統計。
+func (e *Engine) settings() config.Settings {
+	c, err := e.Store.Load()
+	if err != nil {
+		return config.DefaultSettings()
+	}
+	return c.Settings
+}
+
+// Here 說明連線記錄裡的位址，哪些代表使用者的電腦。
+func (e *Engine) Here() accesslog.Here {
+	addr, _ := e.HostAddress(e.settings())
+	return accesslog.Here{Addrs: append([]string{addr}, hostaddr.Candidates...), Host: e.hostPort(), Gateway: hostaddr.Gateway()}
+}
+
 // AccessLog 是連線記錄，RuntimeLog 是 Caddy 自己的訊息。
-func (e *Engine) AccessLog() string     { return filepath.Join(e.LogDir(), "access.log") }
-func (e *Engine) RuntimeLog() string    { return filepath.Join(e.LogDir(), "caddy.log") }
-func (e *Engine) CaddyfilePath() string { return filepath.Join(e.DataDir, "devdomain", "Caddyfile") }
-func (e *Engine) RootCertPath() string {
-	return filepath.Join(e.DataDir, "caddy", "pki", "authorities", "local", "root.crt")
-}
+func (e *Engine) AccessLog() string  { return filepath.Join(e.LogDir(), "access.log") }
+func (e *Engine) RuntimeLog() string { return filepath.Join(e.LogDir(), "caddy.log") }
 
-// CaddyEnv 是執行 Caddy 時的環境變數。憑證跟著 XDG_DATA_HOME 存進 volume。
-func (e *Engine) CaddyEnv() []string {
-	return append(os.Environ(), "XDG_DATA_HOME="+e.DataDir, "XDG_CONFIG_HOME="+e.RunDir)
-}
-
-func (e *Engine) socket() string   { return filepath.Join(e.RunDir, "caddy.sock") }
 func (e *Engine) hostFile() string { return filepath.Join(e.DataDir, "devdomain", "host-address") }
 func (e *Engine) langFile() string { return filepath.Join(e.DataDir, "devdomain", "language") }
 
@@ -188,28 +203,32 @@ func (e *Engine) RememberHost(addr string) (changed bool, err error) {
 	return true, fsutil.WriteFile(e.hostFile(), []byte(addr+"\n"), 0o600)
 }
 
-func (e *Engine) env(s config.Settings) caddyfile.Env {
-	addr, detected := e.HostAddress(s)
-	port := e.HostPort
+// hostPort 是 devdomain-host 開在哪個 port，沒有自動接上的功能時是 0。
+func (e *Engine) hostPort() int {
 	if e.HostToken == "" {
-		port = 0
+		return 0
 	}
-	return caddyfile.Env{
-		HostPort: port, Lang: e.Speaks(), Chosen: e.Chosen(),
+	return e.HostPort
+}
+
+func (e *Engine) env(s config.Settings) caddy.Env {
+	addr, detected := e.HostAddress(s)
+	return caddy.Env{
+		HostPort: e.hostPort(), Lang: e.Speaks(), Chosen: e.Chosen(),
 		HostAddr: addr, ListenHint: hostaddr.ListenHint(detected), HTTPPort: e.HTTPPort, HTTPSPort: e.HTTPSPort, UIPort: e.UIPort, UI: e.UI,
-		LogDir: e.LogDir(), PagesDir: e.PagesDir, SitesDir: e.SitesDir, AdminSocket: e.socket(),
+		LogDir: e.LogDir(), PagesDir: e.PagesDir, SitesDir: e.SitesDir,
 	}
 }
 
-func (e *Engine) Render(c config.Config) caddyfile.Output {
-	return caddyfile.Render(c, e.env(c.Settings))
+func (e *Engine) Render(c config.Config) caddy.Output {
+	return e.Caddy.Render(c, e.env(c.Settings))
 }
 
 // PreviewSite 回傳這筆網域會產生的 Caddyfile，還不會儲存。
 func (e *Engine) PreviewSite(c config.Config, site config.Site) string {
 	one := config.Config{Settings: c.Settings, Sites: []config.Site{site}}
 	config.Normalize(&one)
-	return caddyfile.RenderSite(one.Sites[0], c.Paused, e.env(c.Settings))
+	return e.Caddy.RenderSite(one.Sites[0], c.Paused, e.env(c.Settings))
 }
 
 // PrepareCaddyfile 寫出 Caddy 啟動時要讀的檔案。
@@ -217,7 +236,7 @@ func (e *Engine) PreviewSite(c config.Config, site config.Site) string {
 func (e *Engine) PrepareCaddyfile() error {
 	c, err := e.Store.Load()
 	if errors.Is(err, config.ErrBroken) {
-		if _, statErr := os.Stat(e.CaddyfilePath()); statErr == nil {
+		if e.Caddy.Saved() {
 			return nil
 		}
 		c, err = config.Default(), nil
@@ -225,7 +244,7 @@ func (e *Engine) PrepareCaddyfile() error {
 	if err != nil {
 		return err
 	}
-	return fsutil.WriteFile(e.CaddyfilePath(), []byte(e.Render(c).Text), 0o600)
+	return e.Caddy.Save(e.Render(c))
 }
 
 // Change 改設定並馬上套用。Caddy 不接受的話什麼都不會變。
@@ -243,7 +262,13 @@ func (e *Engine) Change(ctx context.Context, label *lang.Text, edit func(*config
 	if err := edit(&next); err != nil {
 		return err
 	}
-	return e.commit(ctx, old, next, label)
+	if err := e.commit(ctx, old, next, label); err != nil {
+		return err
+	}
+	if kind, site := difference(old, next); kind != "" {
+		e.Note(ctx, events.Event{Kind: kind, Say: label, Site: site})
+	}
+	return nil
 }
 
 func (e *Engine) commit(ctx context.Context, old, next config.Config, label *lang.Text) error {
@@ -255,17 +280,18 @@ func (e *Engine) commit(ctx context.Context, old, next config.Config, label *lan
 		return ps
 	}
 	out := e.Render(next)
-	running, err := e.apply(ctx, out)
+	running, err := e.Caddy.Apply(ctx, out)
 	if err != nil {
 		return err
 	}
 	err = e.Store.Save(next, label)
 	if err == nil {
-		err = fsutil.WriteFile(e.CaddyfilePath(), []byte(out.Text), 0o600)
+		err = e.Caddy.Save(out)
 	}
 	if err != nil {
 		if running {
-			err = errors.Join(err, e.Admin.Load(ctx, e.Render(old).Text))
+			_, back := e.Caddy.Apply(ctx, e.Render(old))
+			err = errors.Join(err, back)
 		}
 		return err
 	}
@@ -273,16 +299,6 @@ func (e *Engine) commit(ctx context.Context, old, next config.Config, label *lan
 		e.waitForCerts(ctx, newDomains(old, next))
 	}
 	return nil
-}
-
-// apply 讓 Caddy 換成新設定。Caddy 沒在跑時改用執行檔檢查，等下次啟動再生效。
-func (e *Engine) apply(ctx context.Context, out caddyfile.Output) (running bool, err error) {
-	err = e.Admin.Load(ctx, out.Text)
-	if errors.Is(err, caddy.ErrDown) {
-		bin, _ := e.Versions.Active()
-		return false, caddy.Explain(caddy.Validate(ctx, bin, e.CaddyEnv(), out.Text), out)
-	}
-	return err == nil, caddy.Explain(err, out)
 }
 
 // Reapply 重新套用目前的設定，用在本機位址改變之後。
@@ -297,10 +313,10 @@ func (e *Engine) Reapply(ctx context.Context) error {
 		return err
 	}
 	out := e.Render(c)
-	if _, err := e.apply(ctx, out); err != nil {
+	if _, err := e.Caddy.Apply(ctx, out); err != nil {
 		return err
 	}
-	return fsutil.WriteFile(e.CaddyfilePath(), []byte(out.Text), 0o600)
+	return e.Caddy.Save(out)
 }
 
 func httpsDomains(c config.Config) []string {
@@ -353,8 +369,7 @@ type SiteInput struct {
 func (e *Engine) SaveSite(ctx context.Context, in SiteInput) (config.Site, error) {
 	site := in.Site
 	if in.Password != "" {
-		bin, _ := e.Versions.Active()
-		hash, err := caddy.HashPassword(ctx, bin, in.Password)
+		hash, err := e.Caddy.HashPassword(ctx, in.Password)
 		if err != nil {
 			return site, lang.T("密碼存不進去：{why}", err)
 		}
@@ -588,7 +603,11 @@ func (e *Engine) replace(ctx context.Context, label *lang.Text, change func(curr
 			next.Sites[i].Rev = max(next.Sites[i].Rev, old.Sites[j].Rev) + 1
 		}
 	}
-	return e.commit(ctx, old, next, label)
+	if err := e.commit(ctx, old, next, label); err != nil {
+		return err
+	}
+	e.Note(ctx, events.Event{Kind: events.Restored, Say: label})
+	return nil
 }
 
 // StopLaterCommand 是 Restart 在 cmd 版用的內部指令，不給使用者直接執行。
@@ -596,12 +615,20 @@ const StopLaterCommand = "stop-later"
 
 // Restart 讓 Caddy 結束。看守的程式（或 container 的重啟設定）會馬上再開起來。
 func (e *Engine) Restart(ctx context.Context) error {
+	if err := e.stopCaddy(ctx); err != nil {
+		return err
+	}
+	e.Note(ctx, events.Event{Kind: events.Caddy, Say: lang.T("重新啟動了 Caddy")})
+	return nil
+}
+
+func (e *Engine) stopCaddy(ctx context.Context) error {
 	if e.UI {
-		return e.Admin.Stop(ctx)
+		return e.Caddy.Stop(ctx)
 	}
 	// cmd 版裡 Caddy 一結束，container 和正在執行的指令都會跟著消失，使用者會看到一段錯誤訊息。
 	// 所以留一個小程式在背景晚一點再停，讓這個指令先正常結束。
-	if !e.Admin.Running(ctx) {
+	if !e.Caddy.Running(ctx) {
 		return caddy.ErrDown
 	}
 	later := exec.Command("/proc/self/exe", StopLaterCommand)
@@ -612,31 +639,27 @@ func (e *Engine) Restart(ctx context.Context) error {
 // StopLater 等一下再讓 Caddy 結束，給 StopLaterCommand 用。
 func (e *Engine) StopLater(ctx context.Context) error {
 	time.Sleep(time.Second)
-	return e.Admin.Stop(ctx)
+	return e.Caddy.Stop(ctx)
 }
 
 // Update 下載並換成指定的版本。新版不接受目前的設定時，留在原本的版本。
 func (e *Engine) Update(ctx context.Context, version string, progress func(done, total int64)) error {
-	if err := e.Versions.Install(ctx, version, progress); err != nil {
-		return err
-	}
-	bin, err := e.Versions.Binary(version)
-	if err != nil {
+	if err := e.Caddy.Versions.Install(ctx, version, progress); err != nil {
 		return err
 	}
 	c, err := e.Store.Load()
 	if err != nil {
 		return err
 	}
-	out := e.Render(c)
-	if err := caddy.Explain(caddy.Validate(ctx, bin, e.CaddyEnv(), out.Text), out); err != nil {
+	if err := e.Caddy.Check(ctx, version, e.Render(c)); err != nil {
 		return lang.T("Caddy {version}不接受目前的設定，先留在原本的版本。{why}", version, err)
 	}
-	if err := e.Versions.Switch(version); err != nil {
+	if err := e.Caddy.Versions.Switch(version); err != nil {
 		return err
 	}
-	if err := e.Restart(ctx); err != nil && !errors.Is(err, caddy.ErrDown) {
+	if err := e.stopCaddy(ctx); err != nil && !errors.Is(err, caddy.ErrDown) {
 		return err
 	}
+	e.Note(ctx, events.Event{Kind: events.Caddy, Say: lang.T("把 Caddy 換成{version}", version)})
 	return nil
 }

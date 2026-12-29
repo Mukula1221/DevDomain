@@ -34,11 +34,11 @@ func uris(rs []Request) string {
 
 func TestReadsOnlyWhatIsNew(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "access.log")
-	if rs, cur, err := Requests(path, "", 10); err != nil || len(rs) != 0 || cur != "" {
+	if rs, cur, err := Requests(path, here, "", 10); err != nil || len(rs) != 0 || cur != "" {
 		t.Fatalf("還沒有檔案：%v %q %v", rs, cur, err)
 	}
 	write(t, path, line("/1")+"壞掉的一行\n"+line("/2"))
-	rs, cur, err := Requests(path, "", 10)
+	rs, cur, err := Requests(path, here, "", 10)
 	if err != nil || uris(rs) != "/1 /2" {
 		t.Fatalf("得到 %s, %v", uris(rs), err)
 	}
@@ -47,11 +47,11 @@ func TestReadsOnlyWhatIsNew(t *testing.T) {
 	}
 	half := line("/3")
 	write(t, path, half[:20])
-	if rs, next, _ := Requests(path, cur, 10); len(rs) != 0 || next != cur {
+	if rs, next, _ := Requests(path, here, cur, 10); len(rs) != 0 || next != cur {
 		t.Errorf("還沒寫完的不能算：%s", uris(rs))
 	}
 	write(t, path, half[20:])
-	rs, cur, _ = Requests(path, cur, 10)
+	rs, cur, _ = Requests(path, here, cur, 10)
 	if uris(rs) != "/3" {
 		t.Errorf("得到 %s", uris(rs))
 	}
@@ -60,7 +60,7 @@ func TestReadsOnlyWhatIsNew(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, path, line("/4"))
-	rs, cur, _ = Requests(path, cur, 10)
+	rs, cur, _ = Requests(path, here, cur, 10)
 	if uris(rs) != "/4" {
 		t.Errorf("換檔之後得到 %s", uris(rs))
 	}
@@ -68,7 +68,7 @@ func TestReadsOnlyWhatIsNew(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, path, line("/55"))
-	if rs, _, _ = Requests(path, cur, 10); uris(rs) != "/55" {
+	if rs, _, _ = Requests(path, here, cur, 10); uris(rs) != "/55" {
 		t.Errorf("清空之後得到 %s", uris(rs))
 	}
 }
@@ -80,7 +80,7 @@ func TestLimitAndHugeFile(t *testing.T) {
 		b.WriteString(line(fmt.Sprintf("/%d", i)))
 	}
 	write(t, path, b.String())
-	rs, _, err := Requests(path, "", 3)
+	rs, _, err := Requests(path, here, "", 3)
 	if err != nil || uris(rs) != "/19997 /19998 /19999" {
 		t.Errorf("得到 %s, %v", uris(rs), err)
 	}

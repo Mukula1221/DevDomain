@@ -5,18 +5,23 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"devdomain/internal/caddy"
+	"devdomain/internal/caddy/supervisor"
 	"devdomain/internal/config"
 	"devdomain/internal/engine"
-	"devdomain/internal/supervisor"
+	"devdomain/internal/events"
 	"devdomain/internal/testkit"
+	"devdomain/lang"
 )
 
 func start(t *testing.T) (*engine.Engine, *supervisor.Supervisor, func()) {
@@ -46,9 +51,41 @@ func body(e *engine.Engine, domain string) string {
 	return b.String()
 }
 
+// already 是到目前為止記到哪裡。好幾個測試同時在複製執行檔時，第一次啟動偶爾要重試，不能算進去。
+func already(t *testing.T, e *engine.Engine) engine.EventCursor {
+	t.Helper()
+	_, at, err := e.EventsAfter(t.Context(), engine.EventCursor{}, 1, lang.Source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return at
+}
+
+// wantHappened 檢查 since 之後記下來的事，一件一行，只看開頭。版本換成 vX，每次測試的不一樣。
+func wantHappened(t *testing.T, e *engine.Engine, since engine.EventCursor, want ...string) {
+	t.Helper()
+	list, _, err := e.EventsAfter(t.Context(), since, 100, lang.Source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, version := e.Caddy.Versions.Active()
+	var got []string
+	for _, x := range list {
+		got = append(got, x.Kind+" "+strings.ReplaceAll(x.Text, version, "vX"))
+	}
+	same := len(got) == len(want)
+	for i, begins := range want {
+		same = same && strings.HasPrefix(got[i], begins)
+	}
+	if !same {
+		t.Errorf("記下來的是\n%s\n要的是\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
 func TestRestartsAndStops(t *testing.T) {
 	t.Parallel()
 	e, s, stop := start(t)
+	since := already(t, e)
 	if _, err := e.SaveSite(t.Context(), newSite("shop")); err != nil {
 		t.Fatal(err)
 	}
@@ -68,15 +105,69 @@ func TestRestartsAndStops(t *testing.T) {
 		t.Errorf("重新啟動後設定不見了：%q", got)
 	}
 	stop()
-	if e.Admin.Running(t.Context()) {
+	if e.Caddy.Running(t.Context()) {
 		t.Error("停止之後 Caddy 不應該還在跑")
+	}
+	wantHappened(t, e, since, "add 新增 shop.localhost", "caddy 重新啟動了 Caddy", "caddy Caddy vX 已經啟動")
+}
+
+func TestCrashIsRecorded(t *testing.T) {
+	t.Parallel()
+	e, s, _ := start(t)
+	since, before := already(t, e), s.Starts()
+	if err := exec.Command("pkill", "-9", "-f", filepath.Join(e.DataDir, "devdomain", "Caddyfile")).Run(); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if err := s.WaitStarted(ctx, before); err != nil {
+		t.Fatal(err)
+	}
+	wantHappened(t, e, since, "crash Caddy 自己停掉了：", "caddy Caddy vX 已經啟動")
+}
+
+// 一直起不來時會一直重試，同樣的原因只記一次。
+func TestSameFailureIsRecordedOnce(t *testing.T) {
+	t.Parallel()
+	e := testkit.Open(t, nil)
+	if err := e.Caddy.Versions.EnsureFirst(t.Context(), nil); err != nil {
+		t.Fatal(err)
+	}
+	taken, err := net.Listen("tcp", ":"+strconv.Itoa(e.HTTPSPort))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	log := &bytes.Buffer{}
+	s := supervisor.New(e.Caddy, e.PrepareCaddyfile, log)
+	s.Note = e.Note
+	go func() { s.Run(ctx); close(done) }()
+	time.Sleep(4 * time.Second) // 隔 1 秒、2 秒重試
+	cancel()
+	<-done
+	taken.Close()
+	if n := strings.Count(log.String(), "using config from file"); n < 2 { // Caddy 每次啟動都會印
+		t.Fatalf("應該重試過，只有 %d 次：%s", n, log)
+	}
+	list, _, err := e.EventsAfter(t.Context(), engine.EventCursor{}, 100, lang.Source)
+	if err != nil || len(list) == 0 {
+		t.Fatalf("沒有記到：%v", err)
+	}
+	seen := map[string]bool{}
+	for _, x := range list {
+		if x.Kind != events.Failed || !x.Bad || seen[x.Text] {
+			t.Errorf("記了兩次，或不是失敗：%+v", x)
+		}
+		seen[x.Text] = true
 	}
 }
 
 func TestBadVersionIsReplacedByTheOldOne(t *testing.T) {
 	t.Parallel()
 	e, s, _ := start(t)
-	_, good := e.Versions.Active()
+	since := already(t, e)
+	_, good := e.Caddy.Versions.Active()
 	dir := filepath.Join(e.DataDir, "devdomain", "bin", "v9.9.9")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -85,16 +176,17 @@ func TestBadVersionIsReplacedByTheOldOne(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "caddy"), []byte(fake), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := errors.Join(e.Versions.Switch("v9.9.9"), e.Restart(t.Context())); err != nil {
+	if err := errors.Join(e.Caddy.Versions.Switch("v9.9.9"), e.Restart(t.Context())); err != nil {
 		t.Fatal(err)
 	}
 	testkit.WaitRunning(t, s)
-	if _, v := e.Versions.Active(); v != good {
+	if _, v := e.Caddy.Versions.Active(); v != good {
 		t.Errorf("得到 %s，要換回 %s", v, good)
 	}
 	if n := s.Status().Notice; !strings.Contains(n, "v9.9.9 起不來") || !strings.Contains(n, "這一版壞了") {
 		t.Errorf("說明不清楚：%q", n)
 	}
+	wantHappened(t, e, since, "caddy 重新啟動了 Caddy", "fail Caddy v9.9.9 起不來，已經換回 vX", "caddy Caddy vX 已經啟動")
 }
 
 func TestEngineKeepsOldConfigWhenCaddyRefuses(t *testing.T) {

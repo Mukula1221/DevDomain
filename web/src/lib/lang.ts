@@ -101,6 +101,9 @@ function edge(node: ReactNode, from: 0 | -1): string {
 /** 阿拉伯文裡的網址和名稱是從左寫到右，包起來旁邊的標點才不會跑到另一邊。 */
 const isolate = (value: ReactNode): ReactNode => (isRightToLeft(now.code) && typeof value === 'string' && value ? `\u2068${value}\u2069` : value)
 
+/** 數字和單位是從左寫到右的。阿拉伯文裡不包起來，12 ms 會變成 ms 12。 */
+export const leftToRight = (text: string) => (isRightToLeft(now.code) ? `\u2066${text}\u2069` : text)
+
 /** 把一句話切成字和要填的內容，中間該空格的補上。 */
 function fill(text: string, values: Record<string, Part>, n: number): ReactNode[] {
   const out: ReactNode[] = []

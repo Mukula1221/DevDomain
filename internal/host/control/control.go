@@ -4,15 +4,18 @@ package control
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"slices"
 	"strconv"
 	"time"
 
+	"devdomain/internal/events"
 	"devdomain/internal/host/registry"
 	"devdomain/internal/host/runner"
 	"devdomain/internal/host/view"
@@ -31,6 +34,8 @@ const (
 	ChosenHeader = "X-DevDomain-Chosen-Lang"
 	// NewerHeader 是管理程式查到的新版，右下角的清單才能提供更新。沒有新版時是空白。
 	NewerHeader = "X-DevDomain-Newer"
+	// ByHeader 是誰做的，記在事件裡。AI 工具的名稱什麼字都有可能，要編碼。
+	ByHeader = "X-DevDomain-By"
 	// NoChoice 是使用者沒有選，要跟著瀏覽器和系統。
 	NoChoice lang.Code = "auto"
 
@@ -53,6 +58,7 @@ type Client struct {
 	Lang    lang.Code // 空白是原文
 	Chosen  lang.Code // 使用者選的。空白是不知道，不用告訴對方
 	Newer   *string   // DevDomain 的新版。nil 是不知道，不用告訴對方
+	By      string    // 是誰做的。ctx 裡有寫的話以那個為準
 }
 
 // In 是回答改用另一種語言的 Client。
@@ -72,6 +78,15 @@ func Local(o Options) *Client {
 	return &Client{Address: "127.0.0.1:" + strconv.Itoa(at.Port), Token: token, HTTP: &http.Client{Timeout: 10 * time.Minute}, Lang: o.Lang} // 停止 server 可能要等很久
 }
 
+// ByWho 是請求說的，是誰做的。
+func ByWho(r *http.Request) string {
+	by, err := url.QueryUnescape(r.Header.Get(ByHeader))
+	if err != nil {
+		return events.Self
+	}
+	return by
+}
+
 // Do 送出請求，回答照原樣交回來。
 func (c *Client) Do(ctx context.Context, method, action string, body []byte) (status int, answer []byte, err error) {
 	req, err := http.NewRequestWithContext(ctx, method, "http://"+c.Address+Path+action, bytes.NewReader(body))
@@ -87,6 +102,9 @@ func (c *Client) Do(ctx context.Context, method, action string, body []byte) (st
 	}
 	if c.Newer != nil {
 		req.Header.Set(NewerHeader, *c.Newer)
+	}
+	if by := cmp.Or(events.By(ctx), c.By); by != "" {
+		req.Header.Set(ByHeader, url.QueryEscape(by))
 	}
 	res, err := c.HTTP.Do(req)
 	if err != nil {
@@ -161,6 +179,12 @@ type Attached struct {
 	Usual  int    `json:"usual"` // 平常的 port
 	Domain string `json:"domain"`
 	Copy   string `json:"copy"`
+}
+
+// Events 是一段事件，舊的在前面。Next 是讀到哪裡，給下一次用。
+type Events struct {
+	Entries []events.Entry `json:"entries"`
+	Next    int64          `json:"next"`
 }
 
 // Reach 是要檢查的 port 和資料夾，回答裡只有連得到的和還在的。

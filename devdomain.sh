@@ -453,7 +453,44 @@ in_container() {
   # shellcheck disable=SC2086
   "$engine" exec -i $tty -e "DEVDOMAIN_LANG=$language" "$name" devdomain "$@"
   code=$?
-  if [ $code = 125 ] || [ $code = 126 ]; then t 'DevDomain 沒有在執行。先執行 ./devdomain.sh up。' "DevDomain isn't running. Run ./devdomain.sh up first." >&2; fi
+  not_running $code
+  return $code
+}
+
+not_running() {
+  if [ "$1" = 125 ] || [ "$1" = 126 ]; then t 'DevDomain 沒有在執行。先執行 ./devdomain.sh up。' "DevDomain isn't running. Run ./devdomain.sh up first." >&2; fi
+}
+
+# logs export 這種指令，內容存到 -o 指定的檔案。先寫到旁邊的暫存檔，成功才換過去，失敗時不會蓋掉原本的
+export_records() {
+  file=
+  count=$#
+  while [ "$count" -gt 0 ]; do # 把 -o 和後面的檔案拿掉，其他的照原本的順序
+    word=$1
+    shift
+    count=$((count - 1))
+    if [ "$word" = -o ] && [ -z "$file" ] && [ "$count" -gt 0 ]; then
+      file=$1
+      shift
+      count=$((count - 1))
+    else
+      set -- "$@" "$word"
+    fi
+  done
+  if [ -z "$file" ]; then
+    in_container "$@"
+    return
+  fi
+  part=$file.$$.tmp
+  "$engine" exec -e "DEVDOMAIN_LANG=$language" "$name" devdomain "$@" >"$part"
+  code=$?
+  if [ $code = 0 ] && mv -f "$part" "$file"; then
+    t "已匯出到 $file" "Exported to $file"
+    return
+  fi
+  rm -f "$part"
+  not_running $code
+  [ $code != 0 ] || code=1 # 換不過去
   return $code
 }
 
@@ -495,6 +532,9 @@ case $command in
     else
       in_container "$@"
     fi
+    ;;
+  logs | events | stats)
+    if [ "${2:-}" = export ]; then export_records "$@"; else in_container "$@"; fi
     ;;
   import)
     option=

@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"devdomain/internal/caddy"
 	"devdomain/internal/term"
-	"devdomain/internal/versions"
 	"devdomain/lang"
 )
 
@@ -43,7 +43,7 @@ func (a *App) update(ctx context.Context, args []string) error {
 	if len(args) == 1 {
 		action = args[0]
 	}
-	v := a.Engine.Versions
+	v := a.Engine.Caddy.Versions
 	switch action {
 	case "check":
 		s, err := v.Check(ctx)
@@ -97,7 +97,7 @@ func (a *App) switchTo(ctx context.Context, version string) error {
 	if !a.Engine.UI {
 		return nil
 	}
-	if _, now := a.Engine.Versions.Active(); now != version {
+	if _, now := a.Engine.Caddy.Versions.Active(); now != version {
 		return lang.T("Caddy {version}起不來，已經換回{now}", version, now)
 	}
 	a.say("現在是 Caddy {version}。", version)
@@ -108,7 +108,7 @@ func (a *App) version(ctx context.Context, args []string) error {
 	if len(args) > 0 {
 		return term.Usage(nil)
 	}
-	_, v := a.Engine.Versions.Active()
+	_, v := a.Engine.Caddy.Versions.Active()
 	term.Table(a.Out, [][]string{{"DevDomain", a.Version}, {"Caddy", v}}, nil)
 	a.remindUpdate(ctx)
 	return nil
@@ -116,12 +116,12 @@ func (a *App) version(ctx context.Context, args []string) error {
 
 // remindUpdate 有新版時提醒一行。cmd 版沒有背景程式，所以順便在這裡檢查。
 func (a *App) remindUpdate(ctx context.Context) {
-	s := a.Engine.Versions.Status()
+	s := a.Engine.Caddy.Versions.Status()
 	hours := a.settingsOrDefault().UpdateCheckHours
 	if !a.Engine.UI && hours > 0 && time.Since(s.CheckedAt) > time.Duration(hours)*time.Hour {
 		ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
-		if fresh, err := a.Engine.Versions.Check(ctx); err == nil { // 查不到就下次再查，不打斷使用者
+		if fresh, err := a.Engine.Caddy.Versions.Check(ctx); err == nil { // 查不到就下次再查，不打斷使用者
 			s = fresh
 		}
 	}
@@ -131,7 +131,7 @@ func (a *App) remindUpdate(ctx context.Context) {
 	}
 }
 
-func updateLine(s versions.Status) *lang.Text {
+func updateLine(s caddy.VersionStatus) *lang.Text {
 	if !s.Newer || s.Skipped {
 		return nil
 	}

@@ -262,6 +262,18 @@ func validateSettings(s Settings, report func(field string, msg *lang.Text)) {
 	if s.HistoryKeep < 1 || s.HistoryKeep > 1000 {
 		report("historyKeep", lang.T("保留筆數要在 1 到 1000 之間"))
 	}
+	if s.StatsDays < 1 || s.StatsDays > 90 {
+		report("statsDays", lang.T("保留天數要在 1 到 90 之間"))
+	}
+	if s.StatsPaths < 10 || s.StatsPaths > 500 {
+		report("statsPaths", lang.T("路徑要在 10 到 500 個之間"))
+	}
+	if n, err := ParseSize(s.EventMaxSize); err != nil || n < 10e3 || n > 100e6 {
+		report("eventMaxSize", lang.T("大小要在 10KB 到 100MB 之間，例如 1MB"))
+	}
+	if s.EventKeep < 1 || s.EventKeep > 100 {
+		report("eventKeep", lang.T("保留份數要在 1 到 100 之間"))
+	}
 	if s.UpdateCheckHours < 0 || s.UpdateCheckHours > 24*30 {
 		report("updateCheckHours", lang.T("間隔要在 0 到 720 小時之間，0 代表不檢查"))
 	}

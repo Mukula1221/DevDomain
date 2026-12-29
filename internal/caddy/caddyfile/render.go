@@ -4,6 +4,7 @@ package caddyfile
 import (
 	"cmp"
 	"fmt"
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
@@ -196,10 +197,35 @@ func renderLogging(w *writer, s config.Settings, env Env) {
 	w.p("request>headers delete")
 	w.p("request>tls delete")
 	w.p("resp_headers delete")
+	w.p("uuid delete") // 跟 dd_id 一樣，用到編號時 Caddy 會自己多寫一次
 	w.p("}")
 	w.p("}")
 	w.p("}")
+	// 寫在網域這一層，登入失敗和內容太大的才記得到，那種請求走不到 route。
+	// 前面有 < 的一收到請求就寫。傳到一半斷線時，Caddy 不會回來寫後面那幾個
+	w.p("log_append <dd_id {http.request.uuid}")
+	w.p("log_append <dd_tls {http.request.tls.version}")
+	w.p("log_append <dd_ua {header.User-Agent}")
+	w.p("log_append <dd_ref {header.Referer}")
+	w.p("log_append dd_up {http.reverse_proxy.upstream.hostport}")
+	w.p("log_append dd_up_ms {http.reverse_proxy.upstream.latency_ms}") // 多久開始回應
+	w.p("log_append dd_at {http.response.header.%s}", http.CanonicalHeaderKey(control.ServedHeader))
+	renderAnswer(w)
+	w.p("handle_errors {")
+	w.p("import dd_why")
 	w.p("}")
+	w.p("}")
+
+	w.p("")
+	w.p("(dd_why) {") // 出錯時另外走 handle_errors，回應的標頭要在那裡面才看得到
+	w.p("log_append dd_err {err.message}")
+	renderAnswer(w)
+	w.p("}")
+}
+
+func renderAnswer(w *writer) {
+	w.p("log_append dd_type {http.response.header.Content-Type}")
+	w.p("log_append dd_page {http.response.header.X-Devdomain-Page}") // DevDomain 的提示頁是哪一種
 }
 
 func renderBuiltin(w *writer, env Env) {

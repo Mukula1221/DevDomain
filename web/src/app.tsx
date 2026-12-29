@@ -43,7 +43,7 @@ function Page({ place, item, group, empty }: { place: Place; item: Item | undefi
     case 'server':
       return <StrayPage port={place.port} key={place.port} />
     case 'logs':
-      return <LogsPage />
+      return <LogsPage view={place.view} />
     case 'settings':
       return <SettingsPage section={place.section} />
     case 'help':

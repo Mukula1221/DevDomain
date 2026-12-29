@@ -54,6 +54,8 @@ try {
     if (i === 60) throw new Error(`那台 Linux 的 Docker 開不起來：\n${call('logs', '--tail', '20', name)}`)
     await sleep(500)
   }
+  // 加了 --keep 時會留著以前版本的 image，下面數有幾個 image 時會多算
+  call('exec', name, 'sh', '-c', 'docker images -q ghcr.io/mukula1221/devdomain | sort -u | xargs -r docker rmi -f')
   call('exec', name, 'sh', '-c', 'mkdir -p /root/DevDomain && tar cf - -C /src --exclude=./host --exclude=./.git --exclude=./web/node_modules . | tar xf - -C /root/DevDomain')
   step('devdomain.sh doctor：還沒啟動時說明要做什麼', './devdomain.sh doctor; true', /DevDomain 沒有在跑\n +執行 .\/devdomain.sh up/)
   step('devdomain.sh doctor：中文以外的語言說英文', 'DEVDOMAIN_LANG= LANG=de_DE.UTF-8 ./devdomain.sh doctor; true', /DevDomain isn't running\n +Run .\/devdomain.sh up/)

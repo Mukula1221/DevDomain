@@ -1,4 +1,5 @@
-package caddy
+// Package command 執行 Caddy 的執行檔，不會動到正在跑的那一個。
+package command
 
 import (
 	"bytes"
@@ -10,6 +11,11 @@ import (
 
 	"devdomain/lang"
 )
+
+// ConfigError 是 Caddy 不接受設定時給的原因。
+type ConfigError struct{ Message string }
+
+func (e *ConfigError) Error() string { return e.Message }
 
 // Validate 用指定的 Caddy 執行檔檢查設定，不會真的套用。
 // env 要跟正式執行時一樣。檢查時 Caddy 也會讀寫憑證，用錯資料夾的話，在 container 裡一定會失敗。

@@ -6,8 +6,21 @@ export function clock(iso: string): string {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
 }
 
+/** 幾點幾分。 */
+export const hourMinute = (iso: string) => clock(iso).slice(0, 5)
+
+export const monthDay = (iso: string) => new Intl.DateTimeFormat(dateTag(), { month: 'numeric', day: 'numeric' }).format(new Date(iso))
+
 export function dateTime(iso: string): string {
   return new Intl.DateTimeFormat(dateTag(), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso))
+}
+
+/** 日期和幾點幾分幾秒，不寫年。 */
+export const dayClock = (iso: string) => `${monthDay(iso)} ${clock(iso)}`
+
+/** 日期和時間，到秒。 */
+export function exactTime(iso: string): string {
+  return new Intl.DateTimeFormat(dateTag(), { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(new Date(iso))
 }
 
 export function fullDate(iso: string): string {

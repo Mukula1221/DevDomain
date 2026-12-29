@@ -96,10 +96,13 @@ type Settings struct {
 	StopWait string `json:"stopWait"` // 停止時最多等多久，再來就強制關掉
 	LogRuns  int    `json:"logRuns"`  // 每個 server 的 log 保留幾次
 	LogSize  string `json:"logSize"`  // 每次最多多大
+
+	EventSize string `json:"eventSize"` // 事件的檔案最大
+	EventKeep int    `json:"eventKeep"` // 事件的舊檔案保留幾份
 }
 
 func DefaultSettings() Settings {
-	return Settings{CheckEvery: "1s", KeepChoice: "30s", AskAfter: "3s", RememberAfter: "10s", StopWait: "10s", LogRuns: 5, LogSize: "5MB"}
+	return Settings{CheckEvery: "1s", KeepChoice: "30s", AskAfter: "3s", RememberAfter: "10s", StopWait: "10s", LogRuns: 5, LogSize: "5MB", EventSize: "1MB", EventKeep: 3}
 }
 
 // filled 把沒填的補上預設值。
@@ -107,8 +110,16 @@ func (s Settings) filled() Settings {
 	d := DefaultSettings()
 	s.AskAfter = cmp.Or(s.AskAfter, d.AskAfter)
 	s.StopWait, s.LogRuns, s.LogSize = cmp.Or(s.StopWait, d.StopWait), cmp.Or(s.LogRuns, d.LogRuns), cmp.Or(s.LogSize, d.LogSize)
+	s.EventSize, s.EventKeep = cmp.Or(s.EventSize, d.EventSize), cmp.Or(s.EventKeep, d.EventKeep)
 	return s
 }
+
+func eventSize(s string) (int64, bool) {
+	n, err := config.ParseSize(s)
+	return n, err == nil && n >= 10_000 && n <= 100_000_000
+}
+
+func eventKeep(n int) bool { return n >= 1 && n <= 100 }
 
 type saved struct {
 	Schema   int       `json:"schema"`
@@ -188,6 +199,12 @@ func Open(file string) (*Registry, error) {
 	// 只能手動改檔案，寫錯時換回預設值。不然「設定」頁會一直存不進去，又看不出是哪裡錯
 	if d, err := config.ParseDuration(data.Settings.AskAfter); err != nil || d > askAfterMax {
 		data.Settings.AskAfter = DefaultSettings().AskAfter
+	}
+	if _, ok := eventSize(data.Settings.EventSize); !ok {
+		data.Settings.EventSize = DefaultSettings().EventSize
+	}
+	if !eventKeep(data.Settings.EventKeep) {
+		data.Settings.EventKeep = DefaultSettings().EventKeep
 	}
 	r.data, r.written = data, b
 	return r, nil
@@ -545,6 +562,12 @@ func (r *Registry) SaveSettings(s Settings) error {
 	if n, err := config.ParseSize(s.LogSize); err != nil || n < 100_000 || n > 1_000_000_000 {
 		ps = append(ps, config.NewProblem("", "host.logSize", lang.T("要在 100KB 到 1GB 之間，例如 5MB")))
 	}
+	if _, ok := eventSize(s.EventSize); !ok {
+		ps = append(ps, config.NewProblem("", "host.eventSize", lang.T("大小要在 10KB 到 100MB 之間，例如 1MB")))
+	}
+	if !eventKeep(s.EventKeep) {
+		ps = append(ps, config.NewProblem("", "host.eventKeep", lang.T("要在 1 到 100 之間")))
+	}
 	if len(ps) > 0 {
 		return ps
 	}
@@ -552,6 +575,14 @@ func (r *Registry) SaveSettings(s Settings) error {
 	defer r.mu.Unlock()
 	r.data.Settings = s
 	return r.save()
+}
+
+// EventLimits 是事件的檔案最大幾個 byte、舊的留幾份。
+func (r *Registry) EventLimits() (size int64, keep int) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	size, _ = eventSize(r.data.Settings.EventSize) // 讀進來和存進來時都檢查過了
+	return size, r.data.Settings.EventKeep
 }
 
 // CheckEvery 是多久檢查一次。

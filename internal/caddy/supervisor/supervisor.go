@@ -13,8 +13,7 @@ import (
 	"time"
 
 	"devdomain/internal/caddy"
-	"devdomain/internal/caddyfile"
-	"devdomain/internal/engine"
+	"devdomain/internal/events"
 	"devdomain/internal/lowport"
 	"devdomain/lang"
 )
@@ -47,7 +46,11 @@ func (s Status) Said(c lang.Code) Status {
 func (s Status) Reverted() error { return s.notice }
 
 type Supervisor struct {
-	e             *engine.Engine
+	// Note 在 Caddy 啟動、停掉、換版本時呼叫。沒有給就不記
+	Note func(ctx context.Context, e events.Event)
+
+	server        *caddy.Server
+	prepare       func() error // 啟動之前先寫好設定檔
 	log           io.Writer
 	healthTimeout time.Duration
 	firstRetry    time.Duration
@@ -56,13 +59,21 @@ type Supervisor struct {
 	mu     sync.Mutex
 	status Status
 	starts int // 成功啟動過幾次，用來分辨是不是重新啟動完成了
+
+	told map[string]bool // 還沒好之前記過的失敗原因。會一直重試，同樣的原因只記一次
 }
 
-func New(e *engine.Engine, log io.Writer) *Supervisor {
+func New(server *caddy.Server, prepare func() error, log io.Writer) *Supervisor {
 	return &Supervisor{
-		e: e, log: log,
+		server: server, prepare: prepare, log: log,
 		healthTimeout: 20 * time.Second, firstRetry: time.Second, maxRetry: 30 * time.Second,
-		status: Status{State: Preparing},
+		status: Status{State: Preparing}, told: map[string]bool{},
+	}
+}
+
+func (s *Supervisor) note(ctx context.Context, e events.Event) {
+	if s.Note != nil {
+		s.Note(ctx, e)
 	}
 }
 
@@ -90,7 +101,7 @@ func (s *Supervisor) ClearNotice() { s.set(func(st *Status) { st.Notice, st.noti
 func (s *Supervisor) Run(ctx context.Context) {
 	wait := s.firstRetry
 	for ctx.Err() == nil {
-		err := s.e.Versions.EnsureFirst(ctx, s.Progress)
+		err := s.server.Versions.EnsureFirst(ctx, s.Progress)
 		if err == nil {
 			break
 		}
@@ -99,18 +110,18 @@ func (s *Supervisor) Run(ctx context.Context) {
 	wait = s.firstRetry
 	for ctx.Err() == nil {
 		s.set(func(st *Status) { st.State = Starting })
-		if err := s.e.PrepareCaddyfile(); err != nil {
+		if err := s.prepare(); err != nil {
 			s.fail(ctx, err, &wait)
 			continue
 		}
-		began := time.Now()
-		_, launched := s.e.Versions.Active()
+		began, before := time.Now(), s.Starts()
+		_, launched := s.server.Versions.Active()
 		err := s.runOnce(ctx)
 		if ctx.Err() != nil {
 			return
 		}
 		// 更新時會先關掉舊版，那時新版還沒試過，不能算失敗。
-		if _, active := s.e.Versions.Active(); s.e.Versions.OnTrial() && launched == active {
+		if _, active := s.server.Versions.Active(); s.server.Versions.OnTrial() && launched == active {
 			s.revert(err)
 			continue
 		}
@@ -120,6 +131,10 @@ func (s *Supervisor) Run(ctx context.Context) {
 		}
 		if time.Since(began) > time.Minute {
 			wait = s.firstRetry
+		}
+		if s.Starts() > before {
+			s.note(ctx, events.Event{Kind: events.Crashed, Bad: true, Say: lang.T("Caddy 自己停掉了：{why}", err)})
+			s.told[err.Error()] = true
 		}
 		s.fail(ctx, err, &wait)
 	}
@@ -131,6 +146,10 @@ func (s *Supervisor) print(source string, args ...any) {
 
 func (s *Supervisor) fail(ctx context.Context, why error, wait *time.Duration) {
 	s.print("Caddy 起不來，{time}後再試：{why}", *wait, why)
+	if !s.told[why.Error()] {
+		s.told[why.Error()] = true
+		s.note(ctx, events.Event{Kind: events.Failed, Bad: true, Say: lang.T("Caddy 起不來：{why}", why)})
+	}
 	s.set(func(st *Status) { st.State, st.Message, st.message = Restarting, why.Error(), why })
 	select {
 	case <-ctx.Done():
@@ -140,24 +159,26 @@ func (s *Supervisor) fail(ctx context.Context, why error, wait *time.Duration) {
 }
 
 func (s *Supervisor) revert(cause error) {
-	_, bad := s.e.Versions.Active()
-	if err := s.e.Versions.Revert(); err != nil {
+	_, bad := s.server.Versions.Active()
+	if err := s.server.Versions.Revert(); err != nil {
 		cause = errors.Join(cause, err)
 	}
-	_, good := s.e.Versions.Active()
+	_, good := s.server.Versions.Active()
 	notice := lang.T("Caddy {bad}起不來，已經換回{good}", bad, good)
 	if cause != nil {
 		notice = lang.T("{what}。原因：{why}", notice, cause)
 	}
 	s.print("{what}", notice)
+	s.note(context.Background(), events.Event{Kind: events.Failed, Bad: true, Say: notice})
 	s.set(func(st *Status) { st.Notice, st.notice = notice.Error(), notice })
 }
 
 // runOnce 啟動一次 Caddy 並等到結束。正常結束回傳 nil。
 func (s *Supervisor) runOnce(ctx context.Context) error {
-	bin, version := s.e.Versions.Active()
-	cmd := exec.Command(bin, "run", "--config", s.e.CaddyfilePath(), "--adapter", "caddyfile")
-	cmd.Env, cmd.SysProcAttr = s.e.CaddyEnv(), &syscall.SysProcAttr{}
+	_, version := s.server.Versions.Active()
+	bin, args, env := s.server.Command()
+	cmd := exec.Command(bin, args...)
+	cmd.Env, cmd.SysProcAttr = env, &syscall.SysProcAttr{}
 	lowport.Give(cmd.SysProcAttr)
 	recent := &tail{limit: 16 << 10}
 	cmd.Stderr = io.MultiWriter(s.log, recent)
@@ -180,8 +201,8 @@ func (s *Supervisor) runOnce(ctx context.Context) error {
 		if err == nil {
 			return nil
 		}
-		if msg := caddy.LastError(recent.String()); msg != "" {
-			return caddy.Explain(&caddy.ConfigError{Message: msg}, caddyfile.Output{})
+		if reason := caddy.Reason(recent.String()); reason != nil {
+			return reason
 		}
 		return lang.T("Caddy 意外結束（{why}）", err)
 	}
@@ -200,11 +221,11 @@ func (s *Supervisor) runOnce(ctx context.Context) error {
 			stop()
 			return lang.T("等了{time}還沒啟動完成", s.healthTimeout)
 		case <-tick.C:
-			healthy = s.e.Admin.Running(ctx)
+			healthy = s.server.Running(ctx)
 		}
 	}
-	if s.e.Versions.OnTrial() {
-		if err := s.e.Versions.Confirm(); err != nil {
+	if s.server.Versions.OnTrial() {
+		if err := s.server.Versions.Confirm(); err != nil {
 			s.print("清理舊版 Caddy 時出錯：{why}", err)
 		}
 	}
@@ -212,7 +233,9 @@ func (s *Supervisor) runOnce(ctx context.Context) error {
 	s.status.State, s.status.Message, s.status.message, s.status.Done, s.status.Total = Running, "", nil, 0, 0
 	s.starts++
 	s.mu.Unlock()
+	s.told = map[string]bool{}
 	s.print("Caddy {version}已經啟動", version)
+	s.note(ctx, events.Event{Kind: events.Caddy, Say: lang.T("Caddy {version}已經啟動", version)})
 
 	select {
 	case err := <-exited:
@@ -247,7 +270,7 @@ func (s *Supervisor) WaitStarted(ctx context.Context, since int) error {
 	tick := time.NewTicker(50 * time.Millisecond)
 	defer tick.Stop()
 	for {
-		if s.Starts() > since && s.Status().State == Running && !s.e.Versions.OnTrial() && s.e.Admin.Running(ctx) {
+		if s.Starts() > since && s.Status().State == Running && !s.server.Versions.OnTrial() && s.server.Running(ctx) {
 			return nil
 		}
 		select {

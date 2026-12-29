@@ -24,6 +24,7 @@ const (
 type Target struct {
 	Addrs []string
 	TLS   bool
+	Copy  string // 哪個分支的，主資料夾是空白
 
 	Remote  *url.URL // 別台主機，有值時不看 Addrs
 	AnyCert bool     // 不檢查別台主機的憑證
@@ -57,11 +58,11 @@ func (r *Registry) Target(x Running) Target {
 		if r.shares {
 			host = "127.0.0.2"
 		}
-		return Target{Addrs: []string{net.JoinHostPort(host, port)}, TLS: x.TLS}
+		return Target{Addrs: []string{net.JoinHostPort(host, port)}, TLS: x.TLS, Copy: x.Place.Copy}
 	}
 	addrs := slices.Clone(x.Addrs)
 	slices.SortStableFunc(addrs, func(a, b netip.Addr) int { return rank(a) - rank(b) })
-	out := Target{TLS: x.TLS}
+	out := Target{TLS: x.TLS, Copy: x.Place.Copy}
 	for _, a := range addrs {
 		out.Addrs = append(out.Addrs, net.JoinHostPort(a.String(), port))
 	}

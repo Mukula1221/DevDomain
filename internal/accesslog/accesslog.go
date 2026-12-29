@@ -13,22 +13,11 @@ import (
 	"time"
 )
 
-// 第一次讀的時候只看檔案最後這一段，檔案再大也不會慢。
-const firstWindow = 512 << 10
+// 第一次讀的時候只看檔案最後這一段，檔案再大也不會慢。大約是 1500 筆連線。
+const firstWindow = 1 << 20
 
 // 一次最多讀這麼多，避免記錄暴增時吃掉太多記憶體。
 const maxChunk = 4 << 20
-
-// Request 是一筆連線記錄。
-type Request struct {
-	Time   time.Time `json:"time"`
-	Host   string    `json:"host"`
-	Method string    `json:"method"`
-	URI    string    `json:"uri"`
-	Status int       `json:"status"`
-	Millis float64   `json:"millis"`
-	Size   int64     `json:"size"`
-}
 
 // Message 是 Caddy 自己的訊息。
 type Message struct {
@@ -40,24 +29,13 @@ type Message struct {
 func seconds(ts float64) time.Time { return time.UnixMicro(int64(ts * 1e6)) }
 
 // Requests 讀游標之後的連線記錄。cursor 空白代表從最近的開始，回傳的 next 給下一次用。
-func Requests(path, cursor string, limit int) (out []Request, next string, err error) {
+func Requests(path string, here Here, cursor string, limit int) (out []Request, next string, err error) {
 	lines, next, err := read(path, cursor)
 	out = []Request{}
 	for _, l := range lines {
-		var e struct {
-			TS      float64 `json:"ts"`
-			Request struct {
-				Host, Method, URI string
-			} `json:"request"`
-			Status   int     `json:"status"`
-			Duration float64 `json:"duration"`
-			Size     int64   `json:"size"`
+		if r, _, ok := here.read(l); ok {
+			out = append(out, r)
 		}
-		if json.Unmarshal(l, &e) != nil || e.Request.Method == "" {
-			continue
-		}
-		host, _, _ := strings.Cut(e.Request.Host, ":")
-		out = append(out, Request{Time: seconds(e.TS), Host: host, Method: e.Request.Method, URI: e.Request.URI, Status: e.Status, Millis: e.Duration * 1000, Size: e.Size})
 	}
 	return last(out, limit), next, err
 }
@@ -67,23 +45,29 @@ func Messages(path, cursor string, limit int) (out []Message, next string, err e
 	lines, next, err := read(path, cursor)
 	out = []Message{}
 	for _, l := range lines {
-		var e struct {
-			TS                 float64 `json:"ts"`
-			Level, Msg, Error  string
-			Identifier, Logger string
+		if m, ok := readMessage(l); ok {
+			out = append(out, m)
 		}
-		if json.Unmarshal(l, &e) != nil || e.Msg == "" {
-			continue
-		}
-		text := e.Msg
-		for _, extra := range []string{e.Identifier, e.Error} {
-			if extra != "" {
-				text += ": " + extra // Caddy 的訊息都是英文
-			}
-		}
-		out = append(out, Message{Time: seconds(e.TS), Level: strings.ToUpper(e.Level), Text: text})
 	}
 	return last(out, limit), next, err
+}
+
+func readMessage(line []byte) (Message, bool) {
+	var e struct {
+		TS                 float64 `json:"ts"`
+		Level, Msg, Error  string
+		Identifier, Logger string
+	}
+	if json.Unmarshal(line, &e) != nil || e.Msg == "" {
+		return Message{}, false
+	}
+	text := e.Msg
+	for _, extra := range []string{e.Identifier, e.Error} {
+		if extra != "" {
+			text += ": " + extra // Caddy 的訊息都是英文
+		}
+	}
+	return Message{Time: seconds(e.TS), Level: strings.ToUpper(e.Level), Text: text}, true
 }
 
 func last[T any](in []T, limit int) []T {
@@ -148,11 +132,22 @@ func afterNewline(f *os.File, offset int64) bool {
 	return err == nil && b[0] == '\n'
 }
 
-// Clear 清空記錄檔。Caddy 還開著同一個檔案，所以不能刪，只能清成空的。
+// Clear 清空記錄檔，換下來的舊檔直接刪掉。Caddy 還開著現在這一個，不能刪，只能清成空的。
 func Clear(path string) error {
-	err := os.Truncate(path, 0)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
+	list, err := files(path, time.Time{})
+	if err != nil {
+		return err
 	}
-	return err
+	var failed error
+	for _, old := range list[:len(list)-1] {
+		for _, name := range []string{old, strings.TrimSuffix(old, ".gz") + ".gz"} { // 壓縮到一半的也要刪
+			if err := os.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
+				failed = errors.Join(failed, err)
+			}
+		}
+	}
+	if err := os.Truncate(path, 0); err != nil && !errors.Is(err, os.ErrNotExist) {
+		failed = errors.Join(failed, err)
+	}
+	return failed
 }

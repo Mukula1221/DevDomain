@@ -26,7 +26,7 @@ type CertInfo struct {
 
 // RootCert 回傳根憑證的 PEM 內容。這是公開的憑證，不含私鑰。
 func (e *Engine) RootCert() ([]byte, error) {
-	b, err := os.ReadFile(e.RootCertPath())
+	b, err := os.ReadFile(e.Caddy.RootCert())
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, ErrNoCert
 	}

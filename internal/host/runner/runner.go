@@ -44,6 +44,7 @@ type Job struct {
 	ID       string
 	Run      string // log 是哪一次
 	PID      int    // 包在 server 外面的 hold，server 在它底下
+	Began    time.Time
 	Stopping bool
 	Failed   bool
 	Ready    bool // 曾經打得開
@@ -151,7 +152,7 @@ func (r *Runner) Start(s Spec, l Limits) (Job, error) {
 	}
 	started = true
 	run := strings.TrimSuffix(filepath.Base(log.path), ".log")
-	j := &job{Job: Job{Spec: s, ID: rand.Text()[:10], Run: run, PID: cmd.Process.Pid}, wait: l.Wait, hold: stdin, log: log, done: make(chan struct{})}
+	j := &job{Job: Job{Spec: s, ID: rand.Text()[:10], Run: run, PID: cmd.Process.Pid, Began: time.Now()}, wait: l.Wait, hold: stdin, log: log, done: make(chan struct{})}
 	r.forgetFailed(s)
 	r.jobs = append(r.jobs, j)
 	r.logs[log.path] = log
@@ -193,11 +194,13 @@ func (r *Runner) forgetFailed(s Spec) {
 }
 
 // Fail 記下一次還沒開始就知道會失敗的啟動。
-func (r *Runner) Fail(s Spec, why error) {
+func (r *Runner) Fail(s Spec, why error) Job {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.forgetFailed(s)
-	r.jobs = append(r.jobs, &job{Job: Job{Spec: s, ID: rand.Text()[:10], Failed: true, Lines: []string{why.Error()}, Why: why}})
+	j := &job{Job: Job{Spec: s, ID: rand.Text()[:10], Failed: true, Lines: []string{why.Error()}, Why: why}}
+	r.jobs = append(r.jobs, j)
+	return j.Job
 }
 
 // Stop 停掉這幾個 server，等到都結束才回來。
@@ -231,15 +234,17 @@ func (r *Runner) StopWith(why *lang.Text, ids ...string) {
 	}
 }
 
-// Ready 記下 server 已經打得開。之後才結束的話，要說是自己停掉，不是啟動失敗。
-func (r *Runner) Ready(id string) {
+// Ready 記下 server 已經打得開。之後才結束的話，要說是自己停掉，不是啟動失敗。first 是剛剛才打得開。
+func (r *Runner) Ready(id string) (j Job, first bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for _, j := range r.jobs {
-		if j.ID == id {
-			j.Ready = true
+	for _, x := range r.jobs {
+		if x.ID == id {
+			first, x.Ready = !x.Ready, true
+			return x.Job, first
 		}
 	}
+	return Job{}, false
 }
 
 // Clear 關掉失敗的說明。

@@ -34,10 +34,20 @@
 - 檢查碼跟檔案放在同一個地方，所以擋得住下載出錯，擋不住有人偷了這個專案的 GitHub 帳號。想自己確認是不是這個專案打包的，照 Release 說明裡的 `gh attestation verify` 做。發布之後，Release 上的檔案不能再換。
 - 用 `DEVDOMAIN_IMAGE` 指定別的 image 來源時，不會核對檢查碼，照那個來源給的用。
 
+## 記錄了什麼
+
+- 每一筆連線會記時間、網址、狀態碼、大小、花多久、接到哪個目標和分支、從哪裡連來、瀏覽器、來源頁、回應的類型和出錯的原因。網域設了帳號密碼的話，也會記是哪個帳號。
+- 其他標頭和內容都不記，所以 cookie、登入的 token 和表單的內容不會留在檔案裡。網址會照原樣記，`?` 後面有密碼或 token 的話會留在檔案裡。
+- 事件會記伺服器什麼時候啟動和停掉、改了哪個網域，和是從網頁、指令還是哪個 AI 工具做的。
+- 連線記錄、統計和網域的事件存在 volume `devdomain_data`，伺服器的事件存在 `host`。都只留在這台電腦，滿了會刪掉最舊的，也可以在「記錄」按「清除」。
+- 匯出時，有固定格式的密碼、token 和個資會先遮掉。姓名、地址這種沒有固定格式的遮不掉。取消勾選「遮掉密碼、token 和個資」，或在指令加 `--raw`，匯出的就是原本的內容，給別人之前先看過。
+- `/metrics` 跟管理畫面一樣不用登入，只收這台電腦的請求。裡面有網域的名稱、次數、花費和大小，沒有網址。
+- 專案的回應有一個標頭 `X-DevDomain-Served`，寫是哪個 port 和分支回的。打得開網域的人就看得到。
+
 ## AI 工具看得到什麼、能做什麼
 
 - 網址是管理畫面加上 `/mcp`。跟管理畫面一樣不用登入，也一樣擋掉別的網站送來的請求。沒有接到 AI 工具，就不會有人用。
-- 看得到專案的名稱、資料夾、網址、port、伺服器 log 和連線記錄。這些內容會送到你用的 AI 服務。
+- 看得到專案的名稱、資料夾、網址、port、伺服器 log、連線記錄和事件。這些內容會送到你用的 AI 服務。
 - 有固定格式的密碼、token 和個資會先遮掉。姓名、地址這種沒有固定格式的遮不掉。
 - 能啟動清單上的專案，停止和重新啟動從 DevDomain 啟動的伺服器，還有切換網址接到哪一份。
 - 不能改網域和設定，也不能指定要執行什麼指令。
@@ -96,10 +106,20 @@ Only the latest version is fixed. Please update first and check whether the prob
 - The checksums are in the same place as the files. They protect against broken downloads, but not against someone who takes over the GitHub account of this project. To check yourself that this repository built a file, use `gh attestation verify` as described in the release notes. Files of a release can't be replaced after it is published.
 - If you choose another image source with `DEVDOMAIN_IMAGE`, no checksum is compared and whatever that source provides is used.
 
+## What is recorded
+
+- For every request: the time, address, status code, size, duration, the target and branch it went to, where it came from, the browser, the referring page, the type of the response and why it failed. If the domain has a password, also which user signed in.
+- No other headers and no contents, so cookies, sign-in tokens and form data don't end up in the files. Addresses are recorded as they are. A password or token after `?` stays in the file.
+- Events record when servers start and stop, which domains were changed, and whether it was done on the web page, with a command or by which AI tool.
+- Requests, statistics and events of domains are in the volume `devdomain_data`. Events of servers are in `host`. All of it stays on this computer. The oldest entries are deleted when the files are full, or you can click “Clear” in “Activity”.
+- When you export, passwords, tokens and personal data with a fixed format are masked first. Things without a fixed format, such as names and postal addresses, can't be masked. If you clear “Mask passwords, tokens and personal data” or add `--raw`, the file contains the original data, so check it before you give it to anyone.
+- `/metrics` has no sign-in, like the DevDomain page, and only answers requests from this computer. It contains the names of domains and the number, duration and size of requests, but no addresses.
+- Responses from projects have an `X-DevDomain-Served` header that says which port and branch answered. Anyone who can open the domain can see it.
+
 ## What AI tools can see and do
 
 - The address is that of the DevDomain page plus `/mcp`. Like the page, it has no sign-in and blocks requests sent by other websites. If you don't connect an AI tool, nobody uses it.
-- AI tools can see project names, folders, addresses, ports, server logs and requests. This is sent to the AI service you use.
+- AI tools can see project names, folders, addresses, ports, server logs, requests and events. This is sent to the AI service you use.
 - Passwords, tokens and personal data with a fixed format are masked first. Things without a fixed format, such as names and postal addresses, can't be masked.
 - AI tools can start projects in the list, stop and restart servers started from DevDomain, and switch which copy an address leads to.
 - They can't change domains or settings, and they can't choose what command to run.

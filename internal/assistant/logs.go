@@ -12,6 +12,8 @@ import (
 
 	"devdomain/internal/accesslog"
 	"devdomain/internal/config"
+	"devdomain/internal/engine"
+	"devdomain/internal/events"
 	"devdomain/internal/host/control"
 	"devdomain/internal/mask"
 	"devdomain/internal/mcp"
@@ -114,11 +116,15 @@ func (s *assistant) requests(ctx context.Context, c mcp.Call) (string, error) {
 	var t struct {
 		Folder, Project, Copy, Domain, Search string
 		ErrorsOnly                            bool `json:"errors_only"`
+		SlowerThan                            int  `json:"slower_than"`
 		Lines                                 int
 	}
 	err := decode(c.Args, &t)
 	if err == nil {
 		t.Lines, err = howMany(t.Lines, 50)
+	}
+	if err == nil && t.SlowerThan < 0 {
+		err = lang.T("slower_than 要是 0 以上的數字")
 	}
 	if err != nil {
 		return "", err
@@ -137,25 +143,22 @@ func (s *assistant) requests(ctx context.Context, c mcp.Call) (string, error) {
 		}
 		hosts = x.hosts()
 		if x.copy == "" || x.copy == x.project.Now { // 使用者自己取的網域，跟著目前使用的那一份
-			c, err := s.engine.Store.Load()
+			sites, err := s.sitesOf(x.project.ID)
 			if err != nil {
 				return "", err
 			}
-			for _, site := range c.Sites {
-				if site.Type == config.TypeProject && site.Project == x.project.ID {
-					hosts = append(hosts, site.Domains...)
-				}
+			for _, site := range sites {
+				hosts = append(hosts, site.Domains...)
 			}
 		}
 	}
-	entries, _, err := accesslog.Requests(s.engine.AccessLog(), "", 0)
+	entries, _, err := accesslog.Requests(s.engine.AccessLog(), s.engine.Here(), "", 0)
 	if err != nil {
 		return "", err
 	}
 	var out []string
 	for _, e := range entries {
-		// 狀態碼 0 是瀏覽器中途斷線
-		if (hosts != nil && !slices.Contains(hosts, e.Host)) || (t.ErrorsOnly && e.Status < 400 && e.Status != 0) {
+		if !accesslog.Among(hosts, e.Host) || (t.ErrorsOnly && !e.Failed()) || e.Millis < float64(t.SlowerThan) {
 			continue
 		}
 		if t.Search != "" {
@@ -164,12 +167,84 @@ func (s *assistant) requests(ctx context.Context, c mcp.Call) (string, error) {
 		if !strings.Contains(strings.ToLower(e.URI), strings.ToLower(t.Search)) {
 			continue
 		}
-		out = append(out, fmt.Sprintf("%s  %3d  %s  %s%s  %.0f ms", e.Time.Local().Format("01/02 15:04:05"), e.Status, e.Method, e.Host, e.URI, e.Millis))
+		out = append(out, s.line(e))
 	}
 	if len(out) == 0 {
 		return s.t("沒有符合的連線記錄。從 https 網域打開的才有記錄。"), nil
 	}
 	return s.lastPart(mask.TextIn(s.lang, strings.Join(out[max(0, len(out)-t.Lines):], "\n")), s.engine.MCPMaxText), nil
+}
+
+// line 是一筆連線：什麼時候、結果、花多久、接到哪裡，出錯的再加上原因。
+func (s *assistant) line(e accesslog.Request) string {
+	took := fmt.Sprintf("%.0f ms", e.Millis)
+	if e.Cut() {
+		took = s.t("傳到一半斷線")
+	}
+	out := fmt.Sprintf("%s  %3d  %s  %s%s  %s", e.Time.Local().Format("01/02 15:04:05"), e.Status, e.Method, e.Host, e.URI, took)
+	if e.Target != "" {
+		out += strings.TrimRight("  → "+e.Target+" "+e.Branch, " ")
+	}
+	if why := e.Why(); why != nil {
+		out = s.t("{what}（{why}）", out+"  ", why)
+	}
+	return out
+}
+
+// sitesOf 是使用者自己新增、接到這個專案的網域。
+func (s *assistant) sitesOf(project string) ([]config.Site, error) {
+	c, err := s.engine.Store.Load()
+	return slices.DeleteFunc(c.Sites, func(x config.Site) bool { return x.Type != config.TypeProject || x.Project != project }), err
+}
+
+func (s *assistant) events(ctx context.Context, c mcp.Call) (string, error) {
+	var t struct {
+		Folder, Project, Search string
+		ErrorsOnly              bool `json:"errors_only"`
+		Lines                   int
+	}
+	err := decode(c.Args, &t)
+	if err == nil {
+		t.Lines, err = howMany(t.Lines, 50)
+	}
+	if err != nil {
+		return "", err
+	}
+	wanted := func(events.Entry) bool { return true }
+	if t.Folder != "" || t.Project != "" {
+		x, err := s.find(ctx, target{Folder: t.Folder, Project: t.Project})
+		if err != nil {
+			return "", err
+		}
+		sites, err := s.sitesOf(x.project.ID)
+		if err != nil {
+			return "", err
+		}
+		wanted = func(e events.Entry) bool {
+			return e.Project == x.project.ID || slices.ContainsFunc(sites, func(s config.Site) bool { return s.ID == e.Site })
+		}
+	}
+	list, _, err := s.engine.EventsAfter(ctx, engine.EventCursor{}, 2000, s.lang)
+	if err != nil {
+		return "", err
+	}
+	var out []string
+	for _, e := range list {
+		if !wanted(e) || (t.ErrorsOnly && !e.Bad) {
+			continue
+		}
+		line := e.At.Local().Format("01/02 15:04:05") + "  " + mask.TextIn(s.lang, e.Text) // 先遮再找，不然可以用 search 試出密碼
+		if by := events.Who(e.By); e.By != events.Self {
+			line = s.t("{what}（{why}）", line, by)
+		}
+		if strings.Contains(strings.ToLower(line), strings.ToLower(t.Search)) {
+			out = append(out, line)
+		}
+	}
+	if len(out) == 0 {
+		return s.t("沒有符合的事件。"), nil
+	}
+	return s.lastPart(strings.Join(out[max(0, len(out)-t.Lines):], "\n"), s.engine.MCPMaxText), nil
 }
 
 func hostname(address string) string {

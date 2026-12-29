@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"devdomain/internal/config"
+	"devdomain/internal/host/control"
 	"devdomain/internal/host/registry"
 )
 
@@ -169,6 +170,7 @@ func (d *door) sort(c *tracked) {
 
 // ServeHTTP 處理直接連到平常 port 的 http 請求。
 func (d *door) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	answeredBy(w, control.Served{})
 	plan := d.plan.Load()
 	// 只轉用瀏覽器打開的網頁。程式呼叫的 API 轉走的話，瀏覽器會當成跨網域擋下來
 	if plan.Redirect != "" && (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.Header.Get("Sec-Fetch-Mode") == "navigate" {

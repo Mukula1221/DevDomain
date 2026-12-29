@@ -52,9 +52,28 @@
 				request>headers delete
 				request>tls delete
 				resp_headers delete
+				uuid delete
 			}
 		}
 	}
+	log_append <dd_id {http.request.uuid}
+	log_append <dd_tls {http.request.tls.version}
+	log_append <dd_ua {header.User-Agent}
+	log_append <dd_ref {header.Referer}
+	log_append dd_up {http.reverse_proxy.upstream.hostport}
+	log_append dd_up_ms {http.reverse_proxy.upstream.latency_ms}
+	log_append dd_at {http.response.header.X-Devdomain-Served}
+	log_append dd_type {http.response.header.Content-Type}
+	log_append dd_page {http.response.header.X-Devdomain-Page}
+	handle_errors {
+		import dd_why
+	}
+}
+
+(dd_why) {
+	log_append dd_err {err.message}
+	log_append dd_type {http.response.header.Content-Type}
+	log_append dd_page {http.response.header.X-Devdomain-Page}
 }
 
 (dd_notice) {
@@ -78,6 +97,7 @@
 	@dd_check header X-DevDomain-Check *
 	log_skip @dd_check
 	handle_errors 502 503 504 {
+		import dd_why
 		vars dd_listen 127.0.0.1
 		import dd_notice {err.status_code}
 	}

@@ -52,7 +52,7 @@ func main() {
 		return
 	}
 	if !options.UI {
-		if err := e.Versions.Settle(); err != nil {
+		if err := e.Caddy.Versions.Settle(); err != nil {
 			fmt.Fprintln(os.Stderr, lang.Say(lang.Console(), err))
 		}
 	}

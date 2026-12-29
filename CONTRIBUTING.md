@@ -66,6 +66,7 @@ Release 一建立，別人的 DevDomain 就會看到新版。`devdomain.json` �
 ## 寫程式
 
 - 不用第三方的 Go 套件。
+- 跟 Caddy 有關的程式只放在 `internal/caddy`，其他地方透過裡面的 `Server` 使用，`node tools/check.mjs` 會檢查。之後要支援別的伺服器軟體時，才知道要改哪裡。
 - 註解用繁體中文，只寫看程式看不出來的原因。
 - 使用者看得到的文字要短，用畫面上已經有的說法。訊息裡用「」寫按鈕或頁面名稱時，`node tools/check.mjs` 會檢查畫面上有沒有。
 - 使用者看得到的文字都要能翻譯。網頁用 `t()` 或 `rich()` 包起來，Go 用 `lang.T()`，提示頁用 `{{template "t" …}}`。改了原文，每種語言都要跟著改。

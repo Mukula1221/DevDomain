@@ -64,6 +64,7 @@ func Serve(ctx context.Context, o control.Options) error {
 		go server.Serve(l)
 	}
 	logf("devdomain-host {version}開在 port {port}", o.Version, o.Port)
+	a.diary.opened(o.Version)
 	if scan.Elevated() {
 		logf("目前是用系統管理員身分在跑")
 	}
@@ -73,6 +74,7 @@ func Serve(ctx context.Context, o control.Options) error {
 	go a.upgrade.Resume()
 	a.run()
 	a.runner.Close() // 這些 server 沒有視窗，留著會找不到地方關
+	a.diary.closed()
 	c.icon.Close()
 	// 先放掉 port、把連線收乾淨，開發 server 才不會收到斷線錯誤
 	g.Close()

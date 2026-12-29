@@ -34,7 +34,7 @@ type caddyServer struct {
 func startCaddy(t *testing.T, c config.Config, siteFiles map[string]string, adjust ...func(*Env)) *caddyServer {
 	t.Helper()
 	dir := t.TempDir()
-	pages, err := filepath.Abs("../../pages")
+	pages, err := filepath.Abs("../../../pages")
 	if err != nil {
 		t.Fatal(err)
 	}

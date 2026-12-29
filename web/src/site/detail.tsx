@@ -10,6 +10,7 @@ import { Dot, Head, Tabs } from '../ui/page'
 import { ItemMenu } from './item-menu'
 import { OpenItem } from './power'
 import { titles } from './project-detail'
+import { Recent } from './recent'
 import { Requests } from './requests'
 import { DomainForm } from './site-form'
 import { DomainNotes } from './status'
@@ -59,7 +60,12 @@ export function Detail({ item, tab: open }: { item: Item; tab: DomainTab }) {
             <DomainForm item={item} />
           </>
         )}
-        {open === 'requests' && <Requests items={[item]} />}
+        {open === 'requests' && (
+          <>
+            <Recent scope={{ items: [item] }} of={item.key} />
+            <Requests scope={{ items: [item] }} of={item.key} />
+          </>
+        )}
       </div>
     </>
   )

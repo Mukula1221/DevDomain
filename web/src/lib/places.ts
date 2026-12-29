@@ -11,9 +11,15 @@ export type DomainTab = (typeof domainTabs)[number]
 export const sections = ['look', 'auto', 'cert', 'version', 'history', 'backup', 'advanced'] as const
 export type Section = (typeof sections)[number]
 
+/** 「記錄」頁的分類。 */
+export const logViews = ['requests', 'stats', 'events', 'messages'] as const
+export type LogView = (typeof logViews)[number]
+
 /** 現在在哪一頁。 */
 export type Place =
-  | { page: 'home' | 'overview' | 'new' | 'logs' | 'help' }
+  | { page: 'home' | 'overview' | 'new' | 'help' }
+  /** view 是 null 就打開上次看的那一個。 */
+  | { page: 'logs'; view: LogView | null }
   /** site 是存過的網域，auto 是專案自動的網域。 */
   | { page: 'site' | 'auto'; id: string; tab: DomainTab }
   | { page: 'project'; id: string; tab: Tab }
@@ -34,9 +40,10 @@ export function parsePlace(path: string): Place {
       return { page, port: Number(id) }
     case 'settings':
       return { page, section: oneOf(sections, id) }
+    case 'logs':
+      return { page, view: logViews.find((v) => v === id) ?? null }
     case 'overview':
     case 'new':
-    case 'logs':
     case 'help':
       return { page }
   }

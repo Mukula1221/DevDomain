@@ -11,19 +11,18 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"slices"
 	"strconv"
 	"syscall"
 	"time"
 
 	"devdomain/internal/api"
+	"devdomain/internal/caddy"
+	"devdomain/internal/caddy/supervisor"
 	"devdomain/internal/config"
 	"devdomain/internal/engine"
 	"devdomain/internal/hostaddr"
 	"devdomain/internal/lowport"
 	"devdomain/internal/release"
-	"devdomain/internal/supervisor"
-	"devdomain/internal/versions"
 	"devdomain/lang"
 )
 
@@ -85,7 +84,7 @@ func OptionsFromEnv(version string) (engine.Options, error) {
 	if o.MCPMaxText, err = strconv.Atoi(text); err != nil || o.MCPMaxText < 1000 || o.MCPMaxText > 200_000 {
 		return o, lang.T("{setting}不對，要在 1000 到 200000 之間，例如 20000", "DEVDOMAIN_MCP_MAX_TEXT="+text)
 	}
-	if o.Source, err = versions.GitHub(os.Getenv("DEVDOMAIN_PROXY")); err != nil {
+	if o.Source, err = caddy.GitHub(os.Getenv("DEVDOMAIN_PROXY")); err != nil {
 		return o, err
 	}
 	o.Releases, err = release.From(os.Getenv("DEVDOMAIN_PROXY"), os.Getenv("DEVDOMAIN_RELEASES"))
@@ -127,7 +126,9 @@ func ServeUI(o engine.Options, version string, ui fs.FS) error {
 	if err != nil {
 		return err
 	}
-	sup := supervisor.New(e, os.Stderr)
+	e.Opened(version)
+	sup := supervisor.New(e.Caddy, e.PrepareCaddyfile, os.Stderr)
+	sup.Note = e.Note
 	token := rand.Text()
 	server := &api.Server{Engine: e, Supervisor: sup, Version: version, Token: token, UI: ui}
 	server.Detect = func(ctx context.Context) error {
@@ -156,6 +157,11 @@ func ServeUI(o engine.Options, version string, ui fs.FS) error {
 	go func() { sup.Run(ctx); close(caddyDone) }()
 	go detectAtStart(ctx, e, sup, server, token)
 	go checkUpdates(ctx, e)
+	counted := make(chan struct{})
+	go func() {
+		e.Stats.Run(ctx, func(err error) { logf("統計出錯：{why}", err) })
+		close(counted)
+	}()
 
 	select {
 	case <-ctx.Done():
@@ -163,6 +169,8 @@ func ServeUI(o engine.Options, version string, ui fs.FS) error {
 		stop()
 	}
 	<-caddyDone
+	<-counted
+	e.Closed()
 	shutdown, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	httpServer.Shutdown(shutdown)
@@ -203,8 +211,8 @@ func checkUpdates(ctx context.Context, e *engine.Engine) {
 	for {
 		c, err := e.Store.Load()
 		every := time.Duration(c.Settings.UpdateCheckHours) * time.Hour
-		if err == nil && every > 0 && time.Since(e.Versions.Status().CheckedAt) > every {
-			if _, err := e.Versions.Check(ctx); err != nil && ctx.Err() == nil {
+		if err == nil && every > 0 && time.Since(e.Caddy.Versions.Status().CheckedAt) > every {
+			if _, err := e.Caddy.Versions.Check(ctx); err != nil && ctx.Err() == nil {
 				logf("查不到 Caddy 新版：{why}", err)
 			}
 		}
@@ -237,10 +245,10 @@ func ServeCmd(o engine.Options) error {
 	if err := lowport.Keep(); err != nil {
 		logf("{why}", err) // 平常用不到，開不了 80 和 443 時 Caddy 會說
 	}
-	if _, version := e.Versions.Active(); version == "" {
+	if _, version := e.Caddy.Versions.Active(); version == "" {
 		logf("第一次啟動，正在準備最新穩定版的 Caddy")
 	}
-	if err := e.Versions.EnsureFirst(ctx, nil); err != nil {
+	if err := e.Caddy.Versions.EnsureFirst(ctx, nil); err != nil {
 		return err
 	}
 	if needsDetect(e) {
@@ -251,11 +259,11 @@ func ServeCmd(o engine.Options) error {
 			logf("這次偵測不到本機位址，用{address}", addr)
 		}
 	}
-	reverted, err := e.Versions.BeforeExec()
+	reverted, err := e.Caddy.Versions.BeforeExec()
 	if err != nil {
 		return err
 	}
-	bin, version := e.Versions.Active()
+	_, version := e.Caddy.Versions.Active()
 	if reverted {
 		logf("新版 Caddy 一直起不來，已經換回{version}", version)
 	}
@@ -266,8 +274,7 @@ func ServeCmd(o engine.Options) error {
 		return nil
 	}
 	logf("cmd 版啟動，Caddy {version}", version)
-	args := []string{"caddy", "run", "--config", e.CaddyfilePath(), "--adapter", "caddyfile"}
-	return lang.T("換成 Caddy 執行失敗：{why}", syscall.Exec(bin, args, slices.Clone(e.CaddyEnv())))
+	return lang.T("換成 Caddy 執行失敗：{why}", e.Caddy.Exec())
 }
 
 // detectBeforeCaddy 趁 Caddy 還沒佔用 port，先借用 http 的 port 來偵測。

@@ -50,6 +50,13 @@ class Fake {
     if (all.EndsWith("devdomain cert") && !File.Exists(cert)) return 1; // 這一套沒有在跑
     if (all.EndsWith("devdomain cert")) Console.Write(File.ReadAllText(cert));
     else if (all.EndsWith("printenv DEVDOMAIN_MODE")) Console.Write("cmd"); // 才不會打開瀏覽器
+    else if (all.Contains("devdomain logs export")) { // 有 BOM、中文、不同的換行，最後面沒有換行
+      byte[] table = { 0xEF, 0xBB, 0xBF, 0xE6, 0xB8, 0xAC, 0x2C, 0x61, 0x0D, 0x0A, 0x62, 0x0A, 0x00, 0xFF };
+      Stream o = Console.OpenStandardOutput();
+      o.Write(table, 0, table.Length);
+      o.Flush();
+      return all.Contains("--format xml") ? 1 : 0;
+    }
     else if (all.StartsWith("ps -a --filter label=com.docker.compose.service=devdomain ")) Console.Write(Environment.GetEnvironmentVariable("FAKE_OTHER"));
     return 0;
   }
@@ -181,6 +188,34 @@ try {
     assert.ok(Date.now() - start < 30_000, `等了 ${Date.now() - start} 毫秒`)
   })
 
+  test('匯出的內容存到 -o 指定的檔案，一個 byte 都不能變', () => {
+    const want = Buffer.from([0xef, 0xbb, 0xbf, 0xe6, 0xb8, 0xac, 0x2c, 0x61, 0x0d, 0x0a, 0x62, 0x0a, 0x00, 0xff])
+    const folder = path.join(work, '匯出 檔案')
+    const file = path.join(folder, '連線.csv')
+    fs.mkdirSync(folder)
+    for (const [shell, run] of Object.entries(shells)) {
+      fs.rmSync(log, { force: true })
+      fs.writeFileSync(file, '舊的內容')
+      const got = run(shell === 'cmd' ? `"${entry}" logs export shop -o "${file}" --search "a \\"b\\"" --raw` : `& '${entry}' logs export shop -o '${file}' --search 'a \\"b\\"' --raw`)
+      assert.equal(got.status, 0, `${shell}：${got.stdout}${got.stderr}`)
+      assert.deepEqual(fs.readFileSync(file), want, shell)
+      assert.match(got.stdout, /已匯出到 .*連線\.csv/, shell)
+      assert.deepEqual(calls('docker').at(-1), ['exec', '-e', 'DEVDOMAIN_LANG=zh-TW', name, 'devdomain', 'logs', 'export', 'shop', '--search', 'a "b"', '--raw'], `${shell}：檔案的位置不用交給 container`)
+    }
+    fs.writeFileSync(file, '舊的內容')
+    assert.equal(devdomain(`logs export --format xml -o "${file}"`).status, 1)
+    assert.equal(fs.readFileSync(file, 'utf8'), '舊的內容', '失敗時不能蓋掉原本的')
+    assert.deepEqual(fs.readdirSync(folder), ['連線.csv'], '不能留下暫存檔')
+    const nowhere = devdomain(`logs export -o "${path.join(work, 'nowhere', 'a.csv')}"`)
+    assert.equal(nowhere.status, 1)
+    assert.match(nowhere.stderr, /找不到資料夾/)
+    devdomain(`logs export --search "a b\\\\" -o "${file}"`)
+    assert.deepEqual(calls('docker').at(-1).slice(-2), ['--search', 'a b\\'], '結尾是反斜線的也不能跟後面黏在一起')
+    devdomain('logs export -o') // 沒寫檔案的，讓 container 裡的說明怎麼寫
+    assert.deepEqual(calls('docker').at(-1).slice(-3), ['logs', 'export', '-o'])
+    devdomain('logs export')
+    assert.equal(calls('docker').at(-1)[1], '-i', '沒有 -o 就跟平常一樣直接印出來')
+  })
   test('沒有信任憑證，安裝還是會做完', () => {
     const got = devdomain('install')
     assert.equal(calls('certutil').length, 1, '要試著加一次')

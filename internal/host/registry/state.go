@@ -369,6 +369,18 @@ func (r *Registry) PIDs(id, copy string, servers []string) []int {
 	return out
 }
 
+// Whose 是某個 PID 屬於哪個專案的哪個 server。認不出專案的 known 是 false。
+func (r *Registry) Whose(pid int) (at Other, known bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, x := range r.running() {
+		if x.Process.PID == pid {
+			return Other{idOf(x.Place.Main), x.Place.Copy, x.Place.Server, x.Given}, true
+		}
+	}
+	return Other{}, false
+}
+
 // Knows 看 PID 是不是列在畫面上的 server。只能停掉畫面上看得到的。
 func (r *Registry) Knows(pid int) bool {
 	r.mu.RLock()

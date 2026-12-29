@@ -13,12 +13,13 @@ import (
 
 	"devdomain/internal/assistant"
 	"devdomain/internal/caddy"
+	"devdomain/internal/caddy/supervisor"
 	"devdomain/internal/config"
 	"devdomain/internal/engine"
+	"devdomain/internal/events"
 	"devdomain/internal/hostaddr"
 	"devdomain/internal/mask"
 	"devdomain/internal/reply"
-	"devdomain/internal/supervisor"
 	"devdomain/lang"
 )
 
@@ -48,6 +49,7 @@ func (s *Server) Handler() http.Handler {
 	handle := func(pattern string, h func(w http.ResponseWriter, r *http.Request) error) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+			r = r.WithContext(events.With(r.Context(), events.Web))
 			if err := h(w, r); err != nil {
 				s.writeError(w, r, err)
 			}
@@ -67,9 +69,7 @@ func (s *Server) Handler() http.Handler {
 	handle("GET /api/history", s.getHistory)
 	handle("GET /api/history/{id}", s.getEntry)
 	handle("POST /api/history/{id}/restore", s.restore)
-	handle("GET /api/logs", s.getLogs)
-	handle("DELETE /api/logs", s.clearLogs)
-	handle("GET /api/messages", s.getMessages)
+	s.records(handle)
 	handle("GET /api/cert/root.crt", s.getRootCert)
 	handle("GET /api/folders", s.getFolders)
 	handle("GET /api/export", s.export)

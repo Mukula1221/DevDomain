@@ -7,29 +7,28 @@ import (
 	"sync"
 	"time"
 
-	"devdomain/internal/caddyfile"
+	"devdomain/internal/caddy"
+	"devdomain/internal/caddy/supervisor"
 	"devdomain/internal/config"
 	"devdomain/internal/engine"
 	"devdomain/internal/hostaddr"
 	"devdomain/internal/release"
 	"devdomain/internal/reply"
-	"devdomain/internal/supervisor"
-	"devdomain/internal/versions"
 )
 
 type stateBody struct {
-	App      appInfo           `json:"app"`
-	Service  supervisor.Status `json:"service"`
-	Caddy    versions.Status   `json:"caddy"`
-	Update   *updateState      `json:"update"`
-	Release  release.Status    `json:"release"` // DevDomain 自己的
-	Cert     *engine.CertInfo  `json:"cert"`
-	Config   *config.Config    `json:"config"`
-	Reach    map[string]string `json:"reach"`
-	Error    *reply.Error      `json:"error"` // 設定檔讀不出來時才有
-	Defaults defaults          `json:"defaults"`
-	Host     hostView          `json:"host"`
-	Prefs    Preferences       `json:"preferences"`
+	App      appInfo             `json:"app"`
+	Service  supervisor.Status   `json:"service"`
+	Caddy    caddy.VersionStatus `json:"caddy"`
+	Update   *updateState        `json:"update"`
+	Release  release.Status      `json:"release"` // DevDomain 自己的
+	Cert     *engine.CertInfo    `json:"cert"`
+	Config   *config.Config      `json:"config"`
+	Reach    map[string]string   `json:"reach"`
+	Error    *reply.Error        `json:"error"` // 設定檔讀不出來時才有
+	Defaults defaults            `json:"defaults"`
+	Host     hostView            `json:"host"`
+	Prefs    Preferences         `json:"preferences"`
 }
 
 type appInfo struct {
@@ -52,7 +51,7 @@ type defaults struct {
 func (s *Server) getState(w http.ResponseWriter, r *http.Request) error {
 	c := s.speaks(r)
 	body := stateBody{
-		Service: s.Supervisor.Status().Said(c), Caddy: s.Engine.Versions.Status().Said(c), Update: s.update.get().said(c), Release: s.Engine.Release.Status().Said(c),
+		Service: s.Supervisor.Status().Said(c), Caddy: s.Engine.Caddy.Versions.Status().Said(c), Update: s.update.get().said(c), Release: s.Engine.Release.Status().Said(c),
 		App:      appInfo{Version: s.Version, HTTPPort: s.Engine.HTTPPort, HTTPSPort: s.Engine.HTTPSPort, UIPort: s.Engine.UIPort, TrustURL: s.trustURL()},
 		Defaults: defaults{config.NewSite(), config.DefaultSettings()},
 		Reach:    map[string]string{}, Prefs: s.preferences(),
@@ -80,7 +79,7 @@ func (s *Server) getState(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) trustURL() string {
-	return config.SecureURL(config.ReservedDomain, s.Engine.HTTPSPort) + caddyfile.TrustPath
+	return config.SecureURL(config.ReservedDomain, s.Engine.HTTPSPort) + caddy.TrustPath
 }
 
 // reachCache 先回上次的結果，背景再重新檢查。目標沒回應時要等逾時，不能讓畫面跟著卡住。

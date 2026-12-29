@@ -68,6 +68,67 @@ type Start struct {
 	Log     string // log 放在哪裡，相對於放 log 的資料夾
 }
 
+// Glance 是一個專案現在的樣子，給事件比對前後用。不讀專案的資料夾，每秒都可以問。
+type Glance struct {
+	ID, Name string
+	Off      bool
+	Now      string // 目前使用哪一份，主資料夾是 main
+	Choice   string // 使用者選了哪一份，停掉一陣子才會忘記。沒有選是空白
+	Up       bool   // 有沒有在跑的
+	Kept     bool   // 已經記住了，不是剛出現的
+	Others   []Other
+}
+
+// Other 是一個不是從 DevDomain 啟動的 server。重開之後 PID 會變，還是同一個。
+type Other struct {
+	Project, Copy, Server string
+	Given                 bool // 用 devdomain run 開的
+}
+
+// Glance 另外回傳 server 要跑多久才算數，和剛開起來時要多久才會全部認出來。
+func (r *Registry) Glance() (list []Glance, enough, settle time.Duration) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, p := range r.data.Projects {
+		copy, _ := r.current(p)
+		g := Glance{ID: p.ID, Name: p.Name, Off: p.Off, Now: keyOf(copy)}
+		if c, ok := r.picked[p.ID]; ok {
+			g.Choice = keyOf(c.copy)
+		}
+		g.Kept = slices.ContainsFunc(p.Servers, func(s Server) bool { _, fresh := r.fresh[freshKey{p.ID, s.Path}]; return !fresh })
+		for _, x := range r.of(p.ID) {
+			g.Up = true
+			if x.Job == "" {
+				g.Others = append(g.Others, Other{p.ID, x.Place.Copy, x.Place.Server, x.Given})
+			}
+		}
+		list = append(list, g)
+	}
+	// 三個都檢查過了，讀得進來就不會錯
+	enough, _ = config.ParseDuration(r.data.Settings.RememberAfter)
+	ask, _ := config.ParseDuration(r.data.Settings.AskAfter)
+	check, _ := config.ParseDuration(r.data.Settings.CheckEvery)
+	return list, enough, ask + 2*check
+}
+
+// Call 是怎麼稱呼一個 server，例如「shop 的 web（fix-cart）」。專案只有一個 server 時用專案的名稱。
+func (r *Registry) Call(id, copy, server string) *lang.Text {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	name := lang.Raw(server)
+	if i := r.index(id); i >= 0 {
+		p := r.data.Projects[i]
+		name = lang.Raw(p.Name)
+		if j := p.server(server); j >= 0 && len(p.Servers) > 1 {
+			name = lang.T("{name}的{server}", p.Name, p.ServerTitle(p.Servers[j]))
+		}
+	}
+	if copy = CopyName(copy); copy != "" {
+		return lang.T("{what}（{why}）", name, copy)
+	}
+	return name
+}
+
 // ServerTitle 是伺服器的稱呼。只有一個就叫伺服器，有好幾個時用資料夾名稱，一樣的寫完整的路徑。
 func (p Project) ServerTitle(s Server) *lang.Text {
 	if len(p.Servers) < 2 {

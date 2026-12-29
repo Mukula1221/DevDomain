@@ -50,6 +50,11 @@ for (const file of files) {
 const modes = execFileSync('git', ['ls-files', '-s', 'devdomain.sh'], { encoding: 'utf8' })
 need(modes.startsWith('100755'), 'devdomain.sh 沒有執行權限。執行 git update-index --chmod=+x devdomain.sh')
 
+// 跟 Caddy 有關的都收在 internal/caddy，其他地方只能透過這兩個入口。之後要加別的伺服器軟體時，才知道要改哪裡
+for (const file of files.filter((f) => f.endsWith('.go') && !f.startsWith('internal/caddy/'))) {
+  for (const [, inside] of read(file).matchAll(/"devdomain\/(internal\/caddy\/[^"]+)"/g)) need(inside === 'internal/caddy/supervisor', `${file} 不能直接用 ${inside}，要透過 internal/caddy`)
+}
+
 problems.push(...missingNames(files, read), ...checkWords(files, read))
 
 // 提示頁讀不到 languages.json，自己寫了一份

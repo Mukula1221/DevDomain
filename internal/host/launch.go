@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"devdomain/internal/events"
 	"devdomain/internal/host/control"
 	"devdomain/internal/host/project"
 	"devdomain/internal/host/registry"
@@ -39,6 +40,7 @@ func (a *agent) syncJobs() {
 		active[j.ID] = !j.Failed
 	}
 	a.registry.SetJobs(out)
+	a.diary.ended(jobs)
 	a.mu.Lock()
 	for pid, l := range a.launched {
 		if l.job != "" && !active[l.job] {
@@ -106,8 +108,8 @@ func (a *agent) prepare(s registry.Start) (out ready) {
 	return out
 }
 
-// launch 啟動這幾個 server。開不起來的會列在失敗裡，回傳有沒有任何一個開起來。
-func (a *agent) launch(list []registry.Start, by string) (any bool) {
+// launch 啟動這幾個 server。開不起來的會列在失敗裡，回傳有沒有任何一個開起來。again 是重新啟動。
+func (a *agent) launch(list []registry.Start, c chosen, again bool) (any bool) {
 	picked := make([]ready, len(list))
 	for i, s := range list { // 要執行好幾個工具來問版本，不能佔著鎖
 		picked[i] = a.prepare(s)
@@ -116,8 +118,13 @@ func (a *agent) launch(list []registry.Start, by string) (any bool) {
 	defer a.round.Unlock()
 	wait, runs, size := a.registry.Limits()
 	note := ""
-	if by != "" {
-		note = lang.T("（{client}啟動的）", by).In(a.own())
+	if c.By != "" {
+		note = lang.T("（{client}啟動的）", c.By).In(a.own())
+	}
+	fail := func(spec runner.Spec, why error) {
+		if j := a.runner.Fail(spec, why); a.diary.first(j.ID) {
+			a.diary.failed(c.who, j)
+		}
 	}
 	for i, s := range list {
 		spec := runner.Spec{Project: s.Project, Copy: s.Copy, Server: s.Server, Folder: s.Folder, Log: filepath.Join(a.o.Path("logs"), s.Log), Note: note}
@@ -125,20 +132,25 @@ func (a *agent) launch(list []registry.Start, by string) (any bool) {
 			spec.Note = lang.Sentences(a.own(), lang.T("（用{version}）", using).In(a.own()), note)
 		}
 		if why := picked[i].problem; why != nil {
-			a.runner.Fail(spec, why)
+			fail(spec, why)
 			continue
 		}
 		port, err := a.freePort()
 		if err != nil {
-			a.runner.Fail(spec, err)
+			fail(spec, err)
 			continue
 		}
 		line := project.Prepare(s.Folder, s.Command, port, s.Usual)
 		spec.Command, spec.Env, spec.Port = line.Command, append(line.Env, picked[i].Env...), port
 		job, err := a.runner.Start(spec, runner.Limits{Wait: wait, Runs: runs, Size: size})
 		if err != nil {
-			a.runner.Fail(spec, err)
+			fail(spec, err)
 			continue
+		}
+		if server := a.diary.call(placeOf(job)); again {
+			a.diary.project(c.who, events.Restarted, job.Project, lang.T("重新啟動{server}", server))
+		} else {
+			a.diary.project(c.who, events.Started, job.Project, lang.T("啟動{server}", server))
 		}
 		at, _ := scan.Started(job.PID)
 		a.mu.Lock()
@@ -155,6 +167,8 @@ type chosen struct {
 	Project, Copy string
 	Servers       []string
 	By            string // 替使用者操作的 AI 工具。使用者自己操作時是空白
+
+	who string // 記在事件裡的，是誰做的
 }
 
 func (a *agent) stopJobs(c chosen, ids ...string) {
@@ -214,6 +228,7 @@ func (a *agent) start(r *http.Request) (any, error) {
 	if err := reply.Read(r, &b); err != nil {
 		return nil, err
 	}
+	b.who = who(r, b.By)
 	a.power.Lock()
 	defer a.power.Unlock()
 	list, err := a.registry.Plan(b.Project, b.Copy, b.Servers)
@@ -229,9 +244,9 @@ func (a *agent) start(r *http.Request) (any, error) {
 	if b.Together || len(b.Servers) == 0 {
 		others, also, skipped = a.together(b.Project)
 	}
-	a.launch(others, b.By)
-	if a.launch(list, b.By) && b.Use { // 沒開成功就不切換，原因會列在失敗裡
-		if err := a.registry.Use(b.Project, b.Copy); err != nil {
+	a.launch(others, b.chosen, false)
+	if a.launch(list, b.chosen, false) && b.Use { // 沒開成功就不切換，原因會列在失敗裡
+		if err := a.use(b.Project, b.Copy, b.who); err != nil {
 			return nil, refused(err)
 		}
 	}
@@ -245,6 +260,7 @@ func (a *agent) restart(r *http.Request) (any, error) {
 	if err := reply.Read(r, &b); err != nil {
 		return nil, err
 	}
+	b.who = who(r, b.By)
 	a.restarts.Lock()
 	defer a.restarts.Unlock()
 	ids, servers := a.jobs(b)
@@ -264,7 +280,7 @@ func (a *agent) restart(r *http.Request) (any, error) {
 		if err != nil {
 			return nil, refused(err)
 		}
-		a.launch(list, b.By)
+		a.launch(list, b, true)
 	}
 	answer := a.answerStart(nil)
 	answer.Started = servers
@@ -282,12 +298,13 @@ func (a *agent) stop(r *http.Request) error {
 	if err := reply.Read(r, &b); err != nil {
 		return err
 	}
+	b.who = who(r, b.By)
 	if b.All {
 		var ids []string
 		for _, j := range a.runner.Jobs() {
 			ids = append(ids, j.ID)
 		}
-		a.stopJobs(b.chosen, ids...)
+		a.stopNoted(b.chosen, ids...)
 		return a.refresh()
 	}
 	pids := a.registry.PIDs(b.Project, b.Copy, b.Servers)
@@ -299,22 +316,63 @@ func (a *agent) stop(r *http.Request) error {
 		pids, ids = []int{b.PID}, nil
 	}
 	var others []int
+	commands := map[int]string{}
 	a.mu.Lock()
 	for _, pid := range pids {
 		if e := a.known[pid]; e != nil && e.job != "" {
 			ids = append(ids, e.job)
 		} else if !b.Ours {
 			others = append(others, pid)
+			if e != nil {
+				commands[pid] = shown(e.process)
+			}
 		}
 	}
 	a.mu.Unlock()
-	a.stopJobs(b.chosen, ids...)
+	a.stopNoted(b.chosen, ids...)
 	for _, pid := range others {
+		at, known := a.registry.Whose(pid)
 		if err := scan.Kill(pid); err != nil {
 			return reply.Because(http.StatusConflict, lang.T("停不掉，可能是用別的身分開的：{why}", err))
 		}
+		if known {
+			a.diary.project(b.who, events.Stopped, at.Project, lang.T("停掉{server}", a.diary.call(at)))
+			a.diary.told(at)
+		} else {
+			a.diary.project(b.who, events.Stopped, "", lang.T("停掉{server}", commands[pid]))
+		}
 	}
 	return a.refresh()
+}
+
+// stopNoted 停掉之後記一筆。重新啟動的不用，會記成重新啟動。
+func (a *agent) stopNoted(c chosen, ids ...string) {
+	jobs := slices.DeleteFunc(a.runner.Jobs(), func(j runner.Job) bool { return j.Failed || !slices.Contains(ids, j.ID) })
+	a.stopJobs(c, ids...)
+	for _, j := range jobs {
+		a.diary.project(c.who, events.Stopped, j.Project, lang.T("停掉{server}", a.diary.call(placeOf(j))))
+	}
+}
+
+// use 切換到某一份。本來就是那一份的不用記。
+func (a *agent) use(id, copy, by string) error {
+	before := a.now(id)
+	if err := a.registry.Use(id, copy); err != nil {
+		return err
+	}
+	if g := a.now(id); g.Now != before.Now {
+		a.diary.project(by, events.Switched, id, lang.T("{name}改用{copy}", g.Name, registry.CopyTitle(g.Now)))
+	}
+	a.diary.seen(id)
+	return nil
+}
+
+func (a *agent) now(id string) registry.Glance {
+	list, _, _ := a.registry.Glance()
+	if i := slices.IndexFunc(list, func(g registry.Glance) bool { return g.ID == id }); i >= 0 {
+		return list[i]
+	}
+	return registry.Glance{}
 }
 
 const logPart = 256 << 10

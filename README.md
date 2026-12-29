@@ -111,7 +111,7 @@ macOS 和 Linux 沒有圖示，管理畫面的網址 <https://devdomain.localhos
 |---|---|
 | 狀態 | 每個分支在不在跑、哪些網址會打開它、啟動失敗的原因 |
 | log | 伺服器印出來的內容。從 DevDomain 啟動的才有 |
-| 連線 | 誰打開過哪個網址、狀態碼、花多久 |
+| 連線 | 誰打開過哪個網址、接到哪個目標、狀態碼、花多久。點一列看詳細 |
 | 設定 | 名稱、有哪些網域、每個伺服器的 port 和啟動指令、要一起啟動哪些專案 |
 
 點網域，看到的是那個網域的[設定](#網域的設定)和連線。啟動、停止和 log 都在專案裡面。不是每天會按的，例如暫停網域、打開資料夾、刪除，在標題旁邊的「更多操作」。
@@ -119,6 +119,7 @@ macOS 和 Linux 沒有圖示，管理畫面的網址 <https://devdomain.localhos
 - **找專案或網域**：按 `/` 或 `Ctrl+K` 直接打字，用上下鍵選，按 Enter 打開。
 - **不用點進去就能啟動**：滑到左邊的專案，右邊會出現「啟動」或「停止」。
 - **停掉全部伺服器、暫停全部網域**：在「總覽」右上角，左下角的狀態裡也有。暫停網域時伺服器照跑，只是網址打不開。要重新啟動 Caddy 的話，也是按左下角的狀態。
+- **查哪裡出錯、哪裡變慢、是誰改的**：按左下角的「記錄」，也能[匯出](#記錄)給別的工具。
 - **外觀和語言**：按左下角的調色盤，可以選淺色、深色或跟著系統，六種色系，還有[語言](#語言)。選了會記住，換個瀏覽器打開也一樣。
 
 ## 語言
@@ -251,6 +252,7 @@ claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
 - **切換要先問你。** 要換掉網址接到哪一份時，Claude Code 每次都會問。別的工具照它自己的規則。
 - **請 AI 開的伺服器會留著**，等你說停才停。
 - **只能啟動清單上的專案。** 新專案第一次，AI 會照 DevDomain 給的指令，用 `devdomain run` 開。開過一次就會記住。
+- **也能查發生過什麼事**，例如伺服器什麼時候自己停掉、是誰切換的，或只看比較慢的連線。
 - **機敏資料先遮掉。** log 和網址裡的密碼、token、email、手機、身分證字號會換成 `<已遮蔽:密鑰>` 這種文字。姓名、地址這種沒有固定格式的遮不掉。
 - **允許 AI 啟動，等於允許執行那個專案的啟動指令。** AI 能改 `package.json`，改完再啟動，就會執行改過的內容。
 
@@ -284,12 +286,74 @@ claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
 - **伺服器開在這台電腦的哪個位址都連得到**，不用改啟動指令。`devdomain-host` 沒有在跑時才需要開在 `127.0.0.1`，在 Linux 上直接安裝 Docker 的話是 `172.17.0.1`。
 - **目標用 https，或填了兩個以上的**，由 container 直接連，要開在 `127.0.0.1`。開在別的位址連不到時，網域的「設定」會說明。
 
+## 記錄
+
+左下角的「記錄」有四個分類：
+
+| 分類 | 看得到 |
+|---|---|
+| 連線 | 每一筆連線。點一列看詳細：接到哪個目標和分支、多久開始回應、瀏覽器、出錯的原因 |
+| 統計 | 每個網域和路徑的次數、出錯的比例、一般多快、慢的時候多久。可以看最近一小時到 30 天 |
+| 事件 | 發生過什麼事、是誰做的，例如伺服器自己停掉、AI 工具切換分支、改了哪個網域 |
+| Caddy 訊息 | Caddy 自己的訊息，網域打不開時用 |
+
+- **從網域打開的才會記。** 從 `http://localhost:3000` 這種平常的 port 打開的沒有連線記錄，也沒有統計。
+- **標頭和內容不記**，只記瀏覽器、來源頁和回應的類型，cookie 和登入的 token 不會留在檔案裡。網址會照原樣記，包含 `?` 後面的。
+- **專案的回應多了一個標頭** `X-DevDomain-Served`，在瀏覽器的開發者工具就看得到是哪個 port、哪個分支回的。
+
+**匯出**
+
+按「匯出」，選格式、網域、時間和狀態碼。畫面上的篩選會直接帶進去，密碼、token 和個資會先遮掉。
+
+| 格式 | `--format` | 給誰用 |
+|---|---|---|
+| CSV | `csv` | Excel |
+| Combined | `combined` | Apache、nginx 的格式，GoAccess 這類分析工具都讀得懂。最前面加上網域的是 `vcombined` |
+| Common | `common` | 比較舊的工具 |
+| W3C | `w3c` | 讀 IIS 記錄的工具 |
+| JSON Lines | `jsonl` | 自己寫的程式，欄位最完整 |
+| HAR | `har` | 瀏覽器的開發者工具可以匯入 |
+| ECS | `ecs` | Elasticsearch、Kibana |
+| OTLP | `otlp` | OpenTelemetry Collector |
+| syslog | `syslog` | 收集系統記錄的工具。只有事件和 Caddy 訊息 |
+
+用指令的話，`-o` 後面寫要存成哪個檔案：
+
+```powershell
+.\devdomain logs export shop --since 1h -o shop.log
+.\devdomain logs export --format csv --status 5xx -o errors.csv
+.\devdomain events export -o events.csv
+.\devdomain stats export --since 7d -o stats.csv
+```
+
+連線不寫 `--format` 就是 Combined。加 `--raw` 不會遮，給別人之前先看過。不要用 `>` 存檔，Windows PowerShell 會改成別的編碼。
+
+**接到 Prometheus**
+
+讀 `http://localhost:8900/metrics`，有每個網域的次數、花費和大小。只收這台電腦的請求，跑在 container 裡的 Prometheus 讀不到。
+
+**要留多少**
+
+在「設定」的「進階 → 記錄檔」改，或用指令，例如 `.\devdomain settings statsDays=60`：
+
+| 名稱 | 預設值 | 說明 |
+|---|---|---|
+| `logMaxSize` | `5MB` | 連線和 Caddy 訊息的檔案最大，滿了就換新的 |
+| `logKeep` | `3` | 舊檔案保留幾份 |
+| `statsDays` | `30` | 統計保留幾天，最多 90 |
+| `statsPaths` | `100` | 統計裡每個網域最多幾個路徑，最多 500 |
+| `eventMaxSize` | `1MB` | 事件的檔案最大 |
+| `eventKeep` | `3` | 事件的舊檔案保留幾份 |
+
+伺服器和專案的事件由 `devdomain-host` 另外存，大小在 `host\projects.json` 的 `eventSize` 和 `eventKeep`，預設也是 `1MB` 和 `3`。要先執行 `.\devdomain down` 再改。
+
 ## 兩種版本
 
 | | 有介面的版本 | cmd 版 |
 |---|---|---|
 | 啟動 | `.\devdomain up` | `.\devdomain up --cmd` |
 | 操作 | 網頁和指令都可以 | 只用指令 |
+| 記錄 | 四個分類都有 | 用指令看。沒有 Caddy 啟動、停掉的事件，也沒有 `/metrics` |
 | 記憶體 | 約 20 MB | 約 17 MB |
 
 記憶體是在 Windows 的 Podman 上量的，沒有連線的時候。`devdomain-host` 在你的電腦上另外用約 20 MB，從它啟動的伺服器每個再多約 11 MB。兩種版本用同一份設定，隨時可以切換。
@@ -310,6 +374,9 @@ claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
 .\devdomain edit shop compress=off     # 修改參數
 .\devdomain save shop                  # 把 shop 的網域存起來，才能用 edit 改
 .\devdomain logs shop -f               # 持續看連線記錄
+.\devdomain logs export shop -o a.log  # 匯出連線記錄，格式和條件看「記錄」
+.\devdomain stats shop                 # 看次數、錯誤和速度，不寫網域就是全部
+.\devdomain events -f                  # 持續看發生了什麼事、是誰做的
 .\devdomain server                     # 列出自動接上的專案
 .\devdomain server start shop          # 啟動，等到打得開才結束。失敗會印出原因
 .\devdomain server start shop fix-cart # 啟動 fix-cart 這個分支，加 --use 會切換過去
@@ -369,7 +436,7 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 | `DEVDOMAIN_PROXY` | 不使用 | 下載 Caddy 和 DevDomain 新版時走的 proxy |
 | `DEVDOMAIN_IMAGE` | `ghcr.io/mukula1221/devdomain` | 從別的地方下載 image，例如公司自己的倉庫。版本號會自己加在後面 |
 | `DEVDOMAIN_MCP_WAIT` | `90s` | AI 工具啟動伺服器時最多等多久，超過就先回答「還在啟動」 |
-| `DEVDOMAIN_MCP_MAX_TEXT` | `20000` | AI 工具看 log 和連線記錄時，一次最多給幾個字 |
+| `DEVDOMAIN_MCP_MAX_TEXT` | `20000` | AI 工具看 log、連線記錄和事件時，一次最多給幾個字 |
 
 同時裝了 Docker 和 Podman 時，可以用環境變數 `DEVDOMAIN_ENGINE` 指定要用哪一個。
 
@@ -377,9 +444,9 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 
 | 資料 | 位置 |
 |---|---|
-| 設定、變更紀錄、憑證、下載的 Caddy | Docker 或 Podman 的 volume，名稱是 `devdomain_data` |
+| 設定、變更紀錄、憑證、下載的 Caddy、連線記錄、統計、網域的事件 | Docker 或 Podman 的 volume，名稱是 `devdomain_data` |
 | 沒有 `devdomain-host` 時要打開的資料夾 | 放進這個資料夾裡的 `sites` |
-| `devdomain-host`、專案的設定、伺服器 log | 這個資料夾裡的 `host` |
+| `devdomain-host`、專案的設定、伺服器 log、伺服器的事件 | 這個資料夾裡的 `host` |
 | 更新時的備份和過程 | 這個資料夾裡的 `host\update` |
 
 **volume 裡有根憑證的私鑰。** 拿到私鑰的人，可以偽造你的電腦會信任的網站，所以不要把 volume 給別人。「匯出設定」的檔案可以分享，裡面沒有私鑰、登入密碼、標頭裡的 token、資料夾的位置和「連回這台電腦的位址」。自己寫的 Caddyfile 指令會照原樣匯出，有寫密碼的話要先刪掉。標頭裡的 token 是看名稱和內容判斷的，例如 `X-Auth`，看不出來的會照原樣匯出。
@@ -446,7 +513,8 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 
 ```
 cmd/              程式進入點，devdomain 在 container 裡跑，devdomain-host 在你的電腦上跑
-internal/         設定、產生 Caddyfile、控制 Caddy、更新、網頁的 API、指令、給 AI 工具的功能
+internal/         設定、更新、網頁的 API、指令、給 AI 工具的功能
+internal/caddy/   跟 Caddy 有關的都在這裡：產生設定檔、控制、下載新版、意外結束時重開。其他地方只透過這裡用 Caddy
 internal/host/    devdomain-host：認出伺服器、切換分支、接手 port、啟動伺服器、右下角的小圖示
 lang/             翻譯，一種語言一個檔
 web/              網頁介面（React）
@@ -493,7 +561,7 @@ node test/linux.mjs
 只用 `docker run` 開 image 的測試。用的是別的 port，不會動到正在用的那一套：
 
 ```powershell
-node test/image.mjs ghcr.io/mukula1221/devdomain:0.17.0
+node test/image.mjs ghcr.io/mukula1221/devdomain:0.18.0
 ```
 
 推上 GitHub 之後，每次都會自動跑上面的測試。推 `v0.5.0` 這種標籤會自動建立 image、打包並建立 Release，步驟在 [CONTRIBUTING.md](CONTRIBUTING.md)。每一版改了什麼在 [CHANGELOG.md](CHANGELOG.md)。

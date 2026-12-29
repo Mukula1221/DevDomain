@@ -1,7 +1,6 @@
 package api
 
 import (
-	"errors"
 	"net/http"
 	"strconv"
 
@@ -18,7 +17,7 @@ func logLimit(r *http.Request) int {
 }
 
 func (s *Server) getLogs(w http.ResponseWriter, r *http.Request) error {
-	entries, next, err := accesslog.Requests(s.Engine.AccessLog(), r.URL.Query().Get("after"), logLimit(r))
+	entries, next, err := accesslog.Requests(s.Engine.AccessLog(), s.Engine.Here(), r.URL.Query().Get("after"), logLimit(r))
 	if err != nil {
 		return err
 	}
@@ -33,11 +32,4 @@ func (s *Server) getMessages(w http.ResponseWriter, r *http.Request) error {
 	}
 	reply.JSON(w, http.StatusOK, map[string]any{"entries": entries, "next": next})
 	return nil
-}
-
-func (s *Server) clearLogs(w http.ResponseWriter, _ *http.Request) error {
-	if err := errors.Join(accesslog.Clear(s.Engine.AccessLog()), accesslog.Clear(s.Engine.RuntimeLog())); err != nil {
-		return err
-	}
-	return ok(w)
 }

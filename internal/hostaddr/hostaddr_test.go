@@ -45,6 +45,20 @@ func TestCheck(t *testing.T) {
 	}
 }
 
+func TestGateway(t *testing.T) {
+	table := "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n" +
+		"eth0\t0004590A\t00000000\t0001\t0\t0\t0\t00FFFFFF\t0\t0\t0\n" +
+		"eth0\t00000000\t0104590A\t0003\t0\t0\t100\t00000000\t0\t0\t0\n"
+	if got := gatewayIn(table); got != "10.89.4.1" {
+		t.Errorf("得到 %q", got)
+	}
+	for _, none := range []string{"", "Iface\tDestination\tGateway\n", "eth0\t00000000\tzz\n"} {
+		if got := gatewayIn(none); got != "" {
+			t.Errorf("沒有出口時得到 %q", got)
+		}
+	}
+}
+
 func TestListenHint(t *testing.T) {
 	if got := ListenHint(true); got != "127.0.0.1" {
 		t.Errorf("偵測得到時得到 %s", got)

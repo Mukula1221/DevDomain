@@ -1,7 +1,6 @@
 package caddy
 
 import (
-	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -10,7 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"devdomain/internal/caddyfile"
+	"devdomain/internal/caddy/caddyfile"
+	"devdomain/internal/caddy/command"
 	"devdomain/internal/config"
 )
 
@@ -21,36 +21,6 @@ func render(custom, global string) (caddyfile.Output, string) {
 	c.Sites, c.Settings.GlobalOptions = []config.Site{s}, global
 	out := caddyfile.Render(c, caddyfile.Env{HostAddr: "127.0.0.1", HTTPPort: 18080, HTTPSPort: 18443, UIPort: 18900, LogDir: os.TempDir(), PagesDir: "/p", SitesDir: "/s", AdminSocket: "/tmp/unused.sock"})
 	return out, "caddy"
-}
-
-func TestValidateAcceptsGoodConfig(t *testing.T) {
-	out, bin := render("header X-A 1", "")
-	dir := t.TempDir()
-	// 家目錄不能寫，跟在 container 裡一樣。憑證要放進指定的資料夾。
-	env := []string{"HOME=/dev/null", "XDG_DATA_HOME=" + dir, "XDG_CONFIG_HOME=" + dir}
-	if err := Validate(t.Context(), bin, env, out.Text); err != nil {
-		t.Error(err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "caddy", "pki")); err != nil {
-		t.Errorf("沒有用指定的資料夾：%v", err)
-	}
-}
-
-func TestLastErrorReadsEveryFormat(t *testing.T) {
-	cases := map[string]string{
-		"一般文字":  "2026/12/25 22:57:32.118\tINFO\thttp\tok\t{\"a\": 1}\n2026/12/25 22:57:32.118\tERROR\tloading http app module: boom\n",
-		"有顏色":   "2026/12/25 22:57:32.118\t\x1b[31mERROR\x1b[0m\tloading http app module: boom\n",
-		"JSON":  "{\"level\":\"info\",\"msg\":\"x\"}\n{\"level\":\"error\",\"msg\":\"loading http app module: boom\"}\n",
-		"舊版的寫法": "Error: loading http app module: boom\n",
-	}
-	for name, text := range cases {
-		if got := LastError(text); got != "loading http app module: boom" {
-			t.Errorf("%s：得到 %q", name, got)
-		}
-	}
-	if got := LastError("2026/12/25 22:57:32.118\tERROR\ttls.obtain\tfailed\t{\"identifier\": \"a\"}\n"); got != "tls.obtain: failed" {
-		t.Errorf("得到 %q", got)
-	}
 }
 
 func TestExplainPointsAtTheLineTheUserWrote(t *testing.T) {
@@ -66,9 +36,9 @@ func TestExplainPointsAtTheLineTheUserWrote(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			out, bin := render(c.custom, c.global)
-			raw := Validate(t.Context(), bin, env, out.Text)
+			raw := command.Validate(t.Context(), bin, env, out.Text)
 			var ps config.Problems
-			if !errors.As(Explain(raw, out), &ps) || len(ps) != 1 || ps[0].Site != c.site || ps[0].Field != c.field || !strings.HasPrefix(ps[0].Message, c.want) {
+			if !errors.As(explain(raw, out), &ps) || len(ps) != 1 || ps[0].Site != c.site || ps[0].Field != c.field || !strings.HasPrefix(ps[0].Message, c.want) {
 				t.Errorf("得到 %+v\n原始訊息：%v", ps, raw)
 			}
 		})
@@ -77,27 +47,27 @@ func TestExplainPointsAtTheLineTheUserWrote(t *testing.T) {
 
 func TestExplainKeepsUnknownErrorsReadable(t *testing.T) {
 	out, _ := render("", "")
-	if err := Explain(&ConfigError{Message: "loading new config: http app module: start: listening on :443: listen tcp :443: bind: address already in use"}, out); !strings.Contains(err.Error(), "port 443 已經被別的程式佔用") {
+	if err := explain(&command.ConfigError{Message: "loading new config: http app module: start: listening on :443: listen tcp :443: bind: address already in use"}, out); !strings.Contains(err.Error(), "port 443 已經被別的程式佔用") {
 		t.Errorf("得到 %v", err)
 	}
-	if err := Explain(&ConfigError{Message: "something odd"}, out); err.Error() != "Caddy 不接受這份設定：something odd" {
+	if err := explain(&command.ConfigError{Message: "something odd"}, out); err.Error() != "Caddy 不接受這份設定：something odd" {
 		t.Errorf("得到 %v", err)
 	}
-	if err := Explain(&ConfigError{Message: "loading config: adapting config using caddyfile adapter: Caddyfile:3: odd"}, out); err.Error() != "Caddy 不接受這份設定：odd" {
+	if err := explain(&command.ConfigError{Message: "loading config: adapting config using caddyfile adapter: Caddyfile:3: odd"}, out); err.Error() != "Caddy 不接受這份設定：odd" {
 		t.Errorf("得到 %v", err)
 	}
-	if err := Explain(ErrDown, out); !errors.Is(err, ErrDown) {
+	if err := explain(ErrDown, out); !errors.Is(err, ErrDown) {
 		t.Errorf("得到 %v", err)
 	}
 }
 
 func TestAdminWhenCaddyIsDown(t *testing.T) {
-	a := NewAdmin(filepath.Join(t.TempDir(), "no.sock"))
+	a := newAdmin(filepath.Join(t.TempDir(), "no.sock"))
 	start := time.Now()
-	if a.Running(t.Context()) {
+	if a.running(t.Context()) {
 		t.Error("沒有在跑")
 	}
-	if err := a.Load(t.Context(), ""); !errors.Is(err, ErrDown) {
+	if err := a.load(t.Context(), ""); !errors.Is(err, ErrDown) {
 		t.Errorf("得到 %v", err)
 	}
 	if time.Since(start) > time.Second {
@@ -121,20 +91,20 @@ func TestAdminControlsRealCaddy(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer cmd.Process.Kill()
-	a := NewAdmin(socket)
-	for deadline := time.Now().Add(10 * time.Second); !a.Running(t.Context()); time.Sleep(20 * time.Millisecond) {
+	a := newAdmin(socket)
+	for deadline := time.Now().Add(10 * time.Second); !a.running(t.Context()); time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("Caddy 沒有啟動")
 		}
 	}
-	if err := a.Load(t.Context(), conf("respond two")); err != nil {
+	if err := a.load(t.Context(), conf("respond two")); err != nil {
 		t.Errorf("正常的設定：%v", err)
 	}
-	var bad *ConfigError
-	if err := a.Load(t.Context(), conf("nope")); !errors.As(err, &bad) || !strings.Contains(bad.Message, "unrecognized directive") {
+	var bad *command.ConfigError
+	if err := a.load(t.Context(), conf("nope")); !errors.As(err, &bad) || !strings.Contains(bad.Message, "unrecognized directive") {
 		t.Errorf("不接受的設定：%v", err)
 	}
-	if err := a.Stop(t.Context()); err != nil {
+	if err := a.stop(t.Context()); err != nil {
 		t.Errorf("停止：%v", err)
 	}
 	done := make(chan error, 1)
@@ -146,19 +116,5 @@ func TestAdminControlsRealCaddy(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Error("Caddy 沒有結束")
-	}
-}
-
-func TestHashPasswordAndVersion(t *testing.T) {
-	hash, err := HashPassword(context.Background(), "caddy", "密 碼'\"")
-	if err != nil || !strings.HasPrefix(hash, "$2") {
-		t.Errorf("得到 %q, %v", hash, err)
-	}
-	v, err := Version(t.Context(), "caddy")
-	if err != nil || !strings.HasPrefix(v, "v2.") {
-		t.Errorf("得到 %q, %v", v, err)
-	}
-	if _, err := Version(t.Context(), "/no/such/caddy"); err == nil {
-		t.Error("沒有執行檔應該報錯")
 	}
 }

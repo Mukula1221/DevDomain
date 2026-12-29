@@ -430,12 +430,17 @@ func TestStartSettings(t *testing.T) {
 	if wait, runs, size := r.Limits(); wait != 10*time.Second || runs != 5 || size != 5_000_000 {
 		t.Errorf("舊的設定檔沒有這些，要用預設值：%v %d %d", wait, runs, size)
 	}
+	if size, keep := r.EventLimits(); size != 1_000_000 || keep != 3 {
+		t.Errorf("事件也是：%d %d", size, keep)
+	}
 	for field, change := range map[string]func(*Settings){
-		"host.askAfter": func(s *Settings) { s.AskAfter = "1h" },
-		"host.stopWait": func(s *Settings) { s.StopWait = "1h" },
-		"host.logRuns":  func(s *Settings) { s.LogRuns = -1 },
-		"host.logSize":  func(s *Settings) { s.LogSize = "很大" },
-		"host.logSize ": func(s *Settings) { s.LogSize = "1KB" },
+		"host.askAfter":  func(s *Settings) { s.AskAfter = "1h" },
+		"host.stopWait":  func(s *Settings) { s.StopWait = "1h" },
+		"host.logRuns":   func(s *Settings) { s.LogRuns = -1 },
+		"host.logSize":   func(s *Settings) { s.LogSize = "很大" },
+		"host.logSize ":  func(s *Settings) { s.LogSize = "1KB" },
+		"host.eventSize": func(s *Settings) { s.EventSize = "1KB" },
+		"host.eventKeep": func(s *Settings) { s.EventKeep = 101 },
 	} {
 		s := r.State().Settings
 		change(&s)
@@ -445,12 +450,33 @@ func TestStartSettings(t *testing.T) {
 		}
 	}
 	s := r.State().Settings
-	s.StopWait, s.LogRuns, s.LogSize = "0s", 2, "500 kb"
+	s.StopWait, s.LogRuns, s.LogSize, s.EventSize, s.EventKeep = "0s", 2, "500 kb", "2MB", 9
 	if err := r.SaveSettings(s); err != nil {
 		t.Fatal(err)
 	}
 	if wait, runs, size := r.Limits(); wait != 0 || runs != 2 || size != 500_000 {
 		t.Errorf("存進去的是 %v %d %d", wait, runs, size)
+	}
+	if size, keep := r.EventLimits(); size != 2_000_000 || keep != 9 {
+		t.Errorf("事件存進去的是 %d %d", size, keep)
+	}
+}
+
+// 只能手動改檔案的，寫錯時換回預設值。留著錯的話，「設定」頁會一直存不進去
+func TestWrongEventSettings(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "projects.json")
+	if err := os.WriteFile(file, []byte(`{"schema":1,"settings":{"checkEvery":"2s","keepChoice":"30s","rememberAfter":"10s","eventSize":"很大","eventKeep":-1},"projects":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if size, keep := r.EventLimits(); size != 1_000_000 || keep != 3 {
+		t.Errorf("得到 %d %d", size, keep)
+	}
+	if err := r.SaveSettings(r.State().Settings); err != nil {
+		t.Errorf("照原樣要存得進去：%v", err)
 	}
 }
 

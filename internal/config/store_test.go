@@ -93,7 +93,7 @@ func TestOldFileGetsDefaultsForNewFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	o := c.Sites[0].Options
-	if o.Compress || o.DialTimeout != "3s" || o.HTTPS != HTTPSRedirect || c.Settings.HistoryKeep != 50 {
+	if o.Compress || o.DialTimeout != "3s" || o.HTTPS != HTTPSRedirect || c.Settings.HistoryKeep != 50 || c.Settings.StatsDays != 30 || c.Settings.StatsPaths != 100 || c.Settings.EventMaxSize != "1MB" || c.Settings.EventKeep != 3 {
 		t.Errorf("得到 %+v / %+v", o, c.Settings)
 	}
 }

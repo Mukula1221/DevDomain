@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"devdomain/internal/events"
 	"devdomain/internal/host/control"
 	"devdomain/internal/host/registry"
 	"devdomain/internal/host/runner"
@@ -41,6 +42,7 @@ type corner struct {
 // showIcon 在右下角放圖示。放不上去也不影響其他功能。
 func showIcon(ctx context.Context, o control.Options) *corner {
 	c := &corner{ctx: ctx, o: o, client: control.Local(o), browse: tray.Open}
+	c.client.By = events.Tray
 	icon := tray.New("DevDomain", c.items, c.primary)
 	c.icon = icon
 	if o.Only != "" { // 整體測試時不放，才不會在使用者的右下角閃來閃去

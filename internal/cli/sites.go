@@ -394,7 +394,7 @@ func (a *App) check(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	if !a.Engine.Admin.Running(ctx) {
+	if !a.Engine.Caddy.Running(ctx) {
 		return whyDown
 	}
 	reach := a.Engine.Reach(ctx, c)

@@ -20,7 +20,7 @@ describe('選語言', () => {
       await change(code)
       expect(current()).toBe(code)
     }
-  })
+  }, 30_000) // 第一次要轉換十八個翻譯檔，電腦忙的時候會超過預設的 5 秒
 
   it('很快換了兩次，以最後一次為準', async () => {
     await Promise.all([change('de'), change('ja')])

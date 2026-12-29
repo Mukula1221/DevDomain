@@ -79,6 +79,10 @@ export interface Settings {
   updateCheckHours: number
   /** DevDomain 有新版時先下載好。 */
   autoDownload: boolean
+  statsDays: number
+  statsPaths: number
+  eventMaxSize: string
+  eventKeep: number
   hostAddress: string
   globalOptions: string
   extraCaddyfile: string
@@ -275,6 +279,9 @@ export interface HostSettings {
   stopWait: string
   logRuns: number
   logSize: string
+  /** 這兩個也只能在 projects.json 改。 */
+  eventSize: string
+  eventKeep: number
 }
 
 /** 一次啟動留下的 log。 */
@@ -364,14 +371,90 @@ export interface HistoryEntry {
   sites: number
 }
 
+/** 一筆連線。0.17 以前的只有到 size 為止的欄位，傳到一半斷線的也少了幾個。 */
 export interface LogEntry {
+  /** 結束的時間。 */
   time: string
   host: string
   method: string
   uri: string
   status: number
   millis: number
+  /** 送出幾個 byte。 */
   size: number
+  uuid?: string
+  /** 網址有寫 port 才有。 */
+  port?: number
+  /** 收到幾個 byte。 */
+  received?: number
+  /** 多久開始回應。 */
+  wait?: number
+  /** 接到哪裡，例如 localhost:53211。DevDomain 自己回答的沒有。 */
+  target?: string
+  /** 接到哪個分支，主資料夾沒有。 */
+  branch?: string
+  proto?: string
+  /** 沒有用 https 就沒有。 */
+  tls?: string
+  ip?: string
+  user?: string
+  agent?: string
+  referer?: string
+  /** 回應的 Content-Type。 */
+  type?: string
+  /** DevDomain 的提示頁是哪一種，例如 stopped。 */
+  page?: string
+  /** Caddy 說的原因，英文。 */
+  error?: string
+}
+
+export type StatsRange = '1h' | '24h' | '7d' | '30d'
+
+/** 一格、一個網域或一個路徑的加總。 */
+export interface StatsRow {
+  host?: string
+  path?: string
+  /** 接到哪裡，例如 localhost:5173。 */
+  target?: string
+  count: number
+  /** 4xx、5xx 和中斷。 */
+  failed: number
+  /** 2xx、3xx、4xx、5xx、中斷。 */
+  codes: [number, number, number, number, number]
+  out: number
+  in: number
+  /** 毫秒。沒有可以算的是 null。 */
+  p50: number | null
+  p95: number | null
+  p99: number | null
+}
+
+export interface StatsReport {
+  cells: (StatsRow & { at: string })[]
+  total: StatsRow
+  hosts: StatsRow[]
+  /** 每個網域的每個目標。DevDomain 自己回答的不算。 */
+  targets: StatsRow[]
+  /** 路徑的三種排行。 */
+  most: StatsRow[]
+  slow: StatsRow[]
+  failed: StatsRow[]
+  /** 從什麼時候開始有統計。 */
+  since: string | null
+}
+
+/** 發生過的一件事。文字已經是現在的語言。 */
+export interface EventEntry {
+  at: string
+  /** 哪一種事，決定圖示，例如 start、crash。 */
+  kind: string
+  text: string
+  /** 誰做的：web、command、tray、outside，或 ai:名稱。DevDomain 自己做的沒有。 */
+  by?: string
+  /** 需要注意的，例如伺服器自己停掉。 */
+  bad?: boolean
+  project?: string
+  site?: string
 }
 
 export interface MessageEntry {

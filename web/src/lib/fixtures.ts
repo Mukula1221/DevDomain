@@ -14,7 +14,7 @@ export const options: Options = {
 
 export const settings: Settings = {
   protocols: ['h1', 'h2', 'h3'], readHeaderTimeout: '', readBodyTimeout: '', writeTimeout: '', idleTimeout: '', maxHeaderSize: '', gracePeriod: '', caName: '', certLifetime: '', intermediateLifetime: '',
-  logLevel: 'INFO', logMaxSize: '5MB', logKeep: 3, historyKeep: 50, updateCheckHours: 24, autoDownload: true, hostAddress: '', globalOptions: '', extraCaddyfile: '',
+  logLevel: 'INFO', logMaxSize: '5MB', logKeep: 3, historyKeep: 50, updateCheckHours: 24, autoDownload: true, statsDays: 30, statsPaths: 100, eventMaxSize: '1MB', eventKeep: 3, hostAddress: '', globalOptions: '', extraCaddyfile: '',
 }
 
 export const release: ReleaseStatus = { current: '0.17.0', latest: '0.17.0', newer: false, skipped: false, notes: [], notesUrl: 'https://x.test', checkedAt: '2026-12-30T00:00:00Z', checkError: '' }

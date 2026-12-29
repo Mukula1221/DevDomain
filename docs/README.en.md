@@ -111,7 +111,7 @@ Click a project to see all of it on the right:
 |---|---|
 | “Status” | Whether each branch is running, which addresses open it, and why a start failed |
 | “Log” | What the servers print. Only servers started from DevDomain have a log |
-| “Requests” | Who opened which address, the status code, and how long it took |
+| “Requests” | Who opened which address, which target it went to, the status code, and how long it took. Click a row for details |
 | “Settings” | The name, the domains, the port and start command of each server, and which projects start together |
 
 Click a domain to see its [settings](#domain-settings) and requests. Starting, stopping and logs are on the project. Things you don't do every day, such as pausing a domain, opening the folder or deleting, are under “More actions” next to the title.
@@ -119,6 +119,7 @@ Click a domain to see its [settings](#domain-settings) and requests. Starting, s
 - **Find a project or domain**: press `/` or `Ctrl+K` and type. Use the arrow keys to choose and Enter to open.
 - **Start without opening**: move the mouse over a project on the left, and “Start” or “Stop” appears on the right.
 - **Stop all servers or pause all domains**: at the top right of “Overview”, or in the status at the bottom left. Pausing domains leaves the servers running, but their addresses stop working. Restarting Caddy is also in the status at the bottom left.
+- **Find what fails, what got slow and who changed something**: click “Activity” at the bottom left. You can also [export](#activity) it for other tools.
 - **“Appearance and language”**: click the palette at the bottom left to choose light, dark or the same as your system, one of six colors, and the [language](#languages). Your choice is remembered, even in another browser.
 
 ## Languages
@@ -251,6 +252,7 @@ Then start a new conversation and ask the AI to “list the DevDomain projects�
 - **It has to ask before switching.** Claude Code asks you every time before it changes which copy an address leads to. Other tools follow their own rules.
 - **Servers you asked it to start keep running** until you tell it to stop them.
 - **It can only start projects in the list.** For a new project, the AI starts it once with `devdomain run`, following the instructions from DevDomain. After that, the project is remembered.
+- **It can also look up what happened**, such as when a server crashed or who switched a branch, or only list slow requests.
 - **Sensitive data is masked first.** Passwords, tokens, email addresses, mobile numbers and Taiwanese ID numbers in logs and addresses are replaced with text such as `<redacted:secret>`. Things without a fixed format, such as names and postal addresses, can't be masked.
 - **Letting the AI start a project means letting it run that project's start command.** The AI can edit `package.json`, and starting the project then runs whatever it wrote.
 
@@ -284,12 +286,74 @@ For example, choose “Server”, enter `shop` as the domain and `5173` as the t
 - **It doesn't matter which address of this computer the server listens on.** You don't need to change its start command. Only when `devdomain-host` isn't running does the server have to listen on `127.0.0.1`, or on `172.17.0.1` if Docker is installed directly on Linux.
 - **https targets, and domains with two or more targets**, are reached directly from the container and have to listen on `127.0.0.1`. If a target can't be reached because it listens on another address, the domain's “Settings” explains it.
 
+## Activity
+
+“Activity” at the bottom left has four tabs:
+
+| Tab | What it shows |
+|---|---|
+| “Requests” | Every request. Click a row for details: the target and branch it went to, how long until the first response, the browser, and why it failed |
+| “Statistics” | How many requests each domain and path gets, how many fail, and how fast they are normally and when slow, for the last hour up to 30 days |
+| “Events” | What happened and who did it, such as a server that crashed, an AI tool that switched branches, or a domain that was changed |
+| “Caddy messages” | Messages from Caddy itself. Useful when a domain can't be opened |
+
+- **Only what you open through a domain is recorded.** Usual ports such as `http://localhost:3000` have no requests or statistics.
+- **Headers and contents are not recorded**, except the browser, the referring page and the type of the response, so cookies and sign-in tokens don't end up in the files. Addresses are recorded as they are, including what comes after `?`.
+- **Responses from projects have a new header**, `X-DevDomain-Served`. In the browser's developer tools it shows which port and branch answered.
+
+**Exporting**
+
+Click “Export” and choose the format, domain, time and status code. The filters on the page are filled in for you. Passwords, tokens and personal data are masked first.
+
+| Format | `--format` | For |
+|---|---|---|
+| CSV | `csv` | Excel |
+| Combined | `combined` | The format of Apache and nginx, which tools such as GoAccess read. With the domain first, it's `vcombined` |
+| Common | `common` | Older tools |
+| W3C | `w3c` | Tools that read IIS logs |
+| JSON Lines | `jsonl` | Your own programs. It has the most fields |
+| HAR | `har` | Can be imported into a browser's developer tools |
+| ECS | `ecs` | Elasticsearch and Kibana |
+| OTLP | `otlp` | OpenTelemetry Collector |
+| syslog | `syslog` | Tools that collect system logs. Only for events and Caddy messages |
+
+With commands, write the file to save to after `-o`:
+
+```powershell
+.\devdomain logs export shop --since 1h -o shop.log
+.\devdomain logs export --format csv --status 5xx -o errors.csv
+.\devdomain events export -o events.csv
+.\devdomain stats export --since 7d -o stats.csv
+```
+
+Without `--format`, requests are exported as Combined. `--raw` turns masking off, so check the file before you give it to anyone. Don't use `>` to save, because Windows PowerShell changes the encoding.
+
+**Prometheus**
+
+Read `http://localhost:8900/metrics` for the number, duration and size of requests of each domain. It only answers requests from this computer, so a Prometheus running in a container can't read it.
+
+**How much to keep**
+
+Change it under “Log files” in “Advanced” of “Settings”, or with a command such as `.\devdomain settings statsDays=60`:
+
+| Name | Default | Description |
+|---|---|---|
+| `logMaxSize` | `5MB` | The largest size of the files for requests and Caddy messages. A new file starts when it's full |
+| `logKeep` | `3` | How many old files to keep |
+| `statsDays` | `30` | How many days of statistics to keep, up to 90 |
+| `statsPaths` | `100` | The most paths per domain in the statistics, up to 500 |
+| `eventMaxSize` | `1MB` | The largest size of the event file |
+| `eventKeep` | `3` | How many old event files to keep |
+
+Events of servers and projects are stored separately by `devdomain-host`. Their limits are `eventSize` and `eventKeep` in `host\projects.json`, also `1MB` and `3` by default. Run `.\devdomain down` before you change them.
+
 ## Two versions
 
 | | With the web page | Command line only |
 |---|---|---|
 | Start | `.\devdomain up` | `.\devdomain up --cmd` |
 | Use | Web page and commands | Commands only |
+| Activity | All four tabs | With commands. It has no events for Caddy starting and stopping, and no `/metrics` |
 | Memory | About 20 MB | About 17 MB |
 
 Memory was measured with Podman on Windows, with no connections. `devdomain-host` uses about 20 MB more on your computer, plus about 11 MB for each server started from it. Both versions use the same settings, and you can switch at any time.
@@ -310,6 +374,9 @@ Memory was measured with Podman on Windows, with no connections. `devdomain-host
 .\devdomain edit shop compress=off     # Change it
 .\devdomain save shop                  # Save the domain of shop so it can be changed with edit
 .\devdomain logs shop -f               # Keep watching requests
+.\devdomain logs export shop -o a.log  # Export requests. See “Activity” for formats and filters
+.\devdomain stats shop                 # Requests, errors and speed, or all domains without a name
+.\devdomain events -f                  # Keep watching what happens and who does it
 .\devdomain server                     # List automatically connected projects
 .\devdomain server start shop          # Start and wait until it's ready. Prints the reason if it fails
 .\devdomain server start shop fix-cart # Start the fix-cart branch. --use also switches to it
@@ -369,7 +436,7 @@ If 80, 443 or 8900 is used by another program, copy `.env.example` to `.env`, ch
 | `DEVDOMAIN_PROXY` | None | The proxy for downloading Caddy and new versions of DevDomain |
 | `DEVDOMAIN_IMAGE` | `ghcr.io/mukula1221/devdomain` | Where to download the image from, such as your company's own registry. The version is added to it |
 | `DEVDOMAIN_MCP_WAIT` | `90s` | How long to wait when an AI tool starts a server before answering that it's still starting |
-| `DEVDOMAIN_MCP_MAX_TEXT` | `20000` | The most characters an AI tool gets at once from logs and requests |
+| `DEVDOMAIN_MCP_MAX_TEXT` | `20000` | The most characters an AI tool gets at once from logs, requests and events |
 
 If both Docker and Podman are installed, choose one with the environment variable `DEVDOMAIN_ENGINE`.
 
@@ -377,9 +444,9 @@ If both Docker and Podman are installed, choose one with the environment variabl
 
 | Data | Location |
 |---|---|
-| Settings, change history, certificate, downloaded Caddy | A Docker or Podman volume called `devdomain_data` |
+| Settings, change history, certificate, downloaded Caddy, requests, statistics, events of domains | A Docker or Podman volume called `devdomain_data` |
 | Folders to open without `devdomain-host` | `sites` in the DevDomain folder |
-| `devdomain-host`, project settings, server logs | `host` in the DevDomain folder |
+| `devdomain-host`, project settings, server logs, events of servers | `host` in the DevDomain folder |
 | Backups and the log of an update | `host\update` in the DevDomain folder |
 
 **The volume contains the private key of the root certificate.** Anyone who has it can fake websites that your computer trusts, so never give the volume to anyone. Files from “Export settings” can be shared. They don't contain the private key, sign-in passwords, tokens in headers, folder locations or “Address for reaching this computer”. Caddyfile directives you wrote yourself are exported as they are, so remove any passwords from them first. Tokens in headers are recognized by their name and content, such as `X-Auth`. Ones that aren't recognized are exported as they are.

@@ -20,9 +20,12 @@ import (
 	"unicode/utf8"
 
 	"devdomain/internal/config"
+	"devdomain/internal/events"
+	"devdomain/internal/host/control"
 	"devdomain/internal/host/registry"
 	"devdomain/internal/host/view"
 	"devdomain/internal/reply"
+	"devdomain/internal/testkit/caddylog"
 )
 
 // fakeHost 假裝是 devdomain-host，記得一個專案 shop。狀態由測試決定，收到的操作會記下來。
@@ -33,6 +36,9 @@ type fakeHost struct {
 	on    map[string]func(body map[string]any) (any, error) // 收到操作時要做什麼
 	tick  func()                                            // 每次有人問狀態之前
 	logs  map[string]string                                 // server 的 log，用「copy/server」找
+
+	events []events.Entry
+	by     string // 最後一次是誰問的
 }
 
 func (h *fakeHost) shop() *registry.ProjectState { return &h.state.Projects[0] }
@@ -73,7 +79,11 @@ func (h *fakeHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply.JSON(w, http.StatusForbidden, reply.Error{Message: "token 不對"})
 		return
 	}
+	h.by = control.ByWho(r)
 	switch action {
+	case "events":
+		reply.JSON(w, 200, control.Events{Entries: h.events, Next: 1})
+		return
 	case "state":
 		if h.tick != nil {
 			h.tick()
@@ -466,10 +476,43 @@ func TestAssistantRequests(t *testing.T) {
 	c.good("read_requests", args{"search": "access_token"}, "api.shop.localhost/cart")
 	c.good("read_requests", args{"search": "abcdef"}, "沒有符合") // 遮掉的內容不能用搜尋試出來
 
+	caddylog.Append(t, c.s.Engine.AccessLog(),
+		caddylog.Line(time.Now(), "shop.localhost", "/slow", 200, 1234, map[string]any{"dd_up": fmt.Sprintf("127.0.0.1:%d", c.s.Engine.HostPort), "dd_at": "localhost:53211; branch=fix-cart"}),
+		caddylog.Line(time.Now(), "blog.localhost", "/", 502, 2, map[string]any{"dd_page": "stopped"}),
+		caddylog.Line(time.Now(), "blog.localhost", "/big", 413, 2, map[string]any{"dd_up": "nas.local:80", "dd_err": "http: request body too large"}),
+		caddylog.Line(time.Now(), "blog.localhost", "/events", 200, 0, nil))
+	c.good("read_requests", args{"slower_than": 1000}, "shop.localhost/slow  1234 ms  → localhost:53211 fix-cart", "!blog")
+	c.good("read_requests", args{"domain": "blog.localhost"}, "/  2 ms  （伺服器沒有在跑）", "/big  2 ms  → nas.local:80  （http: request body too large）", "/events  傳到一半斷線")
+	c.bad("read_requests", args{"slower_than": -1}, "slower_than")
+
 	// devdomain-host 沒開時，不用查專案的照樣看得到
 	c.s.Engine.HostPort = 1
 	c.good("read_requests", nil, "  shop.localhost/")
 	c.bad("read_requests", args{"project": "shop"}, "devdomain up")
+}
+
+func TestAssistantEvents(t *testing.T) {
+	c, h := openAssistant(t)
+	at := time.Now()
+	h.events = []events.Entry{
+		{At: at, Kind: events.Started, Text: "啟動 shop 的 web", By: "ai:claude-code", Project: "p1"},
+		{At: at.Add(time.Second), Kind: events.Crashed, Text: "shop 的 web 自己停掉了（結束代碼 1）token=abcdef123456", Bad: true, Project: "p1"},
+		{At: at.Add(2 * time.Second), Kind: events.Added, Text: "新增專案 blog", By: events.Web, Project: "p2"},
+	}
+	mine := site("mine")
+	mine.Type, mine.Project, mine.Server = config.TypeProject, h.shop().ID, "web"
+	c.want(c.send("POST", "/api/sites", map[string]any{"site": mine}), 200, nil)
+	c.good("read_events", nil, "啟動 shop 的 web（claude-code）", "自己停掉了（結束代碼 1）", "<已遮蔽:密鑰>", "!abcdef123456", "新增專案 blog（網頁）", "新增 mine.localhost（網頁）")
+	c.good("read_events", args{"project": "shop"}, "shop 的 web", "mine.localhost", "!blog", "!Caddy")
+	c.good("read_events", args{"errors_only": true}, "自己停掉了", "!啟動 shop")
+	c.good("read_events", args{"search": "BLOG", "lines": 1}, "新增專案 blog", "!shop")
+	c.good("read_events", args{"search": "abcdef"}, "沒有符合")
+	c.bad("read_events", args{"lines": -1}, "lines")
+	if h.by != "ai:claude-code" {
+		t.Errorf("要說是哪個 AI 工具問的：%q", h.by)
+	}
+	c.s.Engine.HostPort = 1
+	c.good("read_events", nil, "新增 mine.localhost", "!shop 的 web") // 連不到電腦時，這邊的照樣看得到
 }
 
 func TestAssistantRefuses(t *testing.T) {
@@ -561,7 +604,7 @@ func TestAssistantRules(t *testing.T) {
 			}
 		}
 	}
-	if fmt.Sprint(names) != "[list_projects start_server stop_server restart_server read_server_log read_requests switch_copy]" || fmt.Sprint(asks) != "[switch_copy]" || fmt.Sprint(reads) != "[list_projects read_server_log read_requests]" {
+	if fmt.Sprint(names) != "[list_projects start_server stop_server restart_server read_server_log read_requests read_events switch_copy]" || fmt.Sprint(asks) != "[switch_copy]" || fmt.Sprint(reads) != "[list_projects read_server_log read_requests read_events]" {
 		t.Errorf("得到 %v %v %v", names, asks, reads)
 	}
 	for _, word := range strings.FieldsFunc(rules, func(r rune) bool { return (r < 'a' || r > 'z') && r != '_' }) {

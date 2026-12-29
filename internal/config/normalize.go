@@ -131,6 +131,7 @@ func (s *Settings) normalize() {
 	}
 	s.MaxHeaderSize = tidySize(s.MaxHeaderSize)
 	s.LogMaxSize = tidySize(s.LogMaxSize)
+	s.EventMaxSize = tidySize(s.EventMaxSize)
 	s.LogLevel = strings.ToUpper(strings.TrimSpace(s.LogLevel))
 	s.CAName = strings.TrimSpace(s.CAName)
 	s.HostAddress = strings.TrimSpace(s.HostAddress)

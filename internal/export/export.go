@@ -1,0 +1,180 @@
+// Package export 把記錄轉成別的工具讀得懂的格式。邊讀邊寫，記錄再多也不會全部放進記憶體。
+//
+// 每種格式的名稱、欄位和跳脫的方式都照官方文件，連結在各自的檔案和 docs 裡的設計文件。
+package export
+
+import (
+	"bufio"
+	"io"
+	"slices"
+	"strings"
+	"time"
+
+	"devdomain/internal/accesslog"
+	"devdomain/internal/mask"
+	"devdomain/lang"
+)
+
+// Format 是一種格式。
+type Format struct {
+	Name string // 指令和網址用的代碼
+	Ext  string // 檔案的副檔名
+	Type string // Content-Type
+}
+
+const (
+	plain  = "text/plain; charset=utf-8"
+	table  = "text/csv; charset=utf-8"
+	ndjson = "application/x-ndjson"
+)
+
+var (
+	csvFile   = Format{"csv", "csv", table}
+	jsonLines = Format{"jsonl", "jsonl", ndjson}
+	syslog    = Format{"syslog", "log", plain}
+
+	// Requests 是連線可以匯出成哪幾種。
+	Requests = []Format{
+		csvFile, {"combined", "log", plain}, {"common", "log", plain}, {"vcombined", "log", plain}, {"w3c", "log", plain},
+		jsonLines, {"har", "har", "application/json"}, {"ecs", "ndjson", ndjson}, {"otlp", "jsonl", ndjson},
+	}
+	// Notes 是事件和 Caddy 訊息可以匯出成哪幾種。
+	Notes = []Format{csvFile, jsonLines, syslog}
+)
+
+// Find 用代碼找格式。
+func Find(all []Format, name string) (Format, error) {
+	if i := slices.IndexFunc(all, func(f Format) bool { return f.Name == name }); i >= 0 {
+		return all[i], nil
+	}
+	names := make([]string, len(all))
+	for i, f := range all {
+		names[i] = f.Name
+	}
+	return Format{}, lang.T("沒有「{format}」這種格式。可以用的有：{names}", name, lang.Join(names))
+}
+
+// File 是下載的檔名，例如 devdomain-requests-20261229-1403.csv。
+func (f Format) File(what string, at time.Time) string {
+	return "devdomain-" + what + "-" + at.Format("20060102-1504") + "." + f.Ext
+}
+
+// Source 是連線從哪裡來、要哪些。
+type Source struct {
+	Path    string // 連線記錄的檔案
+	Here    accesslog.Here
+	Filter  accesslog.Filter
+	Raw     bool   // 不遮掉密碼、token 和個資
+	Version string // DevDomain 的版本，有些格式要寫是誰產生的
+}
+
+// encoder 一筆一筆寫成某一種格式。
+type encoder interface {
+	begin() error
+	add(accesslog.Request) error
+	end() error
+}
+
+// buffered 累積一段再送出去，不用每一筆都送一次。
+func buffered(w io.Writer, write func(io.Writer) error) error {
+	b := bufio.NewWriterSize(w, 64<<10)
+	if err := write(b); err != nil {
+		return err
+	}
+	return b.Flush()
+}
+
+// Write 把連線照格式寫到 w，舊的在前面。
+func Write(w io.Writer, f Format, s Source) error {
+	return buffered(w, func(b io.Writer) error { return s.write(b, f) })
+}
+
+func (s Source) write(b io.Writer, f Format) error {
+	var e encoder
+	switch f.Name {
+	case "common", "combined", "vcombined":
+		e = ncsa{b, f.Name, time.Local}
+	case "w3c":
+		e = w3c{b, s.Version, time.Now()}
+	case "csv":
+		e = newSheet(b)
+	case "jsonl":
+		e = lines{newJSON(b)}
+	case "har":
+		e = &har{w: b, version: s.Version}
+	case "ecs":
+		e = ecs{newJSON(b), s.Version}
+	case "otlp":
+		e = otlp{newJSON(b), s.Version}
+	}
+	hide := newHider()
+	if err := e.begin(); err != nil {
+		return err
+	}
+	if err := accesslog.Each(s.Path, s.Here, s.Filter.Since, func(r accesslog.Request) error {
+		if !s.Filter.Match(r) {
+			return nil
+		}
+		if !s.Raw {
+			r = hide.request(r)
+		}
+		return e.add(r)
+	}); err != nil {
+		return err
+	}
+	return e.end()
+}
+
+// hider 遮掉連線裡的密碼、token 和個資。標記一律用英文，檔案會交給別的工具或別人。
+type hider struct{ seen map[string]string }
+
+func newHider() hider { return hider{map[string]string{}} }
+
+func (h hider) request(r accesslog.Request) accesslog.Request {
+	r.URI, r.Error = h.text(r.URI), h.text(r.Error)
+	r.Referer, r.Agent, r.User = h.again(r.Referer), h.again(r.Agent), h.again(r.User)
+	return r
+}
+
+func (h hider) text(s string) string { return mask.TextIn(lang.English, s) }
+
+// again 是同樣的內容會一直出現的，例如瀏覽器，記住上次的結果。
+func (h hider) again(s string) string {
+	if s == "" {
+		return ""
+	}
+	done, ok := h.seen[s]
+	if !ok {
+		if len(h.seen) > 1000 { // 每一筆都不一樣時，不要一直長大
+			clear(h.seen)
+		}
+		done = h.text(s)
+		h.seen[s] = done
+	}
+	return done
+}
+
+// status 是給只認得三位數字的格式用的。還沒回應就斷線時 Caddy 記成 0，寫成 499，跟 nginx 一樣。
+func status(r accesslog.Request) int {
+	if r.Status == 0 {
+		return 499
+	}
+	return r.Status
+}
+
+// split 把網址分成路徑和問號後面的。
+func split(uri string) (path, query string) {
+	path, query, _ = strings.Cut(uri, "?")
+	return path, query
+}
+
+// port 是網址的 port，沒寫的照協定。
+func port(r accesslog.Request) int {
+	switch {
+	case r.Port != 0:
+		return r.Port
+	case r.Scheme() == "http":
+		return 80
+	}
+	return 443
+}

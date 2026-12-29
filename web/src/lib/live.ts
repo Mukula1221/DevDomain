@@ -64,3 +64,4 @@ export class Live<T> {
 
 export const requests = new Live(api.logs)
 export const messages = new Live(api.messages)
+export const events = new Live(api.events)

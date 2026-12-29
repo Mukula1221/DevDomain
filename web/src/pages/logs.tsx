@@ -1,45 +1,50 @@
-import { useState } from 'react'
+import { useEffect } from 'react'
 import { t } from '../lib/lang'
+import { type LogView, logViews } from '../lib/places'
+import { hostsOf, scopeOf, scopeOptions } from '../lib/scope'
 import { useRemembered } from '../preferences'
+import { navigate, useSearch } from '../router'
 import { Messages, Requests } from '../site/requests'
 import { useApp } from '../state'
-import { Segmented, Select } from '../ui/controls'
-import { Head } from '../ui/page'
+import { Select } from '../ui/controls'
+import { Head, Tabs } from '../ui/page'
+import { Events } from './events'
+import { Stats } from './stats'
 
-type View = 'requests' | 'messages'
+const titles = (): Record<LogView, string> => ({ requests: t('連線'), stats: t('統計'), events: t('事件'), messages: t('Caddy 訊息') })
 
-/** 全部網域的連線記錄，還有 Caddy 自己的訊息。只看一個網域的在那個網域的「連線」。 */
-export function LogsPage() {
-  const { own, auto } = useApp()
+/** 每個分類的網址。of 是只看哪些網域，換分類時留著。 */
+const pathOf = (view: LogView, of: string) => `/logs/${view}${of ? `?${new URLSearchParams({ of })}` : ''}`
+
+/** 全部網域的記錄。只看一個網域的連線在那個網域的「連線」。open 是網址上寫的，沒寫就打開上次看的。 */
+export function LogsPage({ view: open }: { view: LogView | null }) {
+  const app = useApp()
   const [remembered, remember] = useRemembered('logs', 'requests')
-  const view: View = remembered === 'messages' ? 'messages' : 'requests'
-  const [only, setOnly] = useState('')
-  const items = [...own, ...auto]
-  const chosen = items.filter((i) => i.key === only) // 選的網域可能剛刪掉，那就看全部
-  const choice = (
-    <Segmented
-      label={t('記錄的種類')}
-      value={view}
-      options={[
-        ['requests', t('連線')],
-        ['messages', t('Caddy 訊息')],
-      ]}
-      onChange={remember}
-    />
-  )
+  const view = open ?? logViews.find((v) => v === remembered) ?? 'requests'
+  useEffect(() => {
+    if (open && open !== remembered) remember(open)
+  }, [open, remembered, remember])
+  const of = new URLSearchParams(useSearch()).get('of') ?? ''
+  const scope = scopeOf(of, app)
+  const choice = <Select aria-label={t('網域')} value={scope ? of : ''} options={scopeOptions(app, scope ? of : '')} onChange={(next) => navigate(pathOf(view, next), { replace: true, same: true })} />
   return (
     <>
-      <title>{t('連線記錄 - DevDomain')}</title>
-      <Head title={t('連線記錄')} />
-      <div className="body">
-        {view === 'messages' ? (
-          <Messages>{choice}</Messages>
-        ) : (
-          <Requests items={chosen.length > 0 ? chosen : undefined}>
+      <title>{t('記錄 - DevDomain')}</title>
+      <Head title={t('記錄')} />
+      <Tabs label={t('記錄的種類')} items={logViews.map((v) => ({ to: pathOf(v, of), title: titles()[v], current: v === view }))} />
+      <div className="body" key={view}>
+        {view === 'requests' && (
+          <Requests scope={scope} of={of}>
             {choice}
-            <Select aria-label={t('網域')} value={only} options={[['', t('全部網域')], ...items.map((i) => [i.key, i.domain] as const)]} onChange={setOnly} />
           </Requests>
         )}
+        {view === 'stats' && (
+          <Stats hosts={hostsOf(scope, [...app.own, ...app.auto])} onHost={(host) => navigate(pathOf('stats', host))}>
+            {choice}
+          </Stats>
+        )}
+        {view === 'events' && <Events scope={scope}>{choice}</Events>}
+        {view === 'messages' && <Messages />}
       </div>
     </>
   )

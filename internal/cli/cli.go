@@ -10,6 +10,7 @@ import (
 
 	"devdomain/internal/config"
 	"devdomain/internal/engine"
+	"devdomain/internal/events"
 	"devdomain/internal/term"
 	"devdomain/lang"
 )
@@ -53,6 +54,11 @@ func commands() []command {
 		{"status", lang.T("status [--quiet]"), lang.T("看目前的狀態。加 --quiet 只用結束代碼回答 Caddy 有沒有在執行"), (*App).status},
 		{"check", lang.T("check"), lang.T("檢查每個目標連不連得到，並說明怎麼修"), (*App).check},
 		{"logs", lang.T("logs [網域|--caddy] [-n 筆數] [-f]"), lang.T("看連線記錄。加 --caddy 看 Caddy 訊息，加 -f 會持續顯示"), (*App).logs},
+		{"logs export", lang.T("logs export [網域|--caddy] [-o 檔案]"), lang.T("匯出連線記錄。--format csv 選格式，--since 1h 選時間，--raw 不遮掉密碼和 token"), (*App).exportLogs},
+		{"stats", lang.T("stats [網域] [--since 24h]"), lang.T("看每個網域的次數、錯誤和速度"), (*App).stats},
+		{"stats export", lang.T("stats export [網域] [-o 檔案]"), lang.T("把統計匯出成 CSV。--since 7d 選時間"), (*App).exportStats},
+		{"events", lang.T("events [-n 筆數] [-f]"), lang.T("看發生過的事，例如伺服器自己停掉、誰改了設定"), (*App).events},
+		{"events export", lang.T("events export [-o 檔案]"), lang.T("匯出事件。--format 選 csv、jsonl 或 syslog"), (*App).exportEvents},
 		{"caddyfile", lang.T("caddyfile"), lang.T("印出目前的 Caddyfile"), (*App).caddyfile},
 		{help: lang.T("設定")},
 		{"settings", lang.T("settings [參數=值 ...]"), lang.T("修改整體設定。不寫參數就列出目前的值"), (*App).settings},
@@ -80,12 +86,23 @@ func (a *App) Run(ctx context.Context, args []string) int {
 		name = full
 	}
 	all := commands()
-	i := slices.IndexFunc(all, func(c command) bool { return c.name != "" && c.name == name })
+	named := func(name string) int {
+		return slices.IndexFunc(all, func(c command) bool { return c.name != "" && c.name == name })
+	}
+	i := -1
+	if len(args) > 1 { // 兩個字的，例如 logs export
+		if i = named(name + " " + args[1]); i >= 0 {
+			args = args[1:]
+		}
+	}
+	if i < 0 {
+		i = named(name)
+	}
 	if i < 0 {
 		fmt.Fprintln(a.Err, a.t("沒有「{command}」這個指令。執行 devdomain help 看可以用的指令。", args[0]))
 		return 2
 	}
-	err := all[i].run(a, ctx, args[1:])
+	err := all[i].run(a, events.With(ctx, events.Command), args[1:])
 	var usage term.UsageError
 	switch {
 	case err == nil:

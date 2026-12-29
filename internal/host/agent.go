@@ -69,6 +69,7 @@ type agent struct {
 	registry *registry.Registry
 	gate     *gate.Gate
 	runner   *runner.Runner
+	diary    *diary
 	wake     chan struct{}
 	ended    chan struct{} // 有 server 結束了
 	started  int64
@@ -94,7 +95,7 @@ func newAgent(ctx context.Context, o control.Options, r *registry.Registry, g *g
 	if real, err := filepath.EvalSymlinks(o.Only); o.Only != "" && err == nil {
 		o.Only = real
 	}
-	a := &agent{ctx: ctx, o: o, registry: r, gate: g, wake: make(chan struct{}, 1), ended: make(chan struct{}, 1), upgraded: make(chan view.Upgrade, 1), started: time.Now().UnixNano(), known: map[int]*entry{}, launched: map[int]launched{}}
+	a := &agent{ctx: ctx, o: o, registry: r, gate: g, diary: newDiary(o, r), wake: make(chan struct{}, 1), ended: make(chan struct{}, 1), upgraded: make(chan view.Upgrade, 1), started: time.Now().UnixNano(), known: map[int]*entry{}, launched: map[int]launched{}}
 	a.show, a.choose = tray.Open, func() (string, error) { return tray.Choose(lang.T("選資料夾").In(a.own())) }
 	if o.Only != "" { // 整體測試時，不要在使用者的畫面上跳出視窗
 		a.show, a.choose = func(string) error { return nil }, func() (string, error) { return a.o.Only, nil }
@@ -244,7 +245,9 @@ func (a *agent) refresh() error {
 				right[e.key()] = true
 			}
 			if x.Job != "" {
-				a.runner.Ready(x.Job)
+				if j, first := a.runner.Ready(x.Job); first {
+					a.diary.ready(j)
+				}
 			}
 		} else if ok {
 			x.Process.Command = shown(x.Process)
@@ -268,6 +271,7 @@ func (a *agent) refresh() error {
 		return err
 	}
 	a.apply()
+	a.diary.look(time.Now())
 	return nil
 }
 

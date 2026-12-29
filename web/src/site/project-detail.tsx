@@ -7,6 +7,7 @@ import { ItemMenu } from './item-menu'
 import { ServerLog } from './log'
 import { OpenItem } from './power'
 import { ProjectForm } from './project-form'
+import { Recent } from './recent'
 import { Requests } from './requests'
 import { FailureNote, Notes } from './status'
 
@@ -16,6 +17,7 @@ export const titles = (): Record<Tab, string> => ({ status: t('狀態'), log: t(
 export function ProjectDetail({ group, tab: open }: { group: Group; tab: Tab }) {
   const { item, domains } = group
   const project = item.project!
+  const of = domains.length > 1 ? item.key : domains[0]!.key // 只有一個網域時，選單上沒有整個專案的
   return (
     <>
       <title>{`${project.name} - DevDomain`}</title>
@@ -48,7 +50,12 @@ export function ProjectDetail({ group, tab: open }: { group: Group; tab: Tab }) 
           </>
         )}
         {open === 'log' && <ServerLog project={project} />}
-        {open === 'requests' && <Requests items={domains} />}
+        {open === 'requests' && (
+          <>
+            <Recent scope={{ items: domains }} of={of} />
+            <Requests scope={{ items: domains }} of={of} />
+          </>
+        )}
         {open === 'settings' && <ProjectForm group={group} />}
       </div>
     </>

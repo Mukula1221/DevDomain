@@ -8,6 +8,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -92,6 +94,29 @@ func addressOf(name string) string {
 		return "0.0.0.0"
 	}
 	return found[0].Unmap().String()
+}
+
+// Gateway 是 container 的出口。從這台電腦連進來的，在 container 裡看到的都是這個位址。沒有是空白。
+var Gateway = sync.OnceValue(func() string {
+	table, err := os.ReadFile("/proc/net/route")
+	if err != nil { // 不在 Linux 上
+		return ""
+	}
+	return gatewayIn(string(table))
+})
+
+// gatewayIn 找預設的那一條。位址是 16 進位，而且前後顛倒，例如 0104590A 是 10.89.4.1。
+func gatewayIn(table string) string {
+	for line := range strings.Lines(table) {
+		f := strings.Fields(line)
+		if len(f) < 3 || f[1] != "00000000" {
+			continue
+		}
+		if n, err := strconv.ParseUint(f[2], 16, 32); err == nil {
+			return netip.AddrFrom4([4]byte{byte(n), byte(n >> 8), byte(n >> 16), byte(n >> 24)}).String()
+		}
+	}
+	return ""
 }
 
 // 目標連不連得到，或資料夾在不在。

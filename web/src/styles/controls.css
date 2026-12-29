@@ -729,6 +729,7 @@ a.btn-quiet:hover {
   padding-inline: 24px 14px;
 }
 .dialog footer {
+  flex-wrap: wrap;
   justify-content: flex-end;
   padding: 14px 24px 18px;
 }

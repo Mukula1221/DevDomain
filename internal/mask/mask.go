@@ -71,52 +71,147 @@ var words = []string{
 	"the", "a", "an", "this", "your", "is", "was", "are", "must", "should", "can", "cannot", "may", "not", "no", "too", "does", "has", "field", "for", "to", "at", "or",
 }
 
+// look 是先看一眼得到的：全部換成小寫的內容，和有幾個數字。
+type look struct {
+	low    string
+	digits int
+}
+
+func glance(s string) (l look) {
+	l.low = strings.ReplaceAll(strings.ToLower(s), "\u017f", "s") // 規則不分大小寫，這個字也算 s
+	for i := range len(s) {
+		if s[i] >= '0' && s[i] <= '9' {
+			l.digits++
+		}
+	}
+	return l
+}
+
+func (l look) has(words ...string) bool {
+	return slices.ContainsFunc(words, func(w string) bool { return strings.Contains(l.low, w) })
+}
+
+// names 是 passwords 和 keys 裡每一種寫法都會有的字。
+var names = []string{"pass", "pwd", "secret", "密碼", "token", "credential", "session", "key"}
+
+// steps 是依序要遮的。may 先看有沒有可能，沒有就跳過。用規則找很慢，匯出幾萬筆記錄時差很多。
+var steps = []struct {
+	may  func(look) bool
+	hide func(string) string
+}{
+	{
+		func(l look) bool { return l.has("-----begin ") },
+		func(s string) string { return privateKey.ReplaceAllString(s, Secret) },
+	},
+	{
+		func(l look) bool { return l.has("://") && l.has("@") },
+		func(s string) string { return inAddress.ReplaceAllString(s, "$1<已遮蔽:帳號密碼>@") },
+	},
+	{
+		func(l look) bool {
+			return l.has("eyj", "ew0k", "sk-", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "glpat-", "npm_", "xox", "akia", "aiza")
+		},
+		func(s string) string { return wellKnown.ReplaceAllString(s, Secret) },
+	},
+	{
+		func(l look) bool { return l.has("authorization") },
+		func(s string) string {
+			return each(header, s, func(m []string) string {
+				if !strings.Contains(m[3], " ") && isWord(m[3]) { // 有空格的是「Basic 加上密碼」
+					return m[0]
+				}
+				return m[1] + m[2] + Secret
+			})
+		},
+	},
+	{
+		func(l look) bool { return l.has("cookie") },
+		func(s string) string { return cookie.ReplaceAllString(s, "$1"+Secret) },
+	},
+	{
+		func(l look) bool { return l.has("bearer") },
+		func(s string) string {
+			return each(bearer, s, func(m []string) string {
+				if !hasDigit(m[2]) {
+					return m[0]
+				}
+				return m[1] + Secret
+			})
+		},
+	},
+	{
+		func(l look) bool { return l.has(":", "=", "：", "＝") && l.has(names...) },
+		func(s string) string {
+			return each(named, s, func(m []string) string {
+				value := hide(m[5], m[2] != "")
+				if value == Secret && strings.HasSuffix(m[3], `"`) { // JSON 的數字，換成文字要加引號
+					value = m[3] + value + m[3]
+				}
+				return m[1] + m[3] + m[4] + value
+			})
+		},
+	},
+	{
+		func(l look) bool { return l.has("-") && l.has(names...) },
+		func(s string) string {
+			return each(option, s, func(m []string) string { return m[1] + hide(m[3], m[2] != "") })
+		},
+	},
+	{
+		func(l look) bool { return l.has("?", "&") && l.has("=") },
+		func(s string) string { return inQuery.ReplaceAllString(s, "$1"+Secret) },
+	},
+	{
+		func(l look) bool { return l.has("@") },
+		func(s string) string {
+			return each(email, s, func(m []string) string {
+				if m[1] == "git" || version.MatchString(m[2]) {
+					return m[0]
+				}
+				return "<已遮蔽:email>"
+			})
+		},
+	},
+	{
+		func(l look) bool { return l.has("09", "+886") },
+		func(s string) string { return phone.ReplaceAllString(s, "<已遮蔽:手機>") },
+	},
+	{
+		func(l look) bool { return l.digits >= 9 },
+		func(s string) string {
+			return each(identity, s, func(m []string) string {
+				if !validIdentity(m[0]) {
+					return m[0]
+				}
+				return "<已遮蔽:身分證>"
+			})
+		},
+	},
+	{
+		func(l look) bool { return l.digits >= 15 },
+		func(s string) string {
+			return each(card, s, func(m []string) string {
+				if !validCard(m[0]) {
+					return m[0]
+				}
+				return "<已遮蔽:信用卡>"
+			})
+		},
+	},
+}
+
 // Text 遮掉 log 和網址裡的機敏資料。
 func Text(s string) string {
-	s = privateKey.ReplaceAllString(s, Secret)
-	s = inAddress.ReplaceAllString(s, "$1<已遮蔽:帳號密碼>@")
-	s = wellKnown.ReplaceAllString(s, Secret)
-	s = each(header, s, func(m []string) string {
-		if !strings.Contains(m[3], " ") && isWord(m[3]) { // 有空格的是「Basic 加上密碼」
-			return m[0]
+	l := glance(s)
+	for _, step := range steps {
+		if !step.may(l) {
+			continue
 		}
-		return m[1] + m[2] + Secret
-	})
-	s = cookie.ReplaceAllString(s, "$1"+Secret)
-	s = each(bearer, s, func(m []string) string {
-		if !hasDigit(m[2]) {
-			return m[0]
+		if next := step.hide(s); next != s {
+			s, l = next, glance(next)
 		}
-		return m[1] + Secret
-	})
-	s = each(named, s, func(m []string) string {
-		value := hide(m[5], m[2] != "")
-		if value == Secret && strings.HasSuffix(m[3], `"`) { // JSON 的數字，換成文字要加引號
-			value = m[3] + value + m[3]
-		}
-		return m[1] + m[3] + m[4] + value
-	})
-	s = each(option, s, func(m []string) string { return m[1] + hide(m[3], m[2] != "") })
-	s = inQuery.ReplaceAllString(s, "$1"+Secret)
-	s = each(email, s, func(m []string) string {
-		if m[1] == "git" || version.MatchString(m[2]) {
-			return m[0]
-		}
-		return "<已遮蔽:email>"
-	})
-	s = phone.ReplaceAllString(s, "<已遮蔽:手機>")
-	s = each(identity, s, func(m []string) string {
-		if !validIdentity(m[0]) {
-			return m[0]
-		}
-		return "<已遮蔽:身分證>"
-	})
-	return each(card, s, func(m []string) string {
-		if !validCard(m[0]) {
-			return m[0]
-		}
-		return "<已遮蔽:信用卡>"
-	})
+	}
+	return s
 }
 
 // SecretHeader 是不是登入用的標頭，例如 Authorization、X-Api-Key。名稱看不出來時，看內容像不像 token。

@@ -33,6 +33,13 @@
   --warn: light-dark(#8f5000, #f2b35e);
   --bad: light-dark(#bb2919, #ff9484);
   --bad-fill: light-dark(#bf2a1a, #b83425);
+
+  /* 圖上的狀態碼。正常的用淡的灰藍色，有問題的才醒目。看不出紅綠的人也要分得開，lib/themes.test.ts 會檢查 */
+  --chart-ok: light-dark(#8695b5, #596b92);
+  --chart-moved: light-dark(#bcc8df, #33405f);
+  --chart-refused: light-dark(#cb8100, #eda83f);
+  --chart-broken: light-dark(#c42e1d, #f0604b);
+  --chart-gone: light-dark(#333f5a, #e1e8f6);
 }
 
 :root {

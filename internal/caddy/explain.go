@@ -7,7 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"devdomain/internal/caddyfile"
+	"devdomain/internal/caddy/caddyfile"
+	"devdomain/internal/caddy/command"
 	"devdomain/internal/config"
 	"devdomain/lang"
 )
@@ -20,9 +21,9 @@ var (
 	noiseRE        = regexp.MustCompile(`^(?:loading (?:new )?config: |adapting config using caddyfile(?: adapter)?: |parsing caddyfile tokens for '[^']*': | - are you sure your Caddyfile structure \(nesting and braces\) is correct\?| import chain: \[.*\]$)`)
 )
 
-// Explain 把 Caddy 的錯誤換成看得懂的說法。能對到使用者寫的那一行時，會指出是哪個欄位。
-func Explain(err error, out caddyfile.Output) error {
-	var bad *ConfigError
+// explain 把 Caddy 的錯誤換成看得懂的說法。能對到使用者寫的那一行時，會指出是哪個欄位。
+func explain(err error, out caddyfile.Output) error {
+	var bad *command.ConfigError
 	if !errors.As(err, &bad) {
 		return err
 	}
@@ -46,6 +47,14 @@ func Explain(err error, out caddyfile.Output) error {
 		return config.Problems{config.NewProblem(from.Site, from.Field, lang.T("第{line}行：{reason}", from.Line, reason))}
 	}
 	return lang.T("Caddy 不接受這份設定：{reason}", reason)
+}
+
+// Reason 從 Caddy 印出來的訊息裡找出起不來的原因。找不到是 nil。
+func Reason(printed string) error {
+	if msg := command.LastError(printed); msg != "" {
+		return explain(&command.ConfigError{Message: msg}, Output{})
+	}
+	return nil
 }
 
 func tidy(msg string) (reason string, line int) {

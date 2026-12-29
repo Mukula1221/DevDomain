@@ -40,6 +40,8 @@ const uses = (): [string, ReactNode][] => [
   [t('自動轉到 https'), t('在專案的「設定」打開。打開 http://localhost:3000 就會轉到 https 網域。')],
   [t('改用別台主機'), t('不想在這台電腦開某個服務時，在專案的「設定」填測試環境的網址。其他專案的設定檔不用改。')],
   [t('自己新增網域'), t('按搜尋上面的 +，選「網域」。可以接到別台電腦或 container 裡的伺服器，也可以直接看電腦上的一個資料夾。')],
+  [t('查哪裡出錯或變慢'), t('在「記錄」看每一筆連線、每個網域的速度，還有發生過什麼事、是誰做的。點一筆連線，看得到接到哪個目標和錯誤原因。')],
+  [t('把記錄交給別的工具'), t('在「記錄」按「匯出」。可以用 Excel 打開，也有 Apache、瀏覽器和 OpenTelemetry 的格式。密碼和 token 會先遮掉。')],
 ]
 
 const troubles = (): [string, ReactNode][] => [
@@ -63,6 +65,8 @@ const commands = (): [string, string][] => [
   ['server logs shop -f', t('持續看伺服器印出來的內容')],
   ['run npm run dev', t('在目前的終端機啟動，並接上專案')],
   ['save shop', t('把 shop 的網域存起來，才能改路徑規則、標頭和密碼')],
+  ['events -f', t('持續看發生了什麼事，和是誰做的')],
+  ['logs export -o requests.log', t('把連線記錄存成檔案')],
   ['doctor', t('檢查環境。這個畫面打不開時用')],
   ['help', t('全部的指令')],
 ]

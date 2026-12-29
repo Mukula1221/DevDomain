@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"devdomain/internal/config"
+	"devdomain/internal/events"
 	"devdomain/internal/host/control"
 	"devdomain/internal/host/registry"
 	"devdomain/internal/host/sdk"
@@ -51,6 +52,7 @@ type command struct {
 // Run 執行 devdomain server 和 upgrade 指令。結束代碼跟其他指令一樣：0 成功，1 失敗，2 用法不對。
 func Run(args []string, o control.Options, in io.Reader, out, errOut io.Writer) int {
 	c := &command{options: o, client: control.Local(o), lang: o.Lang, in: in, out: out}
+	c.client.By = events.Command
 	err := c.run(args)
 	var usage term.UsageError
 	var problems config.Problems

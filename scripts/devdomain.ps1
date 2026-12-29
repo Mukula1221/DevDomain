@@ -31,6 +31,42 @@ function ConvertTo-NativeArgument([string]$text) {
     return $text
 }
 
+function Show-NotRunning { [Console]::Error.WriteLine((T 'DevDomain 沒有在執行。先執行 devdomain up。' 'DevDomain isn''t running. Run devdomain up first.')) }
+
+# 用 .NET 開程式時沒有人幫忙加引號，要自己包起來
+function Join-NativeArguments([string[]]$list) {
+    return ($list | ForEach-Object { '"' + ($_ -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"' }) -join ' '
+}
+
+# logs export 這種指令，內容存到 -o 指定的檔案。舊版 PowerShell 的 > 會存成 UTF-16，用變數接也會弄丟開頭的 BOM，所以照原樣一個 byte 一個 byte 存。
+# 先寫到旁邊的暫存檔，成功才換過去，失敗時不會蓋掉原本的
+function Save-Export([string[]]$words) {
+    $at = [Array]::IndexOf($words, '-o')
+    $file = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($words[$at + 1])
+    if (-not [IO.Directory]::Exists((Split-Path $file))) { Stop-WithMessage (T "找不到資料夾 $(Split-Path $file)" "Can't find the folder $(Split-Path $file)") }
+    $options = @(for ($i = 0; $i -lt $words.Count; $i++) { if ($i -ne $at -and $i -ne $at + 1) { $words[$i] } })
+    $info = New-Object Diagnostics.ProcessStartInfo (Get-Command $engine -CommandType Application | Select-Object -First 1).Source
+    $info.Arguments = Join-NativeArguments (@('exec', '-e', "DEVDOMAIN_LANG=$language", $name, 'devdomain') + $options)
+    $info.UseShellExecute = $false
+    $info.RedirectStandardOutput = $true
+    $part = "$file.$PID.tmp"
+    try {
+        $out = [IO.File]::Create($part)
+        try {
+            $process = [Diagnostics.Process]::Start($info)
+            $process.StandardOutput.BaseStream.CopyTo($out)
+            $process.WaitForExit()
+        }
+        finally { $out.Dispose() }
+        if ($process.ExitCode -eq 0) {
+            Move-Item -LiteralPath $part -Destination $file -Force
+            T "已匯出到 $file" "Exported to $file" | Write-Host
+        }
+        return $process.ExitCode
+    }
+    finally { if ([IO.File]::Exists($part)) { [IO.File]::Delete($part) } }
+}
+
 function Find-Engine {
     $installed = @(@($env:DEVDOMAIN_ENGINE, 'docker', 'podman') | Where-Object { $_ -and (Get-Command $_ -ErrorAction SilentlyContinue) } | Select-Object -Unique)
     if ($installed.Count -eq 0) { Stop-WithMessage (T '找不到 Docker 或 Podman。先安裝其中一個，再執行一次。' 'Can''t find Docker or Podman. Install one of them, then run this again.') }
@@ -529,6 +565,10 @@ try {
             T "已匯出到 $file" "Exported to $file"
         }
     }
+    elseif ($command -in 'logs', 'events', 'stats' -and $rest[0] -eq 'export' -and $rest -contains '-o' -and $rest[-1] -ne '-o') {
+        $code = Save-Export (@($command) + $rest)
+        if ($code -eq 125 -or $code -eq 126) { Show-NotRunning }
+    }
     elseif ($command -eq 'import' -and $rest.Count -gt 0 -and $rest[-1] -ne '--add') { # 檔案在這台電腦上，內容要送進 container
         if (-not (Test-Path $rest[-1])) { Stop-WithMessage (T "找不到 $($rest[-1])" "Can't find $($rest[-1])") }
         $options = @($rest | Select-Object -SkipLast 1)
@@ -545,7 +585,7 @@ try {
             Show-HostHelp
             $code = 0
         }
-        elseif ($code -eq 125 -or $code -eq 126) { [Console]::Error.WriteLine((T 'DevDomain 沒有在執行。先執行 devdomain up。' 'DevDomain isn''t running. Run devdomain up first.')) }
+        elseif ($code -eq 125 -or $code -eq 126) { Show-NotRunning }
     }
 }
 finally {

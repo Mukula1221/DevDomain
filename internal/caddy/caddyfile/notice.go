@@ -1,5 +1,11 @@
 package caddyfile
 
+import (
+	"net/http"
+
+	"devdomain/internal/host/control"
+)
+
 // renderNotices 是沒有內容可以看的時候要顯示的提示頁，每個網域共用。
 //
 // dd_page 是哪一種提示，pages/notice.html 照著寫不同的說明。dd_text 是給程式看的一行文字。
@@ -31,6 +37,7 @@ func renderNotices(w *writer, env Env) {
 	w.p("(dd_errors) {")
 	renderQuietCheck(w)
 	w.p("handle_errors 502 503 504 {")
+	w.p("import dd_why")
 	if env.HostPort == 0 {
 		w.p("vars dd_listen %s", quote(env.ListenHint)) // 沒有 devdomain-host 幫忙連，server 要開在這個位址
 	}
@@ -63,6 +70,7 @@ func renderNotices(w *writer, env Env) {
 	w.p("dd_page {rp.header.X-Devdomain-Page}")
 	w.p("dd_detail {rp.header.X-Devdomain-Detail}")
 	w.p("}")
+	w.p("header %s {rp.header.%s}", control.ServedHeader, http.CanonicalHeaderKey(control.ServedHeader))
 	w.p("import dd_notice {rp.status_code}")
 	w.p("}")
 	w.p("handle {")

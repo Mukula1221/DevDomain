@@ -98,8 +98,14 @@ type tripKey struct{}
 
 func tripOf(ctx context.Context) *trip { return ctx.Value(tripKey{}).(*trip) }
 
+// answeredBy 在回應寫下是誰回的。轉出去的先當成自己回的，對方有回應時 modify 會換成真正的目標。
+func answeredBy(w http.ResponseWriter, at control.Served) {
+	w.Header().Set(control.ServedHeader, at.String())
+}
+
 // ServeHTTP 處理從 Caddy 來的請求。
 func (g *Gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	answeredBy(w, control.Served{})
 	if to := r.Header.Get(control.ToHeader); to != "" { // 沒有帶 token 的，進來之前就拿掉了
 		r.Header.Del(control.ToHeader)
 		g.serveTo(w, r, to)
@@ -173,7 +179,18 @@ func (g *Gate) forward(w http.ResponseWriter, r *http.Request, target registry.T
 }
 
 func (g *Gate) send(w http.ResponseWriter, r *http.Request, t *trip) {
+	w.Header().Del(control.ServedHeader) // 不拿掉的話，回應會有兩個
 	g.proxy.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), tripKey{}, t)))
+}
+
+// served 是這個請求接到哪裡。
+func (t *trip) served() control.Served {
+	if remote := t.target.Remote; remote != nil {
+		port := cmp.Or(remote.Port(), map[string]string{"http": "80", "https": "443"}[remote.Scheme])
+		return control.Served{Target: net.JoinHostPort(remote.Hostname(), port)}
+	}
+	_, port, _ := net.SplitHostPort(t.target.Addrs[0])
+	return control.Served{Target: "localhost:" + port, Branch: t.target.Copy}
 }
 
 func rewrite(p *httputil.ProxyRequest) {
@@ -206,6 +223,7 @@ func rewrite(p *httputil.ProxyRequest) {
 
 func modify(res *http.Response) error {
 	t := tripOf(res.Request.Context())
+	res.Header.Set(control.ServedHeader, t.served().String())
 	if t.origin != "" {
 		allow(res.Header, t.origin)
 	}
@@ -236,6 +254,7 @@ func (g *Gate) fail(w http.ResponseWriter, r *http.Request, err error) {
 		return // 瀏覽器已經斷線了
 	}
 	t := tripOf(r.Context())
+	answeredBy(w, t.served()) // 說明是哪一個連不到
 	if t.port != 0 {
 		notice(w, "unreachable", http.StatusBadGateway, g.say(r, lang.T("{targets}沒有回應", fmt.Sprintf("localhost:%d", t.port))))
 		return

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"devdomain/internal/caddy"
+	"devdomain/internal/caddy/command"
 	"devdomain/internal/fsutil"
 	"devdomain/internal/semver"
 	"devdomain/lang"
@@ -142,7 +142,7 @@ func (m *Manager) EnsureFirst(ctx context.Context, progress func(done, total int
 	if m.installed(s.Active) {
 		return nil
 	}
-	bundled, err := caddy.Version(ctx, m.seed)
+	bundled, err := command.Version(ctx, m.seed)
 	if err != nil {
 		return lang.T("image 裡的 Caddy 不能用：{why}", err)
 	}
@@ -241,7 +241,7 @@ func (m *Manager) Install(ctx context.Context, version string, progress func(don
 		if err := m.source.fetch(ctx, version, dir, progress); err != nil {
 			return err
 		}
-		got, err := caddy.Version(ctx, filepath.Join(dir, "caddy"))
+		got, err := command.Version(ctx, filepath.Join(dir, "caddy"))
 		if err != nil {
 			return lang.T("下載的 Caddy 不能執行：{why}", err)
 		}

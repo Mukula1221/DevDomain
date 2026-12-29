@@ -1,4 +1,3 @@
-// Package caddy 控制正在跑的 Caddy，還有借用 Caddy 執行檔做檢查。
 package caddy
 
 import (
@@ -10,28 +9,24 @@ import (
 	"strings"
 	"time"
 
+	"devdomain/internal/caddy/command"
 	"devdomain/lang"
 )
 
 // ErrDown 代表 Caddy 沒有在跑。
 var ErrDown = lang.T("Caddy 沒有在執行")
 
-// ConfigError 是 Caddy 不接受設定時給的原因。
-type ConfigError struct{ Message string }
+// admin 透過 container 內部的 socket 控制正在跑的 Caddy。
+type admin struct{ http *http.Client }
 
-func (e *ConfigError) Error() string { return e.Message }
-
-// Admin 透過 container 內部的 socket 控制 Caddy。
-type Admin struct{ http *http.Client }
-
-func NewAdmin(socket string) *Admin {
+func newAdmin(socket string) *admin {
 	dial := func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "unix", socket)
 	}
-	return &Admin{http: &http.Client{Transport: &http.Transport{DialContext: dial, DisableKeepAlives: true}}}
+	return &admin{http: &http.Client{Transport: &http.Transport{DialContext: dial, DisableKeepAlives: true}}}
 }
 
-func (a *Admin) send(ctx context.Context, method, path, contentType, body string) error {
+func (a *admin) send(ctx context.Context, method, path, contentType, body string) error {
 	req, err := http.NewRequestWithContext(ctx, method, "http://localhost"+path, strings.NewReader(body))
 	if err != nil {
 		return err
@@ -58,21 +53,21 @@ func (a *Admin) send(ctx context.Context, method, path, contentType, body string
 	if json.Unmarshal(b, &reply) != nil || reply.Error == "" {
 		reply.Error = strings.TrimSpace(string(b))
 	}
-	return &ConfigError{Message: reply.Error}
+	return &command.ConfigError{Message: reply.Error}
 }
 
-// Load 套用新的設定。Caddy 不接受時會繼續用原本的，不會中斷。
-func (a *Admin) Load(ctx context.Context, caddyfile string) error {
+// load 套用新的設定。Caddy 不接受時會繼續用原本的，不會中斷。
+func (a *admin) load(ctx context.Context, caddyfile string) error {
 	return a.send(ctx, http.MethodPost, "/load", "text/caddyfile", caddyfile)
 }
 
-// Stop 讓 Caddy 正常結束。
-func (a *Admin) Stop(ctx context.Context) error {
+// stop 讓 Caddy 正常結束。
+func (a *admin) stop(ctx context.Context) error {
 	return a.send(ctx, http.MethodPost, "/stop", "", "")
 }
 
-// Running 看 Caddy 有沒有回應。
-func (a *Admin) Running(ctx context.Context) bool {
+// running 看 Caddy 有沒有回應。
+func (a *admin) running(ctx context.Context) bool {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	return a.send(ctx, http.MethodGet, "/config/admin", "", "") == nil

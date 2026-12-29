@@ -170,6 +170,11 @@ type Settings struct {
 	UpdateCheckHours int  `json:"updateCheckHours"`
 	AutoDownload     bool `json:"autoDownload"` // DevDomain 有新版時先在背景下載，按更新才換上
 
+	StatsDays    int    `json:"statsDays"`  // 統計保留幾天
+	StatsPaths   int    `json:"statsPaths"` // 每個網域在每段時間最多記幾個路徑
+	EventMaxSize string `json:"eventMaxSize"`
+	EventKeep    int    `json:"eventKeep"`
+
 	// HostAddress 是 container 連回本機的位址。空白代表自動偵測。
 	HostAddress string `json:"hostAddress"`
 
@@ -196,6 +201,10 @@ func DefaultSettings() Settings {
 		HistoryKeep:          50,
 		UpdateCheckHours:     24,
 		AutoDownload:         true,
+		StatsDays:            30,
+		StatsPaths:           100,
+		EventMaxSize:         "1MB",
+		EventKeep:            3,
 	}
 }
 

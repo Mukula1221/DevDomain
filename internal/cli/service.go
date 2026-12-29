@@ -65,10 +65,10 @@ func (a *App) waitBack(ctx context.Context) error {
 		return nil
 	}
 	// 舊的 Caddy 要過一下才會真的結束，先等到停了，再等新的起來。
-	if err := wait(func() bool { return !a.Engine.Admin.Running(ctx) }); err != nil {
+	if err := wait(func() bool { return !a.Engine.Caddy.Running(ctx) }); err != nil {
 		return err
 	}
-	return wait(func() bool { return !a.Engine.Versions.OnTrial() && a.Engine.Admin.Running(ctx) })
+	return wait(func() bool { return !a.Engine.Caddy.Versions.OnTrial() && a.Engine.Caddy.Running(ctx) })
 }
 
 func (a *App) restart(ctx context.Context, args []string) error {
@@ -115,7 +115,7 @@ func (a *App) reset(ctx context.Context, args []string) error {
 
 func (a *App) status(ctx context.Context, args []string) error {
 	if len(args) == 1 && args[0] == "--quiet" {
-		if !a.Engine.Admin.Running(ctx) {
+		if !a.Engine.Caddy.Running(ctx) {
 			return errQuiet
 		}
 		return nil
@@ -129,7 +129,7 @@ func (a *App) status(ctx context.Context, args []string) error {
 	}
 	service := lang.T("執行中")
 	switch {
-	case !a.Engine.Admin.Running(ctx):
+	case !a.Engine.Caddy.Running(ctx):
 		service = whyDown
 	case c.Paused:
 		service = lang.T("全部暫停中")
@@ -148,7 +148,7 @@ func (a *App) status(ctx context.Context, args []string) error {
 	if detected {
 		addr = a.t("{address}（自動偵測）", addr)
 	}
-	_, version := a.Engine.Versions.Active()
+	_, version := a.Engine.Caddy.Versions.Active()
 	rows := [][]string{
 		{a.t("服務"), service.In(a.Lang)},
 		{a.t("版本"), mode.In(a.Lang)},

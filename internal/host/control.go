@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 
+	"devdomain/internal/events"
 	"devdomain/internal/host/control"
 	"devdomain/internal/host/registry"
 	"devdomain/internal/host/scan"
@@ -53,14 +54,28 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 		if err := reply.Read(r, &b); err != nil {
 			return err
 		}
-		return a.change(a.registry.Use(b.Project, b.Copy))
+		return a.change(a.use(b.Project, b.Copy, control.ByWho(r)))
 	})
 	handle("PUT "+control.Path+"project", func(r *http.Request) error {
 		var p registry.Project
 		if err := reply.Read(r, &p); err != nil {
 			return err
 		}
-		return a.change(a.registry.Save(p))
+		before := a.now(p.ID)
+		if err := a.registry.Save(p); err != nil {
+			return refused(err)
+		}
+		by, now := control.ByWho(r), a.now(p.ID)
+		switch {
+		case before.Off == now.Off:
+			a.diary.project(by, events.Changed, p.ID, lang.T("修改專案{name}", now.Name))
+		case now.Off:
+			a.diary.project(by, events.Paused, p.ID, lang.T("暫停專案{name}", now.Name))
+		default:
+			a.diary.project(by, events.Resumed, p.ID, lang.T("恢復專案{name}", now.Name))
+		}
+		a.diary.seen(p.ID)
+		return a.change(nil)
 	})
 	answer("POST "+control.Path+"inspect", func(r *http.Request) (any, error) {
 		var b struct{ Folder string }
@@ -78,6 +93,12 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 		if err := a.change(err); err != nil {
 			return nil, err
 		}
+		if added.New {
+			a.diary.project(control.ByWho(r), events.Added, added.Project, lang.T("新增專案{name}", a.now(added.Project).Name))
+		} else {
+			a.diary.project(control.ByWho(r), events.Added, added.Project, lang.T("新增伺服器{server}", a.registry.Call(added.Project, "", added.Server)))
+		}
+		a.diary.seen(added.Project)
 		return added, nil
 	})
 	answer("POST "+control.Path+"pick", func(*http.Request) (any, error) {
@@ -92,9 +113,21 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 		return control.Picked{Folder: folder}, nil
 	})
 	handle("DELETE "+control.Path+"project/{id}", func(r *http.Request) error {
-		if err := a.forget(r.PathValue("id"), r.URL.Query()["server"]); err != nil {
+		id, servers := r.PathValue("id"), r.URL.Query()["server"]
+		name, gone := a.now(id).Name, []*lang.Text{}
+		for _, server := range servers {
+			gone = append(gone, a.registry.Call(id, "", server)) // 移除之後就不知道叫什麼
+		}
+		if err := a.forget(id, servers); err != nil {
 			return refused(err)
 		}
+		if a.now(id).ID == "" {
+			gone = []*lang.Text{lang.T("專案{name}", name)}
+		}
+		for _, what := range gone {
+			a.diary.project(control.ByWho(r), events.Removed, id, lang.T("移除{what}", what))
+		}
+		a.diary.seen(id)
 		return a.refresh() // 還在跑的會馬上重新出現
 	})
 	handle("POST "+control.Path+"assign", func(r *http.Request) error {
@@ -105,7 +138,11 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 		if err := reply.Read(r, &b); err != nil {
 			return err
 		}
-		return a.change(a.registry.Assign(b.PID, b.Project, b.Server))
+		if err := a.registry.Assign(b.PID, b.Project, b.Server); err != nil {
+			return refused(err)
+		}
+		a.diary.project(control.ByWho(r), events.Changed, b.Project, lang.T("指定在跑的程式是{server}", a.registry.Call(b.Project, "", b.Server)))
+		return a.change(nil)
 	})
 	handle("PUT "+control.Path+"settings", func(r *http.Request) error {
 		s := registry.DefaultSettings()
@@ -113,7 +150,15 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 			return err
 		}
 		defer a.poke()
-		return a.registry.SaveSettings(s)
+		if err := a.registry.SaveSettings(s); err != nil {
+			return err
+		}
+		a.diary.project(control.ByWho(r), events.Settings, "", lang.T("修改自動接上的設定"))
+		return nil
+	})
+	answer("GET "+control.Path+"events", a.happened)
+	answer("DELETE "+control.Path+"events", func(r *http.Request) (any, error) {
+		return struct{}{}, a.diary.log.Clear(control.ByWho(r))
 	})
 	answer("POST "+control.Path+"start", a.start)
 	answer("POST "+control.Path+"restart", a.restart)

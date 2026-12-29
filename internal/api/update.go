@@ -83,7 +83,7 @@ func (j *updateJob) clear() {
 func (s *Server) updateAction(w http.ResponseWriter, r *http.Request) error {
 	switch r.PathValue("action") {
 	case "check":
-		status, err := s.Engine.Versions.Check(r.Context())
+		status, err := s.Engine.Caddy.Versions.Check(r.Context())
 		if err != nil {
 			return reply.Because(http.StatusBadGateway, err)
 		}
@@ -94,7 +94,7 @@ func (s *Server) updateAction(w http.ResponseWriter, r *http.Request) error {
 		if err := reply.Read(r, &b); err != nil {
 			return err
 		}
-		if err := s.Engine.Versions.Skip(b.Version); err != nil {
+		if err := s.Engine.Caddy.Versions.Skip(b.Version); err != nil {
 			return err
 		}
 		return ok(w)
@@ -103,7 +103,7 @@ func (s *Server) updateAction(w http.ResponseWriter, r *http.Request) error {
 		if err := reply.Read(r, &b); err != nil {
 			return err
 		}
-		return s.startUpdate(w, b.Version)
+		return s.startUpdate(w, r, b.Version)
 	default:
 		return reply.Because(http.StatusNotFound, lang.T("沒有這個動作"))
 	}
@@ -132,8 +132,8 @@ func (s *Server) releaseAction(w http.ResponseWriter, r *http.Request) error {
 	return reply.Because(http.StatusNotFound, lang.T("沒有這個動作"))
 }
 
-func (s *Server) startUpdate(w http.ResponseWriter, version string) error {
-	status := s.Engine.Versions.Status()
+func (s *Server) startUpdate(w http.ResponseWriter, r *http.Request, version string) error {
+	status := s.Engine.Caddy.Versions.Status()
 	if version != status.Latest && version != status.Previous {
 		return reply.Because(http.StatusBadRequest, lang.T("只能換成最新版或上一版"))
 	}
@@ -143,7 +143,7 @@ func (s *Server) startUpdate(w http.ResponseWriter, version string) error {
 	s.Supervisor.ClearNotice()
 	go func() {
 		// 使用者關掉分頁也要把更新做完，所以不跟著請求結束。
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 15*time.Minute)
 		defer cancel()
 		err := s.runUpdate(ctx, version)
 		s.update.set(func(st *updateState) {
@@ -176,7 +176,7 @@ func (s *Server) runUpdate(ctx context.Context, version string) error {
 	if err := s.Supervisor.WaitStarted(wait, before); err != nil {
 		return err
 	}
-	if _, now := s.Engine.Versions.Active(); now != version {
+	if _, now := s.Engine.Caddy.Versions.Active(); now != version {
 		if why := s.Supervisor.Status().Reverted(); why != nil {
 			s.Supervisor.ClearNotice() // 同一件事只在更新結果說一次
 			return why

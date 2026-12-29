@@ -179,7 +179,7 @@ function useSearchKey(focus: () => void) {
 }
 
 const pages = () => [
-  { to: '/logs', title: t('連線記錄'), icon: <Activity /> },
+  { to: '/logs', title: t('記錄'), icon: <Activity /> },
   { to: '/settings', title: t('設定'), icon: <Settings /> },
   { to: '/help', title: t('說明'), icon: <CircleHelp /> },
 ]
