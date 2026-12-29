@@ -59,15 +59,18 @@ function Get-Setting([string]$key, [string]$fallback) {
     return $fallback
 }
 
+# 舊版 PowerShell 會把 stderr 的每一行包成錯誤物件
+filter ConvertTo-Line {
+    $line = if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.Exception.Message } else { "$_" }
+    $line -replace '\x1b\[[0-9;]*m', ''
+}
+
 function Invoke-Compose {
-    & $engine compose --project-directory $root -f (Join-Path $root 'compose.yaml') @args 2>&1 |
-        ForEach-Object {
-            # 舊版 PowerShell 會把 stderr 的每一行包成錯誤物件
-            $line = if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.Exception.Message } else { "$_" }
-            $line -replace '\x1b\[[0-9;]*m', ''
-        } |
+    & $engine compose --project-directory $root -f (Join-Path $root 'compose.yaml') @args 2>&1 | ConvertTo-Line |
         Where-Object { $_.Trim() -and $_ -notmatch 'Executing external compose provider|^System\.Management\.Automation' }
 }
+
+function Get-RestartCount { return [int]"$(& $engine inspect -f '{{.RestartCount}}' $name 2>$null)" }
 
 # token 讓 container 裡的管理程式和 devdomain-host 認得彼此，只存在這台電腦。
 function Get-HostToken {
@@ -89,12 +92,66 @@ function Get-Hash([string]$file) {
     finally { $stream.Close() }
 }
 
-# devdomain-host 在這台電腦上跑，負責認出開發 server。執行檔放在 image 裡，跟 container 永遠是同一版。
+# compose.yaml 寫的版本。想從別的地方下載 image 時，用環境變數或 .env 的 DEVDOMAIN_IMAGE 換
+function Get-Image {
+    $version = [regex]::Match([IO.File]::ReadAllText((Join-Path $root 'compose.yaml')), '(?m)^\s+VERSION: (\S+)').Groups[1].Value
+    return "$(Get-Planned 'DEVDOMAIN_IMAGE' 'ghcr.io/mukula1221/devdomain'):$version"
+}
+
+# 有現成的就下載，不用在這台電腦建立。下載不到時，compose 會自己建立
+function Get-ReadyImage {
+    $image = Get-Image
+    & $engine image inspect $image 2>&1 | Out-Null
+    if ($LASTEXITCODE -eq 0) { return }
+    T "正在下載 $image" "Downloading $image"
+    & $engine pull $image
+    if ($LASTEXITCODE -ne 0) { T '下載不到現成的，改在這台電腦建立，大約幾分鐘。' 'Couldn''t download it, so it will be built on this computer. This takes a few minutes.' }
+}
+
+# 原本用 docker run 直接開的，換成 compose 管理的，才接得上這台電腦。設定和憑證都留著
+function Convert-PlainContainer {
+    $image = & $engine ps -a --filter "name=^$name`$" --format '{{.Image}}' 2>$null
+    # 不能看 com.docker.compose.project。用 compose 建的 image 也帶著，docker run 開的會跟著有
+    if (-not $image -or (& $engine ps -a --filter "name=^$name`$" --filter label=com.docker.compose.container-number --format '{{.Names}}' 2>$null)) { return }
+    if ("$image" -notmatch '(^|/)devdomain([:@]|$)') { Stop-WithMessage (T "已經有別的 container 叫 $name，先把它改名或移除。" "Another container is already named $name. Rename or remove it first.") }
+    T '把原本用 docker run 開的 DevDomain 換過來，設定和憑證都會留著。' 'Taking over the DevDomain you started with docker run. Your settings and certificate are kept.'
+    $lines = @()
+    foreach ($line in @(& $engine inspect -f '{{range .Config.Env}}{{println .}}{{end}}' $name)) {
+        $key, $value = "$line".Trim().Split('=', 2)
+        if ($key -in 'DEVDOMAIN_HTTP_PORT', 'DEVDOMAIN_HTTPS_PORT', 'DEVDOMAIN_UI_PORT', 'DEVDOMAIN_HOST_PORT' -and $value -and -not (Get-Planned $key '')) { $lines += "$key=$value"; [Environment]::SetEnvironmentVariable($key, $value) }
+    }
+    if ($lines) { [IO.File]::AppendAllText((Join-Path $root '.env'), ($lines -join "`n") + "`n", $utf8) } # 下次啟動也要用同樣的 port
+    $volume = @(& $engine inspect -f '{{range .Mounts}}{{.Destination}}|{{.Name}}{{println}}{{end}}' $name) | Where-Object { "$_".StartsWith('/data|') } | ForEach-Object { "$_".Trim().Substring(6) } | Select-Object -First 1
+    & $engine stop $name 2>&1 | Out-Null
+    if ($volume -and $volume -ne "${name}_data") {
+        & $engine run --rm --user 0 --entrypoint cp -v "${volume}:/from" -v "${name}_data:/to" (Get-Image) -a /from/. /to/
+        if ($LASTEXITCODE -ne 0) { & $engine start $name 2>&1 | Out-Null; Stop-WithMessage (T '原本的設定搬不過來，先維持原樣。原因在上面。' 'Couldn''t move your settings, so nothing was changed. The reason is shown above.') }
+    }
+    & $engine rm $name 2>&1 | Out-Null
+}
+
+function Expand-Gzip([string]$from, [string]$to) {
+    $in = [IO.File]::OpenRead($from)
+    try {
+        $out = [IO.File]::Create($to)
+        try { (New-Object IO.Compression.GZipStream $in, ([IO.Compression.CompressionMode]::Decompress)).CopyTo($out) } finally { $out.Close() }
+    }
+    finally { $in.Close() }
+}
+
+# image 裡給這台電腦用的 devdomain-host。跟 container 永遠是同一版
+function Get-HostInside { return "/opt/devdomain/host/windows-$(Get-Architecture)" }
+function Get-Architecture { if ("$env:PROCESSOR_ARCHITEW6432 $env:PROCESSOR_ARCHITECTURE" -match 'ARM64') { return 'arm64' } else { return 'amd64' } }
+function Get-HostHash { return "$(& $engine exec $name cat "$(Get-HostInside).sha256" 2>$null)".Trim() }
+
+# devdomain-host 在這台電腦上跑，負責認出開發 server，也負責更新 DevDomain。
 function Start-HostProgram {
-    $inside = '/opt/devdomain/host/devdomain-host'
-    $new = "$(& $engine exec $name sha256sum $inside 2>$null)".Split(' ')[0]
+    $new = Get-HostHash
     if (-not $new) { return (T '這個 image 沒有 devdomain-host，不會自動接上專案。執行 devdomain up --build 重新建立。' 'This image has no devdomain-host, so projects won''t be connected automatically. Run devdomain up --build to rebuild it.') }
     $env:DEVDOMAIN_HOST_DIR = $hostDir
+    $env:DEVDOMAIN_ENGINE = $engine
+    $env:DEVDOMAIN_NAME = $name
+    foreach ($key in 'DEVDOMAIN_PROXY', 'DEVDOMAIN_RELEASES', 'DEVDOMAIN_IMAGE') { [Environment]::SetEnvironmentVariable($key, (Get-Planned $key '')) }
     $env:DEVDOMAIN_HOST_PORT = Get-Setting 'DEVDOMAIN_HOST_PORT' '8901'
     $env:DEVDOMAIN_HTTPS_PORT = Get-Setting 'DEVDOMAIN_HTTPS_PORT' '443'
     $env:DEVDOMAIN_UI_PORT = if ((Get-Setting 'DEVDOMAIN_MODE' 'ui') -eq 'ui') { Get-Setting 'DEVDOMAIN_UI_PORT' '8900' } # cmd 版沒有管理畫面
@@ -105,7 +162,8 @@ function Start-HostProgram {
             # devdomain run 還開著的話，舊的執行檔刪不掉，但是可以改名
             [IO.File]::Move($hostExe, "$hostExe.$([DateTime]::Now.Ticks).old")
         }
-        & $engine cp "${name}:$inside" $hostExe 2>&1 | Out-Null
+        & $engine cp "${name}:$(Get-HostInside).gz" "$hostExe.gz" 2>&1 | Out-Null
+        if ([IO.File]::Exists("$hostExe.gz")) { Expand-Gzip "$hostExe.gz" $hostExe; [IO.File]::Delete("$hostExe.gz") }
         Get-ChildItem $hostDir -Filter '*.old' | Remove-Item -ErrorAction SilentlyContinue # 還在用的留到下次
         if ((Get-Hash $hostExe) -ne $new) { return (T 'devdomain-host 複製不出來，不會自動接上專案。自己新增的網域不受影響。' 'Couldn''t copy devdomain-host, so projects won''t be connected automatically. Domains you added yourself aren''t affected.') }
     }
@@ -125,7 +183,7 @@ function Start-DevDomain([string[]]$options) {
     $env:DEVDOMAIN_LANG = $system # 使用者選的不用給。換了的話，container 會重新建立，網域會斷一下
     $env:DEVDOMAIN_HOST_TOKEN = Get-HostToken
     $env:DEVDOMAIN_HOST_OS = 'windows'
-    $env:DEVDOMAIN_HOST_ARCH = if ("$env:PROCESSOR_ARCHITEW6432 $env:PROCESSOR_ARCHITECTURE" -match 'ARM64') { 'arm64' } else { 'amd64' }
+    $env:DEVDOMAIN_HOST_ARCH = Get-Architecture
     $compose = @('up', '-d')
     foreach ($option in $options) {
         switch ($option) {
@@ -135,6 +193,8 @@ function Start-DevDomain([string[]]$options) {
             default { Stop-WithMessage (T '用法：devdomain up [--cmd] [--build]' 'Usage: devdomain up [--cmd] [--build]') }
         }
     }
+    if ($compose -notcontains '--build') { Get-ReadyImage }
+    Convert-PlainContainer
     $zone = $env:TZ
     $env:TZ = Get-Planned 'TZ' (Get-TimeZoneName)
     Invoke-Compose @compose
@@ -143,6 +203,7 @@ function Start-DevDomain([string[]]$options) {
     if ($LASTEXITCODE -ne 0) {
         Stop-WithMessage ((T '沒有啟動成功，原因在上面。如果是 port 被佔用，可以換一個再試，例如：' 'It didn''t start. The reason is shown above. If a port is in use, you can try another one, for example:') + "`n  `$env:DEVDOMAIN_HTTPS_PORT = 8443`n  .\devdomain up")
     }
+    $before = Get-RestartCount
     for ($i = 0; $i -lt 120; $i++) {
         & $engine exec $name devdomain status --quiet 2>&1 | Out-Null
         if ($LASTEXITCODE -eq 0) {
@@ -151,6 +212,11 @@ function Start-DevDomain([string[]]$options) {
             else { ''; T '已經啟動 cmd 版。用 devdomain help 看可以用的指令。' 'The command-line version is running. Run devdomain help to see the commands.' }
             if (-not $installing -and -not (Test-CurrentTrusted)) { T '瀏覽器還不信任憑證，打開網域會有警告。執行一次 devdomain trust 就好。' 'The browser doesn''t trust the certificate yet, so domains will show a warning. Run devdomain trust once to fix that.' }
             return
+        }
+        # 一開就停掉的，等再久也不會好。早一點說，自己更新時才能早一點換回舊版
+        if ((Get-RestartCount) -ge $before + 3) {
+            & $engine logs --tail 10 $name 2>&1 | ConvertTo-Line
+            Stop-WithMessage (T 'container 一開起來就停掉，原因在上面。' 'The container stops right after it starts. The reason is shown above.')
         }
         Start-Sleep -Milliseconds 500
     }
@@ -366,7 +432,7 @@ function Test-Everything {
         $env:DEVDOMAIN_HOST_DIR = $hostDir
         & $hostExe server 2>&1 | Out-Null
         if ($LASTEXITCODE -ne 0) { Bad (T '認不到這台電腦上的伺服器' 'Can''t see the servers on this computer') (T "背景程式沒有在跑，執行 devdomain up。原因可能在 $(Join-Path $hostDir 'devdomain-host.log')。" "The background program isn't running. Run devdomain up. The reason may be in $(Join-Path $hostDir 'devdomain-host.log').") }
-        elseif ((Get-Hash $hostExe) -ne "$(& $engine exec $name sha256sum /opt/devdomain/host/devdomain-host 2>$null)".Split(' ')[0]) { Bad (T '背景程式的版本不一樣' 'The background program is a different version') (T '執行 devdomain up，會換成同一版。' 'Run devdomain up to switch it to the same version.') }
+        elseif ((Get-Hash $hostExe) -ne (Get-HostHash)) { Bad (T '背景程式的版本不一樣' 'The background program is a different version') (T '執行 devdomain up，會換成同一版。' 'Run devdomain up to switch it to the same version.') }
         else { Good (T '會自動接上專案' 'Projects are connected automatically') }
     }
     if ((Get-Setting 'DEVDOMAIN_MODE' 'ui') -eq 'ui') { ''; T "管理畫面在 $(Get-PageUrl)，「說明」頁有更多檢查。" "DevDomain is at $(Get-PageUrl). The Help page has more checks." }
@@ -394,6 +460,7 @@ function Show-HostHelp {
   doctor                檢查哪裡有問題，說明怎麼修
   up [--cmd] [--build]  啟動。加 --cmd 是 cmd 版，加 --build 重新建立 image
   down                  停止並移除 container，也停掉 devdomain-host。設定和憑證會留著
+  upgrade [--check]     更新 DevDomain。加 --check 只看有沒有新版
   open                  用瀏覽器打開管理畫面
   trust                 讓這台電腦信任 DevDomain 的憑證
   untrust               移除上面加的信任
@@ -405,6 +472,7 @@ Commands that run on this computer:
   doctor                Check for problems and explain how to fix them
   up [--cmd] [--build]  Start. --cmd is the command-line version, --build rebuilds the image
   down                  Stop and remove the container, and stop devdomain-host. Settings and certificates are kept
+  upgrade [--check]     Update DevDomain. --check only looks for a new version
   open                  Open DevDomain in the browser
   trust                 Make this computer trust the DevDomain certificate
   untrust               Undo trust
@@ -445,7 +513,7 @@ try {
     }
     elseif ($command -eq 'doctor') { Test-Everything; if ($script:wrong) { $code = 1 } }
     elseif ($command -eq 'trust') { Add-Trust }
-    elseif ($command -in 'server', 'run') {
+    elseif ($command -in 'server', 'run', 'upgrade') {
         if (-not [IO.File]::Exists($hostExe)) { Stop-WithMessage (T '還沒有 devdomain-host。先執行 devdomain up。' 'devdomain-host isn''t here yet. Run devdomain up first.') }
         $env:DEVDOMAIN_HOST_DIR = $hostDir
         & $hostExe @native

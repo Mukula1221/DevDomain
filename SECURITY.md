@@ -25,6 +25,14 @@
 - 新增專案和接到資料夾時，只收這台電腦的磁碟機上的資料夾。網路上的資料夾不會去讀，免得 Windows 把登入資訊送出去。AI 工具不能新增專案，也不能指定啟動指令。
 - Docker 直接裝在 Linux 上時，`devdomain-host` 還會開在 Docker 的橋接網路，這台電腦的其他 container 也連得到開發中的網站。
 - container 不是用 root 跑，檔案系統唯讀，也沒有任何特殊權限。
+- 只用 `docker run` 開的時候，port 開給誰是由那行指令決定的。README 的指令只開給這台電腦。拿掉 `127.0.0.1:` 的話，同一個網路的人都打得開管理畫面，不要這樣寫。
+
+## 自己更新
+
+- 按了「更新」或執行 `devdomain upgrade` 才會換上新版。「自動下載新版」只會先把檔案放在 `host/update`，不會執行。
+- 新版只從這個專案的 GitHub Release 下載，並核對一起發布的 SHA-256 檢查碼。image 用那次發布的檢查碼下載，不會拿到別的內容。
+- 檢查碼跟檔案放在同一個地方，所以擋得住下載出錯，擋不住有人偷了這個專案的 GitHub 帳號。想自己確認是不是這個專案打包的，照 Release 說明裡的 `gh attestation verify` 做。發布之後，Release 上的檔案不能再換。
+- 用 `DEVDOMAIN_IMAGE` 指定別的 image 來源時，不會核對檢查碼，照那個來源給的用。
 
 ## AI 工具看得到什麼、能做什麼
 
@@ -43,8 +51,9 @@
 
 ## 會連到哪些網站
 
-- `github.com`：檢查和下載 Caddy。下載後會核對官方的 SHA-512 檢查碼。在「設定」把檢查的時間填 0 就不會自己檢查。
-- 建立 image 時會連到 Docker Hub、npm 和 Alpine 的套件庫。npm 套件的安裝腳本不會執行。
+- `github.com`：檢查和下載 DevDomain 和 Caddy 的新版。Caddy 下載後會核對官方的 SHA-512 檢查碼。在「設定」把檢查的時間填 0 就不會自己檢查。
+- `ghcr.io`：下載建好的 image。
+- 下載不到 image 時會在這台電腦建立，那時候會連到 Docker Hub、npm 和 Alpine 的套件庫。npm 套件的安裝腳本不會執行。
 - 除此之外不會連到外面，也不會送出任何使用資料。
 
 ## 用到的套件
@@ -78,6 +87,14 @@ Only the latest version is fixed. Please update first and check whether the prob
 - Only folders on this computer's drives are accepted for projects and domains. Network folders are never read, so Windows doesn't send your sign-in information to another computer. AI tools can't add projects or set start commands.
 - If Docker is installed directly on Linux, `devdomain-host` also listens on Docker's bridge network, so other containers on this computer can reach the websites you are developing.
 - The container doesn't run as root. Its file system is read-only and it has no special privileges.
+- When you start it with `docker run` yourself, that command decides who can reach the ports. The one in the README only opens them to this computer. Without `127.0.0.1:`, everyone on the same network can open the DevDomain page, so don't leave it out.
+
+## Updating itself
+
+- A new version is only installed when you click “Update” or run `devdomain upgrade`. “Download new versions automatically” only puts the files in `host/update`. It doesn't run them.
+- New versions are only downloaded from the GitHub releases of this repository, and checked against the SHA-256 checksums published with them. The image is downloaded by the digest of that release, so you can't get anything else.
+- The checksums are in the same place as the files. They protect against broken downloads, but not against someone who takes over the GitHub account of this project. To check yourself that this repository built a file, use `gh attestation verify` as described in the release notes. Files of a release can't be replaced after it is published.
+- If you choose another image source with `DEVDOMAIN_IMAGE`, no checksum is compared and whatever that source provides is used.
 
 ## What AI tools can see and do
 
@@ -96,8 +113,9 @@ Only the latest version is fixed. Please update first and check whether the prob
 
 ## Which websites it connects to
 
-- `github.com`: to check for and download Caddy. Downloads are checked against the official SHA-512 checksums. Set the hours between update checks to 0 in the settings to turn this off.
-- Docker Hub, npm and the Alpine package repository, while the image is being built. Install scripts of npm packages are not run.
+- `github.com`: to check for and download new versions of DevDomain and Caddy. Caddy downloads are checked against the official SHA-512 checksums. Set the hours between update checks to 0 in the settings to turn the checks off.
+- `ghcr.io`: to download the image.
+- Docker Hub, npm and the Alpine package repository, only if the image can't be downloaded and is built on your computer instead. Install scripts of npm packages are not run.
 - Nothing else. No usage data is sent.
 
 ## Dependencies

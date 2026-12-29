@@ -68,7 +68,9 @@ func Serve(ctx context.Context, o control.Options) error {
 		logf("目前是用系統管理員身分在跑")
 	}
 	c := showIcon(ctx, o)
-	go c.watch(a.ended)
+	go c.watch(a.ended, a.upgraded)
+	a.upgrade.Check()
+	go a.upgrade.Resume()
 	a.run()
 	a.runner.Close() // 這些 server 沒有視窗，留著會找不到地方關
 	c.icon.Close()

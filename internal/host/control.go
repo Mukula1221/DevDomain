@@ -157,6 +157,20 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 		}
 		return control.Reach{Ports: a.gate.Open(r.Context(), b.Ports), Folders: a.gate.Folders(b.Folders)}, nil
 	})
+	handle("POST "+control.Path+"update", func(r *http.Request) error {
+		var b struct {
+			Version string
+			Prepare bool // 只下載，還不換上
+		}
+		if err := reply.Read(r, &b); err != nil {
+			return err
+		}
+		if err := a.upgrade.Start(b.Version, b.Prepare); err != nil {
+			return refused(err)
+		}
+		return nil
+	})
+	handle("DELETE "+control.Path+"update", func(*http.Request) error { a.upgrade.Clear(); return nil })
 	handle("POST "+control.Path+"quit", func(*http.Request) error { quit(); return nil })
 
 	allowed := func(r *http.Request) bool {
@@ -184,7 +198,10 @@ func (a *agent) state() view.State {
 	latest := a.runner.Latest()
 	a.view.RLock()
 	defer a.view.RUnlock()
-	s := view.State{Version: a.o.Version, Elevated: scan.Elevated(), Started: a.started, Port: a.o.Port, HTTPSPort: a.o.HTTPSPort, UIPort: a.o.UIPort, State: a.registry.State()}
+	s := view.State{Version: a.o.Version, Elevated: scan.Elevated(), Started: a.started, Port: a.o.Port, HTTPSPort: a.o.HTTPSPort, UIPort: a.o.UIPort, Update: a.upgrade.State(), State: a.registry.State()}
+	if newer := a.newer.Load(); newer != nil {
+		s.Update.Newer = *newer
+	}
 	for _, p := range s.Projects {
 		for _, c := range p.Copies {
 			for i, one := range c.Servers {

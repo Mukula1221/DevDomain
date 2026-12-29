@@ -8,7 +8,7 @@ export type Tab = (typeof tabs)[number]
 export const domainTabs = ['settings', 'requests'] as const
 export type DomainTab = (typeof domainTabs)[number]
 
-export const sections = ['look', 'auto', 'cert', 'caddy', 'history', 'backup', 'advanced'] as const
+export const sections = ['look', 'auto', 'cert', 'version', 'history', 'backup', 'advanced'] as const
 export type Section = (typeof sections)[number]
 
 /** 現在在哪一頁。 */
@@ -54,7 +54,7 @@ export function itemAt(place: Place, items: Item[], before: string | null): Item
 
 /** 0.7 以前的網址、提示頁給的 ?domain=，和已經有網域的 server，換成現在的位置。不用換的回傳 null。 */
 export function movedTo(path: string, search: string, items: Item[]): string | null {
-  const old: Record<string, string> = { '/cert': '/settings/cert', '/version': '/settings/caddy', '/history': '/settings/history' }
+  const old: Record<string, string> = { '/cert': '/settings/cert', '/version': '/settings/version', '/settings/caddy': '/settings/version', '/history': '/settings/history' }
   if (old[path]) return old[path]
   const q = new URLSearchParams(search)
   const known = (id: string | null) => items.some((i) => i.project?.id === id)

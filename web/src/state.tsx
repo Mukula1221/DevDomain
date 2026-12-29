@@ -8,7 +8,7 @@ import { poll } from './lib/poll'
 import { fixOf, messageOf } from './lib/problems'
 import { serverTitle } from './lib/projects'
 import type { AppState, ErrorBody } from './lib/types'
-import { animate, navigate } from './router'
+import { animate, hasUnsaved, navigate } from './router'
 
 interface ToastAction {
   label: string
@@ -45,6 +45,10 @@ interface View extends Lists {
 
 interface AppContext extends View {
   offline: boolean
+  /** 正在換上哪一版的 DevDomain。這段時間連不到是正常的。 */
+  upgrading: string
+  /** DevDomain 換過版本，這個分頁還是舊的畫面。 */
+  outdated: boolean
   /** 這個瀏覽器信不信任憑證，還不知道是 null。 */
   trusted: boolean | null
   toasts: Toast[]
@@ -74,11 +78,13 @@ export function linkOf(error: ErrorBody): ToastAction | undefined {
 
 const SLOW = 2500
 const FAST = 600
+/** 換上新版最多等多久，再久就是真的壞了。 */
+const SWITCHING = 10 * 60_000
 
 /** 正在下載、切換、重新啟動，或有 server 正在啟動時，問得勤一點，進度才會動。 */
 function pollDelay(state: AppState | null): number {
   if (!state) return FAST
-  const updating = state.update?.step === 'downloading' || state.update?.step === 'switching'
+  const updating = [state.update, state.host.state?.update].some((u) => u && ['downloading', 'pulling', 'switching'].includes(u.step))
   return updating || isSettling(state) || state.service.state !== 'running' ? FAST : SLOW
 }
 
@@ -126,6 +132,36 @@ const nothing: View = { state: null, own: [], auto: [], stray: [], groups: [], l
 /** 清單上有哪些列、怎麼排。變了才需要動畫。 */
 const rows = ({ groups, loose }: View) => [...groups.flatMap((g) => [g.item, ...g.domains]), ...loose].map((i) => i.key).join()
 
+/** 更新 DevDomain 時 container 會換掉，中間連不到。換好之後，這個分頁也要重新整理才是新的畫面。 */
+function useUpgrading(state: AppState | null) {
+  const loaded = useRef('') // 這個分頁是哪一版的
+  const since = useRef(0)
+  const [upgrading, setUpgrading] = useState('')
+  const [outdated, setOutdated] = useState(false)
+  useEffect(() => {
+    if (!state) return
+    loaded.current ||= state.app.version
+    if (state.app.version !== loaded.current) setOutdated(true)
+    const now = state.host.state?.update
+    if (now?.step === 'switching') {
+      since.current ||= Date.now()
+      setUpgrading(now.to)
+    } else if (state.host.online) {
+      since.current = 0
+      setUpgrading('')
+    }
+  }, [state])
+  useEffect(() => {
+    if (!upgrading) return
+    const timer = window.setTimeout(() => setUpgrading(''), since.current + SWITCHING - Date.now())
+    return () => window.clearTimeout(timer)
+  }, [upgrading])
+  useEffect(() => {
+    if (outdated && !upgrading && !hasUnsaved()) location.reload()
+  }, [outdated, upgrading])
+  return { upgrading, outdated }
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
   const [view, setView] = useState(nothing)
   const [offline, setOffline] = useState(false)
@@ -135,6 +171,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const latest = useRef({ text: '', view: nothing })
   const waiting = useRef<Launch[]>([])
   const trusted = useTrust(view.state)
+  const { upgrading, outdated } = useUpgrading(view.state)
 
   const dismiss = useCallback((id: number) => setToasts((all) => all.filter((t) => t.id !== id)), [])
 
@@ -212,8 +249,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const watch = useCallback((launch: Launch) => void waiting.current.push(launch), [])
   const value = useMemo<AppContext>(
-    () => ({ ...view, offline, trusted, toasts, refresh, isBusy: (key) => busy.has(key), run, notify, dismiss, watch }),
-    [view, offline, trusted, toasts, refresh, busy, run, notify, dismiss, watch],
+    () => ({ ...view, offline, upgrading, outdated, trusted, toasts, refresh, isBusy: (key) => busy.has(key), run, notify, dismiss, watch }),
+    [view, offline, upgrading, outdated, trusted, toasts, refresh, busy, run, notify, dismiss, watch],
   )
   return <Context value={value}>{children}</Context>
 }

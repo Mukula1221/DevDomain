@@ -11,21 +11,47 @@ if (!version || !part) {
   console.error(`CHANGELOG.md 裡沒有「${version}」這一版`)
   process.exit(1)
 }
+const repo = 'https://github.com/Mukula1221/DevDomain'
+const releases = `${repo}/releases`
 console.log(`${part.slice(part.indexOf('\n')).trim()}
 
 ## 怎麼安裝
 
-1. 先開 Docker Desktop，或執行 \`podman machine start\`。
-2. 下載 \`DevDomain-${version}.zip\`，解壓縮到固定的資料夾。
-3. Windows 雙擊 \`install.cmd\`，macOS 和 Linux 執行 \`./devdomain.sh install\`。第一次要建立 image，大約幾分鐘。
+先開 Docker Desktop，或執行 \`podman machine start\`，再執行一行指令 / Start Docker Desktop or run \`podman machine start\`, then run one line:
 
-**Install:** start Docker Desktop or run \`podman machine start\`. Download \`DevDomain-${version}.zip\` and extract it to a folder you won't move. On Windows, double-click \`install.cmd\`. On macOS and Linux, run \`./devdomain.sh install\`. More in the [English README](https://github.com/Mukula1221/DevDomain/blob/main/docs/README.en.md).
+\`\`\`powershell
+# Windows (PowerShell)
+irm ${releases}/latest/download/install.ps1 | iex
+\`\`\`
+
+\`\`\`sh
+# macOS, Linux
+curl -fsSL ${releases}/latest/download/install.sh | sh
+\`\`\`
+
+只用 container 的話 / Or just the container:
+
+\`\`\`sh
+docker run -d --name devdomain --restart unless-stopped -p 127.0.0.1:80:80 -p 127.0.0.1:443:443 -p 127.0.0.1:443:443/udp -p 127.0.0.1:8900:8900 -v devdomain_data:/data ghcr.io/mukula1221/devdomain:${version}
+\`\`\`
+
+其他裝法寫在 [README](${repo}/blob/main/README.md#開始用)。Other ways to install are in the [English README](${repo}/blob/main/docs/README.en.md).
 
 ## 從舊版更新
 
-把舊資料夾裡的 \`host\` 和 \`.env\` 複製到新的資料夾，再執行一次安裝。設定和憑證都會留著。
+0.17.0 之後，按畫面上的「更新」就好。0.16.0 以前的，在原本的資料夾打開 PowerShell 執行下面這一行，會直接換成新版。設定、專案清單和憑證都會留著。
 
-**Update:** copy \`host\` and \`.env\` from the old folder to the new one, then install again. Your settings and certificate are kept.
+**Update:** from 0.17.0 on, click “Update” on the page. For 0.16.0 and earlier, open PowerShell in the folder you already use and run this line. It replaces the old version there. Your settings, projects and certificate are kept.
+
+\`\`\`powershell
+$env:DEVDOMAIN_FOLDER = "$PWD"; irm ${releases}/latest/download/install.ps1 | iex
+\`\`\`
+
+macOS、Linux：
+
+\`\`\`sh
+curl -fsSL ${releases}/latest/download/install.sh | DEVDOMAIN_FOLDER="$PWD" sh
+\`\`\`
 
 ## 確認檔案沒有被改過
 
@@ -33,4 +59,5 @@ console.log(`${part.slice(part.indexOf('\n')).trim()}
 
 \`\`\`
 gh attestation verify DevDomain-${version}.zip --repo Mukula1221/DevDomain
+gh attestation verify oci://ghcr.io/mukula1221/devdomain:${version} --repo Mukula1221/DevDomain
 \`\`\``)

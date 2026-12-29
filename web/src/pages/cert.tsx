@@ -2,6 +2,7 @@ import { Download, LockKeyhole, LockKeyholeOpen } from 'lucide-react'
 import { useState } from 'react'
 import { currentOS, type OS } from '../lib/browser'
 import { commandOf } from '../lib/checks'
+import { trustCommand, untrustCommand } from '../lib/container'
 import { t } from '../lib/lang'
 import { fullDate } from '../lib/time'
 import { useApp } from '../state'
@@ -21,17 +22,19 @@ const asks = (): Record<OS, string> => ({
 })
 
 function Steps({ os, sha1 }: { os: OS; sha1: string }) {
+  const { app, host } = useApp().state!
+  const alone = !host.enabled // 只用 docker run 開的，電腦上沒有 devdomain 指令
   return (
     <ol className="steps">
       <li>
-        {t('在 DevDomain 的資料夾打開終端機，執行：')}
-        <Copyable label={t('信任憑證的指令')} text={commandOf(os, 'trust')} />
+        {alone ? t('在終端機執行：') : t('在 DevDomain 的資料夾打開終端機，執行：')}
+        <Copyable label={t('信任憑證的指令')} text={alone ? trustCommand(os, app.uiPort) : commandOf(os, 'trust')} />
       </li>
       <li>{asks()[os]}</li>
       <li>{t('回到這一頁，上面會變成「這個瀏覽器已經信任憑證」。沒有變的話，把瀏覽器全部關掉再打開。')}</li>
       <li>
         {t('不用了就移除：')}
-        <Copyable label={t('移除憑證的指令')} text={os === 'mac' ? `security delete-certificate -Z ${sha1} ~/Library/Keychains/login.keychain-db` : commandOf(os, 'untrust')} />
+        <Copyable label={t('移除憑證的指令')} text={alone || os === 'mac' ? untrustCommand(os, sha1) : commandOf(os, 'untrust')} />
       </li>
     </ol>
   )

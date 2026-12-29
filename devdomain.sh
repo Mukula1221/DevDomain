@@ -54,6 +54,44 @@ compose() {
   "$engine" compose --project-directory "$root" -f "$root/compose.yaml" "$@"
 }
 
+# compose.yaml 寫的版本。想從別的地方下載 image 時，用環境變數或 .env 的 DEVDOMAIN_IMAGE 換
+image_name() {
+  echo "$(planned DEVDOMAIN_IMAGE ghcr.io/mukula1221/devdomain):$(sed -n 's/^  *VERSION: //p' "$root/compose.yaml")"
+}
+
+# 有現成的就下載，不用在這台電腦建立。下載不到時，compose 會自己建立
+ready_image() {
+  image=$(image_name)
+  "$engine" image inspect "$image" >/dev/null 2>&1 && return
+  t "正在下載 $image" "Downloading $image"
+  "$engine" pull "$image" || t '下載不到現成的，改在這台電腦建立，大約幾分鐘。' "Couldn't download it, so it will be built on this computer. This takes a few minutes."
+}
+
+# 原本用 docker run 直接開的，換成 compose 管理的，才接得上這台電腦。設定和憑證都留著
+adopt_plain() {
+  from=$("$engine" ps -a --filter "name=^$name\$" --format '{{.Image}}' 2>/dev/null)
+  [ -n "$from" ] || return 0
+  # 不能看 com.docker.compose.project。用 compose 建的 image 也帶著，docker run 開的會跟著有
+  [ -z "$("$engine" ps -a --filter "name=^$name\$" --filter label=com.docker.compose.container-number --format '{{.Names}}' 2>/dev/null)" ] || return 0
+  printf '%s' "$from" | grep -qE '(^|/)devdomain([:@]|$)' || die "$(t "已經有別的 container 叫 $name，先把它改名或移除。" "Another container is already named $name. Rename or remove it first.")"
+  t '把原本用 docker run 開的 DevDomain 換過來，設定和憑證都會留著。' 'Taking over the DevDomain you started with docker run. Your settings and certificate are kept.'
+  for key in DEVDOMAIN_HTTP_PORT DEVDOMAIN_HTTPS_PORT DEVDOMAIN_UI_PORT DEVDOMAIN_HOST_PORT; do
+    value=$("$engine" inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$name" | sed -n "s/^$key=//p")
+    if [ -n "$value" ] && [ -z "$(planned $key '')" ]; then
+      printf '%s=%s\n' "$key" "$value" >>"$root/.env" # 下次啟動也要用同樣的 port
+    fi
+  done
+  volume=$("$engine" inspect -f '{{range .Mounts}}{{.Destination}}|{{.Name}}{{println}}{{end}}' "$name" | sed -n 's/^\/data|//p')
+  "$engine" stop "$name" >/dev/null 2>&1
+  if [ -n "$volume" ] && [ "$volume" != "${name}_data" ]; then
+    if ! "$engine" run --rm --user 0 --entrypoint cp -v "$volume:/from" -v "${name}_data:/to" "$(image_name)" -a /from/. /to/; then
+      "$engine" start "$name" >/dev/null 2>&1
+      die "$(t '原本的設定搬不過來，先維持原樣。原因在上面。' "Couldn't move your settings, so nothing was changed. The reason is shown above.")"
+    fi
+  fi
+  "$engine" rm "$name" >/dev/null 2>&1
+}
+
 setting() {
   "$engine" exec "$name" printenv "$1" 2>/dev/null || echo "$2"
 }
@@ -88,17 +126,31 @@ hash_of() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi 2>/dev/null | cut -d' ' -f1
 }
 
-# devdomain-host 在這台電腦上跑，負責認出開發 server。執行檔放在 image 裡，跟 container 永遠是同一版。
+# image 裡給這台電腦用的 devdomain-host。跟 container 永遠是同一版
+host_inside() {
+  host_platform
+  echo "/opt/devdomain/host/$DEVDOMAIN_HOST_OS-$DEVDOMAIN_HOST_ARCH"
+}
+
+inside_hash() { "$engine" exec "$name" cat "$(host_inside).sha256" 2>/dev/null; }
+
+# devdomain-host 在這台電腦上跑，負責認出開發 server，也負責更新 DevDomain。
 start_host() {
-  inside=/opt/devdomain/host/devdomain-host
-  new=$("$engine" exec "$name" sha256sum $inside 2>/dev/null | cut -d' ' -f1)
+  new=$(inside_hash)
   if [ -z "$new" ]; then
     t '這個 image 沒有 devdomain-host，不會自動接上專案。執行 ./devdomain.sh up --build 重新建立。' "This image has no devdomain-host, so projects won't be connected automatically. Run ./devdomain.sh up --build to rebuild it."
     return
   fi
   DEVDOMAIN_HOST_PORT=$(setting DEVDOMAIN_HOST_PORT 8901)
   DEVDOMAIN_HTTPS_PORT=$(setting DEVDOMAIN_HTTPS_PORT 443)
-  export DEVDOMAIN_HOST_PORT DEVDOMAIN_HTTPS_PORT
+  DEVDOMAIN_UI_PORT=
+  [ "$(setting DEVDOMAIN_MODE ui)" != ui ] || DEVDOMAIN_UI_PORT=$(setting DEVDOMAIN_UI_PORT 8900) # cmd 版沒有管理畫面
+  DEVDOMAIN_ENGINE=$engine
+  DEVDOMAIN_NAME=$name
+  DEVDOMAIN_PROXY=$(planned DEVDOMAIN_PROXY '')
+  DEVDOMAIN_RELEASES=$(planned DEVDOMAIN_RELEASES '')
+  DEVDOMAIN_IMAGE=$(planned DEVDOMAIN_IMAGE '')
+  export DEVDOMAIN_HOST_PORT DEVDOMAIN_HTTPS_PORT DEVDOMAIN_UI_PORT DEVDOMAIN_ENGINE DEVDOMAIN_NAME DEVDOMAIN_PROXY DEVDOMAIN_RELEASES DEVDOMAIN_IMAGE
   # Linux 上直接裝的 Docker，container 只連得到橋接網路的位址，連不到 127.0.0.1。
   if [ "$DEVDOMAIN_HOST_OS" = linux ] && [ "$engine" = docker ]; then
     bridge=$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}' 2>/dev/null)
@@ -109,7 +161,7 @@ start_host() {
       "$host_exe" stop
       rm -f "$host_exe" # devdomain run 還開著時不能直接覆蓋，刪掉再放新的就可以
     fi
-    "$engine" cp "$name:$inside" "$host_exe" >/dev/null 2>&1 && chmod +x "$host_exe"
+    "$engine" cp "$name:$(host_inside).gz" "$host_exe.gz" >/dev/null 2>&1 && gunzip -f "$host_exe.gz" && chmod +x "$host_exe"
     if [ "$new" != "$(hash_of "$host_exe")" ]; then
       t 'devdomain-host 複製不出來，不會自動接上專案。自己新增的網域不受影響。' "Couldn't copy devdomain-host, so projects won't be connected automatically. Domains you added yourself aren't affected."
       return
@@ -135,10 +187,13 @@ up() {
     esac
   done
   export DEVDOMAIN_MODE
+  [ -n "$build" ] || ready_image
+  adopt_plain
   # shellcheck disable=SC2086
   (export TZ && TZ=$(planned TZ "$(time_zone)") && compose up -d $build) || die "$(t '沒有啟動成功，原因在上面。如果是 port 被佔用，可以換一個再試，例如：' "It didn't start. The reason is shown above. If a port is in use, you can try another one, for example:")
   DEVDOMAIN_HTTPS_PORT=8443 ./devdomain.sh up"
   DEVDOMAIN_LANG=$language
+  before=$(restarts)
   i=0
   while [ $i -lt 120 ]; do
     if caddy_runs; then
@@ -151,6 +206,11 @@ up() {
       fi
       return
     fi
+    # 一開就停掉的，等再久也不會好。早一點說，自己更新時才能早一點換回舊版
+    if [ "$(restarts)" -ge $((before + 3)) ]; then
+      "$engine" logs --tail 10 "$name"
+      die "$(t 'container 一開起來就停掉，原因在上面。' 'The container stops right after it starts. The reason is shown above.')"
+    fi
     i=$((i + 1))
     sleep 0.5
   done
@@ -159,6 +219,8 @@ up() {
 
 # 看結束代碼就知道 Caddy 開了沒，不比對文字
 caddy_runs() { "$engine" exec "$name" devdomain status --quiet >/dev/null 2>&1; }
+
+restarts() { "$engine" inspect -f '{{.RestartCount}}' "$name" 2>/dev/null || echo 0; }
 
 page_url() { echo "http://localhost:$(setting DEVDOMAIN_UI_PORT 8900)"; }
 
@@ -269,7 +331,7 @@ doctor() {
     bad "$(t '不會自動接上專案' "Projects won't be connected automatically")" "$(t '執行 ./devdomain.sh up。' 'Run ./devdomain.sh up.')"
   elif ! "$host_exe" server >/dev/null 2>&1; then
     bad "$(t '認不到這台電腦上的伺服器' "Can't see the servers on this computer")" "$(t "背景程式沒有在跑，執行 ./devdomain.sh up。原因可能在 $host_dir/devdomain-host.log。" "The background program isn't running. Run ./devdomain.sh up. The reason may be in $host_dir/devdomain-host.log.")"
-  elif [ "$(hash_of "$host_exe")" != "$("$engine" exec "$name" sha256sum /opt/devdomain/host/devdomain-host 2>/dev/null | cut -d' ' -f1)" ]; then
+  elif [ "$(hash_of "$host_exe")" != "$(inside_hash)" ]; then
     bad "$(t '背景程式的版本不一樣' 'The background program is a different version')" "$(t '執行 ./devdomain.sh up，會換成同一版。' 'Run ./devdomain.sh up to switch it to the same version.')"
   else
     good "$(t '會自動接上專案' 'Projects are connected automatically')"
@@ -369,6 +431,7 @@ host_help() {
   doctor                檢查哪裡有問題，說明怎麼修
   up [--cmd] [--build]  啟動。加 --cmd 是 cmd 版，加 --build 重新建立 image
   down                  停止並移除 container，也停掉 devdomain-host。設定和憑證會留著
+  upgrade [--check]     更新 DevDomain。加 --check 只看有沒有新版
   open                  用瀏覽器打開管理畫面
   trust                 讓這台電腦信任 DevDomain 的憑證
   untrust               移除上面加的信任' '
@@ -378,6 +441,7 @@ Commands that run on this computer:
   doctor                Check for problems and explain how to fix them
   up [--cmd] [--build]  Start. --cmd is the command-line version, --build rebuilds the image
   down                  Stop and remove the container, and stop devdomain-host. Settings and certificates are kept
+  upgrade [--check]     Update DevDomain. --check only looks for a new version
   open                  Open DevDomain in the browser
   trust                 Make this computer trust the DevDomain certificate
   untrust               Undo trust'
@@ -420,7 +484,7 @@ case $command in
     ;;
   doctor) doctor ;;
   trust) trust ;;
-  server | run)
+  server | run | upgrade)
     [ -x "$host_exe" ] || die "$(t '還沒有 devdomain-host。先執行 ./devdomain.sh up。' "devdomain-host isn't here yet. Run ./devdomain.sh up first.")"
     exec "$host_exe" "$@" # 換成 devdomain-host，停止通知才送得到
     ;;

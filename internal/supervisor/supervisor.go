@@ -15,6 +15,7 @@ import (
 	"devdomain/internal/caddy"
 	"devdomain/internal/caddyfile"
 	"devdomain/internal/engine"
+	"devdomain/internal/lowport"
 	"devdomain/lang"
 )
 
@@ -156,7 +157,8 @@ func (s *Supervisor) revert(cause error) {
 func (s *Supervisor) runOnce(ctx context.Context) error {
 	bin, version := s.e.Versions.Active()
 	cmd := exec.Command(bin, "run", "--config", s.e.CaddyfilePath(), "--adapter", "caddyfile")
-	cmd.Env = s.e.CaddyEnv()
+	cmd.Env, cmd.SysProcAttr = s.e.CaddyEnv(), &syscall.SysProcAttr{}
+	lowport.Give(cmd.SysProcAttr)
 	recent := &tail{limit: 16 << 10}
 	cmd.Stderr = io.MultiWriter(s.log, recent)
 	if err := cmd.Start(); err != nil {

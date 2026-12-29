@@ -20,10 +20,37 @@ type State struct {
 	Elevated bool   `json:"elevated"` // 用系統管理員身分在跑
 	Started  int64  `json:"started"`  // 什麼時候開始跑的，用來分辨是不是重開過
 	// 開在哪些 port。改過設定之後，要重開才會換成新的
-	Port      int `json:"port"`
-	HTTPSPort int `json:"httpsPort"`
-	UIPort    int `json:"uiPort"` // 管理畫面，cmd 版沒有，是 0
+	Port      int     `json:"port"`
+	HTTPSPort int     `json:"httpsPort"`
+	UIPort    int     `json:"uiPort"` // 管理畫面，cmd 版沒有，是 0
+	Update    Upgrade `json:"update"`
 	registry.State
+}
+
+// Upgrade 是 DevDomain 自己的更新做到哪裡。
+type Upgrade struct {
+	Newer  string `json:"newer"` // 管理程式查到、使用者沒有略過的新版
+	To     string `json:"to"`
+	Step   string `json:"step"` // 空白是沒有在更新
+	Done   int64  `json:"done"`
+	Total  int64  `json:"total"`
+	Why    string `json:"why"`    // 失敗的原因
+	Ready  string `json:"ready"`  // 已經下載好，還沒換上的版本
+	Cannot string `json:"cannot"` // 這一份不能自己更新的原因，空白是可以
+
+	why error // Why 的原文，換語言用
+}
+
+// In 用某一種語言說失敗的原因。
+func (u Upgrade) In(c lang.Code) string { return lang.Say(c, u.why) }
+
+// Because 換掉失敗的原因，nil 是沒有失敗。
+func (u Upgrade) Because(why error) Upgrade {
+	u.Why, u.why = "", why
+	if why != nil {
+		u.Why = why.Error()
+	}
+	return u
 }
 
 // StartAnswer 除了最新的狀態，還有這次啟動了哪些 server。
@@ -37,6 +64,9 @@ type StartAnswer struct {
 // Said 是換成某一種語言的。
 func (s State) Said(c lang.Code) any {
 	s.State = s.State.Said(c)
+	if s.Update.why != nil {
+		s.Update.Why = lang.Say(c, s.Update.why)
+	}
 	return s
 }
 

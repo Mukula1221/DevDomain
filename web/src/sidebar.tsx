@@ -312,7 +312,7 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
               {p.icon}
               {p.title}
               {p.to === '/help' && problems > 0 && <span className="count" aria-label={t('{n}項要處理', problems)}>{problems}</span>}
-              {p.to === '/settings' && state?.caddy.newer && !state.caddy.skipped && <span className="count" aria-label={t('有新版')} />}
+              {p.to === '/settings' && state && [state.caddy, state.release].some((v) => v.newer && !v.skipped) && <span className="count" aria-label={t('有新版')} />}
             </Link>
           ))}
         </nav>

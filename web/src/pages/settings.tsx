@@ -9,14 +9,14 @@ import type { AppState, HostSettings, Settings } from '../lib/types'
 import { navigate } from '../router'
 import { useApp } from '../state'
 import { Appearance } from '../ui/appearance'
-import { Button, Check, CodeInput, Field, NumberInput, Select, Text } from '../ui/controls'
+import { Button, Check, CheckField, CodeInput, Field, NumberInput, Select, Text } from '../ui/controls'
 import { Form, Head, Tabs } from '../ui/page'
 import { Backup } from './backup'
-import { CaddyVersion } from './caddy'
 import { Certificate } from './cert'
 import { History } from './history'
+import { CaddyVersion, OwnVersion } from './version'
 
-const titles = (): Record<Section, string> => ({ look: t('外觀和語言'), auto: t('自動接上'), cert: t('憑證'), caddy: 'Caddy', history: t('變更紀錄'), backup: t('備份'), advanced: t('進階') })
+const titles = (): Record<Section, string> => ({ look: t('外觀和語言'), auto: t('自動接上'), cert: t('憑證'), version: t('版本'), history: t('變更紀錄'), backup: t('備份'), advanced: t('進階') })
 
 interface GroupProps {
   draft: Settings
@@ -127,7 +127,7 @@ function AutoSettings({ draft, errors, set }: { draft: HostSettings; errors: Fie
   )
 }
 
-const sectionOf = (field: string): Section => (field.startsWith('host.') ? 'auto' : field === 'settings.updateCheckHours' ? 'caddy' : 'advanced')
+const sectionOf = (field: string): Section => (field.startsWith('host.') ? 'auto' : field === 'settings.updateCheckHours' ? 'version' : 'advanced')
 
 /** 整頁共用一份草稿，換到別的分類再回來，改到一半的還在。 */
 function SettingsForm({ section, settings, host, app }: { section: Section; settings: Settings; host: HostSettings | null; app: AppState['app'] }) {
@@ -152,13 +152,15 @@ function SettingsForm({ section, settings, host, app }: { section: Section; sett
     look: <Appearance />,
     auto: draft.host ? <AutoSettings draft={draft.host} errors={errors} set={(part) => set({ host: { ...draft.host!, ...part } })} /> : <p className="fine">{t('背景程式沒有在跑，現在改不了。')}</p>,
     cert: <Certificate />,
-    caddy: (
+    version: (
       <>
+        <OwnVersion />
         <CaddyVersion />
         <section>
           <h2>{t('檢查新版')}</h2>
           <div className="fields">
             <NumberSetting {...group} name="updateCheckHours" tip={t('填 0 就不檢查。')} />
+            <CheckField checked={draft.settings.autoDownload} label={settingLabels().autoDownload} tip={t('DevDomain 有新版時先下載好，按「更新」才換上。')} onChange={(autoDownload) => group.set({ autoDownload })} />
           </div>
         </section>
       </>
@@ -174,13 +176,13 @@ function SettingsForm({ section, settings, host, app }: { section: Section; sett
 
 export function SettingsPage({ section }: { section: Section }) {
   const { state } = useApp()
-  const newer = state!.caddy.newer && !state!.caddy.skipped
+  const newer = [state!.caddy, state!.release].some((v) => v.newer && !v.skipped)
   const config = state!.config
   return (
     <>
       <title>{`${titles()[section]} - DevDomain`}</title>
       <Head title={t('設定')} />
-      <Tabs label={t('設定的分類')} items={sections.map((s) => ({ to: `/settings/${s}`, title: titles()[s], current: s === section, badge: s === 'caddy' && newer ? <span className="count" aria-label={t('有新版')} /> : undefined }))} />
+      <Tabs label={t('設定的分類')} items={sections.map((s) => ({ to: `/settings/${s}`, title: titles()[s], current: s === section, badge: s === 'version' && newer ? <span className="count" aria-label={t('有新版')} /> : undefined }))} />
       <div className="body">
         {section === 'history' && <History />}
         {section === 'backup' && config && <Backup config={config} />}

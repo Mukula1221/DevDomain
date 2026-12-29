@@ -16,4 +16,5 @@ const (
 	Globe  = '\uE774'
 	Play   = '\uE768'
 	Power  = '\uE7E8'
+	Update = '\uE896'
 )

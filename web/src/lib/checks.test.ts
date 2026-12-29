@@ -8,7 +8,7 @@ const project = (name: string, open: boolean): Project => ({
   copies: [{ key: 'main', title: '主資料夾', branch: '', domain: '', servers: [{ path: 'web', ports: [3000], state: 'running', ours: false, open, line: '' }] }],
 })
 const fine = {
-  app: { version: '0.5.0', hostDetected: true, listenHint: '127.0.0.1' }, service: { state: 'running', message: '' }, caddy: { current: '2.11.9', newer: false, skipped: false },
+  app: { version: '0.5.0', hostDetected: true, listenHint: '127.0.0.1' }, service: { state: 'running', message: '' }, caddy: { current: '2.11.9', newer: false, skipped: false }, release: { current: '0.5.0', newer: false, skipped: false },
   config: {}, error: null, host: { enabled: true, online: true, state: { version: '0.5.0', elevated: false, projects: [project('shop', false)] } },
 } as unknown as AppState
 const change = (over: object) => ({ ...fine, ...over }) as AppState
@@ -25,7 +25,9 @@ describe('檢查環境', () => {
     ['版本不一樣', change({ host: { ...fine.host, state: { ...fine.host.state!, version: '0.4.0' } } }), ['host']],
     ['連不回電腦', change({ app: { ...fine.app, hostDetected: false, listenHint: '172.17.0.1' }, host: { enabled: true, online: false, state: null } }), ['host', 'address']],
     ['開給整個網路', change({ host: { ...fine.host, state: { ...fine.host.state!, projects: [project('shop', true)] } } }), ['network']],
-    ['有新版', change({ caddy: { ...fine.caddy, newer: true, latest: '2.12.0' } }), ['version']],
+    ['Caddy 有新版', change({ caddy: { ...fine.caddy, newer: true, latest: '2.12.0' } }), ['version']],
+    ['DevDomain 有新版', change({ release: { ...fine.release, newer: true, latest: '0.6.0' } }), ['release']],
+    ['DevDomain 的新版略過了', change({ release: { ...fine.release, newer: true, skipped: true, latest: '0.6.0' } }), []],
   ])('%s', (_name, state, ids) => {
     expect(wrong(state)).toEqual(ids)
     for (const c of checkAll(state, true, 'windows')) if (c.tone === 'warn' || c.tone === 'bad') expect(c.fix, c.id).toBeTruthy()
@@ -35,6 +37,15 @@ describe('檢查環境', () => {
     const cert = (os: 'windows' | 'linux') => checkAll(fine, false, os).find((c) => c.id === 'cert')
     expect(cert('windows')?.command).toBe('.\\devdomain trust')
     expect(cert('linux')?.command).toBe('./devdomain.sh trust')
+  })
+
+  it('只用 docker run 開的，電腦上沒有 devdomain 指令，給的要能直接貼到終端機', () => {
+    const alone = change({ app: { ...fine.app, uiPort: 8900 }, host: { enabled: false, online: false, state: null } })
+    const command = (os: 'windows' | 'linux', id: string) => checkAll(alone, false, os).find((c) => c.id === id)?.command
+    expect(command('windows', 'host')).toBe('irm http://localhost:8900/connect.ps1 | iex')
+    expect(command('linux', 'host')).toBe('curl -fsSL http://localhost:8900/connect.sh | sh')
+    expect(command('windows', 'cert')).toContain('certutil -user -addstore Root')
+    expect(command('linux', 'cert')).toContain('update-ca-certificates')
   })
 
   it('說得出是哪個 server 開給整個網路', () => expect(openServers([project('shop', true), project('blog', false)])).toEqual(['shop（3000）']))

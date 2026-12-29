@@ -1,13 +1,17 @@
 name: Release
 
-# 推上 v0.5.0 這種標籤時：確認標籤跟版本號一樣，重跑 ci.yml 全部的測試，都過了才打包，建立 GitHub Release。
-# 只有 release 工作能寫入，測試都只有讀取權限。最後替打包好的 zip 做來源證明。
+# 推上 v0.5.0 這種標籤時：確認標籤跟版本號一樣，重跑 ci.yml 全部的測試，都過了才建立 image，再打包，建立 GitHub Release。
+# 順序不能換：Release 一出來，別人的 DevDomain 就會開始更新，那時候 image 要已經在了。
+# 測試都只有讀取權限。最後替打包好的檔案和 image 做來源證明。
 on:
   push:
     tags: ['v*.*.*']
 
 permissions:
   contents: read
+
+env:
+  IMAGE: ghcr.io/mukula1221/devdomain
 
 # 同一個標籤一次只跑一個。測試沒過、刪掉標籤重推時，舊的還在跑的話會先停掉
 concurrency:
@@ -21,9 +25,76 @@ jobs:
     with:
       tag: ${{ github.ref_name }}
 
+  # 兩種處理器各用自己的機器建，不用模擬，也才真的跑得起來測。先放上去的名稱後面有處理器，例如 0.17.0-arm64
+  image:
+    name: image（${{ matrix.arch }}）
+    needs: test
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      REF: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          check-latest: true
+      - name: 建立
+        run: docker build --provenance=false --build-arg VERSION="${GITHUB_REF_NAME#v}" --build-arg HOST_OS=all -t "$IMAGE:${GITHUB_REF_NAME#v}-$REF" .
+      - name: 用 docker run 直接開，確認跑得起來
+        run: node test/image.mjs "$IMAGE:${GITHUB_REF_NAME#v}-$REF" --all
+      - name: 放上去
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push -q "$IMAGE:${GITHUB_REF_NAME#v}-$REF"
+
+  # 兩種處理器合成同一個名稱，下載時會自己挑。填了 Docker Hub 的帳號，就再放一份到那裡
+  publish:
+    name: 合成一個 image
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.merge.outputs.digest }}
+    steps:
+      - name: 合成
+        id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create -t "$IMAGE:$version" -t "$IMAGE:latest" "$IMAGE:$version-amd64" "$IMAGE:$version-arm64"
+          digest=$(docker buildx imagetools inspect "$IMAGE:$version" --format '{{.Manifest.Digest}}')
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: 也放一份到 Docker Hub
+        if: ${{ vars.DOCKERHUB_USERNAME != '' }}
+        env:
+          HUB_USER: ${{ vars.DOCKERHUB_USERNAME }}
+          HUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          echo "$HUB_TOKEN" | docker login docker.io -u "$HUB_USER" --password-stdin
+          docker buildx imagetools create -t "docker.io/$HUB_USER/devdomain:$version" -t "docker.io/$HUB_USER/devdomain:latest" "$IMAGE:$version"
+
   release:
     name: 打包並建立 Release
-    needs: test
+    needs: publish
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -35,29 +106,33 @@ jobs:
           node-version: lts/*
           check-latest: true
       - name: 打包
-        run: node tools/pack.mjs
+        env:
+          DIGEST: ${{ needs.publish.outputs.digest }}
+        run: node tools/pack.mjs --image "$IMAGE@$DIGEST"
       - name: 這一版的說明
         run: node tools/release-notes.mjs "$GITHUB_REF_NAME" > release-notes.md
       # 給下面的 attest 工作用。那個工作失敗重跑時拿的是同一批檔案，不會重新打包
-      - name: 留一份 zip 給來源證明
+      - name: 留一份給來源證明
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-zip
-          path: dist/*.zip
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
           if-no-files-found: error
           overwrite: true
       # --verify-tag：標籤已經刪掉時就失敗，不然 gh 會自己從預設分支建一個同名的標籤
       - name: 建立 Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --verify-tag dist/*.zip dist/*.sha256 --title "$GITHUB_REF_NAME" --notes-file release-notes.md
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag dist/* --title "$GITHUB_REF_NAME" --notes-file release-notes.md
 
-  # 證明 zip 是這個 repo 的這個 workflow 打包的。有人偷了帳號換掉 Release 上的檔案時，驗證會不過。
+  # 證明檔案和 image 是這個 repo 的這個 workflow 做的。有人偷了帳號換掉 Release 上的檔案時，驗證會不過。
   # 自己一個工作：證明做不出來時 Release 還是會有，按「Re-run failed jobs」就只重做證明。
-  # zip 從 release 工作留的那份拿，不從 Release 頁面下載，不然檔案被換掉之後重跑，會替假的檔案做證明
+  # 檔案從 release 工作留的那份拿，不從 Release 頁面下載，不然檔案被換掉之後重跑，會替假的檔案做證明
   attest:
     name: 建置來源證明
-    needs: release
+    needs: [publish, release]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -73,4 +148,9 @@ jobs:
       - name: 做證明
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: dist/*.zip
+          subject-path: dist/*
+      - name: 替 image 做證明
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ghcr.io/mukula1221/devdomain
+          subject-digest: ${{ needs.publish.outputs.digest }}

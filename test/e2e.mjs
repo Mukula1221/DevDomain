@@ -11,6 +11,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import zlib from 'node:zlib'
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 process.env.DEVDOMAIN_LANG = 'zh-TW' // 不管在哪一台電腦跑，訊息都是中文的才比得到
@@ -25,7 +26,9 @@ const engine = process.env.DEVDOMAIN_ENGINE ?? ['docker', 'podman'].find((e) => 
     return false
   }
 })
-const ports = { http: 18080, https: 18443, ui: 18900, host: 18901 }
+const name = process.env.DEVDOMAIN_E2E_NAME ?? 'devdomain-e2e' // 同時跑好幾份時，名稱和 port 都要換
+const base = Number(process.env.DEVDOMAIN_E2E_PORT ?? 18000)
+const ports = { http: base + 80, https: base + 443, ui: base + 900, host: base + 901 }
 const windows = process.platform === 'win32'
 // Docker 直接裝在 Linux 上時，container 連不到這台電腦的 127.0.0.1。自己新增的網域，server 要開在 Docker 橋接網路的位址
 const native = process.platform === 'linux' && engine === 'docker'
@@ -33,13 +36,12 @@ const listen = native ? execFileSync('docker', ['network', 'inspect', 'bridge', 
 // 這個資料夾底下是測試用的專案。devdomain-host 只認這裡，不會碰到正在用的 server。
 const work = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devdomain-e2e-')))
 const token = crypto.randomBytes(24).toString('hex')
-const name = 'devdomain-e2e'
 const ui = `http://localhost:${ports.ui}`
 const run = promisify(execFile)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 function compose(mode, ...args) {
-  const env = { ...process.env, DEVDOMAIN_MODE: mode, DEVDOMAIN_HTTP_PORT: `${ports.http}`, DEVDOMAIN_HTTPS_PORT: `${ports.https}`, DEVDOMAIN_UI_PORT: `${ports.ui}`, DEVDOMAIN_HOST_PORT: `${ports.host}`, DEVDOMAIN_HOST_TOKEN: token }
+  const env = { ...process.env, DEVDOMAIN_E2E_NAME: name, DEVDOMAIN_MODE: mode, DEVDOMAIN_HTTP_PORT: `${ports.http}`, DEVDOMAIN_HTTPS_PORT: `${ports.https}`, DEVDOMAIN_UI_PORT: `${ports.ui}`, DEVDOMAIN_HOST_PORT: `${ports.host}`, DEVDOMAIN_HOST_TOKEN: token }
   return run(engine, ['compose', '-p', name, '-f', path.join(root, 'compose.yaml'), '-f', path.join(root, 'test', 'compose.e2e.yaml'), ...args], { env })
 }
 const cli = async (...args) => (await run(engine, ['exec', name, 'devdomain', ...args])).stdout
@@ -117,9 +119,11 @@ const host = async (...args) => (await run(program, args, { env: hostEnv })).std
 async function installHost() {
   fs.mkdirSync(path.dirname(program), { recursive: true })
   fs.writeFileSync(path.join(path.dirname(program), 'token'), token)
-  await run(engine, ['cp', `${name}:/opt/devdomain/host/devdomain-host`, program]).catch(() => {
+  const system = `${{ win32: 'windows' }[process.platform] ?? process.platform}-${process.arch === 'x64' ? 'amd64' : process.arch}`
+  await run(engine, ['cp', `${name}:/opt/devdomain/host/${system}.gz`, `${program}.gz`]).catch(() => {
     throw new Error('image 裡沒有這台電腦的 devdomain-host，先執行 devdomain up --build')
   })
+  fs.writeFileSync(program, zlib.gunzipSync(fs.readFileSync(`${program}.gz`)))
   if (!windows) fs.chmodSync(program, 0o755)
 }
 

@@ -29,6 +29,8 @@ const (
 	LangHeader = "X-DevDomain-Lang"
 	// ChosenHeader 是使用者在管理畫面選的語言，背景程式照著換右下角圖示的語言。
 	ChosenHeader = "X-DevDomain-Chosen-Lang"
+	// NewerHeader 是管理程式查到的新版，右下角的清單才能提供更新。沒有新版時是空白。
+	NewerHeader = "X-DevDomain-Newer"
 	// NoChoice 是使用者沒有選，要跟著瀏覽器和系統。
 	NoChoice lang.Code = "auto"
 
@@ -50,6 +52,7 @@ type Client struct {
 	HTTP    *http.Client
 	Lang    lang.Code // 空白是原文
 	Chosen  lang.Code // 使用者選的。空白是不知道，不用告訴對方
+	Newer   *string   // DevDomain 的新版。nil 是不知道，不用告訴對方
 }
 
 // In 是回答改用另一種語言的 Client。
@@ -81,6 +84,9 @@ func (c *Client) Do(ctx context.Context, method, action string, body []byte) (st
 	}
 	if c.Chosen != "" {
 		req.Header.Set(ChosenHeader, string(c.Chosen))
+	}
+	if c.Newer != nil {
+		req.Header.Set(NewerHeader, *c.Newer)
 	}
 	res, err := c.HTTP.Do(req)
 	if err != nil {

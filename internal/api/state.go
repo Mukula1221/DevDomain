@@ -11,6 +11,7 @@ import (
 	"devdomain/internal/config"
 	"devdomain/internal/engine"
 	"devdomain/internal/hostaddr"
+	"devdomain/internal/release"
 	"devdomain/internal/reply"
 	"devdomain/internal/supervisor"
 	"devdomain/internal/versions"
@@ -21,6 +22,7 @@ type stateBody struct {
 	Service  supervisor.Status `json:"service"`
 	Caddy    versions.Status   `json:"caddy"`
 	Update   *updateState      `json:"update"`
+	Release  release.Status    `json:"release"` // DevDomain 自己的
 	Cert     *engine.CertInfo  `json:"cert"`
 	Config   *config.Config    `json:"config"`
 	Reach    map[string]string `json:"reach"`
@@ -50,7 +52,7 @@ type defaults struct {
 func (s *Server) getState(w http.ResponseWriter, r *http.Request) error {
 	c := s.speaks(r)
 	body := stateBody{
-		Service: s.Supervisor.Status().Said(c), Caddy: s.Engine.Versions.Status().Said(c), Update: s.update.get().said(c),
+		Service: s.Supervisor.Status().Said(c), Caddy: s.Engine.Versions.Status().Said(c), Update: s.update.get().said(c), Release: s.Engine.Release.Status().Said(c),
 		App:      appInfo{Version: s.Version, HTTPPort: s.Engine.HTTPPort, HTTPSPort: s.Engine.HTTPSPort, UIPort: s.Engine.UIPort, TrustURL: s.trustURL()},
 		Defaults: defaults{config.NewSite(), config.DefaultSettings()},
 		Reach:    map[string]string{}, Prefs: s.preferences(),

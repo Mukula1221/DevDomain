@@ -154,10 +154,7 @@
   "服務": "Service",
   "版本": "Mode",
   "{sites}，暫停{paused}個": "{sites}, {paused} paused",
-  "{n}個": {
-    "one": "{n}",
-    "other": "{n}"
-  },
+  "{n}個": { "one": "{n}", "other": "{n}" },
   "本機位址": "This computer's address",
   "根憑證": "Root certificate",
   "{name}，{date}到期": "{name}, expires {date}",
@@ -170,10 +167,7 @@
   "要寫編號，用 devdomain history 查。": "Give a number. You can find it with devdomain history.",
   "沒有編號{what}的變更紀錄，用 devdomain history 查": "There's no entry with number {what}. You can find it with devdomain history",
   "已還原到{when}（{label}）。": "Restored to {when} ({label}).",
-  "已匯入{n}個網域。": {
-    "one": "Imported {n} domain.",
-    "other": "Imported {n} domains."
-  },
+  "已匯入{n}個網域。": { "one": "Imported {n} domain.", "other": "Imported {n} domains." },
   "已經有的沒有動：{names}。": "Already there and not changed: {names}.",
   "{names}先暫停了。密碼和標頭裡的 token 不會匯出，用 devdomain edit 重新填好，再用 devdomain start 啟動。": "Paused for now: {names}. Passwords and tokens in headers aren't exported. Enter them again with devdomain edit, then resume with devdomain start.",
   "還沒有任何網域。用 devdomain add shop 5173 新增": "No domains yet. Add one with devdomain add shop 5173",
@@ -218,18 +212,9 @@
   "背景程式沒有在跑，看不到專案的狀態。執行 devdomain up。": "The background program isn't running, so the status of projects can't be shown. Run devdomain up.",
   "{title} 的專案沒有在跑。用 devdomain server start 啟動。": "The project of {title} isn't running. Start it with devdomain server start.",
   "沒有問題。檢查了{sites}、{targets}。": "No problems. Checked {sites} and {targets}.",
-  "{n}個網域": {
-    "one": "{n} domain",
-    "other": "{n} domains"
-  },
-  "{n}個目標": {
-    "one": "{n} target",
-    "other": "{n} targets"
-  },
-  "有{n}個目標連不到": {
-    "one": "{n} target can't be reached",
-    "other": "{n} targets can't be reached"
-  },
+  "{n}個網域": { "one": "{n} domain", "other": "{n} domains" },
+  "{n}個目標": { "one": "{n} target", "other": "{n} targets" },
+  "有{n}個目標連不到": { "one": "{n} target can't be reached", "other": "{n} targets can't be reached" },
   "到期日": "Expires",
   "Caddy {current}已經是最新的穩定版。": "Caddy {current} is already the latest stable version.",
   "有新版 Caddy {latest}，目前是{current}。\n更新內容：{url}\n要更新的話，執行 devdomain update apply。": "Caddy {latest} is out. You have {current}.\nWhat's new: {url}\nTo update, run devdomain update apply.",
@@ -245,10 +230,7 @@
   "{why}。用 server 指定要啟動哪一個。": "{why}. Use server to say which one to start.",
   "devdomain-host 開不起來：{why}": "Couldn't start devdomain-host: {why}",
   "等了 10 秒還沒好，原因可能在{file}": "Not ready after 10 seconds. The reason may be in {file}",
-  "正在停掉從 DevDomain 啟動的{n}個伺服器": {
-    "one": "Stopping {n} server started from DevDomain",
-    "other": "Stopping {n} servers started from DevDomain"
-  },
+  "正在停掉從 DevDomain 啟動的{n}個伺服器": { "one": "Stopping {n} server started from DevDomain", "other": "Stopping {n} servers started from DevDomain" },
   "devdomain-host 停不下來": "Couldn't stop devdomain-host",
   "用法：": "Usage:",
   "沒有「server {action}」這個指令。": "There's no “server {action}” command.",
@@ -303,10 +285,7 @@
   "沒有停掉": "Nothing was stopped",
   "已停掉{what}。": "Stopped {what}.",
   "沒有從 DevDomain 啟動的伺服器。": "No servers were started from DevDomain.",
-  "已停掉{n}個伺服器。": {
-    "one": "Stopped {n} server.",
-    "other": "Stopped {n} servers."
-  },
+  "已停掉{n}個伺服器。": { "one": "Stopped {n} server.", "other": "Stopped {n} servers." },
   "{name}的{title}還沒有 log。從 DevDomain 啟動的伺服器才有，自己開的在它自己的視窗裡。": "{name} ({title}) has no log yet. Only servers started from DevDomain have one. If you started it yourself, look in its own window.",
   "有 log 的：{names}": "With a log: {names}",
   "用法：devdomain run [--as 專案] <指令>\n例如：devdomain run npm run dev": "Usage: devdomain run [--as project] <command>\nExample: devdomain run npm run dev",
@@ -331,5 +310,26 @@
   "arguments 要是物件": "arguments must be an object",
   "AI 工具": "AI tool",
   "DevDomain 出錯了：{what}": "Something went wrong in DevDomain: {what}",
-  "{why}。{fix}": "{why}. {fix}"
+  "{why}。{fix}": "{why}. {fix}",
+  "查不到 DevDomain 新版：{why}": "Couldn't look for a new version of DevDomain: {why}",
+  "DevDomain {version}已經是最新的。": "DevDomain {version} is up to date.",
+  "有新版 DevDomain {latest}，目前是{current}。更新內容：{url}": "DevDomain {latest} is out. You have {current}. What's new: {url}",
+  "要更新嗎？網域會中斷幾秒。": "Update now? Domains are interrupted for a few seconds.",
+  "要更新嗎？網域會中斷幾秒，從 DevDomain 啟動的{n}個伺服器會重新啟動。": { "one": "Update now? Domains are interrupted for a few seconds, and the {n} server started from DevDomain restarts.", "other": "Update now? Domains are interrupted for a few seconds, and the {n} servers started from DevDomain restart." },
+  "沒有更新": "Nothing was updated",
+  "正在下載 DevDomain {version}": "Downloading DevDomain {version}",
+  "正在下載 image，大約一分鐘": "Downloading the image. This takes about a minute",
+  "正在換上新版": "Switching to the new version",
+  "已經更新到 {version}。": "Updated to {version}.",
+  "更新沒有成功，還在用 {version}。{why}": "The update didn't work. Still using {version}. {why}",
+  "等太久了，看不到更新的結果。過程寫在 {file}": "It took too long and there's no result. The log is in {file}",
+  "從{from}更新到{to}": "Updating from {from} to {to}",
+  "更新到{version}沒有成功：{why}": "Updating to {version} didn't work: {why}",
+  "下載不到現成的 image，會在這台電腦建立：{why}": "Couldn't download the image, so it will be built on this computer: {why}",
+  "這一版沒有放現成的": "There is none for this version",
+  "設定沒有備份成功：{why}": "Couldn't back up the settings: {why}",
+  "新版起不來，換回{from}：{why}": "The new version doesn't start, going back to {from}: {why}",
+  "伺服器沒有重新啟動：{why}": "A server didn't start again: {why}",
+  "舊的檔案沒有清乾淨：{why}": "Couldn't remove all old files: {why}",
+  "更新好了": "Update finished"
 }

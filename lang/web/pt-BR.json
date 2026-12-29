@@ -40,8 +40,6 @@
   "這個瀏覽器信任憑證": "Este navegador confia no certificado",
   "這個瀏覽器還不信任憑證": "Este navegador ainda não confia no certificado",
   "打開網域會看到「不安全」的警告。執行一次就好：": "Os domínios mostram o aviso “Não seguro”. Execute isto uma vez para resolver:",
-  "不會自動接上專案": "Os projetos não são conectados automaticamente",
-  "DevDomain 不是用 up 啟動的。執行這個指令，專案就會自己出現：": "O DevDomain não foi iniciado com up. Execute este comando e os projetos aparecem sozinhos:",
   "認不到這台電腦上的伺服器": "Não foi possível detectar os servidores deste computador",
   "背景程式 devdomain-host 沒有在跑。執行這個指令就會恢復：": "O programa em segundo plano devdomain-host não está rodando. Execute este comando para resolver:",
   "背景程式的版本不一樣": "O programa em segundo plano está em outra versão",
@@ -55,7 +53,6 @@
   "有伺服器開給整個網路": "Há servidores abertos para toda a rede",
   "{names}。同一個網路的人打開你電腦的位址就看得到。啟動指令加上 --host 127.0.0.1（Next.js 是 -H 127.0.0.1），就只有這台電腦能連，網域照樣能用。": "{names}. Qualquer pessoa na mesma rede pode vê-los no endereço do seu computador. Adicione --host 127.0.0.1 ao comando de início (-H 127.0.0.1 no Next.js) para que só este computador se conecte. Os domínios continuam funcionando.",
   "伺服器都只有這台電腦連得到": "Os servidores só podem ser acessados por este computador",
-  "Caddy {latest}出了": "O Caddy {latest} foi lançado",
   "新版常常會修正安全性的問題。": "Versões novas costumam corrigir problemas de segurança.",
   "去更新": "Ir para a atualização",
   "其他工具": "Outras ferramentas",
@@ -190,10 +187,7 @@
   "填啟動指令": "Informar o comando de início",
   "打開設定": "Abrir as configurações",
   "看專案": "Ver o projeto",
-  "{n}個分支": {
-    "one": "{n} branch",
-    "other": "{n} branches"
-  },
+  "{n}個分支": { "one": "{n} branch", "other": "{n} branches" },
   "{server}用{host}": "{server} usa {host}",
   "{copy}　{places}": "{copy} · {places}",
   "自動接上的專案": "Projetos conectados automaticamente",
@@ -208,21 +202,12 @@
   "淺色": "Claro",
   "深色": "Escuro",
   "剛剛": "agora mesmo",
-  "{n}分鐘前": {
-    "one": "há {n} minuto",
-    "other": "há {n} minutos"
-  },
-  "{n}小時前": {
-    "one": "há {n} hora",
-    "other": "há {n} horas"
-  },
+  "{n}分鐘前": { "one": "há {n} minuto", "other": "há {n} minutos" },
+  "{n}小時前": { "one": "há {n} hora", "other": "há {n} horas" },
   "{names}先暫停了。匯出的檔案不含密碼、標頭裡的 token 和資料夾的位置，到這些網域的「設定」填好，再按「恢復」。": "Pausados por enquanto: {names}. Os arquivos exportados não incluem senhas, tokens em cabeçalhos nem a localização das pastas. Preencha em “Configurações” de cada domínio e clique em “Retomar”.",
   "匯入設定": "Importar configurações",
   "匯入": "Importar",
-  "已加進{n}個網域": {
-    "one": "{n} domínio adicionado",
-    "other": "{n} domínios adicionados"
-  },
+  "已加進{n}個網域": { "one": "{n} domínio adicionado", "other": "{n} domínios adicionados" },
   "已匯入設定": "Configurações importadas",
   "怎麼匯入": "Como importar",
   "加進來": "Adicionar ao que já existe",
@@ -230,10 +215,7 @@
   "會新增": "Será adicionado",
   "已經有，不會動": "Já existe, não muda",
   "裡面有{sites}，會取代目前的{current}和所有設定。之後可以從變更紀錄還原。": "O arquivo tem {sites}. Ele substitui o que você tem agora ({current}) e todas as configurações. Depois você pode voltar pelo histórico.",
-  "{n}個網域": {
-    "one": "{n} domínio",
-    "other": "{n} domínios"
-  },
+  "{n}個網域": { "one": "{n} domínio", "other": "{n} domínios" },
   "目前的 Caddyfile": "Caddyfile atual",
   "這不是 DevDomain 匯出的設定檔": "Este não é um arquivo de configurações do DevDomain",
   "匯出和匯入": "Exportar e importar",
@@ -245,16 +227,10 @@
   "全部重設": "Redefinir tudo",
   "要重設設定嗎？": "Redefinir as configurações?",
   "已重設設定": "Configurações redefinidas",
-  "Caddy 和進階的設定會換回預設值。{n}個網域會留著。": {
-    "one": "O Caddy e as configurações avançadas voltam aos valores padrão. Seu {n} domínio é mantido.",
-    "other": "O Caddy e as configurações avançadas voltam aos valores padrão. Seus {n} domínios são mantidos."
-  },
+  "Caddy 和進階的設定會換回預設值。{n}個網域會留著。": { "one": "O Caddy e as configurações avançadas voltam aos valores padrão. Seu {n} domínio é mantido.", "other": "O Caddy e as configurações avançadas voltam aos valores padrão. Seus {n} domínios são mantidos." },
   "要全部重設嗎？": "Redefinir tudo?",
   "已全部重設": "Tudo foi redefinido",
-  "會清掉存過的{n}個網域和所有設定。專案和憑證會留著，之後也可以從變更紀錄還原。": {
-    "one": "Isto apaga {n} domínio salvo e todas as configurações. Os projetos e o certificado são mantidos, e depois você pode voltar pelo histórico.",
-    "other": "Isto apaga {n} domínios salvos e todas as configurações. Os projetos e o certificado são mantidos, e depois você pode voltar pelo histórico."
-  },
+  "會清掉存過的{n}個網域和所有設定。專案和憑證會留著，之後也可以從變更紀錄還原。": { "one": "Isto apaga {n} domínio salvo e todas as configurações. Os projetos e o certificado são mantidos, e depois você pode voltar pelo histórico.", "other": "Isto apaga {n} domínios salvos e todas as configurações. Os projetos e o certificado são mantidos, e depois você pode voltar pelo histórico." },
   "還沒檢查過": "Ainda não verificado",
   "{when}檢查過": "Verificado {when}",
   "版本": "Versão",
@@ -267,7 +243,6 @@
   "最新穩定版": "Versão estável mais recente",
   "上一版": "Versão anterior",
   "換回這一版": "Voltar para esta versão",
-  "{checked}。更新時網域會中斷幾秒，新版起不來的話會自動換回原本的版本。": "{checked}. Durante a atualização, os domínios ficam fora do ar por alguns segundos. Se a nova versão não iniciar, a anterior volta automaticamente.",
   "上次沒有查到：{why}": "A última busca falhou: {why}",
   "Windows 會問要不要安裝憑證，按「是」。不需要系統管理員權限。": "O Windows pergunta se você quer instalar o certificado. Clique em “Sim”. Não é preciso ser administrador.",
   "macOS 會要你輸入登入密碼。": "O macOS pede a sua senha de login.",
@@ -350,10 +325,7 @@
   "說明": "Ajuda",
   "檢查環境": "Verificação do ambiente",
   "都正常。": "Está tudo certo.",
-  "有{n}項可以處理。": {
-    "one": "{n} item precisa de atenção.",
-    "other": "{n} itens precisam de atenção."
-  },
+  "有{n}項可以處理。": { "one": "{n} item precisa de atenção.", "other": "{n} itens precisam de atenção." },
   "怎麼用": "Como usar",
   "遇到問題": "Se algo der errado",
   "接到 AI 工具": "Conectar uma ferramenta de IA",
@@ -370,10 +342,7 @@
   "還原": "Restaurar",
   "已還原到{when}": "Restaurado para {when}",
   "跟現在的設定一樣。": "Igual às configurações atuais.",
-  "會換成當時的{n}個網域。": {
-    "one": "Volta {n} domínio daquele momento.",
-    "other": "Voltam os {n} domínios daquele momento."
-  },
+  "會換成當時的{n}個網域。": { "one": "Volta {n} domínio daquele momento.", "other": "Voltam os {n} domínios daquele momento." },
   "還沒有變更。新增或修改網域之後，會在這裡留下紀錄。": "Ainda não há alterações. Elas aparecem aqui quando você adiciona ou edita um domínio.",
   "目前": "Atual",
   "還原到{when}，{label}": "Restaurar para {when}, {label}",
@@ -411,10 +380,7 @@
   "恢復{name}": "Retomar {name}",
   "總覽 - DevDomain": "Visão geral - DevDomain",
   "總覽": "Visão geral",
-  "啟動勾選的{n}個": {
-    "one": "Iniciar {n} selecionado",
-    "other": "Iniciar {n} selecionados"
-  },
+  "啟動勾選的{n}個": { "one": "Iniciar {n} selecionado", "other": "Iniciar {n} selecionados" },
   "啟動勾選的": "Iniciar selecionados",
   "要處理的": "Precisa de atenção",
   "外觀和語言": "Aparência e idioma",
@@ -470,10 +436,7 @@
   "正在啟動": "Iniciando",
   "Caddy 停止了，正在重試": "O Caddy parou, tentando de novo",
   "全部暫停中": "Tudo pausado",
-  "{n}個在跑": {
-    "one": "{n} rodando",
-    "other": "{n} rodando"
-  },
+  "{n}個在跑": { "one": "{n} rodando", "other": "{n} rodando" },
   "已就緒": "Pronto",
   "{name}的網域": "Domínios de {name}",
   "{what}，打開選單": "{what}, abrir menu",
@@ -488,10 +451,7 @@
   "沒有符合「{what}」的。": "Nada corresponde a “{what}”.",
   "還沒有網域。": "Ainda não há domínios.",
   "其他頁面": "Outras páginas",
-  "{n}項要處理": {
-    "one": "{n} item precisa de atenção",
-    "other": "{n} itens precisam de atenção"
-  },
+  "{n}項要處理": { "one": "{n} item precisa de atenção", "other": "{n} itens precisam de atenção" },
   "其他": "Outros",
   "其他的內容類型": "Outro tipo de conteúdo",
   "不在清單上的專案": "Um projeto que não está na lista",
@@ -620,10 +580,7 @@
   "還沒有連線記錄。用瀏覽器打開這個網域就會出現。": "Ainda não há requisições. Abra este domínio em um navegador e elas aparecem aqui.",
   "還沒有連線記錄。用瀏覽器打開任何一個網域就會出現。": "Ainda não há requisições. Abra qualquer domínio em um navegador e elas aparecem aqui.",
   "沒有符合條件的訊息。": "Nenhuma mensagem corresponde.",
-  "改了{n}項": {
-    "one": "{n} alteração",
-    "other": "{n} alterações"
-  },
+  "改了{n}項": { "one": "{n} alteração", "other": "{n} alterações" },
   "{names}要先加進 hosts 檔才打得開。": "Para abrir {names}, é preciso adicioná-lo antes ao arquivo hosts.",
   "用系統管理員身分打開 PowerShell，執行：": "Abra o PowerShell como administrador e execute:",
   "在終端機執行：": "Execute em um terminal:",
@@ -706,5 +663,32 @@
   "平常不用改。": "Normalmente não é preciso mudar nada aqui.",
   "填了之後，要先登入才看得到": "Depois de definir, é preciso fazer login para abrir o domínio",
   "要停掉全部伺服器嗎？": "Parar todos os servidores?",
-  "從別的地方開的不會停，例如 Visual Studio。": "Os iniciados em outro lugar, como no Visual Studio, continuam rodando."
+  "從別的地方開的不會停，例如 Visual Studio。": "Os iniciados em outro lugar, como no Visual Studio, continuam rodando.",
+  "正在換上 DevDomain {version}，好了這一頁會自己重新整理。": "Mudando para o DevDomain {version}. Esta página recarrega sozinha quando terminar.",
+  "DevDomain 更新過了，重新整理才會換成新的畫面。": "O DevDomain foi atualizado. Recarregue para ver a nova página.",
+  "重新整理": "Recarregar",
+  "更新沒有成功，還在用 DevDomain {version}。": "A atualização não funcionou. O DevDomain {version} continua em uso.",
+  "已經更新到 DevDomain {version}。": "Atualizado para o DevDomain {version}.",
+  "正在下載 DevDomain {version}": "Baixando o DevDomain {version}",
+  "正在下載 DevDomain {version} 的 image，大約一分鐘": "Baixando a imagem do DevDomain {version}. Leva cerca de um minuto",
+  "DevDomain {latest}出了，目前是{version}。": "O DevDomain {latest} foi lançado. Você tem o {version}.",
+  "連不到 DevDomain，container 可能停了。執行{command}就會恢復。": "Não foi possível acessar o DevDomain. O contêiner pode ter parado. Execute {command} para voltar ao normal.",
+  "接上這台電腦之後，專案會自己出現，也能從這裡啟動。": "Depois de conectar este computador, os projetos aparecem sozinhos e podem ser iniciados por aqui.",
+  "怎麼接上": "Como conectar",
+  "還沒接上這台電腦": "Este computador ainda não está conectado",
+  "container 看不到這台電腦上的專案，也不能替你啟動。在終端機執行這一行，會裝上同一版，設定都留著：": "Um contêiner não vê os projetos deste computador nem consegue iniciá-los. Execute esta linha em um terminal. Ela instala a mesma versão e mantém as configurações:",
+  "{name} {latest}出了": "{name} {latest} foi lançado",
+  "自動下載新版": "Baixar novas versões automaticamente",
+  "DevDomain 有新版時先下載好，按「更新」才換上。": "As novas versões do DevDomain são baixadas antes e só são instaladas quando você clica em “Atualizar”.",
+  "{checked}。": "{checked}.",
+  "更新內容": "O que mudou",
+  "這一份是從原始碼開的，更新用 git。": "Esta cópia roda a partir do código-fonte. Atualize com o git.",
+  "DevDomain 的資料夾不能寫入，不能自己更新。<a>下載新版</a>，再安裝一次。": "O DevDomain não pode se atualizar porque a pasta dele não aceita gravação. <a>Baixe a nova versão</a> e instale de novo.",
+  "這一份是用 docker run 開的，要自己換。移除 container，再用同樣的指令開一次，image 改成下面這個。設定會留著。": "Esta cópia foi iniciada com docker run, então a troca é manual. Remova o contêiner e execute o mesmo comando com a imagem abaixo. As configurações são mantidas.",
+  "背景程式是{old}，DevDomain 是{version}。": "O programa em segundo plano é {old} e o DevDomain é {version}.",
+  "接上這台電腦": "Conectar este computador",
+  "接上這台電腦的指令": "Comando para conectar este computador",
+  "更新時網域會中斷幾秒，新版起不來的話會自動換回原本的版本。": "Durante a atualização, os domínios ficam fora do ar por alguns segundos. Se a nova versão não iniciar, a anterior volta automaticamente.",
+  "要更新到 {version} 嗎？": "Atualizar para {version}?",
+  "從 DevDomain 啟動的伺服器會重新啟動：": "Os servidores iniciados pelo DevDomain vão reiniciar:"
 }

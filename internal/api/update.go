@@ -109,6 +109,29 @@ func (s *Server) updateAction(w http.ResponseWriter, r *http.Request) error {
 	}
 }
 
+// releaseAction 是 DevDomain 自己的新版。下載和換上由電腦上的背景程式做，網頁直接請它（/api/host/update）。
+func (s *Server) releaseAction(w http.ResponseWriter, r *http.Request) error {
+	switch r.PathValue("action") {
+	case "check":
+		status, err := s.Engine.Release.Check(r.Context())
+		if err != nil {
+			return reply.Because(http.StatusBadGateway, err)
+		}
+		reply.JSON(w, http.StatusOK, status.Said(s.speaks(r)))
+		return nil
+	case "skip":
+		var b struct{ Version string }
+		if err := reply.Read(r, &b); err != nil {
+			return err
+		}
+		if err := s.Engine.Release.Skip(b.Version); err != nil {
+			return err
+		}
+		return ok(w)
+	}
+	return reply.Because(http.StatusNotFound, lang.T("沒有這個動作"))
+}
+
 func (s *Server) startUpdate(w http.ResponseWriter, version string) error {
 	status := s.Engine.Versions.Status()
 	if version != status.Latest && version != status.Previous {

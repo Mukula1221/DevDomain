@@ -12,6 +12,7 @@ import (
 	"devdomain/internal/host/command"
 	"devdomain/internal/host/control"
 	"devdomain/internal/host/runner"
+	"devdomain/internal/host/upgrade"
 	"devdomain/lang"
 )
 
@@ -21,6 +22,12 @@ var version = "dev"
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "hold" { // 包在每個 server 外面的那一層
 		os.Exit(runner.Hold(os.Args[2:]))
+	}
+	if len(os.Args) == 3 && os.Args[1] == upgrade.FinishCommand { // 更新自己時換檔案的那個程式
+		if err := upgrade.Finish(os.Args[2], os.Stdout); err != nil {
+			fail(err)
+		}
+		return
 	}
 	o, err := control.OptionsFromEnv(version)
 	if err != nil {

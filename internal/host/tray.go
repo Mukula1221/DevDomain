@@ -17,6 +17,7 @@ import (
 	"devdomain/internal/host/registry"
 	"devdomain/internal/host/runner"
 	"devdomain/internal/host/tray"
+	"devdomain/internal/host/upgrade"
 	"devdomain/internal/host/view"
 	"devdomain/internal/reply"
 	"devdomain/lang"
@@ -58,13 +59,20 @@ func (c *corner) say(source string, args ...any) string { return lang.T(source, 
 
 func (c *corner) state() (view.State, error) { return c.client.In(c.own()).State(c.ctx) }
 
-// watch 在從 DevDomain 啟動的 server 自己停掉時跳通知。這些 server 沒有視窗，不說就不會知道。
-func (c *corner) watch(ended <-chan struct{}) {
+// watch 在從 DevDomain 啟動的 server 自己停掉，還有更新完成時跳通知。這些事沒有視窗，不說就不會知道。
+func (c *corner) watch(ended <-chan struct{}, upgraded <-chan view.Upgrade) {
 	told := map[string]bool{}
 	for {
 		select {
 		case <-c.ctx.Done():
 			return
+		case u := <-upgraded:
+			if u.Step == upgrade.Failed {
+				c.icon.Notify(c.say("更新沒有成功，還在用 {version}", c.o.Version), u.In(c.own()), c.versions())
+			} else {
+				c.icon.Notify(c.say("已經更新到 {version}", u.To), "", c.versions())
+			}
+			continue
 		case <-ended:
 		}
 		s, err := c.state()
@@ -80,6 +88,34 @@ func (c *corner) watch(ended <-chan struct{}) {
 			}
 		}
 	}
+}
+
+// versions 打開看得到版本的那一頁。cmd 版沒有管理畫面可以打開。
+func (c *corner) versions() func() {
+	if c.o.UIPort == 0 {
+		return nil
+	}
+	return func() { c.open(c.page() + "/settings/version") }
+}
+
+// update 問過之後更新 DevDomain。下載要一段時間，做到哪裡看管理畫面，好了會跳通知。
+func (c *corner) update(version string) {
+	if !c.asking.CompareAndSwap(false, true) { // 已經在問了
+		return
+	}
+	defer c.asking.Store(false)
+	what := c.say("網域會中斷幾秒。")
+	if s, err := c.state(); err == nil && s.Ours() > 0 {
+		what = c.say("網域會中斷幾秒，從 DevDomain 啟動的{n}個伺服器會重新啟動。", s.Ours())
+	}
+	if !c.icon.Ask("DevDomain", c.say("要更新到 {version} 嗎？", version)+"\n\n"+what) {
+		return
+	}
+	if err := c.client.In(c.own()).Call(c.ctx, "POST", "update", map[string]string{"version": version}, nil); err != nil {
+		c.icon.Notify(c.say("更新沒有成功，還在用 {version}", c.o.Version), lang.Say(c.own(), err), c.versions())
+		return
+	}
+	c.icon.Notify(c.say("正在更新到 {version}", version), c.say("好了會再通知。"), c.versions())
 }
 
 func stopped(p registry.ProjectState, f registry.Failure) *lang.Text {
@@ -127,7 +163,7 @@ func (c *corner) items() []tray.Item {
 	if err != nil || c.closing.Load() || c.ctx.Err() != nil {
 		return []tray.Item{{Text: c.say("正在關掉")}}
 	}
-	return menuOf(s, actions{home: c.home, quit: c.quit, open: c.open, start: c.start, lang: c.own()})
+	return menuOf(s, actions{home: c.home, quit: c.quit, open: c.open, start: c.start, update: c.update, lang: c.own()})
 }
 
 // primary 是左鍵要做的事。cmd 版沒有管理畫面，正在關掉時打開也沒用，改成跳清單。
@@ -230,10 +266,11 @@ type actions struct {
 	home, quit func()
 	open       func(url string)
 	start      func(registry.ProjectState)
+	update     func(version string)
 	lang       lang.Code
 }
 
-func (a actions) say(source string) string { return lang.T(source).In(a.lang) }
+func (a actions) say(source string, args ...any) string { return lang.T(source, args...).In(a.lang) }
 
 // menuOf 從專案的狀態決定清單上有哪些項目。
 func menuOf(s view.State, do actions) []tray.Item {
@@ -270,7 +307,14 @@ func menuOf(s view.State, do actions) []tray.Item {
 	if len(idle) > 0 {
 		block(tray.Item{Text: do.say("啟動專案"), Icon: tray.Play, More: idle})
 	}
-	block(tray.Item{Text: do.say("關掉 DevDomain"), Icon: tray.Power, Do: do.quit})
+	last := []tray.Item{{Text: do.say("關掉 DevDomain"), Icon: tray.Power, Do: do.quit}}
+	switch u := s.Update; {
+	case u.Step == upgrade.Downloading, u.Step == upgrade.Pulling, u.Step == upgrade.Switching:
+		last = slices.Insert(last, 0, tray.Item{Text: do.say("正在更新到 {version}", u.To)})
+	case u.Newer != "" && u.Cannot == "":
+		last = slices.Insert(last, 0, tray.Item{Text: do.say("更新到 {version}", u.Newer), Icon: tray.Update, Do: func() { do.update(u.Newer) }})
+	}
+	block(last...)
 	return out
 }
 

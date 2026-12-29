@@ -24,6 +24,7 @@ import (
 	"devdomain/internal/fsutil"
 	"devdomain/internal/host/control"
 	"devdomain/internal/hostaddr"
+	"devdomain/internal/release"
 	"devdomain/internal/versions"
 	"devdomain/lang"
 )
@@ -34,11 +35,12 @@ var (
 )
 
 type Options struct {
-	DataDir   string // 使用者的資料，放在 volume
-	RunDir    string // 執行時才有的 socket
-	PagesDir  string
-	SitesDir  string
-	SeedCaddy string // image 裡附的 Caddy
+	DataDir    string // 使用者的資料，放在 volume
+	RunDir     string // 執行時才有的 socket
+	PagesDir   string
+	SitesDir   string
+	InstallDir string // 安裝用的腳本
+	SeedCaddy  string // image 裡附的 Caddy
 
 	HTTPPort  int
 	HTTPSPort int
@@ -50,7 +52,9 @@ type Options struct {
 	HostToken    string // 跟 devdomain-host 說話要帶的密碼。空白代表沒有自動接上的功能
 	HostOS       string // 使用者電腦的系統，請使用者執行指令時，寫法不一樣
 	Source       versions.Source
-	Lang         lang.Code // 使用者沒有選語言時，記錄和給程式看的文字用哪一種
+	Releases     release.Source // DevDomain 自己的新版從哪裡來
+	Version      string         // DevDomain 的版本
+	Lang         lang.Code      // 使用者沒有選語言時，記錄和給程式看的文字用哪一種
 
 	// 給 AI 工具用的功能
 	MCPWait    time.Duration // 啟動 server 最多等多久才先回答
@@ -72,6 +76,7 @@ type Engine struct {
 	Options
 	Store    *config.Store
 	Versions *versions.Manager
+	Release  *release.Watcher
 	Admin    *caddy.Admin
 }
 
@@ -84,7 +89,7 @@ func Open(o Options) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	e := &Engine{Options: o, Store: store, Versions: vers}
+	e := &Engine{Options: o, Store: store, Versions: vers, Release: release.Watch(o.Releases, o.Version, filepath.Join(o.DataDir, "devdomain", "release.json"))}
 	if err := os.MkdirAll(e.LogDir(), 0o700); err != nil {
 		return nil, lang.T("建立記錄檔資料夾失敗：{why}", err)
 	}
@@ -162,7 +167,16 @@ func (e *Engine) Host(s config.Settings) *control.Client {
 		return nil
 	}
 	addr, _ := e.HostAddress(s)
-	return &control.Client{Address: net.JoinHostPort(addr, strconv.Itoa(e.HostPort)), Token: e.HostToken, HTTP: http.DefaultClient, Lang: e.Speaks(), Chosen: cmp.Or(e.Chosen(), control.NoChoice)}
+	newer := e.NewRelease()
+	return &control.Client{Address: net.JoinHostPort(addr, strconv.Itoa(e.HostPort)), Token: e.HostToken, HTTP: http.DefaultClient, Lang: e.Speaks(), Chosen: cmp.Or(e.Chosen(), control.NoChoice), Newer: &newer}
+}
+
+// NewRelease 是要提醒使用者的 DevDomain 新版。沒有，或使用者略過了，是空白。
+func (e *Engine) NewRelease() string {
+	if s := e.Release.Status(); s.Newer && !s.Skipped {
+		return s.Latest
+	}
+	return ""
 }
 
 // RememberHost 記住偵測到的位址。跟原本不一樣時回傳 true，要重新套用設定才會生效。

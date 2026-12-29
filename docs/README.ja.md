@@ -22,13 +22,27 @@ podman machine start
 
 ## 使い始める
 
-1. [Releases](../../../releases) から最新の `DevDomain-バージョン.zip` をダウンロードし、移動しないフォルダーに展開します。DevDomain はこのフォルダーから動きます。
-2. インストールします。初回はイメージを作成するため、数分かかります。
-   - **Windows**：`install.cmd` をダブルクリックします。証明書をインストールするか聞かれたら「はい」を押してください。管理者権限は不要です。終わると DevDomain のページが自動で開きます。
-   - **macOS と Linux**：このフォルダーでターミナルを開き、`./devdomain.sh install` を実行します。
-3. いつもどおり、Visual Studio や `npm run dev` でプロジェクトのサーバーを起動します。DevDomain のページの左側にプロジェクトが自動で表示されるので、「開く」を押すと https で見られます。
+1. ターミナルを開いて、1行実行します。約 60 MB をダウンロードし、終わると DevDomain のページが自動で開きます。
 
-`install.cmd` をダブルクリックしたとき、インターネットから入手したファイルだという警告が Windows に出ることがあります。「詳細情報」から「実行」を選ぶか、そのまま「実行」を押してください。
+   **Windows**（PowerShell）：
+
+   ```powershell
+   irm https://github.com/Mukula1221/DevDomain/releases/latest/download/install.ps1 | iex
+   ```
+
+   証明書をインストールするか聞かれたら「はい」を押してください。管理者権限は不要です。
+
+   **macOS と Linux**：
+
+   ```sh
+   curl -fsSL https://github.com/Mukula1221/DevDomain/releases/latest/download/install.sh | sh
+   ```
+
+2. いつもどおり、Visual Studio や `npm run dev` でプロジェクトのサーバーを起動します。DevDomain のページの左側にプロジェクトが自動で表示されるので、「開く」を押すと https で見られます。
+
+インストール先は、Windows が `%LOCALAPPDATA%\Programs\DevDomain`、macOS と Linux が `~/.local/share/devdomain` です。変えるときは、先に環境変数 `DEVDOMAIN_FOLDER` を設定してください。
+
+**ウェブから直接実行したくないときは**、[Releases](../../../releases) から `DevDomain-バージョン.zip` をダウンロードし、移動しないフォルダーに展開します。Windows では `install.cmd` をダブルクリックし、ほかのシステムでは `./devdomain.sh install` を実行します。ダブルクリックしたとき、インターネットから入手したファイルだという警告が Windows に出ることがあります。「詳細情報」から「実行」を選ぶか、そのまま「実行」を押してください。
 
 次からページを開くには：
 
@@ -43,6 +57,20 @@ podman machine start
 
 このドキュメントのコマンドは Windows の書き方です。macOS と Linux では `.\devdomain` を `./devdomain.sh` に読み替えてください。
 
+### コンテナだけで使う
+
+パソコンに何もインストールしたくないときは、`docker run` 1行で動きます。Podman でも同じです。
+
+```sh
+docker run -d --name devdomain --restart unless-stopped -p 127.0.0.1:80:80 -p 127.0.0.1:443:443 -p 127.0.0.1:443:443/udp -p 127.0.0.1:8900:8900 -v devdomain_data:/data ghcr.io/mukula1221/devdomain
+```
+
+<http://localhost:8900> を開きます。自分で追加したドメイン、https、パスルール、ログはすべて使えます。コンテナからはパソコンのプログラムやファイルが見えないので、プロジェクトは自動では表示されず、サーバーの起動やパソコンのフォルダーを開くこともできません。
+
+あとからこれらの機能を使いたくなったら、「ヘルプ」に表示される1行を実行してください。同じバージョンがインストールされ、設定と証明書はそのまま残ります。
+
+更新するときは、新しいイメージを `docker pull` し、コンテナを削除してから、同じコマンドをもう一度実行します。
+
 ## タスクトレイのアイコン
 
 Windows では、`.\devdomain up` のあと時計の横にアイコンが表示されます。左クリックでページを開き、右クリックでメニューを表示します。
@@ -52,6 +80,7 @@ Windows では、`.\devdomain up` のあと時計の横にアイコンが表示�
 | DevDomain を開く | DevDomain のページを開く |
 | 実行中のプロジェクト | プロジェクトのドメインを開く。右側に使用中のブランチが出ます |
 | プロジェクトを起動 | 止まっているサーバーを起動し、準備ができたら通知する |
+| 0.18.0 に更新 | 新しいバージョンがあるときだけ表示。先に確認します |
 | DevDomain を終了 | `.\devdomain down` と同じ。先に確認します |
 
 Windows 11 では、新しいアイコンは最初 `^` の中に入ります。外にドラッグすると常に表示されます。アイコンが不要なら、Windows の設定 → 個人用設定 → タスク バーでオフにしてください。
@@ -296,6 +325,7 @@ claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
 .\devdomain check                      # すべての転送先を確認して、直し方を表示
 .\devdomain history                    # 変更履歴
 .\devdomain restore 2                  # 2番の履歴に戻す
+.\devdomain upgrade                    # DevDomain を更新。--check を付けると確認だけ
 .\devdomain doctor                     # 問題を調べて、直し方を表示
 .\devdomain help                       # すべてのコマンド
 ```
@@ -308,11 +338,21 @@ claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
 Get-Content extra.txt | .\devdomain edit shop custom=-
 ```
 
-## Caddy の更新
+## 更新
 
-初回は、そのときの最新の安定版を使います。その後は1日1回確認し、新しいバージョンがあると画面で知らせます。「更新」を押すまで切り替わりません。コマンドは `.\devdomain update` と `.\devdomain update apply` です。
+DevDomain と Caddy に新しいバージョンがないか、1日1回確認します。あるときはすべてのページの上部に表示され、「更新」を押すまで切り替わりません。バージョン、更新内容、確認の間隔は「設定」の「バージョン」にあります。
 
-更新する前に、公式のチェックサムと照らし合わせ、新しいバージョンで現在の設定を確認します。新しいバージョンが起動しないときは、自動で元に戻ります。
+**DevDomain**
+
+- 「更新」を押すと、再起動するサーバーを一覧で示して確認します。ドメインは数秒間つながらなくなり、DevDomain から起動したサーバーは自動で起動し直します。タスクトレイのメニューや `.\devdomain upgrade` でも更新できます。
+- 新しいバージョンは先にバックグラウンドでダウンロードされます。不要なら「新しいバージョンを自動でダウンロード」をオフにしてください。
+- 切り替える前に、設定とプロジェクトの一覧を `host\update` にバックアップします。新しいバージョンが起動しないときは、自動で元に戻ります。
+- git で複製したフォルダーは自動では更新されません。`git pull` を使ってください。
+
+**Caddy**
+
+- 初回は、そのときの最新の安定版を使います。コマンドは `.\devdomain update` と `.\devdomain update apply` です。
+- 更新する前に、公式のチェックサムと照らし合わせ、新しいバージョンで現在の設定を確認します。新しいバージョンが起動しないときは、自動で元に戻ります。
 
 ## ポートなどの環境設定
 
@@ -326,7 +366,8 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 | `DEVDOMAIN_HOST_PORT` | `8901` | `devdomain-host` のポート。パソコンで動き、起動したサーバーを見つけるプログラムです |
 | `DEVDOMAIN_HOST` | 自動検出 | コンテナがこのパソコンに接続するアドレス |
 | `DEVDOMAIN_LANG` | システムに合わせる | コマンドとインストーラーの言語。`zh-TW`、`en` など。ページの言語は画面で選びます |
-| `DEVDOMAIN_PROXY` | なし | Caddy をダウンロードするときのプロキシ |
+| `DEVDOMAIN_PROXY` | なし | Caddy と DevDomain の新しいバージョンをダウンロードするときのプロキシ |
+| `DEVDOMAIN_IMAGE` | `ghcr.io/mukula1221/devdomain` | イメージのダウンロード元。会社のレジストリなどに変えられます。バージョンは後ろに自動で付きます |
 | `DEVDOMAIN_MCP_WAIT` | `90s` | AI ツールがサーバーを起動するときに待つ時間。過ぎると、まだ起動中だと先に答えます |
 | `DEVDOMAIN_MCP_MAX_TEXT` | `20000` | AI ツールに一度に渡すログとアクセス記録の最大文字数 |
 
@@ -339,6 +380,7 @@ Docker と Podman の両方があるときは、環境変数 `DEVDOMAIN_ENGINE` 
 | 設定、変更履歴、証明書、ダウンロードした Caddy | Docker または Podman のボリューム `devdomain_data` |
 | `devdomain-host` なしで開くフォルダー | DevDomain のフォルダーの `sites` |
 | `devdomain-host`、プロジェクトの設定、サーバーのログ | DevDomain のフォルダーの `host` |
+| 更新のときのバックアップと記録 | DevDomain のフォルダーの `host\update` |
 
 **ボリュームにはルート証明書の秘密鍵があります。** 秘密鍵を持つ人は、あなたのパソコンが信頼する偽のサイトを作れます。ボリュームを他人に渡さないでください。「設定を書き出す」のファイルは渡せます。秘密鍵、ログインのパスワード、ヘッダーのトークン、フォルダーの場所、「このパソコンに接続するアドレス」は入りません。自分で書いた Caddyfile のディレクティブはそのまま書き出されるので、パスワードがあれば先に消してください。ヘッダーのトークンは `X-Auth` のような名前と内容で判断し、判断できないものはそのまま書き出されます。
 

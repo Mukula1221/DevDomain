@@ -4,6 +4,7 @@
 !internal/
 !lang/
 !pages/
+!scripts/install.*
 !web/
 web/node_modules/
 web/dist/

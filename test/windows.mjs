@@ -35,6 +35,17 @@ class Fake {
   static int Main(string[] args) {
     string me = Path.GetFileNameWithoutExtension(System.Reflection.Assembly.GetExecutingAssembly().Location), all = string.Join(" ", args);
     File.AppendAllText(Environment.GetEnvironmentVariable("FAKE_CALLS"), me + "\u001f" + string.Join("\u001f", args) + (all.StartsWith("compose") ? "\u001fTZ=" + Environment.GetEnvironmentVariable("TZ") : "") + "\u001e");
+    if (all.StartsWith("image inspect")) return Environment.GetEnvironmentVariable("FAKE_NO_IMAGE") == "1" ? 1 : 0;
+    if (Environment.GetEnvironmentVariable("FAKE_PLAIN") == "1") { // 有一個用 docker run 直接開的
+      if (all.StartsWith("ps -a --filter name=") && all.EndsWith("--format {{.Image}}")) Console.Write("ghcr.io/mukula1221/devdomain:0.17.0");
+      else if (all.StartsWith("inspect -f {{range .Config.Env}}")) Console.Write("PATH=/bin\nDEVDOMAIN_HTTPS_PORT=8443\nDEVDOMAIN_MODE=ui\n");
+      else if (all.StartsWith("inspect -f {{range .Mounts}}")) Console.Write("/srv|files\n/data|abc123\n");
+    }
+    if (Environment.GetEnvironmentVariable("FAKE_CRASH") == "1") { // container 一開起來就停掉
+      if (all.EndsWith("status --quiet")) return 1;
+      if (all.StartsWith("inspect -f {{.RestartCount}}")) Console.Write(File.ReadAllText(Environment.GetEnvironmentVariable("FAKE_CALLS")).Split(new[] { "RestartCount" }, StringSplitOptions.None).Length);
+      if (all.StartsWith("logs")) Console.Error.WriteLine("reason in the log");
+    }
     string cert = Environment.GetEnvironmentVariable("FAKE_CERT");
     if (all.EndsWith("devdomain cert") && !File.Exists(cert)) return 1; // 這一套沒有在跑
     if (all.EndsWith("devdomain cert")) Console.Write(File.ReadAllText(cert));
@@ -139,6 +150,35 @@ try {
       spawnSync('cmd.exe', ['/d', '/s', '/c', `"chcp ${page} >nul & "${entry}" help"`], { env: { ...env, DEVDOMAIN_LANG: '' }, encoding: 'utf8', windowsVerbatimArguments: true, windowsHide: true })
       assert.ok(calls('docker').at(-1).includes(`DEVDOMAIN_LANG=${windows}`), `編碼 ${page}：Windows 是 ${windows}，交給 container 的是 ${calls('docker').at(-1).find((x) => x.startsWith('DEVDOMAIN_LANG='))}`)
     }
+  })
+
+  const image = /image: \$\{DEVDOMAIN_IMAGE:-([^}]+)\}(\S+)/.exec(fs.readFileSync(path.join(root, 'compose.yaml'), 'utf8')).slice(1).join('')
+  /** docker 收到的指令，只留第一個字和會改東西的。 */
+  const did = () => calls('docker').map((c) => c.filter((x) => !x.startsWith('TZ='))).filter(([first]) => ['pull', 'stop', 'run', 'rm', 'start', 'compose'].includes(first)).map((c) => (c[0] === 'compose' ? c.slice(5).join(' ') : c.join(' ')))
+  test('沒有 image 時先下載，已經有的不用', () => {
+    devdomain('up', { FAKE_NO_IMAGE: '1' })
+    assert.deepEqual(did(), [`pull ${image}`, 'up -d'])
+    devdomain('up')
+    assert.deepEqual(did(), ['up -d'])
+    devdomain('up --build', { FAKE_NO_IMAGE: '1' })
+    assert.deepEqual(did(), ['up -d --build'], '要自己建立的就不用下載')
+    devdomain('up', { FAKE_NO_IMAGE: '1', DEVDOMAIN_IMAGE: 'registry.test/tools/devdomain' })
+    assert.equal(did()[0], `pull registry.test/tools/devdomain:${image.split(':').at(-1)}`)
+  })
+  test('用 docker run 開的會換過來，設定搬到平常的 volume，port 也沿用', () => {
+    const got = devdomain('up', { FAKE_PLAIN: '1' })
+    assert.deepEqual(did(), [`stop ${name}`, `run --rm --user 0 --entrypoint cp -v abc123:/from -v ${name}_data:/to ${image} -a /from/. /to/`, `rm ${name}`, 'up -d'], got.stdout + got.stderr)
+    assert.equal(fs.readFileSync(path.join(app, '.env'), 'utf8'), 'DEVDOMAIN_HTTPS_PORT=8443\n')
+    fs.rmSync(path.join(app, '.env'))
+  })
+
+  test('container 一開起來就停掉時，馬上說原因，不等一分鐘', () => {
+    const start = Date.now()
+    const got = devdomain('up', { FAKE_CRASH: '1' })
+    assert.equal(got.status, 1)
+    assert.match(got.stdout, /reason in the log/)
+    assert.match(got.stderr, /一開起來就停掉/)
+    assert.ok(Date.now() - start < 30_000, `等了 ${Date.now() - start} 毫秒`)
   })
 
   test('沒有信任憑證，安裝還是會做完', () => {

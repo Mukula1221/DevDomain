@@ -166,8 +166,9 @@ type Settings struct {
 	LogMaxSize string `json:"logMaxSize"`
 	LogKeep    int    `json:"logKeep"`
 
-	HistoryKeep      int `json:"historyKeep"`
-	UpdateCheckHours int `json:"updateCheckHours"`
+	HistoryKeep      int  `json:"historyKeep"`
+	UpdateCheckHours int  `json:"updateCheckHours"`
+	AutoDownload     bool `json:"autoDownload"` // DevDomain 有新版時先在背景下載，按更新才換上
 
 	// HostAddress 是 container 連回本機的位址。空白代表自動偵測。
 	HostAddress string `json:"hostAddress"`
@@ -194,6 +195,7 @@ func DefaultSettings() Settings {
 		LogKeep:              3,
 		HistoryKeep:          50,
 		UpdateCheckHours:     24,
+		AutoDownload:         true,
 	}
 }
 

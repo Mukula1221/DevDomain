@@ -16,7 +16,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"strconv"
 	"strings"
 	"time"
 
@@ -26,22 +25,6 @@ import (
 const maxArchiveSize = 300 << 20
 
 var stableRE = regexp.MustCompile(`^v([0-9]+)\.([0-9]+)\.([0-9]+)$`)
-
-// Newer 看 a 是不是比 b 新的穩定版。
-func Newer(a, b string) bool {
-	pa, pb := stableRE.FindStringSubmatch(a), stableRE.FindStringSubmatch(b)
-	if pa == nil || pb == nil {
-		return false
-	}
-	for i := 1; i <= 3; i++ {
-		na, _ := strconv.Atoi(pa[i])
-		nb, _ := strconv.Atoi(pb[i])
-		if na != nb {
-			return na > nb
-		}
-	}
-	return false
-}
 
 // Source 是下載 Caddy 的地方。
 type Source struct {

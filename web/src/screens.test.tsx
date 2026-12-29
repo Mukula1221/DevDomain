@@ -4,11 +4,11 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import { App } from './app'
 import { Banners } from './banners'
-import { api, app, copy, options, project, settings, site, started, web } from './lib/fixtures'
+import { api, app, copy, options, project, release, settings, site, started, upgrade, web } from './lib/fixtures'
 import { groupsOf } from './lib/groups'
 import { itemsOf } from './lib/items'
 import { hold } from './lib/route'
-import type { AppState, Project, Site } from './lib/types'
+import type { AppState, Project, Site, UpgradeState } from './lib/types'
 import { Backup } from './pages/backup'
 import { NewPage, StrayPage } from './pages/new'
 import { OverviewPage } from './pages/overview'
@@ -22,6 +22,7 @@ import { StopAllDialog } from './site/power'
 import { RemoveDialog } from './site/remove'
 import { LogToolbar } from './site/requests'
 import { SiteForm, TypePicker } from './site/site-form'
+import { useUpgrade } from './site/upgrade'
 import type { useApp } from './state'
 import { Field, Text } from './ui/controls'
 import { Menu, type MenuItem } from './ui/overlay'
@@ -49,7 +50,7 @@ function given(sites: Parameters<typeof app>[0], over: Partial<AppState> = {}, p
   })
   const items = itemsOf(state)
   fake.shared = {
-    ...items, ...groupsOf(items, state), state, offline: false, trusted: true, toasts: [], isBusy: () => false, notify: (_, tone = 'ok') => told.push(tone),
+    ...items, ...groupsOf(items, state), state, offline: false, upgrading: '', outdated: false, trusted: true, toasts: [], isBusy: () => false, notify: (_, tone = 'ok') => told.push(tone),
     refresh: async () => {}, run: async () => true, dismiss: () => {}, watch: () => {},
   } satisfies Shared
   return told
@@ -77,6 +78,47 @@ function open(screen: ReactElement) {
   const count = (name: string, value: string) => parts.filter((p) => p.props[name] === value).length
   return { find, count, text, parts, menus }
 }
+
+it('DevDomain 有新版時，每一頁上面都說得出來，能更新的才有「更新」', () => {
+  const newer = { ...release, newer: true, latest: '0.18.0' }
+  const banner = (over: Partial<UpgradeState>, more: Partial<AppState> = {}, shared: Partial<Shared> = {}) => {
+    const base = app([site('shop')])
+    given([site('shop')], { release: newer, host: { ...base.host, state: { ...base.host.state!, update: { ...upgrade, ...over } } }, ...more })
+    Object.assign(fake.shared as Shared, shared)
+    return open(<Banners cert={false} />).text
+  }
+  expect(banner({})).toContain('DevDomain 0.18.0 出了，目前是 0.17.0。')
+  expect(banner({ cannot: 'source' })).toBe('')
+  expect(banner({}, { release: { ...newer, skipped: true } })).toBe('')
+  const alone = { host: { enabled: false, online: false, state: null } }
+  expect(banner({}, alone)).toContain('怎麼接上') // 只用 docker run 開的，不能從這裡更新
+  expect(banner({}, alone)).not.toContain('0.18.0')
+  fake.view = { alone: '1' }
+  expect(banner({}, alone)).toBe('') // 關掉過就不要再提醒
+  fake.view = {}
+  expect(banner({ step: 'pulling', to: '0.18.0' })).toContain('正在下載 DevDomain 0.18.0 的 image')
+  expect(banner({ step: 'failed', to: '0.18.0', why: 'port 443 已經被別的程式佔用' })).toContain('還在用 DevDomain 0.17.0。port 443 已經被別的程式佔用')
+  expect(banner({ step: 'done', to: '0.18.0' }, { release })).toContain('已經更新到 DevDomain 0.17.0。')
+  // 換上的時候 container 和背景程式都會不見一下，不能說成壞掉
+  const missing = { host: { enabled: true, online: false, state: null } }
+  for (const offline of [true, false]) expect(banner({}, missing, { offline, upgrading: '0.18.0' })).toMatch(/^正在換上 DevDomain 0\.18\.0/)
+  expect(banner({}, missing, { offline: true })).toContain('container 可能停了')
+})
+
+it('更新 DevDomain 之前先說哪些伺服器會重新啟動', () => {
+  const look = (projects: Project[]) => {
+    given([], { release: { ...release, newer: true, latest: '0.18.0' } }, projects)
+    const seen: string[] = []
+    const Asked = () => {
+      const { dialog, ask } = useUpgrade()
+      if (!dialog && seen.length === 0) (seen.push('按了更新'), ask())
+      return dialog || null
+    }
+    return renderToStaticMarkup(<Asked />)
+  }
+  expect(look([project({ copies: [started(copy('main', {}), 'web')] })])).toMatch(/要更新到 0\.18\.0 嗎？.*shop/s)
+  expect(look([project()])).not.toContain('會重新啟動')
+})
 
 it.each([
   ['Enter', '打開第一個'],

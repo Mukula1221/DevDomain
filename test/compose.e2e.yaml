@@ -1,4 +1,4 @@
 # 整體測試用的設定，跟平常用的那一套分開。
 services:
   devdomain:
-    container_name: devdomain-e2e
+    container_name: ${DEVDOMAIN_E2E_NAME:-devdomain-e2e}

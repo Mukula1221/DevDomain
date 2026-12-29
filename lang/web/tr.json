@@ -40,8 +40,6 @@
   "這個瀏覽器信任憑證": "Bu tarayıcı sertifikaya güveniyor",
   "這個瀏覽器還不信任憑證": "Bu tarayıcı sertifikaya henüz güvenmiyor",
   "打開網域會看到「不安全」的警告。執行一次就好：": "Alan adları “Güvenli değil” uyarısı gösteriyor. Düzeltmek için bunu bir kez çalıştırın:",
-  "不會自動接上專案": "Projeler otomatik bağlanmıyor",
-  "DevDomain 不是用 up 啟動的。執行這個指令，專案就會自己出現：": "DevDomain up ile başlatılmadı. Bu komutu çalıştırın, projeler kendiliğinden görünür:",
   "認不到這台電腦上的伺服器": "Bu bilgisayardaki sunucular algılanamıyor",
   "背景程式 devdomain-host 沒有在跑。執行這個指令就會恢復：": "devdomain-host arka plan programı çalışmıyor. Düzeltmek için bu komutu çalıştırın:",
   "背景程式的版本不一樣": "Arka plan programının sürümü farklı",
@@ -55,7 +53,6 @@
   "有伺服器開給整個網路": "Bazı sunucular tüm ağa açık",
   "{names}。同一個網路的人打開你電腦的位址就看得到。啟動指令加上 --host 127.0.0.1（Next.js 是 -H 127.0.0.1），就只有這台電腦能連，網域照樣能用。": "{names}. Aynı ağdaki herkes bunları bilgisayarınızın adresinden görebilir. Yalnızca bu bilgisayarın bağlanabilmesi için başlatma komutuna --host 127.0.0.1 ekleyin (Next.js için -H 127.0.0.1). Alan adları çalışmaya devam eder.",
   "伺服器都只有這台電腦連得到": "Sunuculara yalnızca bu bilgisayardan ulaşılabiliyor",
-  "Caddy {latest}出了": "Caddy {latest} çıktı",
   "新版常常會修正安全性的問題。": "Yeni sürümler genellikle güvenlik sorunlarını giderir.",
   "去更新": "Güncellemeye git",
   "其他工具": "Diğer araçlar",
@@ -190,10 +187,7 @@
   "填啟動指令": "Başlatma komutunu gir",
   "打開設定": "Ayarları aç",
   "看專案": "Projeyi gör",
-  "{n}個分支": {
-    "one": "{n} dal",
-    "other": "{n} dal"
-  },
+  "{n}個分支": { "one": "{n} dal", "other": "{n} dal" },
   "{server}用{host}": "{server}, {host} kullanıyor",
   "{copy}　{places}": "{copy} · {places}",
   "自動接上的專案": "Otomatik bağlanan projeler",
@@ -208,21 +202,12 @@
   "淺色": "Açık",
   "深色": "Koyu",
   "剛剛": "az önce",
-  "{n}分鐘前": {
-    "one": "{n} dakika önce",
-    "other": "{n} dakika önce"
-  },
-  "{n}小時前": {
-    "one": "{n} saat önce",
-    "other": "{n} saat önce"
-  },
+  "{n}分鐘前": { "one": "{n} dakika önce", "other": "{n} dakika önce" },
+  "{n}小時前": { "one": "{n} saat önce", "other": "{n} saat önce" },
   "{names}先暫停了。匯出的檔案不含密碼、標頭裡的 token 和資料夾的位置，到這些網域的「設定」填好，再按「恢復」。": "Şimdilik duraklatıldı: {names}. Dışa aktarılan dosyalarda parolalar, üst bilgilerdeki token’lar ve klasör konumları bulunmaz. Bunları her alan adının “Ayarlar” bölümünde doldurun, sonra “Sürdür” düğmesine tıklayın.",
   "匯入設定": "Ayarları içe aktar",
   "匯入": "İçe aktar",
-  "已加進{n}個網域": {
-    "one": "{n} alan adı eklendi",
-    "other": "{n} alan adı eklendi"
-  },
+  "已加進{n}個網域": { "one": "{n} alan adı eklendi", "other": "{n} alan adı eklendi" },
   "已匯入設定": "Ayarlar içe aktarıldı",
   "怎麼匯入": "Nasıl içe aktarılsın",
   "加進來": "Mevcutlara ekle",
@@ -230,10 +215,7 @@
   "會新增": "Eklenecek",
   "已經有，不會動": "Zaten var, değişmez",
   "裡面有{sites}，會取代目前的{current}和所有設定。之後可以從變更紀錄還原。": "Dosyada {sites} var. Mevcut olanların ({current}) ve tüm ayarların yerini alır. Daha sonra geçmişten geri dönebilirsiniz.",
-  "{n}個網域": {
-    "one": "{n} alan adı",
-    "other": "{n} alan adı"
-  },
+  "{n}個網域": { "one": "{n} alan adı", "other": "{n} alan adı" },
   "目前的 Caddyfile": "Geçerli Caddyfile",
   "這不是 DevDomain 匯出的設定檔": "Bu bir DevDomain ayar dosyası değil",
   "匯出和匯入": "Dışa ve içe aktarma",
@@ -245,16 +227,10 @@
   "全部重設": "Tümünü sıfırla",
   "要重設設定嗎？": "Ayarlar sıfırlansın mı?",
   "已重設設定": "Ayarlar sıfırlandı",
-  "Caddy 和進階的設定會換回預設值。{n}個網域會留著。": {
-    "one": "Caddy ayarları ve gelişmiş ayarlar varsayılana döner. {n} alan adınız kalır.",
-    "other": "Caddy ayarları ve gelişmiş ayarlar varsayılana döner. {n} alan adınız kalır."
-  },
+  "Caddy 和進階的設定會換回預設值。{n}個網域會留著。": { "one": "Caddy ayarları ve gelişmiş ayarlar varsayılana döner. {n} alan adınız kalır.", "other": "Caddy ayarları ve gelişmiş ayarlar varsayılana döner. {n} alan adınız kalır." },
   "要全部重設嗎？": "Tümü sıfırlansın mı?",
   "已全部重設": "Tümü sıfırlandı",
-  "會清掉存過的{n}個網域和所有設定。專案和憑證會留著，之後也可以從變更紀錄還原。": {
-    "one": "Kayıtlı {n} alan adı ve tüm ayarlar silinir. Projeler ve sertifika kalır, daha sonra geçmişten geri dönebilirsiniz.",
-    "other": "Kayıtlı {n} alan adı ve tüm ayarlar silinir. Projeler ve sertifika kalır, daha sonra geçmişten geri dönebilirsiniz."
-  },
+  "會清掉存過的{n}個網域和所有設定。專案和憑證會留著，之後也可以從變更紀錄還原。": { "one": "Kayıtlı {n} alan adı ve tüm ayarlar silinir. Projeler ve sertifika kalır, daha sonra geçmişten geri dönebilirsiniz.", "other": "Kayıtlı {n} alan adı ve tüm ayarlar silinir. Projeler ve sertifika kalır, daha sonra geçmişten geri dönebilirsiniz." },
   "還沒檢查過": "Henüz denetlenmedi",
   "{when}檢查過": "Son denetim: {when}",
   "版本": "Sürüm",
@@ -267,7 +243,6 @@
   "最新穩定版": "En son kararlı sürüm",
   "上一版": "Önceki sürüm",
   "換回這一版": "Bu sürüme dön",
-  "{checked}。更新時網域會中斷幾秒，新版起不來的話會自動換回原本的版本。": "{checked}. Güncelleme sırasında alan adları birkaç saniye kesilir. Yeni sürüm başlamazsa eskisi otomatik olarak geri gelir.",
   "上次沒有查到：{why}": "Son denetim başarısız oldu: {why}",
   "Windows 會問要不要安裝憑證，按「是」。不需要系統管理員權限。": "Windows sertifikanın yüklenip yüklenmeyeceğini sorar. “Evet” düğmesine tıklayın. Yönetici yetkisi gerekmez.",
   "macOS 會要你輸入登入密碼。": "macOS oturum açma parolanızı ister.",
@@ -350,10 +325,7 @@
   "說明": "Yardım",
   "檢查環境": "Ortam denetimi",
   "都正常。": "Her şey yolunda.",
-  "有{n}項可以處理。": {
-    "one": "İlgilenilmesi gereken {n} konu var.",
-    "other": "İlgilenilmesi gereken {n} konu var."
-  },
+  "有{n}項可以處理。": { "one": "İlgilenilmesi gereken {n} konu var.", "other": "İlgilenilmesi gereken {n} konu var." },
   "怎麼用": "Nasıl kullanılır",
   "遇到問題": "Sorun giderme",
   "接到 AI 工具": "Yapay zekâ aracı bağlama",
@@ -370,10 +342,7 @@
   "還原": "Geri yükle",
   "已還原到{when}": "{when} durumuna dönüldü",
   "跟現在的設定一樣。": "Geçerli ayarlarla aynı.",
-  "會換成當時的{n}個網域。": {
-    "one": "O zamanki {n} alan adı geri gelir.",
-    "other": "O zamanki {n} alan adı geri gelir."
-  },
+  "會換成當時的{n}個網域。": { "one": "O zamanki {n} alan adı geri gelir.", "other": "O zamanki {n} alan adı geri gelir." },
   "還沒有變更。新增或修改網域之後，會在這裡留下紀錄。": "Henüz değişiklik yok. Bir alan adı eklediğinizde veya düzenlediğinizde burada görünür.",
   "目前": "Geçerli",
   "還原到{when}，{label}": "{when} durumuna dön, {label}",
@@ -411,10 +380,7 @@
   "恢復{name}": "{name} öğesini sürdür",
   "總覽 - DevDomain": "Genel bakış - DevDomain",
   "總覽": "Genel bakış",
-  "啟動勾選的{n}個": {
-    "one": "Seçilen {n} projeyi başlat",
-    "other": "Seçilen {n} projeyi başlat"
-  },
+  "啟動勾選的{n}個": { "one": "Seçilen {n} projeyi başlat", "other": "Seçilen {n} projeyi başlat" },
   "啟動勾選的": "Seçilenleri başlat",
   "要處理的": "İlgilenilmesi gerekenler",
   "外觀和語言": "Görünüm ve dil",
@@ -470,10 +436,7 @@
   "正在啟動": "Başlatılıyor",
   "Caddy 停止了，正在重試": "Caddy durdu, yeniden deneniyor",
   "全部暫停中": "Tümü duraklatıldı",
-  "{n}個在跑": {
-    "one": "{n} çalışıyor",
-    "other": "{n} çalışıyor"
-  },
+  "{n}個在跑": { "one": "{n} çalışıyor", "other": "{n} çalışıyor" },
   "已就緒": "Hazır",
   "{name}的網域": "{name} alan adları",
   "{what}，打開選單": "{what}, menüyü aç",
@@ -488,10 +451,7 @@
   "沒有符合「{what}」的。": "“{what}” ile eşleşen yok.",
   "還沒有網域。": "Henüz alan adı yok.",
   "其他頁面": "Diğer sayfalar",
-  "{n}項要處理": {
-    "one": "İlgilenilmesi gereken {n} konu",
-    "other": "İlgilenilmesi gereken {n} konu"
-  },
+  "{n}項要處理": { "one": "İlgilenilmesi gereken {n} konu", "other": "İlgilenilmesi gereken {n} konu" },
   "其他": "Diğer",
   "其他的內容類型": "Diğer içerik türü",
   "不在清單上的專案": "Listede olmayan bir proje",
@@ -620,10 +580,7 @@
   "還沒有連線記錄。用瀏覽器打開這個網域就會出現。": "Henüz istek yok. Bu alan adını tarayıcıda açın, istekler burada görünür.",
   "還沒有連線記錄。用瀏覽器打開任何一個網域就會出現。": "Henüz istek yok. Herhangi bir alan adını tarayıcıda açın, istekler burada görünür.",
   "沒有符合條件的訊息。": "Eşleşen ileti yok.",
-  "改了{n}項": {
-    "one": "{n} değişiklik",
-    "other": "{n} değişiklik"
-  },
+  "改了{n}項": { "one": "{n} değişiklik", "other": "{n} değişiklik" },
   "{names}要先加進 hosts 檔才打得開。": "{names} açılabilmesi için önce hosts dosyasına eklenmelidir.",
   "用系統管理員身分打開 PowerShell，執行：": "PowerShell’i yönetici olarak açıp şunu çalıştırın:",
   "在終端機執行：": "Terminalde çalıştırın:",
@@ -706,5 +663,32 @@
   "平常不用改。": "Genellikle değiştirmeniz gerekmez.",
   "填了之後，要先登入才看得到": "Ayarlandığında alan adını açmak için oturum açmak gerekir",
   "要停掉全部伺服器嗎？": "Tüm sunucular durdurulsun mu?",
-  "從別的地方開的不會停，例如 Visual Studio。": "Başka yerden, örneğin Visual Studio üzerinden başlatılanlar çalışmaya devam eder."
+  "從別的地方開的不會停，例如 Visual Studio。": "Başka yerden, örneğin Visual Studio üzerinden başlatılanlar çalışmaya devam eder.",
+  "正在換上 DevDomain {version}，好了這一頁會自己重新整理。": "DevDomain {version} sürümüne geçiliyor. Bitince bu sayfa kendiliğinden yenilenir.",
+  "DevDomain 更新過了，重新整理才會換成新的畫面。": "DevDomain güncellendi. Yeni ekranı görmek için sayfayı yenileyin.",
+  "重新整理": "Yenile",
+  "更新沒有成功，還在用 DevDomain {version}。": "Güncelleme başarısız oldu. Hâlâ DevDomain {version} kullanılıyor.",
+  "已經更新到 DevDomain {version}。": "DevDomain {version} sürümüne güncellendi.",
+  "正在下載 DevDomain {version}": "DevDomain {version} indiriliyor",
+  "正在下載 DevDomain {version} 的 image，大約一分鐘": "DevDomain {version} imajı indiriliyor. Yaklaşık bir dakika sürer",
+  "DevDomain {latest}出了，目前是{version}。": "DevDomain {latest} çıktı. Sizdeki sürüm {version}.",
+  "連不到 DevDomain，container 可能停了。執行{command}就會恢復。": "DevDomain’e ulaşılamıyor. Konteyner durmuş olabilir. Düzeltmek için {command} komutunu çalıştırın.",
+  "接上這台電腦之後，專案會自己出現，也能從這裡啟動。": "Bu bilgisayar bağlanınca projeler kendiliğinden görünür ve buradan başlatılabilir.",
+  "怎麼接上": "Nasıl bağlanır",
+  "還沒接上這台電腦": "Bu bilgisayar henüz bağlı değil",
+  "container 看不到這台電腦上的專案，也不能替你啟動。在終端機執行這一行，會裝上同一版，設定都留著：": "Konteyner bu bilgisayardaki projeleri göremez ve başlatamaz. Terminalde bu satırı çalıştırın. Aynı sürüm kurulur, ayarlarınız kalır:",
+  "{name} {latest}出了": "{name} {latest} çıktı",
+  "自動下載新版": "Yeni sürümleri otomatik indir",
+  "DevDomain 有新版時先下載好，按「更新」才換上。": "DevDomain’in yeni sürümleri önceden indirilir, yalnızca “Güncelle”ye basınca kurulur.",
+  "{checked}。": "{checked}.",
+  "更新內容": "Neler değişti",
+  "這一份是從原始碼開的，更新用 git。": "Bu kopya kaynak koddan çalışıyor. git ile güncelleyin.",
+  "DevDomain 的資料夾不能寫入，不能自己更新。<a>下載新版</a>，再安裝一次。": "Klasörüne yazılamadığı için DevDomain kendini güncelleyemiyor. <a>Yeni sürümü indirin</a> ve yeniden kurun.",
+  "這一份是用 docker run 開的，要自己換。移除 container，再用同樣的指令開一次，image 改成下面這個。設定會留著。": "Bu kopya docker run ile başlatıldı, bu yüzden kendiniz değiştirmelisiniz. Konteyneri kaldırın ve aynı komutu aşağıdaki imajla yeniden çalıştırın. Ayarlarınız kalır.",
+  "背景程式是{old}，DevDomain 是{version}。": "Arka plan programı {old}, DevDomain {version}.",
+  "接上這台電腦": "Bu bilgisayarı bağlayın",
+  "接上這台電腦的指令": "Bu bilgisayarı bağlama komutu",
+  "更新時網域會中斷幾秒，新版起不來的話會自動換回原本的版本。": "Güncelleme sırasında alan adları birkaç saniye kesilir. Yeni sürüm başlamazsa eskisi otomatik olarak geri gelir.",
+  "要更新到 {version} 嗎？": "{version} sürümüne güncellensin mi?",
+  "從 DevDomain 啟動的伺服器會重新啟動：": "DevDomain’den başlatılan sunucular yeniden başlatılacak:"
 }

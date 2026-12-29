@@ -40,16 +40,17 @@ func Usage(c lang.Code) string {
 }
 
 type command struct {
-	client *control.Client
-	lang   lang.Code
-	state  view.State
-	in     io.Reader
-	out    io.Writer
+	options control.Options
+	client  *control.Client
+	lang    lang.Code
+	state   view.State
+	in      io.Reader
+	out     io.Writer
 }
 
-// Run 執行 devdomain server 指令。結束代碼跟其他指令一樣：0 成功，1 失敗，2 用法不對。
+// Run 執行 devdomain server 和 upgrade 指令。結束代碼跟其他指令一樣：0 成功，1 失敗，2 用法不對。
 func Run(args []string, o control.Options, in io.Reader, out, errOut io.Writer) int {
-	c := &command{client: control.Local(o), lang: o.Lang, in: in, out: out}
+	c := &command{options: o, client: control.Local(o), lang: o.Lang, in: in, out: out}
 	err := c.run(args)
 	var usage term.UsageError
 	var problems config.Problems
@@ -81,6 +82,9 @@ func (c *command) t(source string, args ...any) string { return lang.T(source, a
 func (c *command) say(source string, args ...any) { fmt.Fprintln(c.out, c.t(source, args...)) }
 
 func (c *command) run(args []string) error {
+	if len(args) > 0 && args[0] == "upgrade" {
+		return c.upgrade(args[1:])
+	}
 	if len(args) == 0 || args[0] != "server" {
 		return term.Usage(nil)
 	}

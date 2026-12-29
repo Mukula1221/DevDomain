@@ -1,11 +1,14 @@
 import { Check, Globe, Plus } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { api } from '../lib/api'
+import { currentOS } from '../lib/browser'
+import { connectCommand } from '../lib/container'
 import { rich, t } from '../lib/lang'
 import type { Site } from '../lib/types'
 import { Link, navigate } from '../router'
 import { useApp } from '../state'
 import { Button } from '../ui/controls'
+import { Copyable } from '../ui/overlay'
 import { Head } from '../ui/page'
 
 const page = () => `<!doctype html><meta charset="utf-8"><title>${t('接通了')}</title><body style="font:600 32px/1.5 system-ui;display:grid;place-items:center;height:100vh;margin:0"><p>${t('接通了，https 也正常。')}</p>`
@@ -23,6 +26,19 @@ export function Welcome() {
       title: t('讓瀏覽器信任憑證'),
       text: rich('<a>照著做一次</a>，之後打開網域就不會有警告。', { a: (text) => <Link to="/settings/cert">{text}</Link> }),
     },
+    ...(state!.host.enabled
+      ? []
+      : [
+          {
+            title: t('接上這台電腦'),
+            text: (
+              <>
+                {t('container 看不到這台電腦上的專案，也不能替你啟動。在終端機執行這一行，會裝上同一版，設定都留著：')}
+                <Copyable label={t('接上這台電腦的指令')} text={connectCommand(currentOS(), state!.app.uiPort)} />
+              </>
+            ),
+          },
+        ]),
     { title: t('把專案的伺服器開起來'), text: rich('照平常的方式開就好，Visual Studio、npm run dev 都可以，專案會自己出現在這裡。也可以<a>選資料夾新增專案</a>。', { a: (text) => <Link to="/new">{text}</Link> }) },
     { title: t('按「打開」'), text: t('看到的就是你的專案，網址是 https。') },
   ]
@@ -38,7 +54,7 @@ export function Welcome() {
                 {s.title}
                 {s.done && <Check aria-label={t('已完成')} />}
               </b>
-              {!s.done && <p>{s.text}</p>}
+              {!s.done && <div className="guide-text">{s.text}</div>}
             </li>
           ))}
         </ol>

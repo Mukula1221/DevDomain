@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"devdomain/internal/config"
 	"devdomain/internal/host/control"
 	"devdomain/internal/hostaddr"
+	"devdomain/internal/release"
 	"devdomain/internal/reply"
 )
 
@@ -44,6 +46,13 @@ func sites(targets ...[]string) (c config.Config) {
 
 // 能請 devdomain-host 連的就問它，其他的 container 自己連。
 // container 連不到、devdomain-host 說有開的，是伺服器開在 container 到不了的位址，不是還沒開。
+// asking 是只會問 devdomain-host 的引擎，沒有 Caddy。
+func asking(t *testing.T, port int) *Engine {
+	t.Helper()
+	dir := t.TempDir()
+	return &Engine{Options: Options{DataDir: dir, HostOverride: "127.0.0.1", HostPort: port, HostToken: "secret"}, Release: release.Watch(release.Source{}, "dev", filepath.Join(dir, "release.json"))}
+}
+
 func TestReach(t *testing.T) {
 	var asked []int
 	program := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -63,7 +72,7 @@ func TestReach(t *testing.T) {
 	}
 	defer open.Close()
 	direct := open.Addr().(*net.TCPAddr).Port
-	e := &Engine{Options: Options{DataDir: t.TempDir(), HostOverride: "127.0.0.1", HostPort: portOf(t, program.URL), HostToken: "secret"}}
+	e := asking(t, portOf(t, program.URL))
 	c := sites([]string{"5173"}, []string{"5999"}, []string{strconv.Itoa(direct), "5998", "5997"}, []string{"https://localhost:" + strconv.Itoa(direct)})
 	c.Sites = append(c.Sites, config.NewSite())
 	c.Sites[4].Paused, c.Sites[4].Targets = true, []string{"localhost:1"}
@@ -99,7 +108,7 @@ func TestReachStuck(t *testing.T) {
 	stuck := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
 	defer stuck.Close()
 	defer close(release)
-	e := &Engine{Options: Options{DataDir: t.TempDir(), HostOverride: "127.0.0.1", HostPort: portOf(t, stuck.URL), HostToken: "secret"}}
+	e := asking(t, portOf(t, stuck.URL))
 	began := time.Now()
 	e.Reach(context.Background(), sites([]string{"5999"}))
 	if took := time.Since(began); took > 3*time.Second {

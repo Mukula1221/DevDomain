@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"devdomain/internal/host/control"
@@ -21,7 +22,10 @@ import (
 	"devdomain/internal/host/runner"
 	"devdomain/internal/host/scan"
 	"devdomain/internal/host/tray"
+	"devdomain/internal/host/upgrade"
+	"devdomain/internal/host/view"
 	"devdomain/internal/mask"
+	"devdomain/internal/release"
 	"devdomain/lang"
 )
 
@@ -72,6 +76,10 @@ type agent struct {
 	choose   func() (string, error)    // 請使用者選一個資料夾
 	choosing sync.Mutex                // 一次只跳一個視窗
 
+	upgrade  *upgrade.Upgrader
+	upgraded chan view.Upgrade // 換上新版之後的結果
+	newer    atomic.Pointer[string]
+
 	restarts sync.Mutex // 一次只重新啟動一個，不然別人會剛好看到停掉、還沒重開的空檔
 	power    sync.Mutex // 決定要啟動哪些，到真的啟動之前，不能有別人也在做。要同時拿 round 的話，先拿這個
 	round    sync.Mutex // 一次只檢查一輪
@@ -86,7 +94,7 @@ func newAgent(ctx context.Context, o control.Options, r *registry.Registry, g *g
 	if real, err := filepath.EvalSymlinks(o.Only); o.Only != "" && err == nil {
 		o.Only = real
 	}
-	a := &agent{ctx: ctx, o: o, registry: r, gate: g, wake: make(chan struct{}, 1), ended: make(chan struct{}, 1), started: time.Now().UnixNano(), known: map[int]*entry{}, launched: map[int]launched{}}
+	a := &agent{ctx: ctx, o: o, registry: r, gate: g, wake: make(chan struct{}, 1), ended: make(chan struct{}, 1), upgraded: make(chan view.Upgrade, 1), started: time.Now().UnixNano(), known: map[int]*entry{}, launched: map[int]launched{}}
 	a.show, a.choose = tray.Open, func() (string, error) { return tray.Choose(lang.T("選資料夾").In(a.own())) }
 	if o.Only != "" { // 整體測試時，不要在使用者的畫面上跳出視窗
 		a.show, a.choose = func(string) error { return nil }, func() (string, error) { return a.o.Only, nil }
@@ -100,14 +108,37 @@ func newAgent(ctx context.Context, o control.Options, r *registry.Registry, g *g
 		}
 	})
 	a.runner.Lang = a.own
+	source, err := release.From(o.Proxy, o.Releases)
+	if err != nil {
+		logf("{why}", err) // 只有更新自己用不到，其他照常
+	}
+	a.upgrade = upgrade.New(ctx, o, source, a.ours, spawn, func(what *lang.Text) { logf("{what}", what) }, func(u view.Upgrade) { a.upgraded <- u })
 	return a
+}
+
+// ours 是現在從 DevDomain 啟動的 server，更新完要再開起來。
+func (a *agent) ours() (out []upgrade.Running) {
+	for _, j := range a.runner.Jobs() {
+		if j.Failed || j.Stopping {
+			continue
+		}
+		i := slices.IndexFunc(out, func(r upgrade.Running) bool { return r.Project == j.Project && r.Copy == j.Copy })
+		if i < 0 {
+			out, i = append(out, upgrade.Running{Project: j.Project, Copy: j.Copy}), len(out)
+		}
+		out[i].Servers = append(out[i].Servers, j.Server)
+	}
+	return out
 }
 
 // own 是右下角的圖示和 log 要用的語言：使用者在管理畫面選的，沒有選就用系統的。
 func (a *agent) own() lang.Code { return cmp.Or(a.o.Chosen(), a.o.System) }
 
-// remember 記住使用者在管理畫面選了什麼語言。要先確認過 token。
+// remember 記住管理程式說的：使用者選了什麼語言、DevDomain 有沒有新版。要先確認過 token。
 func (a *agent) remember(r *http.Request) {
+	if v, told := r.Header[http.CanonicalHeaderKey(control.NewerHeader)]; told && len(v) == 1 {
+		a.newer.Store(&v[0])
+	}
 	if c := lang.Code(r.Header.Get(control.ChosenHeader)); c != "" {
 		if err := a.o.Remember(c); err != nil {
 			logf("記不住選的語言：{why}", err)

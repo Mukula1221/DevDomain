@@ -54,7 +54,8 @@ describe('打開的是哪一列', () => {
 describe('舊的網址轉到新的位置', () => {
   it.each([
     ['/cert', '', '/settings/cert'],
-    ['/version', '', '/settings/caddy'],
+    ['/version', '', '/settings/version'],
+    ['/settings/caddy', '', '/settings/version'],
     ['/history', '', '/settings/history'],
     ['/logs', '', null],
     ['/logs', '?site=s-nas', '/site/s-nas/requests'],

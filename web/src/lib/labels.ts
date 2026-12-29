@@ -129,6 +129,7 @@ export const settingLabels = (): Record<keyof Settings, string> => ({
   logKeep: t('舊檔案保留幾份'),
   historyKeep: t('變更紀錄保留幾筆'),
   updateCheckHours: t('幾小時檢查一次新版'),
+  autoDownload: t('自動下載新版'),
   hostAddress: t('連回這台電腦的位址'),
   globalOptions: t('全域選項'),
   extraCaddyfile: t('其他網域'),

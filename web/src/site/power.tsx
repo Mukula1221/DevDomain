@@ -58,6 +58,19 @@ export function usePower(project: Project) {
   }
 }
 
+/** 列出會停掉或重新啟動的伺服器。 */
+export const Going = ({ servers: all }: { servers: ReturnType<typeof stoppable> }) => (
+  <ul className="going">
+    {all.map(({ key, name, copy, servers }) => (
+      <li key={key}>
+        <b>{name}</b>
+        {copy && <span>{copy}</span>}
+        {servers.length > 0 && <small>{list(servers)}</small>}
+      </li>
+    ))}
+  </ul>
+)
+
 /** 停掉全部之前，先列出會停的。 */
 export function StopAllDialog({ onClose }: { onClose: () => void }) {
   const { state, run } = useApp()
@@ -65,15 +78,7 @@ export function StopAllDialog({ onClose }: { onClose: () => void }) {
   const others = projects.some((p) => p.copies.some((c) => c.servers.some((s) => !s.ours)))
   return (
     <Confirm title={t('要停掉全部伺服器嗎？')} confirm={t('停掉')} busyKey="stop-all" onClose={onClose} onConfirm={() => run('stop-all', () => api.host.stop({ all: true }), { done: t('已停掉從這裡啟動的伺服器') })}>
-      <ul className="going">
-        {stoppable(projects).map(({ key, name, copy, servers }) => (
-          <li key={key}>
-            <b>{name}</b>
-            {copy && <span>{copy}</span>}
-            {servers.length > 0 && <small>{list(servers)}</small>}
-          </li>
-        ))}
-      </ul>
+      <Going servers={stoppable(projects)} />
       {others && <p className="fine">{t('從別的地方開的不會停，例如 Visual Studio。')}</p>}
     </Confirm>
   )

@@ -17,7 +17,7 @@ const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard'], { e
 const compose = read('compose.yaml')
 const version = /^\s+VERSION: (\S+)$/m.exec(compose)?.[1] ?? ''
 need(/^\d+\.\d+\.\d+$/.test(version), `compose.yaml 的 VERSION 要像 0.5.0，現在是「${version}」`)
-need(compose.includes(`image: devdomain:${version}\n`), `compose.yaml 的 image 標籤不是 ${version}`)
+need(compose.includes(`image: \${DEVDOMAIN_IMAGE:-ghcr.io/mukula1221/devdomain}:${version}\n`), `compose.yaml 的 image 標籤不是 ${version}`)
 const readmes = files.filter((f) => /(^|\/)README(\.\S+)?\.md$/.test(f))
 for (const file of readmes) for (const [, found] of read(file).matchAll(/devdomain:(\d+\.\d+\.\d+)/g)) need(found === version, `${file} 寫的 image 是 ${found}，不是 ${version}`)
 
@@ -40,8 +40,9 @@ for (const file of files) {
   if (/\.(png|ico|syso|woff2?)$/.test(file)) continue
   const bytes = fs.readFileSync(file)
   const text = bytes.toString('utf8')
-  if (/\.ps1$/.test(file)) need(bytes.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])), `${file} 少了 BOM，舊版 PowerShell 會把中文讀成亂碼`)
-  if (/\.cmd$/.test(file)) need(/^[\x00-\x7f]*$/.test(text), `${file} 不能有中文，cmd 會讀成亂碼`)
+  const fromWeb = file === 'scripts/install.ps1' // 直接從網路讀進 PowerShell 執行的，不能有 BOM，也不能有中文
+  if (/\.ps1$/.test(file) && !fromWeb) need(bytes.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])), `${file} 少了 BOM，舊版 PowerShell 會把中文讀成亂碼`)
+  if (/\.cmd$/.test(file) || fromWeb) need(/^[\x00-\x7f]*$/.test(text), `${file} 不能有中文，會讀成亂碼`)
   if (/\.(cmd|ps1)$/.test(file)) need(!/[^\r]\n/.test(text), `${file} 要用 CRLF 換行`)
   else need(!text.includes('\r'), `${file} 要用 LF 換行`)
   need(!/[A-Za-z]:[\\/]+Users[\\/]+(?!<)[\w.-]+/.test(text), `${file} 裡有這台電腦的資料夾位置`)

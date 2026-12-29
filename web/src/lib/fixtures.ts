@@ -1,4 +1,4 @@
-import type { Action, AppState, Options, Project, ProjectCopy, ProjectServer, Settings, Site } from './types'
+import type { Action, AppState, Options, Project, ProjectCopy, ProjectServer, ReleaseStatus, Settings, Site, UpgradeState } from './types'
 
 // 測試用的假資料。網域用 shop 這種短的名稱，後面的 .localhost 會自己補上。
 
@@ -14,8 +14,11 @@ export const options: Options = {
 
 export const settings: Settings = {
   protocols: ['h1', 'h2', 'h3'], readHeaderTimeout: '', readBodyTimeout: '', writeTimeout: '', idleTimeout: '', maxHeaderSize: '', gracePeriod: '', caName: '', certLifetime: '', intermediateLifetime: '',
-  logLevel: 'INFO', logMaxSize: '5MB', logKeep: 3, historyKeep: 50, updateCheckHours: 24, hostAddress: '', globalOptions: '', extraCaddyfile: '',
+  logLevel: 'INFO', logMaxSize: '5MB', logKeep: 3, historyKeep: 50, updateCheckHours: 24, autoDownload: true, hostAddress: '', globalOptions: '', extraCaddyfile: '',
 }
+
+export const release: ReleaseStatus = { current: '0.17.0', latest: '0.17.0', newer: false, skipped: false, notes: [], notesUrl: 'https://x.test', checkedAt: '2026-12-30T00:00:00Z', checkError: '' }
+export const upgrade: UpgradeState = { to: '', step: '', done: 0, total: 0, why: '', ready: '', cannot: '' }
 
 export const site = (name: string, over: Partial<Site> = {}, opt: Partial<Options> = {}): Site => ({
   ...action(), id: `s-${name}`, rev: 1, name: '', domains: [`${name}.localhost`], paused: false, rules: [], options: { ...options, ...opt }, ...over,
@@ -41,4 +44,4 @@ export const project = (over: Partial<Project> = {}): Project => ({
 
 /** 畫面狀態只填有用到的部分。 */
 export const app = (sites: Site[], projects: Project[] = [], over: object = {}): AppState =>
-  ({ app: { httpPort: 80, httpsPort: 443 }, config: { schema: 1, paused: false, settings, sites }, reach: {}, host: { enabled: true, online: true, state: { projects, unknown: [] } }, ...over }) as unknown as AppState
+  ({ app: { version: '0.17.0', httpPort: 80, httpsPort: 443, uiPort: 8900 }, release, config: { schema: 1, paused: false, settings, sites }, reach: {}, host: { enabled: true, online: true, state: { version: '0.17.0', update: upgrade, projects, unknown: [] } }, ...over }) as unknown as AppState

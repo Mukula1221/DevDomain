@@ -77,6 +77,8 @@ export interface Settings {
   logKeep: number
   historyKeep: number
   updateCheckHours: number
+  /** DevDomain 有新版時先下載好。 */
+  autoDownload: boolean
   hostAddress: string
   globalOptions: string
   extraCaddyfile: string
@@ -101,6 +103,32 @@ export interface CaddyStatus {
   checkedAt: string
   checkError: string
   notesUrl: string
+}
+
+/** DevDomain 自己的版本。 */
+export interface ReleaseStatus {
+  current: string
+  latest: string
+  newer: boolean
+  skipped: boolean
+  /** 目前這一版之後改了什麼，新的在前面。 */
+  notes: { version: string; date: string; text: string }[]
+  notesUrl: string
+  checkedAt: string
+  checkError: string
+}
+
+/** 背景程式更新 DevDomain 做到哪裡。 */
+export interface UpgradeState {
+  to: string
+  step: '' | 'downloading' | 'pulling' | 'switching' | 'done' | 'failed'
+  done: number
+  total: number
+  why: string
+  /** 已經下載好、還沒換上的版本。 */
+  ready: string
+  /** 不能自己更新的原因，空白是可以。 */
+  cannot: '' | 'source' | 'locked'
 }
 
 export interface UpdateState {
@@ -270,6 +298,7 @@ export interface ServerLogPart {
 export interface HostState {
   version: string
   elevated: boolean
+  update: UpgradeState
   settings: HostSettings
   projects: Project[]
   /** hidden 是看不到在哪個資料夾，通常是用系統管理員身分開的。 */
@@ -296,6 +325,7 @@ export interface AppState {
   }
   caddy: CaddyStatus
   update: UpdateState | null
+  release: ReleaseStatus
   cert: CertInfo | null
   config: Config | null
   reach: Record<string, Reach>

@@ -47,9 +47,9 @@ The source text in the code is Traditional Chinese. Translations are JSON files,
 
 ## 版本號
 
-- 只有一個地方要改：`compose.yaml` 的 `VERSION`。`image` 的標籤、三份 README 和 `CHANGELOG.md` 最上面那一版要跟著改，`node tools/check.mjs` 會檢查有沒有一致。
+- 只有一個地方要改：`compose.yaml` 的 `VERSION`。`image` 的標籤和 `CHANGELOG.md` 最上面那一版要跟著改，`node tools/check.mjs` 會檢查有沒有一致。
 - 只修問題加第三碼，加功能加第二碼，舊設定不能直接沿用時加第一碼。
-- 使用者執行 `devdomain up` 時，版本號變了才會重新建立 image。所以改了程式就要改版本號。
+- 使用者執行 `devdomain up` 時，版本號變了才會換 image，會先下載發布的，下載不到才在他的電腦建立。所以改了程式就要改版本號。自己測試還沒發布的版本時，用 `devdomain up --build`，不會去下載。
 
 ## 發新版
 
@@ -57,7 +57,11 @@ The source text in the code is Traditional Chinese. Translations are JSON files,
 2. 改好之後更新版本號和 `CHANGELOG.md`。寫使用者看得到的行為，不寫檔名和函式名稱。
 3. 執行 `node tools/check.mjs`，全部通過再推上去開 PR。
 4. 合併到 `main` 之後，在 `main` 上推標籤：`git tag v0.15.0`、`git push origin v0.15.0`。
-5. GitHub Actions 會重跑 Linux、Windows 和整體測試，都過了才打包，並建立 GitHub Release。Mac 的測試另外跑，不擋發版，推標籤之前先看 `main` 上的結果。發布之後，附的檔案和標籤都不能再改。
+5. GitHub Actions 會重跑 Linux、Windows 和整體測試，都過了才建立 image 放上 GHCR，再打包並建立 GitHub Release。Mac 的測試另外跑，不擋發版，推標籤之前先看 `main` 上的結果。發布之後，附的檔案和標籤都不能再改。
+
+Release 一建立，別人的 DevDomain 就會看到新版。`devdomain.json` 是給它們看的說明檔：版本號、檔案的檢查碼、image 的 digest，還有這一版改了什麼。欄位只能加，不能改名或拿掉，舊版還在讀。
+
+**要一起放到 Docker Hub 的話**，在 repo 的「Settings → Secrets and variables → Actions」加變數 `DOCKERHUB_USERNAME` 和 secret `DOCKERHUB_TOKEN`。發版時會把同一個 image 複製過去，名稱是 `<帳號>/devdomain`。沒有填就只放 GHCR。
 
 ## 寫程式
 

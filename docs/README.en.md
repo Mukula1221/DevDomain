@@ -22,13 +22,27 @@ podman machine start
 
 ## Get started
 
-1. Download the latest `DevDomain-<version>.zip` from [Releases](../../../releases) and extract it to a folder you won't move. DevDomain runs from that folder from then on.
-2. Install it. The first time, an image has to be built, which takes a few minutes.
-   - **Windows**: double-click `install.cmd`. Windows asks whether to install a certificate. Click “Yes”. You don't need administrator rights. The DevDomain page opens by itself when it's done.
-   - **macOS and Linux**: open a terminal in that folder and run `./devdomain.sh install`.
-3. Start your project's server the way you usually do, for example with Visual Studio or `npm run dev`. The project appears on the left of the DevDomain page by itself. Click “Open” to see it over https.
+1. Open a terminal and run one line. It downloads about 60 MB and opens the DevDomain page when it's done.
 
-When you double-click `install.cmd`, Windows may warn that the file came from the internet. Click “More info”, then “Run anyway”, or just “Run”.
+   **Windows** (PowerShell):
+
+   ```powershell
+   irm https://github.com/Mukula1221/DevDomain/releases/latest/download/install.ps1 | iex
+   ```
+
+   Windows asks whether to install a certificate. Click “Yes”. You don't need administrator rights.
+
+   **macOS and Linux**:
+
+   ```sh
+   curl -fsSL https://github.com/Mukula1221/DevDomain/releases/latest/download/install.sh | sh
+   ```
+
+2. Start your project's server the way you usually do, for example with Visual Studio or `npm run dev`. The project appears on the left of the DevDomain page by itself. Click “Open” to see it over https.
+
+It is installed in `%LOCALAPPDATA%\Programs\DevDomain` on Windows and in `~/.local/share/devdomain` on macOS and Linux. To install it somewhere else, set the environment variable `DEVDOMAIN_FOLDER` first.
+
+**If you'd rather not run a line from the web**, download `DevDomain-<version>.zip` from [Releases](../../../releases) and extract it to a folder you won't move. On Windows, double-click `install.cmd`. On other systems, run `./devdomain.sh install`. When you double-click it, Windows may warn that the file came from the internet. Click “More info”, then “Run anyway”, or just “Run”.
 
 To open the DevDomain page later:
 
@@ -43,6 +57,20 @@ To open the DevDomain page later:
 
 Commands in this document are written for Windows. On macOS and Linux, replace `.\devdomain` with `./devdomain.sh`.
 
+### Only the container
+
+If you don't want to install anything on your computer, one `docker run` is enough. Podman works the same way:
+
+```sh
+docker run -d --name devdomain --restart unless-stopped -p 127.0.0.1:80:80 -p 127.0.0.1:443:443 -p 127.0.0.1:443:443/udp -p 127.0.0.1:8900:8900 -v devdomain_data:/data ghcr.io/mukula1221/devdomain
+```
+
+Open <http://localhost:8900>. Domains you add yourself, https, path rules and logs all work. A container can't see the programs and files on your computer, so projects don't appear by themselves, and you can't start servers or open folders on your computer.
+
+If you want those later, run the line shown under “Help”. It installs the same version and keeps your settings and certificate.
+
+To update, `docker pull` the new image, remove the container and run the same command again.
+
 ## The tray icon
 
 On Windows, an icon appears near the clock after `.\devdomain up`. Click it to open the DevDomain page. Right-click it for this menu:
@@ -52,6 +80,7 @@ On Windows, an icon appears near the clock after `.\devdomain up`. Click it to o
 | Open DevDomain | Opens the DevDomain page |
 | Running projects | Opens a project's domain. The copy in use is shown on the right |
 | Start a project | Starts the servers that aren't running yet and notifies you when they're ready |
+| Update to 0.18.0 | Only there when a new version is out. Asks first |
 | Close DevDomain | Same as `.\devdomain down`. Asks first |
 
 Windows 11 puts new icons under `^` at first. Drag the icon out to keep it visible. If you don't want the icon, turn it off in Windows under Settings → Personalization → Taskbar.
@@ -296,6 +325,7 @@ Memory was measured with Podman on Windows, with no connections. `devdomain-host
 .\devdomain check                      # Check every target and explain how to fix it
 .\devdomain history                    # Change history
 .\devdomain restore 2                  # Go back to entry 2
+.\devdomain upgrade                    # Update DevDomain. --check only looks for a new version
 .\devdomain doctor                     # Check for problems and explain how to fix them
 .\devdomain help                       # All commands
 ```
@@ -308,11 +338,21 @@ Add `--only api` to `start`, `stop`, `restart`, `logs` or `rm` of `server` to ha
 Get-Content extra.txt | .\devdomain edit shop custom=-
 ```
 
-## Updating Caddy
+## Updating
 
-The first start uses the latest stable version at that time. After that, DevDomain checks once a day and tells you when there's a new version. It only switches when you click “Update”. The commands are `.\devdomain update` and `.\devdomain update apply`.
+DevDomain checks once a day for new versions of itself and of Caddy. When there is one, every page says so at the top. It only switches when you click “Update”. Versions, what changed and how often to check are under “Version” in “Settings”.
 
-Before updating, the download is checked against the official checksum, and your current settings are tested with the new version. If the new version doesn't start, the old one comes back automatically.
+**DevDomain**
+
+- “Update” asks first and lists the servers that will restart. Domains are interrupted for a few seconds, and servers started from DevDomain start again by themselves. You can also update from the menu of the tray icon, or with `.\devdomain upgrade`.
+- New versions are downloaded in the background first. To turn that off, clear “Download new versions automatically”.
+- Your settings and the list of projects are backed up to `host\update` before switching. If the new version doesn't start, the old one comes back automatically.
+- A folder cloned with git doesn't update itself. Use `git pull`.
+
+**Caddy**
+
+- The first start uses the latest stable version at that time. The commands are `.\devdomain update` and `.\devdomain update apply`.
+- Before updating, the download is checked against the official checksum, and your current settings are tested with the new version. If the new version doesn't start, the old one comes back automatically.
 
 ## Changing ports and other environment settings
 
@@ -326,7 +366,8 @@ If 80, 443 or 8900 is used by another program, copy `.env.example` to `.env`, ch
 | `DEVDOMAIN_HOST_PORT` | `8901` | The port of `devdomain-host`, the program that runs on your computer and recognizes the servers you start |
 | `DEVDOMAIN_HOST` | Detected | The address the container uses to reach this computer |
 | `DEVDOMAIN_LANG` | Same as the system | The language of commands and the installer, such as `zh-TW` or `en`. The language of the DevDomain page is chosen there |
-| `DEVDOMAIN_PROXY` | None | The proxy for downloading Caddy |
+| `DEVDOMAIN_PROXY` | None | The proxy for downloading Caddy and new versions of DevDomain |
+| `DEVDOMAIN_IMAGE` | `ghcr.io/mukula1221/devdomain` | Where to download the image from, such as your company's own registry. The version is added to it |
 | `DEVDOMAIN_MCP_WAIT` | `90s` | How long to wait when an AI tool starts a server before answering that it's still starting |
 | `DEVDOMAIN_MCP_MAX_TEXT` | `20000` | The most characters an AI tool gets at once from logs and requests |
 
@@ -339,6 +380,7 @@ If both Docker and Podman are installed, choose one with the environment variabl
 | Settings, change history, certificate, downloaded Caddy | A Docker or Podman volume called `devdomain_data` |
 | Folders to open without `devdomain-host` | `sites` in the DevDomain folder |
 | `devdomain-host`, project settings, server logs | `host` in the DevDomain folder |
+| Backups and the log of an update | `host\update` in the DevDomain folder |
 
 **The volume contains the private key of the root certificate.** Anyone who has it can fake websites that your computer trusts, so never give the volume to anyone. Files from “Export settings” can be shared. They don't contain the private key, sign-in passwords, tokens in headers, folder locations or “Address for reaching this computer”. Caddyfile directives you wrote yourself are exported as they are, so remove any passwords from them first. Tokens in headers are recognized by their name and content, such as `X-Auth`. Ones that aren't recognized are exported as they are.
 

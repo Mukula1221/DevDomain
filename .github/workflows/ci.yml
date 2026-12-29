@@ -30,8 +30,8 @@ jobs:
         env:
           TAG: ${{ inputs.tag }}
         run: node tools/check.mjs ${TAG:+--tag "$TAG"}
-      - name: devdomain.sh 的寫法
-        run: shellcheck -S warning devdomain.sh internal/host/tray/icon.sh
+      - name: 腳本的寫法
+        run: shellcheck -S warning devdomain.sh scripts/install.sh internal/host/tray/icon.sh
       # 不執行套件的安裝腳本，惡意套件大多靠這個攻擊
       - name: 安裝網頁的套件
         run: npm ci --ignore-scripts --no-audit --no-fund
@@ -85,7 +85,10 @@ jobs:
         with:
           node-version: lts/*
           check-latest: true
+      # 一定要加 --build。版本號跟發布過的一樣時，不加會下載發布的那個，測到的就不是這次的程式
       - name: 用 devdomain.sh 建立 image 並啟動
-        run: ./devdomain.sh up && ./devdomain.sh server && ./devdomain.sh down
+        run: ./devdomain.sh up --build && ./devdomain.sh server && ./devdomain.sh down
       - name: 整體測試
         run: node test/e2e.mjs
+      - name: 只用 docker run
+        run: node test/image.mjs "$(docker compose config --images)"

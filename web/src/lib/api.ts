@@ -85,6 +85,9 @@ export const api = {
   applyUpdate: (version: string) => post('/api/update/apply', { version }),
   skipUpdate: (version: string) => post('/api/update/skip', { version }),
   clearNotice: () => json<unknown>('DELETE', '/api/notice'),
+  /** DevDomain 自己的新版。 */
+  checkRelease: () => post('/api/release/check'),
+  skipRelease: (version: string) => post('/api/release/skip', { version }),
   savePreferences: (part: object) => json<Preferences>('PATCH', '/api/preferences', part),
   /** 自動接上的專案，會轉達給 devdomain-host。 */
   host: {
@@ -108,6 +111,9 @@ export const api = {
     /** 用檔案總管打開專案的資料夾。 */
     open: (project: string, copy: string) => post('/api/host/open', { project, copy }),
     assign: (pid: number, project: string, server: string) => post('/api/host/assign', { pid, project, server }),
+    /** 更新 DevDomain 自己。 */
+    update: (version: string) => post('/api/host/update', { version }),
+    clearUpdate: () => json<unknown>('DELETE', '/api/host/update'),
     saveSettings: (settings: HostSettings) => json<unknown>('PUT', '/api/host/settings', settings),
   },
 }

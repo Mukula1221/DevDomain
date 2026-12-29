@@ -40,8 +40,6 @@
   "這個瀏覽器信任憑證": "This browser trusts the certificate",
   "這個瀏覽器還不信任憑證": "This browser doesn't trust the certificate yet",
   "打開網域會看到「不安全」的警告。執行一次就好：": "Domains show a “Not secure” warning. Run this once to fix it:",
-  "不會自動接上專案": "Projects aren't connected automatically",
-  "DevDomain 不是用 up 啟動的。執行這個指令，專案就會自己出現：": "DevDomain wasn't started with up. Run this command and projects appear by themselves:",
   "認不到這台電腦上的伺服器": "Can't detect servers on this computer",
   "背景程式 devdomain-host 沒有在跑。執行這個指令就會恢復：": "The background program devdomain-host isn't running. Run this command to fix it:",
   "背景程式的版本不一樣": "The background program is a different version",
@@ -55,7 +53,6 @@
   "有伺服器開給整個網路": "Some servers are open to the whole network",
   "{names}。同一個網路的人打開你電腦的位址就看得到。啟動指令加上 --host 127.0.0.1（Next.js 是 -H 127.0.0.1），就只有這台電腦能連，網域照樣能用。": "{names}. Anyone on the same network can see them at your computer's address. Add --host 127.0.0.1 to the start command (-H 127.0.0.1 for Next.js) so only this computer can connect. The domains keep working.",
   "伺服器都只有這台電腦連得到": "Servers can only be reached from this computer",
-  "Caddy {latest}出了": "Caddy {latest} is out",
   "新版常常會修正安全性的問題。": "New versions often fix security problems.",
   "去更新": "Go to update",
   "其他工具": "Other tools",
@@ -190,10 +187,7 @@
   "填啟動指令": "Enter start command",
   "打開設定": "Open settings",
   "看專案": "View project",
-  "{n}個分支": {
-    "one": "{n} branch",
-    "other": "{n} branches"
-  },
+  "{n}個分支": { "one": "{n} branch", "other": "{n} branches" },
   "{server}用{host}": "{server} uses {host}",
   "{copy}　{places}": "{copy} · {places}",
   "自動接上的專案": "Auto-connected projects",
@@ -208,21 +202,12 @@
   "淺色": "Light",
   "深色": "Dark",
   "剛剛": "just now",
-  "{n}分鐘前": {
-    "one": "{n} minute ago",
-    "other": "{n} minutes ago"
-  },
-  "{n}小時前": {
-    "one": "{n} hour ago",
-    "other": "{n} hours ago"
-  },
+  "{n}分鐘前": { "one": "{n} minute ago", "other": "{n} minutes ago" },
+  "{n}小時前": { "one": "{n} hour ago", "other": "{n} hours ago" },
   "{names}先暫停了。匯出的檔案不含密碼、標頭裡的 token 和資料夾的位置，到這些網域的「設定」填好，再按「恢復」。": "Paused for now: {names}. Exported files don't include passwords, tokens in headers or folder locations. Fill them in under “Settings” of each domain, then click “Resume”.",
   "匯入設定": "Import settings",
   "匯入": "Import",
-  "已加進{n}個網域": {
-    "one": "Added {n} domain",
-    "other": "Added {n} domains"
-  },
+  "已加進{n}個網域": { "one": "Added {n} domain", "other": "Added {n} domains" },
   "已匯入設定": "Settings imported",
   "怎麼匯入": "How to import",
   "加進來": "Add to the current ones",
@@ -230,10 +215,7 @@
   "會新增": "Will be added",
   "已經有，不會動": "Already there, stays as is",
   "裡面有{sites}，會取代目前的{current}和所有設定。之後可以從變更紀錄還原。": "This file has {sites}. It replaces your current {current} and all settings. You can go back from the history later.",
-  "{n}個網域": {
-    "one": "{n} domain",
-    "other": "{n} domains"
-  },
+  "{n}個網域": { "one": "{n} domain", "other": "{n} domains" },
   "目前的 Caddyfile": "Current Caddyfile",
   "這不是 DevDomain 匯出的設定檔": "This isn't a DevDomain settings file",
   "匯出和匯入": "Export and import",
@@ -245,16 +227,10 @@
   "全部重設": "Reset everything",
   "要重設設定嗎？": "Reset settings?",
   "已重設設定": "Settings were reset",
-  "Caddy 和進階的設定會換回預設值。{n}個網域會留著。": {
-    "one": "Caddy and advanced settings go back to their defaults. Your {n} domain is kept.",
-    "other": "Caddy and advanced settings go back to their defaults. Your {n} domains are kept."
-  },
+  "Caddy 和進階的設定會換回預設值。{n}個網域會留著。": { "one": "Caddy and advanced settings go back to their defaults. Your {n} domain is kept.", "other": "Caddy and advanced settings go back to their defaults. Your {n} domains are kept." },
   "要全部重設嗎？": "Reset everything?",
   "已全部重設": "Everything was reset",
-  "會清掉存過的{n}個網域和所有設定。專案和憑證會留著，之後也可以從變更紀錄還原。": {
-    "one": "This clears {n} saved domain and all settings. Projects and the certificate are kept, and you can go back from the history later.",
-    "other": "This clears {n} saved domains and all settings. Projects and the certificate are kept, and you can go back from the history later."
-  },
+  "會清掉存過的{n}個網域和所有設定。專案和憑證會留著，之後也可以從變更紀錄還原。": { "one": "This clears {n} saved domain and all settings. Projects and the certificate are kept, and you can go back from the history later.", "other": "This clears {n} saved domains and all settings. Projects and the certificate are kept, and you can go back from the history later." },
   "還沒檢查過": "Not checked yet",
   "{when}檢查過": "Checked {when}",
   "版本": "Version",
@@ -267,7 +243,6 @@
   "最新穩定版": "Latest stable version",
   "上一版": "Previous version",
   "換回這一版": "Go back to this version",
-  "{checked}。更新時網域會中斷幾秒，新版起不來的話會自動換回原本的版本。": "{checked}. Domains are interrupted for a few seconds during an update. If the new version doesn't start, the old one comes back automatically.",
   "上次沒有查到：{why}": "The last check failed: {why}",
   "Windows 會問要不要安裝憑證，按「是」。不需要系統管理員權限。": "Windows asks whether to install the certificate. Click Yes. You don't need administrator rights.",
   "macOS 會要你輸入登入密碼。": "macOS asks for your login password.",
@@ -350,10 +325,7 @@
   "說明": "Help",
   "檢查環境": "Environment check",
   "都正常。": "Everything is fine.",
-  "有{n}項可以處理。": {
-    "one": "{n} item needs attention.",
-    "other": "{n} items need attention."
-  },
+  "有{n}項可以處理。": { "one": "{n} item needs attention.", "other": "{n} items need attention." },
   "怎麼用": "How to use it",
   "遇到問題": "Troubleshooting",
   "接到 AI 工具": "Connect an AI tool",
@@ -370,10 +342,7 @@
   "還原": "Restore",
   "已還原到{when}": "Restored to {when}",
   "跟現在的設定一樣。": "Same as the current settings.",
-  "會換成當時的{n}個網域。": {
-    "one": "This brings back the {n} domain from that time.",
-    "other": "This brings back the {n} domains from that time."
-  },
+  "會換成當時的{n}個網域。": { "one": "This brings back the {n} domain from that time.", "other": "This brings back the {n} domains from that time." },
   "還沒有變更。新增或修改網域之後，會在這裡留下紀錄。": "No changes yet. They show up here after you add or edit a domain.",
   "目前": "Current",
   "還原到{when}，{label}": "Restore to {when}, {label}",
@@ -411,10 +380,7 @@
   "恢復{name}": "Resume {name}",
   "總覽 - DevDomain": "Overview - DevDomain",
   "總覽": "Overview",
-  "啟動勾選的{n}個": {
-    "one": "Start {n} selected",
-    "other": "Start {n} selected"
-  },
+  "啟動勾選的{n}個": { "one": "Start {n} selected", "other": "Start {n} selected" },
   "啟動勾選的": "Start selected",
   "要處理的": "Needs attention",
   "外觀和語言": "Appearance and language",
@@ -470,10 +436,7 @@
   "正在啟動": "Starting up",
   "Caddy 停止了，正在重試": "Caddy stopped, trying again",
   "全部暫停中": "Everything is paused",
-  "{n}個在跑": {
-    "one": "{n} running",
-    "other": "{n} running"
-  },
+  "{n}個在跑": { "one": "{n} running", "other": "{n} running" },
   "已就緒": "Ready",
   "{name}的網域": "Domains of {name}",
   "{what}，打開選單": "{what}, open menu",
@@ -488,10 +451,7 @@
   "沒有符合「{what}」的。": "Nothing matches “{what}”.",
   "還沒有網域。": "No domains yet.",
   "其他頁面": "Other pages",
-  "{n}項要處理": {
-    "one": "{n} item needs attention",
-    "other": "{n} items need attention"
-  },
+  "{n}項要處理": { "one": "{n} item needs attention", "other": "{n} items need attention" },
   "其他": "Other",
   "其他的內容類型": "Other content type",
   "不在清單上的專案": "A project that isn't in the list",
@@ -620,10 +580,7 @@
   "還沒有連線記錄。用瀏覽器打開這個網域就會出現。": "No requests yet. Open this domain in a browser and they appear here.",
   "還沒有連線記錄。用瀏覽器打開任何一個網域就會出現。": "No requests yet. Open any domain in a browser and they appear here.",
   "沒有符合條件的訊息。": "No matching messages.",
-  "改了{n}項": {
-    "one": "{n} change",
-    "other": "{n} changes"
-  },
+  "改了{n}項": { "one": "{n} change", "other": "{n} changes" },
   "{names}要先加進 hosts 檔才打得開。": "Before you can open {names}, add it to the hosts file.",
   "用系統管理員身分打開 PowerShell，執行：": "Open PowerShell as administrator and run:",
   "在終端機執行：": "Run in a terminal:",
@@ -706,5 +663,32 @@
   "平常不用改。": "You usually don't need to change these.",
   "填了之後，要先登入才看得到": "Once set, opening the domain requires signing in",
   "要停掉全部伺服器嗎？": "Stop all servers?",
-  "從別的地方開的不會停，例如 Visual Studio。": "Servers started elsewhere, such as from Visual Studio, keep running."
+  "從別的地方開的不會停，例如 Visual Studio。": "Servers started elsewhere, such as from Visual Studio, keep running.",
+  "正在換上 DevDomain {version}，好了這一頁會自己重新整理。": "Switching to DevDomain {version}. This page reloads by itself when it’s done.",
+  "DevDomain 更新過了，重新整理才會換成新的畫面。": "DevDomain was updated. Reload to get the new page.",
+  "重新整理": "Reload",
+  "更新沒有成功，還在用 DevDomain {version}。": "The update didn’t work. Still using DevDomain {version}.",
+  "已經更新到 DevDomain {version}。": "Updated to DevDomain {version}.",
+  "正在下載 DevDomain {version}": "Downloading DevDomain {version}",
+  "正在下載 DevDomain {version} 的 image，大約一分鐘": "Downloading the image of DevDomain {version}. This takes about a minute",
+  "DevDomain {latest}出了，目前是{version}。": "DevDomain {latest} is out. You have {version}.",
+  "連不到 DevDomain，container 可能停了。執行{command}就會恢復。": "Can’t reach DevDomain. The container may have stopped. Run {command} to bring it back.",
+  "接上這台電腦之後，專案會自己出現，也能從這裡啟動。": "Once this computer is connected, projects appear by themselves and you can start them from here.",
+  "怎麼接上": "How to connect",
+  "還沒接上這台電腦": "This computer isn’t connected yet",
+  "container 看不到這台電腦上的專案，也不能替你啟動。在終端機執行這一行，會裝上同一版，設定都留著：": "A container can’t see the projects on this computer or start them for you. Run this line in a terminal. It installs the same version and keeps your settings:",
+  "{name} {latest}出了": "{name} {latest} is out",
+  "自動下載新版": "Download new versions automatically",
+  "DevDomain 有新版時先下載好，按「更新」才換上。": "New versions of DevDomain are downloaded first. They are only installed when you click “Update”.",
+  "{checked}。": "{checked}.",
+  "更新內容": "What changed",
+  "這一份是從原始碼開的，更新用 git。": "This copy runs from source code. Update it with git.",
+  "DevDomain 的資料夾不能寫入，不能自己更新。<a>下載新版</a>，再安裝一次。": "DevDomain can’t update itself because its folder isn’t writable. <a>Download the new version</a> and install it again.",
+  "這一份是用 docker run 開的，要自己換。移除 container，再用同樣的指令開一次，image 改成下面這個。設定會留著。": "This copy was started with docker run, so you have to switch it yourself. Remove the container and run the same command again with the image below. Your settings are kept.",
+  "背景程式是{old}，DevDomain 是{version}。": "The background program is {old} and DevDomain is {version}.",
+  "接上這台電腦": "Connect this computer",
+  "接上這台電腦的指令": "Command to connect this computer",
+  "更新時網域會中斷幾秒，新版起不來的話會自動換回原本的版本。": "Domains are interrupted for a few seconds during an update. If the new version doesn’t start, the old one comes back automatically.",
+  "要更新到 {version} 嗎？": "Update to {version}?",
+  "從 DevDomain 啟動的伺服器會重新啟動：": "Servers started from DevDomain will restart:"
 }

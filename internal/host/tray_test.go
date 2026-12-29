@@ -17,6 +17,7 @@ import (
 	"devdomain/internal/host/tray"
 	"devdomain/internal/host/view"
 	"devdomain/internal/testkit/freeport"
+	"devdomain/lang"
 )
 
 // draw 把清單寫成文字。能按的前面有 *，下一層往右縮。
@@ -145,6 +146,62 @@ func TestMenu(t *testing.T) {
 				t.Errorf("得到 %v", did)
 			}
 		})
+	}
+}
+
+func TestMenuOffersTheNewVersion(t *testing.T) {
+	for name, c := range map[string]struct {
+		update view.Upgrade
+		want   string
+	}{
+		"沒有新版":     {view.Upgrade{}, "*關掉 DevDomain"},
+		"有新版":      {view.Upgrade{Newer: "0.18.0"}, "*更新到 0.18.0\n*關掉 DevDomain"},
+		"這一份不能更新":  {view.Upgrade{Newer: "0.18.0", Cannot: "source"}, "*關掉 DevDomain"},
+		"正在更新":     {view.Upgrade{Newer: "0.18.0", To: "0.18.0", Step: "pulling"}, "正在更新到 0.18.0\n*關掉 DevDomain"},
+		"上次沒有更新成功": {view.Upgrade{Newer: "0.18.0", To: "0.18.0", Step: "failed"}, "*更新到 0.18.0\n*關掉 DevDomain"},
+	} {
+		asked := ""
+		items := menuOf(view.State{Update: c.update}, actions{quit: func() {}, update: func(v string) { asked = v }})
+		if got := draw(items); got != c.want {
+			t.Errorf("%s：得到\n%s\n要的\n%s", name, got, c.want)
+		}
+		if x := find(items, "更新到 0.18.0"); x.Do != nil {
+			if x.Do(); asked != "0.18.0" {
+				t.Errorf("%s：點了更新到「%s」", name, asked)
+			}
+		}
+	}
+}
+
+func TestTrayTellsHowTheUpdateWent(t *testing.T) {
+	k, _, _ := remembered(t)
+	c, p, opened := onPaper(t, k)
+	c.o.UIPort = k.o.Port
+	upgraded := make(chan view.Upgrade, 1)
+	go c.watch(nil, upgraded)
+	for _, x := range []struct {
+		u    view.Upgrade
+		want string
+	}{
+		{view.Upgrade{To: "0.18.0", Step: "done"}, "已經更新到 0.18.0："},
+		{view.Upgrade{To: "0.18.0", Step: "failed"}.Because(lang.T("port {port}已經被別的程式佔用", 443)), "更新沒有成功，還在用 0.0.0：port 443 已經被別的程式佔用"},
+	} {
+		upgraded <- x.u
+		k.until("通知："+x.want, 3*time.Second, func() bool { text, _ := p.last(); return text == x.want })
+	}
+	if _, click := p.last(); click != nil {
+		if click(); len(*opened) != 1 || !strings.HasSuffix((*opened)[0], "/settings/version") {
+			t.Errorf("點通知要打開看版本的那一頁，打開了 %v", *opened)
+		}
+	}
+	c.update("0.18.0")
+	if len(p.asked) != 1 || !strings.Contains(p.asked[0], "要更新到 0.18.0 嗎？") {
+		t.Errorf("更新前要先問，得到 %q", p.asked)
+	}
+	p.answer = true
+	c.update("0.18.0") // 測試時的資料夾不是裝好的那一種，會說不能更新
+	if text, _ := p.last(); !strings.HasPrefix(text, "更新沒有成功") {
+		t.Errorf("不能更新時要說原因，得到 %q", text)
 	}
 }
 
@@ -358,7 +415,7 @@ func TestTrayCrash(t *testing.T) {
 	c, p, opened := onPaper(t, k)
 	c.o.UIPort = k.o.Port // 代替管理畫面，看的只是 port 有沒有開
 	ended := make(chan struct{}, 1)
-	go c.watch(ended)
+	go c.watch(ended, nil)
 	k.send("POST", "start", map[string]any{"project": k.shop().ID})
 	k.until("都開好", 10*time.Second, func() bool { return k.states() == "main/web=running* main/api=running*" })
 	if err := scan.Kill(k.pid("web")); err != nil {

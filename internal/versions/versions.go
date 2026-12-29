@@ -13,6 +13,7 @@ import (
 
 	"devdomain/internal/caddy"
 	"devdomain/internal/fsutil"
+	"devdomain/internal/semver"
 	"devdomain/lang"
 )
 
@@ -125,7 +126,7 @@ func (m *Manager) Status() Status {
 	if m.installed(s.Previous) {
 		out.Previous = s.Previous
 	}
-	out.Newer = Newer(s.Latest, s.Active)
+	out.Newer = semver.Newer(s.Latest, s.Active)
 	out.Skipped = out.Newer && s.Skipped == s.Latest
 	if s.Latest != "" {
 		out.NotesURL = "https://github.com/caddyserver/caddy/releases/tag/" + s.Latest
@@ -147,7 +148,7 @@ func (m *Manager) EnsureFirst(ctx context.Context, progress func(done, total int
 	}
 	chosen := bundled
 	if s.Active == "" {
-		if st, err := m.Check(ctx); err == nil && Newer(st.Latest, bundled) {
+		if st, err := m.Check(ctx); err == nil && semver.Newer(st.Latest, bundled) {
 			if err := m.Install(ctx, st.Latest, progress); err == nil {
 				chosen = st.Latest
 			} else if ctx.Err() != nil {

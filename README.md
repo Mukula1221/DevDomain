@@ -22,13 +22,27 @@ podman machine start
 
 ## 開始用
 
-1. 到 [Releases](../../releases) 下載最新的 `DevDomain-版本號.zip`，解壓縮到一個不會搬走的資料夾。DevDomain 之後都從這個資料夾執行。
-2. 安裝。第一次要建立 image，大約幾分鐘。
-   - **Windows**：雙擊 `install.cmd`。Windows 會問要不要安裝憑證，按「是」，不需要系統管理員權限。裝好會自己打開管理畫面。
-   - **macOS 和 Linux**：在這個資料夾打開終端機，執行 `./devdomain.sh install`。
-3. 照平常的方式把專案的伺服器開起來，Visual Studio、`npm run dev` 都可以。專案會自己出現在管理畫面左邊，按「打開」就能用 https 看。
+1. 打開終端機，執行一行指令。會下載大約 60 MB，裝好會自己打開管理畫面。
 
-雙擊 `install.cmd` 時，Windows 可能會警告這個檔案來自網路。按「其他資訊」再按「仍要執行」，或直接按「執行」。
+   **Windows**（PowerShell）：
+
+   ```powershell
+   irm https://github.com/Mukula1221/DevDomain/releases/latest/download/install.ps1 | iex
+   ```
+
+   Windows 會問要不要安裝憑證，按「是」，不需要系統管理員權限。
+
+   **macOS 和 Linux**：
+
+   ```sh
+   curl -fsSL https://github.com/Mukula1221/DevDomain/releases/latest/download/install.sh | sh
+   ```
+
+2. 照平常的方式把專案的伺服器開起來，Visual Studio、`npm run dev` 都可以。專案會自己出現在管理畫面左邊，按「打開」就能用 https 看。
+
+Windows 裝在 `%LOCALAPPDATA%\Programs\DevDomain`，macOS 和 Linux 裝在 `~/.local/share/devdomain`。要換地方的話，先設定環境變數 `DEVDOMAIN_FOLDER`。
+
+**不想用一行指令**，可以自己下載：到 [Releases](../../releases) 下載 `DevDomain-版本號.zip`，解壓縮到一個不會搬走的資料夾。Windows 雙擊 `install.cmd`，其他系統執行 `./devdomain.sh install`。雙擊時 Windows 可能會警告這個檔案來自網路，按「其他資訊」再按「仍要執行」，或直接按「執行」。
 
 之後要打開管理畫面：
 
@@ -43,6 +57,20 @@ podman machine start
 
 這份文件的指令都用 Windows 的寫法，macOS 和 Linux 把 `.\devdomain` 換成 `./devdomain.sh`。
 
+### 只用 container
+
+不想在電腦上裝東西的話，一行 `docker run` 就能跑，Podman 也一樣：
+
+```sh
+docker run -d --name devdomain --restart unless-stopped -p 127.0.0.1:80:80 -p 127.0.0.1:443:443 -p 127.0.0.1:443:443/udp -p 127.0.0.1:8900:8900 -v devdomain_data:/data ghcr.io/mukula1221/devdomain
+```
+
+打開 <http://localhost:8900>，自己新增網域、https、路徑規則、記錄都能用。container 看不到電腦上的程式和檔案，所以專案不會自己出現，也不能啟動伺服器、打開電腦上的資料夾。
+
+之後想要這些功能，執行「說明」頁給的那一行指令，就會裝上同一版，設定和憑證都留著。
+
+更新要自己換：`docker pull` 新的 image，移除 container，再用同樣的指令開一次。
+
 ## 右下角的小圖示
 
 在 Windows 上，`.\devdomain up` 之後圖示會出現在時鐘旁邊。左鍵打開管理畫面，右鍵跳出清單：
@@ -52,6 +80,7 @@ podman machine start
 | 打開 DevDomain | 打開管理畫面 |
 | 在跑的專案 | 打開專案的網域。右邊寫目前使用哪一份 |
 | 啟動專案 | 把還沒開的伺服器開起來，好了會跳通知 |
+| 更新到 0.18.0 | 有新版時才有，會先問一次 |
 | 關掉 DevDomain | 跟 `.\devdomain down` 一樣，會先問一次 |
 
 Windows 11 會先把新的圖示收在 `^` 裡，拖出來就會一直顯示。不想看到圖示的話，在 Windows 的「設定 → 個人化 → 工作列」關掉。
@@ -296,6 +325,7 @@ claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
 .\devdomain check                      # 檢查每個目標，說明怎麼修
 .\devdomain history                    # 變更紀錄
 .\devdomain restore 2                  # 還原到第 2 筆
+.\devdomain upgrade                    # 更新 DevDomain，加 --check 只看有沒有新版
 .\devdomain doctor                     # 檢查哪裡有問題，說明怎麼修
 .\devdomain help                       # 全部的指令
 ```
@@ -308,11 +338,21 @@ claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
 Get-Content extra.txt | .\devdomain edit shop custom=-
 ```
 
-## 更新 Caddy
+## 更新
 
-第一次啟動會用當時最新的穩定版。之後每天檢查一次，有新版時畫面上會通知，按「更新」才會換。用指令的話是 `.\devdomain update` 和 `.\devdomain update apply`。
+每天檢查一次 DevDomain 和 Caddy 有沒有新版。有的話每一頁上面都會說，按「更新」才會換。版本、更新內容和檢查的間隔都在「設定」的「版本」。
 
-更新前會先核對官方的檢查碼，再用新版檢查目前的設定。新版起不來時，會自動換回原本的版本。
+**DevDomain**
+
+- 按「更新」會先問一次，並列出會重新啟動的伺服器。網域會中斷幾秒，從 DevDomain 啟動的伺服器會自己再開起來。右下角圖示的清單，和指令 `.\devdomain upgrade` 也能更新。
+- 新版會先在背景下載好。不想要的話，在「版本」關掉「自動下載新版」。
+- 換上之前會備份設定和專案清單，放在 `host\update`。新版起不來時，會自動換回原本的版本。
+- 用 git 複製下來的資料夾不會自己更新，要用 `git pull`。
+
+**Caddy**
+
+- 第一次啟動會用當時最新的穩定版。用指令更新的話是 `.\devdomain update` 和 `.\devdomain update apply`。
+- 更新前會先核對官方的檢查碼，再用新版檢查目前的設定。新版起不來時，會自動換回原本的版本。
 
 ## 換 port 和其他環境設定
 
@@ -326,7 +366,8 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 | `DEVDOMAIN_HOST_PORT` | `8901` | `devdomain-host` 的 port。這個程式在你的電腦上跑，負責認出你開的伺服器 |
 | `DEVDOMAIN_HOST` | 自動偵測 | container 連回這台電腦的位址 |
 | `DEVDOMAIN_LANG` | 跟著系統 | 指令和安裝程式的語言，例如 `zh-TW`、`en`。管理畫面的語言在畫面上選 |
-| `DEVDOMAIN_PROXY` | 不使用 | 下載 Caddy 時走的 proxy |
+| `DEVDOMAIN_PROXY` | 不使用 | 下載 Caddy 和 DevDomain 新版時走的 proxy |
+| `DEVDOMAIN_IMAGE` | `ghcr.io/mukula1221/devdomain` | 從別的地方下載 image，例如公司自己的倉庫。版本號會自己加在後面 |
 | `DEVDOMAIN_MCP_WAIT` | `90s` | AI 工具啟動伺服器時最多等多久，超過就先回答「還在啟動」 |
 | `DEVDOMAIN_MCP_MAX_TEXT` | `20000` | AI 工具看 log 和連線記錄時，一次最多給幾個字 |
 
@@ -339,6 +380,7 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 | 設定、變更紀錄、憑證、下載的 Caddy | Docker 或 Podman 的 volume，名稱是 `devdomain_data` |
 | 沒有 `devdomain-host` 時要打開的資料夾 | 放進這個資料夾裡的 `sites` |
 | `devdomain-host`、專案的設定、伺服器 log | 這個資料夾裡的 `host` |
+| 更新時的備份和過程 | 這個資料夾裡的 `host\update` |
 
 **volume 裡有根憑證的私鑰。** 拿到私鑰的人，可以偽造你的電腦會信任的網站，所以不要把 volume 給別人。「匯出設定」的檔案可以分享，裡面沒有私鑰、登入密碼、標頭裡的 token、資料夾的位置和「連回這台電腦的位址」。自己寫的 Caddyfile 指令會照原樣匯出，有寫密碼的話要先刪掉。標頭裡的 token 是看名稱和內容判斷的，例如 `X-Auth`，看不出來的會照原樣匯出。
 
@@ -410,8 +452,8 @@ lang/             翻譯，一種語言一個檔
 web/              網頁介面（React）
 pages/            「暫停中」「沒有回應」這類提示頁
 scripts/          Windows 指令的實際內容
-tools/            檢查版本號和翻譯、打包、產生 Release 的說明
-test/             對真的 container 跑的整體測試，還有 Windows 和 Linux 的指令入口
+tools/            檢查版本號和翻譯、打包、產生 Release 的說明和更新用的說明檔
+test/             對真的 container 跑的整體測試，image 的測試，還有 Windows 和 Linux 的指令入口
 docs/superpowers/ 設計文件和實作計畫
 ```
 
@@ -448,7 +490,13 @@ node test/windows.mjs
 node test/linux.mjs
 ```
 
-推上 GitHub 之後，每次都會自動跑上面的測試。推 `v0.5.0` 這種標籤會自動打包並建立 Release，步驟在 [CONTRIBUTING.md](CONTRIBUTING.md)。每一版改了什麼在 [CHANGELOG.md](CHANGELOG.md)。
+只用 `docker run` 開 image 的測試。用的是別的 port，不會動到正在用的那一套：
+
+```powershell
+node test/image.mjs ghcr.io/mukula1221/devdomain:0.17.0
+```
+
+推上 GitHub 之後，每次都會自動跑上面的測試。推 `v0.5.0` 這種標籤會自動建立 image、打包並建立 Release，步驟在 [CONTRIBUTING.md](CONTRIBUTING.md)。每一版改了什麼在 [CHANGELOG.md](CHANGELOG.md)。
 
 改了 `web/public/icon.svg` 之後，Windows 用的圖示要重做：
 

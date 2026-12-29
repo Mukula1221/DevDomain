@@ -19,7 +19,7 @@ import (
 var version = "dev"
 
 func main() {
-	options, err := app.OptionsFromEnv()
+	options, err := app.OptionsFromEnv(version)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, lang.Say(lang.Console(), err))
 		os.Exit(1)

@@ -470,7 +470,7 @@
 .guide b svg {
   color: var(--ok);
 }
-.guide p {
+.guide-text {
   color: var(--ink-soft);
 }
 
@@ -600,6 +600,30 @@
 }
 .fine .error {
   display: block;
+}
+/* 新版改了什麼 */
+.notes {
+  display: grid;
+  gap: 18px;
+  padding: 14px 18px 18px;
+}
+.versions + .fine:not(:last-child) {
+  margin-bottom: 14px;
+}
+.notes h3 {
+  font-size: 16px;
+}
+.notes h4 {
+  margin: 10px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.notes ul {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+  padding-inline-start: 20px;
+  list-style: disc;
 }
 
 .history li {

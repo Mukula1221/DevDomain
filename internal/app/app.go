@@ -20,6 +20,8 @@ import (
 	"devdomain/internal/config"
 	"devdomain/internal/engine"
 	"devdomain/internal/hostaddr"
+	"devdomain/internal/lowport"
+	"devdomain/internal/release"
 	"devdomain/internal/supervisor"
 	"devdomain/internal/versions"
 	"devdomain/lang"
@@ -40,13 +42,15 @@ func portFrom(name string, fallback int) (int, error) {
 	return n, nil
 }
 
-// OptionsFromEnv 讀 container 的環境變數。服務和指令看到的是同一組。
-func OptionsFromEnv() (engine.Options, error) {
+// OptionsFromEnv 讀 container 的環境變數。服務和指令看到的是同一組。version 是 DevDomain 的版本。
+func OptionsFromEnv(version string) (engine.Options, error) {
 	o := engine.Options{
+		Version:      version,
 		DataDir:      env("DEVDOMAIN_DATA", "/data"),
 		RunDir:       env("DEVDOMAIN_RUN", "/run/devdomain"),
 		PagesDir:     env("DEVDOMAIN_PAGES", "/opt/devdomain/pages"),
 		SitesDir:     env("DEVDOMAIN_SITES", "/srv"),
+		InstallDir:   env("DEVDOMAIN_INSTALL", "/opt/devdomain/install"),
 		SeedCaddy:    env("DEVDOMAIN_CADDY", "/opt/devdomain/caddy"),
 		HostOverride: os.Getenv("DEVDOMAIN_HOST"),
 		HostToken:    os.Getenv("DEVDOMAIN_HOST_TOKEN"),
@@ -81,7 +85,10 @@ func OptionsFromEnv() (engine.Options, error) {
 	if o.MCPMaxText, err = strconv.Atoi(text); err != nil || o.MCPMaxText < 1000 || o.MCPMaxText > 200_000 {
 		return o, lang.T("{setting}不對，要在 1000 到 200000 之間，例如 20000", "DEVDOMAIN_MCP_MAX_TEXT="+text)
 	}
-	o.Source, err = versions.GitHub(os.Getenv("DEVDOMAIN_PROXY"))
+	if o.Source, err = versions.GitHub(os.Getenv("DEVDOMAIN_PROXY")); err != nil {
+		return o, err
+	}
+	o.Releases, err = release.From(os.Getenv("DEVDOMAIN_PROXY"), os.Getenv("DEVDOMAIN_RELEASES"))
 	return o, err
 }
 
@@ -192,12 +199,23 @@ func detectAtStart(ctx context.Context, e *engine.Engine, sup *supervisor.Superv
 }
 
 func checkUpdates(ctx context.Context, e *engine.Engine) {
+	asked := "" // 請背景程式下載過哪一版。失敗了也不用一直試，按更新的時候會再下載
 	for {
 		c, err := e.Store.Load()
-		hours := c.Settings.UpdateCheckHours
-		if err == nil && hours > 0 && time.Since(e.Versions.Status().CheckedAt) > time.Duration(hours)*time.Hour {
+		every := time.Duration(c.Settings.UpdateCheckHours) * time.Hour
+		if err == nil && every > 0 && time.Since(e.Versions.Status().CheckedAt) > every {
 			if _, err := e.Versions.Check(ctx); err != nil && ctx.Err() == nil {
 				logf("查不到 Caddy 新版：{why}", err)
+			}
+		}
+		if err == nil && e.Release.Due(every) {
+			if _, err := e.Release.Check(ctx); err != nil && ctx.Err() == nil {
+				logf("查不到 DevDomain 新版：{why}", err)
+			}
+		}
+		if newer := e.NewRelease(); err == nil && newer != asked && newer != "" && c.Settings.AutoDownload {
+			if host := e.Host(c.Settings); host != nil && host.Call(ctx, http.MethodPost, "update", map[string]any{"version": newer, "prepare": true}, nil) == nil {
+				asked = newer
 			}
 		}
 		select {
@@ -215,6 +233,9 @@ func ServeCmd(o engine.Options) error {
 	e, err := engine.Open(o)
 	if err != nil {
 		return err
+	}
+	if err := lowport.Keep(); err != nil {
+		logf("{why}", err) // 平常用不到，開不了 80 和 443 時 Caddy 會說
 	}
 	if _, version := e.Versions.Active(); version == "" {
 		logf("第一次啟動，正在準備最新穩定版的 Caddy")
