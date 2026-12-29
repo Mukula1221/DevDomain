@@ -25,6 +25,7 @@ import (
 	"devdomain/internal/fsutil"
 	"devdomain/internal/host/control"
 	"devdomain/internal/hostaddr"
+	"devdomain/internal/relay"
 	"devdomain/internal/release"
 	"devdomain/internal/stats"
 	"devdomain/lang"
@@ -131,6 +132,10 @@ func (e *Engine) Here() accesslog.Here {
 func (e *Engine) AccessLog() string  { return filepath.Join(e.LogDir(), "access.log") }
 func (e *Engine) RuntimeLog() string { return filepath.Join(e.LogDir(), "caddy.log") }
 
+// FilterSocket 是中間層收請求的地方，InnerSocket 是中間層做完交回 Caddy 的地方。
+func (e *Engine) FilterSocket() string { return filepath.Join(e.RunDir, "filter.sock") }
+func (e *Engine) InnerSocket() string  { return filepath.Join(e.RunDir, "inner.sock") }
+
 func (e *Engine) hostFile() string { return filepath.Join(e.DataDir, "devdomain", "host-address") }
 func (e *Engine) langFile() string { return filepath.Join(e.DataDir, "devdomain", "language") }
 
@@ -219,15 +224,19 @@ func (e *Engine) hostPort() int {
 
 func (e *Engine) env(s config.Settings) caddy.Env {
 	addr, detected := e.HostAddress(s)
-	relayed := ""
-	if e.UI && e.hostPort() > 0 { // cmd 版沒有常駐的管理程式，沒有人可以開 socket
-		relayed = e.RelayDir()
-	}
-	return caddy.Env{
-		RelayDir: relayed, HostPort: e.hostPort(), Lang: e.Speaks(), Chosen: e.Chosen(),
+	out := caddy.Env{
+		HostPort: e.hostPort(), Lang: e.Speaks(), Chosen: e.Chosen(),
 		HostAddr: addr, ListenHint: hostaddr.ListenHint(detected), HTTPPort: e.HTTPPort, HTTPSPort: e.HTTPSPort, UIPort: e.UIPort, UI: e.UI,
 		LogDir: e.LogDir(), PagesDir: e.PagesDir, SitesDir: e.SitesDir,
 	}
+	if e.UI { // cmd 版沒有常駐的管理程式，沒有人可以當中間層，也沒有人可以替每個目標開 socket
+		out.FilterSocket, out.InnerSocket = e.FilterSocket(), e.InnerSocket()
+		out.Watched, out.WatchedHosts = e.Watching().targets()
+		if e.hostPort() > 0 {
+			out.RelayDir = e.RelayDir()
+		}
+	}
+	return out
 }
 
 // Targets 是每個目標現在怎樣，用網域的編號和目標找。
@@ -316,6 +325,9 @@ func (e *Engine) commit(ctx context.Context, old, next config.Config, label *lan
 		return err
 	}
 	if running {
+		if dir := e.env(next.Settings).RelayDir; dir != "" && e.BeforeApply == nil {
+			relay.Wait(ctx, dir, old, next)
+		}
 		e.waitForCerts(ctx, newDomains(old, next))
 	}
 	return nil
@@ -328,6 +340,10 @@ func (e *Engine) Reapply(ctx context.Context) error {
 		return err
 	}
 	defer unlock()
+	return e.reapply(ctx)
+}
+
+func (e *Engine) reapply(ctx context.Context) error {
 	c, err := e.Store.Load()
 	if err != nil {
 		return err

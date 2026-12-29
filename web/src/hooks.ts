@@ -14,6 +14,16 @@ export function useLive<T>(live: Live<T>, on = true): Row<T>[] | null {
   return useSyncExternalStore(on ? live.subscribe : nothing, live.get)
 }
 
+/** 現在的時間，每隔一段時間更新一次。 */
+export function useNow(every: number): number {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), every)
+    return () => window.clearInterval(timer)
+  }, [every])
+  return now
+}
+
 export function useCopy() {
   const { notify } = useApp()
   return async (text: string, done = t('已複製')) => ((await copyText(text)) ? notify(done) : notify(t('複製不了，請自己選取文字'), 'bad'))

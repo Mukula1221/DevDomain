@@ -170,6 +170,7 @@ export function Menu({ label, children, items, className = 'icon-btn', up, align
     }
     if (e.key === 'Escape') {
       e.stopPropagation()
+      e.preventDefault() // 不擋的話，瀏覽器會把外面的視窗也關掉
       close()
     } else if (e.key === 'ArrowDown') go(at + 1)
     else if (e.key === 'ArrowUp') go(at - 1)

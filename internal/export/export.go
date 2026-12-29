@@ -6,11 +6,13 @@ package export
 import (
 	"bufio"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 	"time"
 
 	"devdomain/internal/accesslog"
+	"devdomain/internal/filter"
 	"devdomain/internal/mask"
 	"devdomain/lang"
 )
@@ -66,6 +68,7 @@ type Source struct {
 	Filter  accesslog.Filter
 	Raw     bool   // 不遮掉密碼、token 和個資
 	Version string // DevDomain 的版本，有些格式要寫是誰產生的
+	Kept    Kept   // 記下的完整內容，HAR 才放得進去。沒有是 nil
 }
 
 // encoder 一筆一筆寫成某一種格式。
@@ -101,17 +104,14 @@ func (s Source) write(b io.Writer, f Format) error {
 	case "jsonl":
 		e = lines{newJSON(b)}
 	case "har":
-		e = &har{w: b, version: s.Version}
+		e = &har{w: b, version: s.Version, kept: s.Kept, raw: s.Raw}
 	case "ecs":
 		e = ecs{newJSON(b), s.Version}
 	case "otlp":
 		e = otlp{newJSON(b), s.Version}
 	}
 	hide := newHider()
-	if err := e.begin(); err != nil {
-		return err
-	}
-	if err := accesslog.Each(s.Path, s.Here, s.Filter.Since, func(r accesslog.Request) error {
+	add := func(r accesslog.Request) error {
 		if !s.Filter.Match(r) {
 			return nil
 		}
@@ -119,8 +119,32 @@ func (s Source) write(b io.Writer, f Format) error {
 			r = hide.request(r)
 		}
 		return e.add(r)
+	}
+	left := map[string]filter.Summary{} // 連線記錄裡還沒看到的
+	if s.Kept != nil {
+		for _, x := range s.Kept.List() {
+			left[x.UUID] = x
+		}
+	}
+	if err := e.begin(); err != nil {
+		return err
+	}
+	if err := accesslog.Each(s.Path, s.Here, s.Filter.Since, func(r accesslog.Request) error {
+		if x, kept := left[r.UUID]; kept {
+			if delete(left, r.UUID); r.Cut() { // 傳到一半斷線時 Caddy 來不及寫這幾項，中間層知道
+				r.Millis, r.Wait, r.Target, r.Branch, r.By, r.Type = x.Millis, x.Wait, x.Target, x.Branch, x.By, x.Type
+			}
+		}
+		return add(r)
 	}); err != nil {
 		return err
+	}
+	if f.Name == "har" { // 還在進行中和重送的，連線記錄裡沒有
+		for _, x := range slices.SortedFunc(maps.Values(left), func(a, b filter.Summary) int { return a.Started.Compare(b.Started) }) {
+			if err := add(x.Request); err != nil {
+				return err
+			}
+		}
 	}
 	return e.end()
 }

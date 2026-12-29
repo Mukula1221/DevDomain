@@ -167,7 +167,7 @@ func TestSharedHasNoFolder(t *testing.T) {
 	unused.Folder = `C:\work\private`
 	current := with(docs, folderSite("inside.localhost", "docs"), unused)
 	b, err := json.Marshal(current.Shared())
-	if err != nil || strings.Contains(string(b), "work") || strings.Contains(string(b), "/home/me") || !strings.Contains(string(b), `"folder":"docs"`) {
+	if err != nil || strings.Contains(string(b), `\work`) || strings.Contains(string(b), "/home/me") || !strings.Contains(string(b), `"folder":"docs"`) {
 		t.Errorf("得到 %s %v", b, err)
 	}
 

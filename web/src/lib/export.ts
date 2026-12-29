@@ -13,7 +13,7 @@ export const requestFormats = (): Format[] => [
   ['vcombined', t('Combined，前面加上網域'), t('好幾個網域一起分析時用。')],
   ['w3c', t('W3C（IIS）'), t('給讀 IIS 記錄的工具。這種格式沒有網域，一次選一個比較清楚。')],
   jsonl(),
-  ['har', t('HAR（瀏覽器）'), t('瀏覽器的開發者工具可以匯入。')],
+  ['har', t('HAR（瀏覽器）'), t('瀏覽器的開發者工具可以匯入。有記下完整內容的，會帶標頭和內容。')],
   ['ecs', t('ECS（Elastic）'), t('給 Elasticsearch 和 Kibana。')],
   ['otlp', t('OTLP（OpenTelemetry）'), t('給 OpenTelemetry Collector。')],
 ]

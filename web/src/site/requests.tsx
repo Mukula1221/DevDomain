@@ -1,28 +1,35 @@
 import { Play, Search } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
-import { useLive } from '../hooks'
+import { type ReactNode, useMemo, useState } from 'react'
+import { useLive, useNow } from '../hooks'
 import { api } from '../lib/api'
-
+import { merge, type RequestRow, rowOf } from '../lib/captures'
 import { t } from '../lib/lang'
-import { type Live, messages, requests, type Row } from '../lib/live'
+import { captures, messages, requests, type Row } from '../lib/live'
 import { duration, isCut, isFailed, toneOf, wordsOf } from '../lib/requests'
 import { inScope, type Scope } from '../lib/scope'
 import { clock } from '../lib/time'
-import type { LogEntry, MessageEntry } from '../lib/types'
+import type { MessageEntry } from '../lib/types'
 import { useRemembered } from '../preferences'
 import { useApp } from '../state'
 import { Button, Check, PauseIcon } from '../ui/controls'
 import { Empty, Loading } from '../ui/page'
+import { Marks } from './capture'
 import { ClearButton } from './clear'
 import { ExportNotes, ExportRequests } from './export'
 import { RequestDetail } from './request-detail'
 
+/** 還沒結束的，時間一直往上加。 */
+function Elapsed({ since }: { since: string }) {
+  return duration(Math.max(0, useNow(1000) - Date.parse(since)))
+}
+
+const keyOf = (r: RequestRow) => r.uuid ?? r.id
 
 /** 連線記錄的表格，點一列看詳細。只看一個網域時不用再寫網域。 */
-export function RequestTable({ rows, host = true }: { rows: Row<LogEntry>[]; host?: boolean }) {
-  const [open, setOpen] = useState<Row<LogEntry> | null>(null)
+export function RequestTable({ rows, host = true }: { rows: RequestRow[]; host?: boolean }) {
+  const [open, setOpen] = useState<RequestRow | null>(null)
   // 開著的時候清單可能又多了新的，從現在的位置找前後一筆
-  const at = open ? rows.findIndex((r) => r.id === open.id) : -1
+  const at = open ? rows.findIndex((r) => keyOf(r) === keyOf(open)) : -1
   const go = (to: number) => (at >= 0 && rows[to] ? () => setOpen(rows[to]!) : undefined)
   return (
     <>
@@ -41,31 +48,32 @@ export function RequestTable({ rows, host = true }: { rows: Row<LogEntry>[]; hos
           <tbody>
             {rows.map((r) => (
               // 選取網址來複製時不要打開
-              <tr key={r.id} onClick={() => window.getSelection()?.isCollapsed !== false && setOpen(r)}>
+              <tr key={keyOf(r)} onClick={() => window.getSelection()?.isCollapsed !== false && setOpen(r)}>
                 <td>
                   <button type="button" className="row-open" aria-label={t('{time}，看詳細', clock(r.time))} aria-haspopup="dialog">
                     {clock(r.time)}
                   </button>
                 </td>
-                <td className="code" data-tone={toneOf(r.status)}>
-                  {r.status || t('中斷')}
+                <td className="code" data-tone={r.running ? 'none' : toneOf(r.status)}>
+                  {r.running ? t('進行中') : r.status || t('中斷')}
                 </td>
                 <td>{r.method}</td>
                 <td className="url">
                   {host && <b>{r.host}</b>}
                   {r.uri}
+                  <Marks row={r} />
                 </td>
                 <td className="where">
                   {r.target}
                   {r.branch && <small>{r.branch}</small>}
                 </td>
-                <td className="num">{isCut(r) ? '—' : duration(r.millis)}</td>
+                <td className="num">{r.running ? <Elapsed since={r.time} /> : isCut(r) ? '—' : duration(r.millis)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {open && <RequestDetail request={open} newer={go(at - 1)} older={go(at + 1)} onClose={() => setOpen(null)} />}
+      {open && <RequestDetail request={rows[at] ?? open} newer={go(at - 1)} older={go(at + 1)} onOpen={(capture) => setOpen(rowOf(capture))} onClose={() => setOpen(null)} />}
     </>
   )
 }
@@ -130,29 +138,33 @@ export function LogToolbar({ live, onLive, query, onQuery, children, extra }: To
 }
 
 /** 停在這裡時，畫面上留著按下去那時候的。背景照樣在讀，繼續更新就接得上。 */
-export function useHeld<T>(live: Live<T>, on: boolean) {
-  const rows = useLive(live, on)
-  const [held, setHeld] = useState<Row<T>[] | null>(null)
+export function useHeld<T>(rows: T[] | null) {
+  const [held, setHeld] = useState<T[] | null>(null)
   return { rows: held ?? rows, live: held === null, setLive: (go: boolean) => setHeld(go ? null : (rows ?? [])) }
 }
-
 
 /** 連線記錄。有 scope 就只看那幾個網域的，of 是同樣的範圍寫在網址上的樣子。 */
 export function Requests({ scope, of = '', children }: { scope?: Scope; of?: string; children?: ReactNode }) {
   const { own, auto } = useApp()
-  const { rows, live, setLive } = useHeld(requests, true)
+  const logged = useLive(requests)
+  const kept = useLive(captures)
+  const { rows, live, setLive } = useHeld(useMemo(() => logged && merge(logged, kept ?? []), [logged, kept]))
   const [query, setQuery] = useState('')
   const [problems, setProblems] = useRemembered('logs-problems', '')
   const words = query.trim().toLowerCase()
   const wanted = inScope(scope, [...own, ...auto])
   const mine = rows?.filter((r) => wanted(r.host))
   const shown = mine?.filter((r) => (!problems || isFailed(r)) && (!words || wordsOf(r).includes(words)))
+  const restart = () => {
+    requests.restart()
+    captures.restart()
+  }
   return (
     <>
       <LogToolbar live={live} onLive={setLive} query={query} onQuery={setQuery} extra={
         <>
           <ExportRequests of={scope ? of : ''} search={query} problems={problems !== ''} />
-          {!scope && <ClearButton work={api.clearLogs} done={t('已清除記錄')} onDone={() => requests.restart()} />}
+          {!scope && <ClearButton work={api.clearLogs} done={t('已清除記錄')} onDone={restart} />}
         </>
       }>
         {children}
@@ -173,7 +185,7 @@ export function Requests({ scope, of = '', children }: { scope?: Scope; of?: str
 
 /** Caddy 自己的訊息，例如憑證和設定的問題。 */
 export function Messages() {
-  const { rows, live, setLive } = useHeld(messages, true)
+  const { rows, live, setLive } = useHeld(useLive(messages))
   const [query, setQuery] = useState('')
   const [problems, setProblems] = useRemembered('logs-problems', '')
   const words = query.trim().toLowerCase()

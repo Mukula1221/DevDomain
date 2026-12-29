@@ -50,6 +50,33 @@ export interface HeaderRule {
   value: string
 }
 
+export interface HeaderPair {
+  name: string
+  value: string
+}
+
+/** 一個假回應。 */
+export interface Mock {
+  off: boolean
+  /** 空白是全部的方法。 */
+  method: string
+  /** * 代表任何內容，寫了 ? 才會連後面的參數一起比。 */
+  path: string
+  status: number
+  headers: HeaderPair[]
+  body: string
+  /** 內容不是文字，用 base64 寫。 */
+  base64: boolean
+  delay: string
+}
+
+export interface Replace {
+  off: boolean
+  from: string
+  to: string
+  regex: boolean
+}
+
 export interface Options {
   https: 'redirect' | 'both' | 'off'
   minTLS: string
@@ -80,6 +107,33 @@ export interface Options {
   passwordHash: string
   accessLog: boolean
   custom: string
+  mocks: Mock[]
+  network: boolean
+  networkDelay: string
+  networkJitter: string
+  networkDownload: string
+  networkUpload: string
+  /** 百分比。 */
+  networkFail: number
+  /** 0 是直接斷線。 */
+  networkFailStatus: number
+  networkPaths: string[]
+  limit: boolean
+  limitCount: number
+  limitPer: string
+  limitBy: 'ip' | 'header' | 'all'
+  limitHeader: string
+  limitPaths: string[]
+  cache: boolean
+  cacheFor: string
+  cacheObey: boolean
+  cacheLogin: boolean
+  cachePaths: string[]
+  mirror: boolean
+  mirrorTarget: string
+  mirrorTimeout: string
+  mirrorPaths: string[]
+  replace: Replace[]
 }
 
 export interface Site extends Action {
@@ -117,6 +171,13 @@ export interface Settings {
   hostAddress: string
   globalOptions: string
   extraCaddyfile: string
+  inspectFor: string
+  inspectKeep: number
+  inspectBody: string
+  inspectMemory: string
+  cacheSize: string
+  mockSize: string
+  holdSize: string
 }
 
 export interface Config {
@@ -390,6 +451,8 @@ export interface AppState {
   defaults: { site: Site; settings: Settings }
   /** 自動接上的專案，由使用者電腦上的 devdomain-host 提供。 */
   host: { enabled: boolean; online: boolean; state: HostState | null }
+  /** 正在記下完整內容的，記到什麼時候。key 是 site: 或 project: 加編號。 */
+  watching: Record<string, string>
 }
 
 export interface Problem {
@@ -442,6 +505,8 @@ export interface LogEntry {
   target?: string
   /** 接到哪個分支，主資料夾沒有。 */
   branch?: string
+  /** 照網域的設定回答的是哪一種。接到伺服器的沒有。 */
+  by?: 'mock' | 'cache' | 'limit' | 'network'
   proto?: string
   /** 沒有用 https 就沒有。 */
   tls?: string
@@ -455,6 +520,65 @@ export interface LogEntry {
   page?: string
   /** Caddy 說的原因，英文。 */
   error?: string
+}
+
+/** 記下完整內容的一筆。還在進行中的，time 是開始的時間。 */
+export interface Capture extends LogEntry {
+  uuid: string
+  /** 在哪裡打開的，跟 watching 的 key 一樣。 */
+  of: string
+  started: string
+  /** 還在進行中是 0001 年。 */
+  ended: string
+  broken: '' | 'gone' | 'broken' | 'dropped'
+  replay: boolean
+  /** WebSocket 有幾則訊息。 */
+  messages: number
+}
+
+export interface CapturedHeader extends HeaderPair {
+  /** 登入用的，先遮起來。 */
+  secret: boolean
+}
+
+export interface CapturedContent {
+  type: string
+  encoding: string
+  size: number
+  /** 留下多少，比 size 小就是後面的沒有留。 */
+  kept: number
+}
+
+export interface CaptureDetail extends Capture {
+  requestHeaders: CapturedHeader[] | null
+  responseHeaders: CapturedHeader[] | null
+  trailers: CapturedHeader[] | null
+  request: CapturedContent
+  response: CapturedContent
+  /** 重送的才有，是原本那一筆的結果。same 還沒收完時是 null。 */
+  origin: { uuid: string; edited: boolean; status: number; millis: number; size: number; same: boolean | null } | null
+  mock: { method: string; path: string } | null
+  network: { delay: number; failed: boolean } | null
+  cache: string
+  mirror: { target: string; status: number; millis: number; size: number; error: '' | 'no-answer' | 'timeout' | 'too-big' | 'busy' | 'unsent'; done: boolean } | null
+  replaced: number
+}
+
+/** WebSocket 的一則訊息。data 是 base64，只有前面的一段。 */
+export interface CapturedMessage {
+  at: string
+  sent: boolean
+  kind: 'text' | 'binary' | 'close'
+  size: number
+  data: string
+}
+
+/** 「改一改再送」要送什麼。body 是 null 就用原本的內容。 */
+export interface Replayed {
+  method: string
+  uri: string
+  headers: HeaderPair[]
+  body: string | null
 }
 
 export type StatsRange = '1h' | '24h' | '7d' | '30d'

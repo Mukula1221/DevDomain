@@ -1,7 +1,7 @@
 import { Plus, Trash2 } from 'lucide-react'
 import { headerOps } from '../lib/labels'
 import { t } from '../lib/lang'
-import type { HeaderRule } from '../lib/types'
+import type { HeaderPair, HeaderRule } from '../lib/types'
 import { Button, Field, IconButton, Select, Text } from './controls'
 
 interface TextListProps {
@@ -63,5 +63,33 @@ export function HeaderList({ label, values, errors, onChange }: { label: string;
         </Button>
       </div>
     </Field>
+  )
+}
+
+/** 一行一個標頭，只有名稱和內容。 */
+export function HeaderPairs<T extends HeaderPair>({ values, errors, make, onChange }: { values: T[]; errors: (i: number, part: string) => string | undefined; make: () => T; onChange: (values: T[]) => void }) {
+  const set = (i: number, part: Partial<HeaderPair>) => onChange(values.map((old, j) => (j === i ? { ...old, ...part } : old)))
+  return (
+    <div className="stack">
+      {values.map((h, i) => {
+        const error = errors(i, 'name') ?? errors(i, 'value')
+        return (
+          <div key={i}>
+            <div className="row row-tight header-row">
+              <Text aria-label={t('標頭名稱')} placeholder="X-Debug" value={h.name} aria-invalid={errors(i, 'name') ? true : undefined} onChange={(name) => set(i, { name })} />
+              <Text aria-label={t('標頭內容')} value={h.value} aria-invalid={errors(i, 'value') ? true : undefined} onChange={(value) => set(i, { value })} />
+              <IconButton label={t('移除第{number}個標頭', i + 1)} onClick={() => onChange(values.filter((_, j) => j !== i))}>
+                <Trash2 />
+              </IconButton>
+            </div>
+            {error && <p className="error">{error}</p>}
+          </div>
+        )
+      })}
+      <Button tone="quiet" className="add" onClick={() => onChange([...values, make()])}>
+        <Plus />
+        {t('加標頭')}
+      </Button>
+    </div>
   )
 }

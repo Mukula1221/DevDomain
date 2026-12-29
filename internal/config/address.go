@@ -108,6 +108,12 @@ func (t Target) String() string {
 	return net.JoinHostPort(t.Host, strconv.Itoa(t.Port))
 }
 
+// Public 是外部的正式網域。container 名稱和 IP 不算。
+func (t Target) Public() bool {
+	_, err := netip.ParseAddr(t.Host)
+	return err != nil && strings.Contains(t.Host, ".")
+}
+
 var schemes = map[string]string{"http": "http", "https": "https", "h2c": "h2c", "ws": "http", "wss": "https"}
 
 func ParseTarget(raw string) (Target, error) {

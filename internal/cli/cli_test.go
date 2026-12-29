@@ -151,6 +151,12 @@ func TestEveryParameterCanBeSet(t *testing.T) {
 		"shares": "localhost:5173=3,localhost:5174=2,localhost:5174=off", "balanceKey": "who", "waitFor": "10s", "retryAfter": "3s", "maxFails": "2", "failStatus": "502 5xx",
 		"healthPath": "/healthz", "healthEvery": "20s", "healthTimeout": "2s", "healthStatus": "200",
 		"maxBody": "10MB", "requestHeaders": "X-A: 1; +X-B: 2; -X-C", "responseHeaders": "X-D: 4", "username": "dev", "accessLog": "false", "custom": "header X-E 5",
+		"mocks":   `[{"off":false,"method":"GET","path":"/a/*","status":201,"headers":[{"name":"X-F","value":"6"}],"body":"{\"a\":\"<b>\"}","base64":false,"delay":"1s"}]`,
+		"network": "true", "networkDelay": "400ms", "networkJitter": "50ms", "networkDownload": "200KB", "networkUpload": "100KB", "networkFail": "5", "networkFailStatus": "503", "networkPaths": "/api/*,/img/*",
+		"limit": "true", "limitCount": "10", "limitPer": "30s", "limitBy": "header", "limitHeader": "X-User", "limitPaths": "/api/*",
+		"cache": "true", "cacheFor": "10m", "cacheObey": "false", "cacheLogin": "true", "cachePaths": "/api/*",
+		"mirror": "true", "mirrorTarget": "localhost:5999", "mirrorTimeout": "5s", "mirrorPaths": "/api/*",
+		"replace": `[{"off":true,"from":"a","to":"b","regex":true}]`,
 	}
 	x := s.site("shop")
 	for _, p := range params(&x) {
@@ -171,9 +177,41 @@ func TestEveryParameterCanBeSet(t *testing.T) {
 	}
 	contains(t, s.ok("edit", "shop"), "dialTimeout", "9s", "可以填 redirect、both、off")
 
+	s.fails(1, "mocks 要寫成 JSON", "edit", "shop", "mocks=GET /a")
+	s.fails(1, "limitBy 只能填 ip、header、all", "edit", "shop", "limitBy=moon")
+	if code, _, e := s.run(`[{"path":"api/orders","body":"`+strings.Repeat("長", 300)+`"}]`, "edit", "shop", "mocks=-"); code != 0 {
+		t.Fatal(e)
+	}
+	if m := s.site("shop").Options.Mocks; len(m) != 1 || m[0].Path != "/api/orders" || m[0].Status != 200 {
+		t.Errorf("沒有寫的要用預設值：%+v", m)
+	}
+	if shown := s.ok("edit", "shop"); !strings.Contains(shown, "/api/orders") || strings.Contains(shown, strings.Repeat("長", 200)) {
+		t.Errorf("很長的清單只印開頭：%s", shown)
+	}
+	s.ok("edit", "shop", "mocks=", "replace=")
+	if o := s.site("shop").Options; len(o.Mocks)+len(o.Replace) != 0 {
+		t.Errorf("空白就是清空：%+v", o)
+	}
+
 	s.ok("settings", "logKeep=5", "protocols=h1,h2", "updateCheckHours=0")
 	contains(t, s.ok("settings"), "logKeep", "h1,h2")
 	s.fails(1, "logKeep 要填數字", "settings", "logKeep=很多")
+}
+
+// cmd 版沒有中間層，設定還在但是沒有作用，要說出來。
+func TestCheckTellsWhatDoesNothing(t *testing.T) {
+	s := open(t, nil)
+	s.ok("add", "shop", "type=respond", "network=on", "cache=on", `replace=[{"from":"a","off":true}]`)
+	s.ok("add", "blog", "type=respond")
+	if out := s.ok("check"); strings.Contains(out, "沒有作用") {
+		t.Errorf("有介面的版本都有作用：%s", out)
+	}
+	s.app.Engine.UI = false
+	out := s.ok("check")
+	contains(t, out, "沒有問題", "shop.localhost 的模擬網路、快取在 cmd 版沒有作用")
+	if strings.Contains(out, "blog") || strings.Contains(out, "取代文字") {
+		t.Errorf("沒有用到的不用說：%s", out)
+	}
 }
 
 func TestTargets(t *testing.T) {

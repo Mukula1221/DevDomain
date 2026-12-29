@@ -118,7 +118,9 @@ func Validate(c Config, ports Ports) Problems {
 			validateWhen(r.When, func(msg *lang.Text) { report(prefix+"when", msg) })
 			validateAction(r.Action, ports, func(field string, msg *lang.Text) { report(prefix+field, msg) })
 		}
-		validateOptions(s.Options, s.Paused, func(field string, msg *lang.Text) { report("options."+field, msg) })
+		option := func(field string, msg *lang.Text) { report("options."+field, msg) }
+		validateOptions(s.Options, s.Paused, option)
+		validateFilter(s.Options, c.Settings, ports, s.Paused, option)
 	}
 	return ps
 }
@@ -325,6 +327,7 @@ func validateSettings(s Settings, report func(field string, msg *lang.Text)) {
 			report("hostAddress", lang.T("位址要像 192.168.127.254 或 host.docker.internal 這樣"))
 		}
 	}
+	validateFilterSettings(s, report)
 }
 
 func checkDuration(report func(field string, msg *lang.Text), field, value string) {

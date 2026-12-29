@@ -21,22 +21,26 @@ export function statusText(status: number): string {
 
 export const toneOf = (status: number) => (status >= 500 || status === 0 ? 'bad' : status >= 400 ? 'warn' : 'ok')
 
-/** 「只看有問題的」會留下的。 */
-export const isFailed = ({ status }: Pick<LogEntry, 'status'>) => status >= 400 || status === 0
+/** 「只看有問題的」會留下的。還沒有回應的不算。 */
+export const isFailed = ({ status, running }: { status: number; running?: true }) => status >= 400 || (status === 0 && !running)
 
 /** 傳到一半斷線。這時候不知道花了多久，一律是 0。 */
 export const isCut = ({ millis }: Pick<LogEntry, 'millis'>) => millis === 0
 
 export const duration = (ms: number) => leftToRight(ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.max(1, Math.round(ms))} ms`)
 
+/** 1 KB 是 1000 個 byte，跟設定裡填的「512KB」一樣。 */
 export function bytes(n: number): string {
   let size = n
   for (const unit of ['B', 'KB', 'MB', 'GB']) {
-    if (size < 1024 || unit === 'GB') return leftToRight(`${unit === 'B' || size >= 10 ? Math.round(size) : size.toFixed(1)} ${unit}`)
-    size /= 1024
+    if (size < 1000 || unit === 'GB') return leftToRight(`${unit === 'B' || size >= 10 ? Math.round(size) : size.toFixed(1)} ${unit}`)
+    size /= 1000
   }
   return ''
 }
+
+/** 沒有接到伺服器，照網域的哪一項設定回答的。 */
+export const byText = (by: NonNullable<LogEntry['by']>): string => ({ mock: t('假回應｜這一筆是假回應回答的'), cache: t('快取'), limit: t('限制次數'), network: t('模擬網路') })[by]
 
 /** 以前的記錄看不出有沒有用 https，當成有。 */
 export const urlOf = ({ host, port, uri, tls, uuid }: LogEntry) => `${tls || !uuid ? 'https' : 'http'}://${host}${port ? `:${port}` : ''}${uri}`

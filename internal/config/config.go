@@ -120,6 +120,12 @@ func (s *Site) Actions() []*Action {
 	return out
 }
 
+// Covers 是這筆網域管得到的。跟 Caddy 一樣，*.shop.localhost 只多一段。
+func (s Site) Covers(host string) bool {
+	_, rest, _ := strings.Cut(host, ".")
+	return slices.Contains(s.Domains, host) || slices.Contains(s.Domains, "*."+rest)
+}
+
 type HeaderRule struct {
 	Op    string `json:"op"` // set、add、remove
 	Name  string `json:"name"`
@@ -162,6 +168,38 @@ type Options struct {
 
 	AccessLog bool   `json:"accessLog"`
 	Custom    string `json:"custom"`
+
+	// 下面的 Caddy 沒有，由中間層做。說明在 filter.go
+	Mocks []Mock `json:"mocks"`
+
+	Network           bool     `json:"network"`
+	NetworkDelay      string   `json:"networkDelay"`
+	NetworkJitter     string   `json:"networkJitter"`   // 每次加減多少
+	NetworkDownload   string   `json:"networkDownload"` // 每秒多少
+	NetworkUpload     string   `json:"networkUpload"`
+	NetworkFail       int      `json:"networkFail"`       // 百分比
+	NetworkFailStatus int      `json:"networkFailStatus"` // 0 是直接斷線
+	NetworkPaths      []string `json:"networkPaths"`
+
+	Limit       bool     `json:"limit"`
+	LimitCount  int      `json:"limitCount"`
+	LimitPer    string   `json:"limitPer"`
+	LimitBy     string   `json:"limitBy"`
+	LimitHeader string   `json:"limitHeader"`
+	LimitPaths  []string `json:"limitPaths"`
+
+	Cache      bool     `json:"cache"`
+	CacheFor   string   `json:"cacheFor"`
+	CacheObey  bool     `json:"cacheObey"`  // 照伺服器寫的 Cache-Control
+	CacheLogin bool     `json:"cacheLogin"` // 有登入資訊的也存
+	CachePaths []string `json:"cachePaths"`
+
+	Mirror        bool     `json:"mirror"`
+	MirrorTarget  string   `json:"mirrorTarget"`
+	MirrorTimeout string   `json:"mirrorTimeout"`
+	MirrorPaths   []string `json:"mirrorPaths"`
+
+	Replace []Replace `json:"replace"`
 }
 
 type Settings struct {
@@ -189,6 +227,14 @@ type Settings struct {
 	StatsPaths   int    `json:"statsPaths"` // 每個網域在每段時間最多記幾個路徑
 	EventMaxSize string `json:"eventMaxSize"`
 	EventKeep    int    `json:"eventKeep"`
+
+	InspectFor    string `json:"inspectFor"`    // 記多久之後自己關掉
+	InspectKeep   int    `json:"inspectKeep"`   // 最多留幾筆
+	InspectBody   string `json:"inspectBody"`   // 每個內容最多留多大
+	InspectMemory string `json:"inspectMemory"` // 全部加起來
+	CacheSize     string `json:"cacheSize"`     // 快取全部加起來
+	MockSize      string `json:"mockSize"`      // 每個假回應的內容
+	HoldSize      string `json:"holdSize"`      // 複製請求、用正規表示式取代時，先放在記憶體的內容
 
 	// HostAddress 是 container 連回本機的位址。空白代表自動偵測。
 	HostAddress string `json:"hostAddress"`
@@ -220,6 +266,13 @@ func DefaultSettings() Settings {
 		StatsPaths:           100,
 		EventMaxSize:         "1MB",
 		EventKeep:            3,
+		InspectFor:           "1h",
+		InspectKeep:          200,
+		InspectBody:          "512KB",
+		InspectMemory:        "64MB",
+		CacheSize:            "100MB",
+		MockSize:             "256KB",
+		HoldSize:             "10MB",
 	}
 }
 
@@ -265,6 +318,19 @@ func DefaultOptions() Options {
 		RequestHeaders:   []HeaderRule{},
 		ResponseHeaders:  []HeaderRule{},
 		AccessLog:        true,
+
+		Mocks:         []Mock{},
+		NetworkPaths:  []string{},
+		LimitCount:    60,
+		LimitPer:      "1m",
+		LimitBy:       LimitIP,
+		LimitPaths:    []string{},
+		CacheFor:      "5m",
+		CacheObey:     true,
+		CachePaths:    []string{},
+		MirrorTimeout: "30s",
+		MirrorPaths:   []string{},
+		Replace:       []Replace{},
 	}
 }
 

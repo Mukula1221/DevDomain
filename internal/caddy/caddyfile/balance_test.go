@@ -164,7 +164,12 @@ func TestLocalTargetsUseSockets(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s := httptest.NewUnstartedServer(echo(name))
+		s := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if name == "sick" && r.URL.Path == "/healthz" {
+				w.WriteHeader(http.StatusServiceUnavailable)
+			}
+			echo(name).ServeHTTP(w, r)
+		}))
 		s.Listener.Close()
 		s.Listener = l
 		s.Config.Protocols = new(http.Protocols)
@@ -180,16 +185,23 @@ func TestLocalTargetsUseSockets(t *testing.T) {
 		listen(site, 5173, plain, "a")
 		listen(site, 5174, plain, "b")
 	}
+	for _, site := range []string{"id-health", "id-health-h2c"} {
+		listen(site, 5173, plain, "a")
+		listen(site, 5174, plain, "sick")
+	}
 	listen("id-tls", 5173, (*httptest.Server).StartTLS, "a")
 	listen("id-tls", 5174, (*httptest.Server).StartTLS, "b")
 
 	turns := func(s *config.Site) { s.Options.Balance = "round_robin" }
+	health := func(s *config.Site) { turns(s); s.Options.HealthPath, s.Options.HealthEvery = "/healthz", "100ms" }
 	c := config.Default()
 	c.Sites = []config.Site{
 		among("shop", []string{"5173", "5174", "5175"}, turns),
 		among("target", []string{"5173", "5174"}, func(s *config.Site) { turns(s); s.Options.HostHeader = config.HostTarget }),
 		among("tls", []string{"https://localhost:5173", "https://localhost:5174"}, turns),
 		among("h2c", []string{"h2c://localhost:5173", "h2c://localhost:5174"}, turns),
+		among("health", []string{"5173", "5174"}, health),
+		among("health-h2c", []string{"h2c://localhost:5173", "h2c://localhost:5174"}, health),
 	}
 	s := startCaddy(t, c, nil, func(e *Env) { e.RelayDir = dir })
 	if got := tally(t, s, s.https("shop.localhost", "/"), 6); !strings.Contains(got, "a:") || !strings.Contains(got, "b:") || strings.Contains(got, "map[:") {
@@ -204,6 +216,16 @@ func TestLocalTargetsUseSockets(t *testing.T) {
 	for _, domain := range []string{"tls.localhost", "h2c.localhost"} {
 		if got := tally(t, s, s.https(domain, "/"), 4); got != "map[a:2 b:2]" {
 			t.Errorf("%s 得到 %s", domain, got)
+		}
+	}
+	time.Sleep(time.Second)
+	for range 10 { // 定時檢查要各問各的，不能問到另一個去
+		time.Sleep(150 * time.Millisecond)
+		if got := tally(t, s, s.https("health.localhost", "/"), 4); got != "map[a:4]" {
+			t.Fatalf("檢查沒過的要跳過，得到 %s", got)
+		}
+		if got := tally(t, s, s.https("health-h2c.localhost", "/"), 4); got != "map[a:2 sick:2]" {
+			t.Fatalf("h2c 的檢查問不準，不能用，得到 %s", got)
 		}
 	}
 }

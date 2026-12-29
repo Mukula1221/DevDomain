@@ -4,17 +4,23 @@ package testkit
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
 	"devdomain/internal/caddy"
 	"devdomain/internal/caddy/supervisor"
 	"devdomain/internal/engine"
+	"devdomain/internal/filter"
 	"devdomain/internal/release"
 	"devdomain/internal/testkit/freeport"
 )
@@ -68,6 +74,39 @@ func Open(t *testing.T, github http.Handler) *engine.Engine {
 		t.Fatal(err)
 	}
 	return e
+}
+
+// CutByReload 是不是剛改完設定，連到正要結束的舊 server 才斷掉的。再連一次就好。
+func CutByReload(err error) bool {
+	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET)
+}
+
+// Caddyfile 是寫給 Caddy 下次啟動時讀的設定檔。
+func Caddyfile(t *testing.T, e *engine.Engine) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(e.DataDir, "devdomain", "Caddyfile"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// Filter 啟動中間層，要在 Start 之前呼叫。測試結束時會自動停掉。
+func Filter(t *testing.T, e *engine.Engine) *filter.Filter {
+	t.Helper()
+	f := filter.New(e)
+	l, err := f.Listen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- f.Serve(l) }()
+	t.Cleanup(func() {
+		if err := errors.Join(f.Close(), <-done); err != nil {
+			t.Error(err)
+		}
+	})
+	return f
 }
 
 // Start 啟動 Caddy，等到可以用才回來。測試結束時會自動停掉。

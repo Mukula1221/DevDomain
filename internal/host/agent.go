@@ -92,6 +92,7 @@ type agent struct {
 	launched map[int]launched // 用最上層程式的 PID 找
 
 	listening listening
+	unseen    unseen
 }
 
 func newAgent(ctx context.Context, o control.Options, r *registry.Registry, g *gate.Gate) *agent {

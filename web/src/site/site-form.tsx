@@ -8,7 +8,7 @@ import { list, sentences, t } from '../lib/lang'
 import { noLaunch } from '../lib/launch'
 import { type FieldErrors, messageOf } from '../lib/problems'
 import { mainServer } from '../lib/projects'
-import { domainsNeedingHosts, keepUp } from '../lib/sites'
+import { domainsNeedingHosts, keepUp, siteOfProject } from '../lib/sites'
 import { isSplit, splits } from '../lib/targets'
 import type { Options, Site } from '../lib/types'
 import { navigate } from '../router'
@@ -19,7 +19,9 @@ import { Copyable, Dialog } from '../ui/overlay'
 import { Fold, Form } from '../ui/page'
 import { ActionFields } from './action-fields'
 import { FailureFields } from './failure-fields'
+import { CacheFields, cacheFields, LimitFields, limitFields, MirrorFields, mirrorFields, NetworkFields, networkKeys, ReplaceFields } from './filter-fields'
 import { LaunchFields, useLook } from './launch-fields'
+import { MockList } from './mocks'
 import { Rules } from './rules'
 import { turnInto, useTypes } from './types'
 
@@ -30,6 +32,10 @@ const sections = {
   access: ['username', 'passwordHash'],
   other: ['compress', 'accessLog'],
   custom: ['custom'],
+  mocks: ['mocks'],
+  network: [...networkKeys],
+  limits: [...limitFields, ...cacheFields],
+  copies: [...mirrorFields, 'replace'],
 } satisfies Record<string, (keyof Options)[]>
 
 /** 改了別的才會出現的欄位。 */
@@ -134,6 +140,7 @@ function Advanced({ site, password, errors, onOptions, onPassword, onPreview }: 
   const split = splits(site).length > 0
   const forwards = [site, ...site.rules].some((a) => a.type === 'proxy' || a.type === 'project')
   const section = { options: o, defaults, errors }
+  const filter = { options: o, errors, onChange: onOptions }
   const text = (name: 'dialTimeout' | 'responseTimeout' | 'streamCloseDelay' | 'maxBody', placeholder: string, tip?: string) => (
     <Field label={optionLabels()[name]} tip={tip} error={err(name)}>
       {(p) => <Text {...p} value={o[name]} placeholder={placeholder} onChange={(v) => onOptions({ [name]: v })} />}
@@ -194,6 +201,20 @@ function Advanced({ site, password, errors, onOptions, onPassword, onPreview }: 
         <Section title={t('其他')} keys={sections.other} {...section}>
           <CheckField checked={o.compress} label={optionLabels().compress} onChange={(compress) => onOptions({ compress })} />
           <CheckField checked={o.accessLog} label={optionLabels().accessLog} onChange={(accessLog) => onOptions({ accessLog })} />
+        </Section>
+        <Section title={optionLabels().mocks} note={t('不問伺服器，直接回你寫的內容')} keys={sections.mocks} {...section}>
+          <MockList values={o.mocks} errors={errors} onChange={(mocks) => onOptions({ mocks })} />
+        </Section>
+        <Section title={optionLabels().network} note={t('延遲、速度、失敗的比例')} keys={sections.network} {...section}>
+          <NetworkFields {...filter} />
+        </Section>
+        <Section title={t('限制次數和快取')} note={t('最多幾次、存多久')} keys={sections.limits} {...section}>
+          <LimitFields {...filter} />
+          <CacheFields {...filter} site={site.id} />
+        </Section>
+        <Section title={t('複製請求和取代文字')} note={t('多送一份到哪裡、把什麼換成什麼')} keys={sections.copies} {...section}>
+          <MirrorFields {...filter} />
+          <ReplaceFields {...filter} />
         </Section>
         <Section title={t('自訂指令')} keys={sections.custom} {...section}>
           <Field label={optionLabels().custom} tip={t('這裡的指令會比目標先處理。')} error={err('custom')}>
@@ -320,6 +341,5 @@ export function SiteForm({ site: saved, adding = false, onCreated, onCancel, sug
 export function DomainForm({ item: { site, project, domain } }: { item: Item }) {
   const { state } = useApp()
   if (site) return <SiteForm site={site} />
-  const own: Site = { ...structuredClone(state!.defaults.site), domains: [domain], type: 'project', project: project!.id, server: mainServer(project!)?.path ?? '', paused: project!.off }
-  return <SiteForm site={own} onCreated={(made) => navigate(`/site/${made.id}`, { replace: true, same: true })} />
+  return <SiteForm site={siteOfProject(state!.defaults.site, project!, mainServer(project!)?.path ?? '', domain)} onCreated={(made) => navigate(`/site/${made.id}`, { replace: true, same: true })} />
 }

@@ -183,6 +183,31 @@ func TestLateChangeKeepsWhatIsPrepared(t *testing.T) {
 	}
 }
 
+// 用指令改設定時，要等管理程式開好 socket 才能說好了。
+func TestWaitForNewSockets(t *testing.T) {
+	s := start(t)
+	port := portOf(t, named(t, "甲"))
+	s.computer.set(port)
+	old, next := withSites(), withSites(siteWith("ab12cd34", port, port+1))
+	config.Normalize(&next)
+	s.save(t, old)
+	s.run(t)
+	s.save(t, next)
+	at := time.Now()
+	Wait(t.Context(), s.relay.Dir, old, next)
+	if s.says("ab12cd34", port) != "甲" {
+		t.Error("等完就要連得到")
+	}
+	if took := time.Since(at); took > 3*checkEvery {
+		t.Errorf("有一個伺服器沒開，不能一直等，等了 %v", took)
+	}
+	at = time.Now()
+	Wait(t.Context(), s.relay.Dir, next, next)
+	if took := time.Since(at); took > 100*time.Millisecond {
+		t.Errorf("沒有新的就不用等，等了 %v", took)
+	}
+}
+
 func siteWith(id string, ports ...int) config.Site {
 	s := config.NewSite()
 	s.ID, s.Domains = id, []string{id}

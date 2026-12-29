@@ -28,11 +28,12 @@ func (s *Server) records(handle func(pattern string, h func(w http.ResponseWrite
 	handle("GET /metrics", s.metrics)
 }
 
-// clearLogs 之前先把還沒算到的加進統計，清掉就讀不到了。
+// clearLogs 之前先把還沒算到的加進統計，清掉就讀不到了。記下的內容跟連線列在同一張表，一起清掉。
 func (s *Server) clearLogs(w http.ResponseWriter, _ *http.Request) error {
 	if err := errors.Join(s.Engine.Stats.Read(), accesslog.Clear(s.Engine.AccessLog())); err != nil {
 		return err
 	}
+	s.Filter.Clear(nil)
 	return ok(w)
 }
 

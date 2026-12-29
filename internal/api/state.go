@@ -17,19 +17,20 @@ import (
 )
 
 type stateBody struct {
-	App      appInfo             `json:"app"`
-	Service  supervisor.Status   `json:"service"`
-	Caddy    caddy.VersionStatus `json:"caddy"`
-	Update   *updateState        `json:"update"`
-	Release  release.Status      `json:"release"` // DevDomain 自己的
-	Cert     *engine.CertInfo    `json:"cert"`
-	Config   *config.Config      `json:"config"`
-	Reach    map[string]string   `json:"reach"`
-	Targets  targetStates        `json:"targets"`
-	Error    *reply.Error        `json:"error"` // 設定檔讀不出來時才有
-	Defaults defaults            `json:"defaults"`
-	Host     hostView            `json:"host"`
-	Prefs    Preferences         `json:"preferences"`
+	App      appInfo              `json:"app"`
+	Service  supervisor.Status    `json:"service"`
+	Caddy    caddy.VersionStatus  `json:"caddy"`
+	Update   *updateState         `json:"update"`
+	Release  release.Status       `json:"release"` // DevDomain 自己的
+	Cert     *engine.CertInfo     `json:"cert"`
+	Config   *config.Config       `json:"config"`
+	Reach    map[string]string    `json:"reach"`
+	Targets  targetStates         `json:"targets"`
+	Error    *reply.Error         `json:"error"` // 設定檔讀不出來時才有
+	Defaults defaults             `json:"defaults"`
+	Host     hostView             `json:"host"`
+	Prefs    Preferences          `json:"preferences"`
+	Watching map[string]time.Time `json:"watching"` // 正在記下完整內容的網域和專案，記到什麼時候
 }
 
 // targetStates 是每個目標現在怎樣，用網域的編號和目標找。只有好幾個目標的才有。
@@ -58,7 +59,7 @@ func (s *Server) getState(w http.ResponseWriter, r *http.Request) error {
 		Service: s.Supervisor.Status().Said(c), Caddy: s.Engine.Caddy.Versions.Status().Said(c), Update: s.update.get().said(c), Release: s.Engine.Release.Status().Said(c),
 		App:      appInfo{Version: s.Version, HTTPPort: s.Engine.HTTPPort, HTTPSPort: s.Engine.HTTPSPort, UIPort: s.Engine.UIPort, TrustURL: s.trustURL()},
 		Defaults: defaults{config.NewSite(), config.DefaultSettings()},
-		Reach:    map[string]string{}, Targets: targetStates{}, Prefs: s.preferences(),
+		Reach:    map[string]string{}, Targets: targetStates{}, Prefs: s.preferences(), Watching: s.watching(),
 	}
 	if info, err := s.Engine.CertInfo(); err == nil {
 		body.Cert = &info

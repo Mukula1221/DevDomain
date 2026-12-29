@@ -10,11 +10,12 @@ it('狀態碼說得出意思，沒列到的照第一位數字說', () => {
   expect([207, 399, 418, 599, 0].map(statusText)).toEqual(['成功', '換到別的網址', '請求有問題', '伺服器出錯', '中斷'])
   expect([200, 304, 404, 500, 0, 499].map(toneOf)).toEqual(['ok', 'ok', 'warn', 'bad', 'bad', 'warn'])
   expect([200, 404, 500, 0, 499].map((status) => isFailed(request({ status })))).toEqual([false, true, true, true, true])
+  expect([0, 200, 500].map((status) => isFailed({ status, running: true }))).toEqual([false, false, true]) // 還沒有回應的不是出錯
 })
 
 it('花費和大小', () => {
   expect([0.4, 12.4, 999, 1234, 65_000].map(duration)).toEqual(['1 ms', '12 ms', '999 ms', '1.2 s', '65.0 s'])
-  expect([0, 512, 1024, 12_600, 3_500_000, 7e9].map(bytes)).toEqual(['0 B', '512 B', '1.0 KB', '12 KB', '3.3 MB', '6.5 GB'])
+  expect([0, 512, 1024, 12_600, 3_500_000, 7e9].map(bytes)).toEqual(['0 B', '512 B', '1.0 KB', '13 KB', '3.5 MB', '7.0 GB'])
 })
 
 it('阿拉伯文裡，數字和單位照樣從左寫到右', () => {

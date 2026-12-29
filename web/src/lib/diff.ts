@@ -1,7 +1,7 @@
 import * as labels from './labels'
 import { list, t } from './lang'
 import { ruleName } from './targets'
-import type { Action, Config, HeaderRule, Options, Rule, Settings, Site } from './types'
+import type { Action, Config, HeaderRule, Mock, Options, Replace, Rule, Settings, Site } from './types'
 
 /** 從一份設定變成另一份，某一筆網域或整體設定會怎樣。details 是改了哪些欄位。 */
 export interface Change {
@@ -15,10 +15,17 @@ const title = (s: Site) => s.name || s.domains[0] || t('還沒取名的網域')
 
 const choices = (): Record<string, readonly (readonly [string, string])[]> => ({
   type: labels.typeNames(), scheme: labels.schemes(), redirectCode: labels.redirectCodes(), https: labels.httpsModes(), minTLS: labels.tlsVersions, hostHeader: labels.hostModes(),
-  verifyTarget: labels.verifyModes(), balance: labels.balances(), logLevel: labels.logLevels(),
+  verifyTarget: labels.verifyModes(), balance: labels.balances(), logLevel: labels.logLevels(), limitBy: labels.limitKeys(), networkFailStatus: labels.failures(),
 })
 // 內容很長，或不能給人看的，只說改過了
 const quiet = new Set(['body', 'custom', 'globalOptions', 'extraCaddyfile', 'passwordHash', 'project', 'server'])
+
+/** 清單裡的一個要怎麼稱呼。 */
+function nameOf(one: string | HeaderRule | Mock | Replace): string {
+  if (typeof one === 'string') return one
+  if ('path' in one) return `${one.method} ${one.path}`.trim()
+  return 'from' in one ? one.from : one.name
+}
 
 const showShares = (shares: Action['shares']) =>
   Object.entries(shares)
@@ -30,7 +37,7 @@ function show(key: string, value: unknown): string {
   const found = choices()[key]?.find(([v]) => v === `${value}`)
   if (found) return found[1]
   if (typeof value === 'boolean') return value ? t('開') : t('關')
-  if (Array.isArray(value)) return value.map((v) => (typeof v === 'string' ? v : (v as HeaderRule).name)).join(t('、')) || t('沒有')
+  if (Array.isArray(value)) return value.map(nameOf).join(t('、')) || t('沒有')
   return value === '' ? t('沒有填') : `${value}`
 }
 

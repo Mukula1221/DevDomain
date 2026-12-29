@@ -24,7 +24,7 @@ func (e Env) targets(a config.Action, o config.Options) (out []upstream, allLoca
 		}
 		parsed = append(parsed, t)
 		allLocal = allLocal && t.Local
-		public = public || (!t.Local && isPublicName(t.Host))
+		public = public || t.Public()
 	}
 	// 要檢查憑證時，憑證的名稱只能指定一個。電腦上的和別台主機混著填，就照舊直接連
 	checked := a.Scheme == "https" && o.Verifies(public)
@@ -59,8 +59,12 @@ func Addresses(s config.Site, env Env) map[string]string {
 }
 
 // policy 是怎麼分。
-func policy(a config.Action, o config.Options) string {
+func (e Env) policy(a config.Action, o config.Options) string {
 	switch o.Balance {
+	case "ip_hash":
+		if e.inner { // 內層的連線都來自中間層，要看外層說的來源位址
+			return "client_ip_hash"
+		}
 	case "round_robin":
 		if weights := a.Weights(); weights != nil {
 			return "weighted_" + o.Balance + " " + strings.Trim(fmt.Sprint(weights), "[]")
@@ -93,8 +97,8 @@ func errorCodes(s config.Site) string {
 }
 
 // renderBalance 寫好幾個目標怎麼分、壞掉時怎麼辦。
-func renderBalance(w *writer, a config.Action, o config.Options) {
-	w.p("lb_policy %s", policy(a, o))
+func renderBalance(w *writer, a config.Action, o config.Options, env Env) {
+	w.p("lb_policy %s", env.policy(a, o))
 	if o.WaitFor != "" {
 		renderWait(w, o)
 	} else { // 只算次數，不算時間。算時間的話，連線逾時的目標會把時間用完，輪不到下一個
@@ -114,6 +118,10 @@ func renderBalance(w *writer, a config.Action, o config.Options) {
 		w.p("health_interval %s", o.HealthEvery)
 		w.p("health_timeout %s", o.HealthTimeout)
 		w.p("health_status %s", o.HealthStatus)
+		// Caddy 檢查時分不出不同的 socket，會用同一條連線問每一個目標，停掉的也以為還開著。每次都開新的才會問對
+		w.p("health_headers {")
+		w.p("Connection close")
+		w.p("}")
 	}
 }
 

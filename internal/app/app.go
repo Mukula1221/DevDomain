@@ -20,6 +20,7 @@ import (
 	"devdomain/internal/caddy/supervisor"
 	"devdomain/internal/config"
 	"devdomain/internal/engine"
+	"devdomain/internal/filter"
 	"devdomain/internal/host/control"
 	"devdomain/internal/hostaddr"
 	"devdomain/internal/lowport"
@@ -132,7 +133,8 @@ func ServeUI(o engine.Options, version string, ui fs.FS) error {
 	sup := supervisor.New(e.Caddy, e.PrepareCaddyfile, os.Stderr)
 	sup.Note = e.Note
 	token := rand.Text()
-	server := &api.Server{Engine: e, Supervisor: sup, Version: version, Token: token, UI: ui}
+	middle := filter.New(e)
+	server := &api.Server{Engine: e, Supervisor: sup, Filter: middle, Version: version, Token: token, UI: ui}
 	server.Detect = func(ctx context.Context) error {
 		_, changed, ok, err := detect(ctx, e, o.UIPort, token)
 		switch {
@@ -150,9 +152,15 @@ func ServeUI(o engine.Options, version string, ui fs.FS) error {
 	if err != nil {
 		return lang.T("管理畫面開不起來：{why}", err)
 	}
+	socket, err := middle.Listen()
+	if err != nil {
+		return lang.T("檢查請求的功能開不起來：{why}", err)
+	}
+	defer middle.Close()
 	httpServer := &http.Server{Handler: server.Handler(), ReadHeaderTimeout: 10 * time.Second}
-	failed := make(chan error, 1)
+	failed := make(chan error, 2)
 	go func() { failed <- httpServer.Serve(listener) }()
+	go func() { failed <- middle.Serve(socket) }()
 	logf("管理畫面在 http://localhost:{port}", o.UIPort)
 
 	if o.HostToken != "" {
@@ -162,6 +170,7 @@ func ServeUI(o engine.Options, version string, ui fs.FS) error {
 	go func() { sup.Run(ctx); close(caddyDone) }()
 	go detectAtStart(ctx, e, sup, server, token)
 	go checkUpdates(ctx, e)
+	go middle.Tend(ctx, 2*time.Second, func(err error) { logf("改不了要記哪些網域：{why}", err) })
 	counted := make(chan struct{})
 	go func() {
 		e.Stats.Run(ctx, func(err error) { logf("統計出錯：{why}", err) })

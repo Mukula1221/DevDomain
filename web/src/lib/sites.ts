@@ -1,5 +1,5 @@
 import { list, t } from './lang'
-import type { Action, AppState, Proposal, Site } from './types'
+import type { Action, AppState, Project, Proposal, Site } from './types'
 
 type Ports = Pick<AppState['app'], 'httpPort' | 'httpsPort'>
 
@@ -54,6 +54,9 @@ export const proposedDomain = ({ name, domain }: Pick<Proposal, 'name' | 'domain
 
 /** 接到這台電腦的哪些 port，包含路徑規則。 */
 export const localPorts = (site: Site) => [site, ...site.rules].flatMap((a) => (a.type === 'proxy' ? a.targets.filter(isLocalTarget).map((t) => Number(t.split(':')[1])) : []))
+
+/** 專案自動的網域要存成一筆時的樣子。 */
+export const siteOfProject = (defaults: Site, { id, off }: Project, server: string, domain: string): Site => ({ ...structuredClone(defaults), domains: [domain], type: 'project', project: id, server, paused: off })
 
 const content = ({ rev: _, paused: __, ...rest }: Site) => JSON.stringify(rest)
 

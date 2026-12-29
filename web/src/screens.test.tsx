@@ -7,20 +7,27 @@ import { Banners } from './banners'
 import { api, app, copy, options, project, release, rule, settings, site, started, upgrade, web } from './lib/fixtures'
 import { groupsOf } from './lib/groups'
 import { itemsOf } from './lib/items'
+import { rowOf } from './lib/captures'
 import { hold } from './lib/route'
-import type { AppState, Project, Site, UpgradeState } from './lib/types'
+import type { AppState, CaptureDetail, Project, Site, UpgradeState } from './lib/types'
 import { Backup } from './pages/backup'
 import { NewPage, StrayPage } from './pages/new'
 import { OverviewPage } from './pages/overview'
 import { SettingsPage } from './pages/settings'
 import { Sidebar } from './sidebar'
 import { ActionFields } from './site/action-fields'
+import { Actions, changedAfter, CopyAs, NotKept } from './site/capture'
+import { ContentView, HeaderTable } from './site/capture-content'
 import { Detail } from './site/detail'
+import { NetworkFields } from './site/filter-fields'
+import { SaveMock } from './site/mocks'
 import { NewProjectDialog } from './site/new-project'
 import { ProjectDetail } from './site/project-detail'
 import { StopAllDialog } from './site/power'
 import { RemoveDialog } from './site/remove'
-import { LogToolbar } from './site/requests'
+import { ReplayDialog } from './site/replay'
+import { Facts } from './site/request-detail'
+import { LogToolbar, Requests } from './site/requests'
 import { SiteForm, TypePicker } from './site/site-form'
 import { useUpgrade } from './site/upgrade'
 import type { useApp } from './state'
@@ -34,12 +41,15 @@ const fake = vi.hoisted(() => {
   vi.stubGlobal('window', Object.assign(new EventTarget(), { matchMedia: () => ({ matches: true }) }))
   vi.stubGlobal('location', { pathname: '/', search: '' })
   vi.stubGlobal('history', { state: null, replaceState: () => {} })
-  return { path: '/', search: '', shared: null as unknown, view: {} as Record<string, string>, went: [] as string[] }
+  return { path: '/', search: '', shared: null as unknown, view: {} as Record<string, string>, went: [] as string[], captures: [] as unknown[], logged: [] as unknown[] }
 })
 vi.mock('./state', () => ({ useApp: () => fake.shared }))
 vi.mock('./preferences', () => ({ useRemembered: (name: string, fallback: string) => [fake.view[name] ?? fallback, (value: string) => void (fake.view[name] = value)] }))
 // 沒有瀏覽器時，React 不能訂閱連線記錄和網址的變化，直接給
-vi.mock('./hooks', async (load) => ({ ...(await load<typeof import('./hooks')>()), useLive: () => [], useTrips: () => ({}) }))
+vi.mock('./hooks', async (load) => {
+  const { captures, requests } = await import('./lib/live')
+  return { ...(await load<typeof import('./hooks')>()), useLive: (live: unknown) => (live === captures ? fake.captures : live === requests ? fake.logged : []), useTrips: () => ({}) }
+})
 vi.mock('./router', async (load) => ({ ...(await load<typeof import('./router')>()), usePath: () => fake.path, useSearch: () => fake.search, navigate: (to: string, { discard = false } = {}) => void fake.went.push(to + (discard ? ' 不再問' : '')) }))
 
 /** 後端說現在是這樣。回傳通知過使用者哪幾種訊息。 */
@@ -62,7 +72,7 @@ function open(screen: ReactElement) {
   const menus: MenuItem[] = []
   let text = ''
   const walk = (node: ReactNode): void => {
-    if (typeof node === 'string') text += node
+    if (typeof node === 'string' || typeof node === 'number') text += node
     else if (Array.isArray(node)) node.forEach(walk)
     else if (isValidElement(node)) {
       const part = node as ReactElement<any>
@@ -443,7 +453,7 @@ it('「目標」分頁只有好幾個目標的網域才有，可以先不用其�
   expect(open(page.parts.find((p) => p.props.className === 'tabs')!).text).toBe('設定目標連線')
   const rows = page.parts.filter((p) => p.type === 'tr').map((p) => [open(p).text, ...open(p).parts.filter((x) => x.type === 'td' && x.props.className === 'num').slice(0, 2).map((x) => x.props.children)])
   const head = ['目標狀態比重處理中最近一小時出錯一般動作']
-  expect(rows).toEqual([head, ['localhost:1正常00—先不用', 3, 2], ['localhost:2壞掉，先跳過00—先不用', 1, 0], head, ['localhost:3先不用00—恢復使用', 1, 0], ['localhost:4沒有在跑00—先不用', 1, 0]])
+  expect(rows).toEqual([head, ['localhost:1正常3200—先不用', 3, 2], ['localhost:2壞掉，先跳過1000—先不用', 1, 0], head, ['localhost:3先不用1000—恢復使用', 1, 0], ['localhost:4沒有在跑1000—先不用', 1, 0]])
   const buttons = page.parts.filter((p) => p.type === 'button' && ['先不用', '恢復使用'].includes(open(p).text))
   expect(buttons.map((b) => b.props.disabled)).toEqual([false, false, false, true])
   await buttons[1]!.props.onClick()
@@ -612,9 +622,187 @@ it('網域的進階設定不用打開，就看得到每一項裡面有哪些設�
     const names = parts.filter((x) => x.props.className === 'field-name').map((x) => open(x.props.children[0]).text)
     return { title: open(parts.find((x) => x.type === 'summary')!).text, names }
   })
-  expect(folds).toHaveLength(6)
-  expect(folds.map(({ title, names }) => names.filter((name) => !title.includes(name)))).toEqual([[], [], [], [], [], []])
+  expect(folds).toHaveLength(10)
+  expect(folds.flatMap(({ title, names }) => names.filter((name) => !title.includes(name)))).toEqual([])
   expect(folds.some(({ title }) => title.includes('自訂的 Host'))).toBe(false) // 選了「自訂」才會出現的不用列
+})
+
+const never = '0001-01-01T00:00:00Z'
+const captured = (over: Partial<CaptureDetail> = {}): CaptureDetail => ({
+  uuid: 'u1', of: 'site:s-shop', time: '2026-12-29T04:00:00.022Z', started: '2026-12-29T04:00:00Z', ended: '2026-12-29T04:00:00.022Z', method: 'POST', host: 'shop.localhost', uri: '/api/cart?a=1', status: 500, millis: 22, wait: 20, size: 9, type: 'application/json', target: 'localhost:5173',
+  broken: '', replay: false, messages: 0, proto: 'HTTP/2.0', tls: 'tls1.3', ip: '127.0.0.1', trailers: null, origin: null, mock: null, network: null, cache: '', mirror: null, replaced: 0,
+  requestHeaders: [{ name: 'Host', value: 'shop.localhost', secret: false }, { name: 'Cookie', value: 'sid=secret', secret: true }, { name: 'X-A', value: '1', secret: false }], responseHeaders: [{ name: 'Content-Type', value: 'application/json', secret: false }],
+  request: { type: 'application/json', encoding: '', size: 2, kept: 2 }, response: { type: 'application/json', encoding: '', size: 9, kept: 9 }, ...over,
+})
+const written = (text: string) => new TextEncoder().encode(text)
+const names = (parts: ReactElement<any>[]) => parts.filter((p) => p.type === 'button').map((p) => p.props['aria-label'] ?? open(p).text)
+
+it('在「連線」打開「記下完整內容」，專案頁記整個專案。打開後寫還剩多久，有記下的才能清掉', async () => {
+  const until = new Date(Date.now() + 58 * 60_000).toISOString()
+  const bar = (screen: () => ReactElement, watching: Record<string, string> = {}) => {
+    given([linked('my-shop'), site('blog')], { watching }, [shop()])
+    const sent = record()
+    const { text, parts, menus } = open(screen())
+    const box = parts.find((p) => p.type === 'label' && open(p).text === '記下完整內容')!
+    return { text, sent, menus: menus.map((m) => m.label), names: names(parts), box: parts.find((p) => p.props.id === box.props.htmlFor)!.props }
+  }
+  const project = () => <ProjectDetail group={(fake.shared as Shared).groups[0]!} tab="requests" />
+  const domain = () => <Detail item={(fake.shared as Shared).loose[0]!} tab="requests" />
+  fake.captures = []
+  const off = bar(project)
+  expect([off.box.checked, off.text.includes('1 小時後自己關掉'), off.names.includes('清掉記下的')]).toEqual([false, true, false])
+  await off.box.onChange({ target: { checked: true } })
+  expect(off.sent).toEqual(['POST captures/watch {"of":["site:s-my-shop","project:x"],"on":true}'])
+
+  fake.captures = [captured({ of: 'project:x' })]
+  const on = bar(project, { 'site:s-my-shop': until, 'project:x': until })
+  expect([on.box.checked, on.text.includes('還剩 58 分鐘'), on.names.includes('清掉記下的')]).toEqual([true, true, true])
+  const other = bar(domain, { 'project:x': until }) // 別的網域記下的不能在這裡清掉
+  expect([other.box.checked, other.names.includes('清掉記下的')]).toEqual([false, false])
+  await other.box.onChange({ target: { checked: true } })
+  expect(other.sent).toEqual(['POST captures/watch {"of":["site:s-blog"],"on":true}'])
+  fake.captures = []
+})
+
+it('每一列都打得開，進行中的在最上面，不是伺服器回答的看得出來', () => {
+  given([site('shop')])
+  const line = (id: number, uuid?: string, by?: 'cache') => ({ id, uuid, by, time: '2026-12-29T04:00:00.022Z', host: 'shop.localhost', method: 'POST', uri: `/${id}`, status: 200, millis: 3, size: 1 })
+  fake.logged = [line(2, 'u1', 'cache'), line(1)]
+  fake.captures = [captured({ uuid: 'run', time: '2026-12-29T04:00:00Z', ended: never, status: 0, uri: '/events', messages: 3 }), captured(), captured({ uuid: 'u2', uri: '/again', replay: true, broken: 'broken', time: '2026-12-29T03:00:00Z' })]
+  const { parts } = open(<Requests scope={{ items: (fake.shared as Shared).own }} />)
+  const rows = parts.filter((p) => p.type === 'tr').slice(1).map((p) => open(p))
+  const texts = (r: ReturnType<typeof open>, className: string) => r.parts.filter((p) => p.props.className === className).map((p) => open(p).text).join()
+  expect(rows.map((r) => ['chip', 'code'].map((name) => texts(r, name)))).toEqual([['3 則訊息', '進行中'], ['快取', '200'], ['', '200'], ['重送,沒送完', '500']])
+  expect(rows.map((r) => r.count('className', 'row-open'))).toEqual([1, 1, 1, 1])
+  Object.assign(fake, { logged: [], captures: [] })
+})
+
+it('詳細只列有發生的事，沒有接到伺服器的說是誰回答的，模擬網路、複製請求、跟原本比都看得懂', () => {
+  given([])
+  const say = (over: Partial<CaptureDetail>) => {
+    const detail = captured(over)
+    const { parts } = open(<Facts request={rowOf(detail)} detail={detail} />)
+    const facts = parts.filter((p) => ['dt', 'dd'].includes(p.type as string)).map((p) => open(p).text.trim())
+    return Object.fromEntries(facts.flatMap((name, i) => (i % 2 === 0 ? [[name, facts[i + 1]]] : [])))
+  }
+  expect(say({})).toMatchObject({ 狀態: '500 伺服器出錯', 接到哪裡: 'localhost:5173', 花費: '22 ms開始回應 20 ms傳完 2 ms', 從哪裡連來: '這台電腦' })
+  expect(Object.keys(say({}))).not.toEqual(expect.arrayContaining(['模擬網路']))
+  expect(say({ target: undefined, by: 'mock', mock: { method: '', path: '/api/*' }, network: { delay: 562, failed: false }, mirror: { target: 'localhost:6000', status: 201, millis: 12, size: 1, error: '', done: true }, replaced: 2 })).toMatchObject({
+    接到哪裡: '假回應 /api/*，沒有接到伺服器', 模擬網路: '延遲 562 ms', 複製請求: 'localhost:6000：201，12 ms', 取代文字: '換掉 2 個地方',
+  })
+  expect(say({ target: undefined, by: 'limit', status: 429 }).接到哪裡).toBe('限制次數，沒有接到伺服器')
+  expect(say({ status: 0, broken: 'dropped', network: { delay: 5, failed: true } })).toMatchObject({ 狀態: '中斷', 錯誤原因: '模擬網路斷線了', 模擬網路: '延遲 5 ms，然後失敗' })
+  const running = say({ ended: never, status: 0, millis: 0, target: undefined })
+  expect([running.狀態, running.花費, running.錯誤原因, running.接到哪裡]).toEqual(['進行中', undefined, undefined, undefined])
+  expect(say({ origin: { uuid: 'u0', edited: false, status: 200, millis: 3, size: 1, same: false } }).跟原本比).toBe('內容不一樣，原本是 200，3 ms 看原本的')
+})
+
+it('沒有記下內容的，直接在那裡就能打開「記下完整內容」。已經在記的不用再按', async () => {
+  const note = (host: string, watching: Record<string, string> = {}) => {
+    given([linked('my-shop'), site('blog')], { watching }, [shop()])
+    const sent = record()
+    return { sent, ...open(<NotKept host={host} />) }
+  }
+  const project = note('shop.localhost')
+  expect(project.text).toContain('這一筆沒有記下標頭和內容。')
+  await project.find('type', 'button').onClick()
+  expect(project.sent).toEqual(['POST captures/watch {"of":["site:s-my-shop","project:x"],"on":true}'])
+  const later = new Date(Date.now() + 60_000).toISOString()
+  const blog = note('blog.localhost', { 'site:s-blog': later })
+  expect([blog.text, blog.count('type', 'button')]).toEqual(['這一筆沒有記下標頭和內容。已經在記了，再操作一次就看得到。', 0])
+  expect(note('gone.localhost').text).toBe('') // 已經刪掉的網域沒有地方可以打開
+})
+
+it('登入用的標頭先遮起來，內容照類型顯示', () => {
+  given([])
+  const headers = open(<HeaderTable title="請求" lines={captured().requestHeaders} changed="還會改" />)
+  expect([headers.text.includes('sid=secret'), headers.text.includes('••••••'), headers.count('aria-label', '顯示 Cookie'), headers.text.includes('還會改')]).toEqual([false, true, 1, true])
+  expect(changedAfter(site('a', {}, { cors: true, requestHeaders: [{ op: 'set', name: 'X-A', value: '1' }], responseHeaders: [{ op: 'remove', name: 'X-B', value: '' }] }))).toBe('送回瀏覽器之前，還會照網域的設定改 X-B、Access-Control-Allow-Origin。') // 送給伺服器的在記下來之前就加好了
+  expect(changedAfter(site('a'))).toBeUndefined()
+  const view = (type: string, bytes: Uint8Array | null | undefined, over = {}) => open(<ContentView id="u1" part="response" label="回應的內容" info={{ type, encoding: '', size: 9, kept: 9, ...over }} content={bytes} />)
+  expect(view('application/json', written('{"a":1}')).find('aria-label', '回應的內容').children).toBe('{\n  "a": 1\n}')
+  expect(view('image/png', new Uint8Array([1, 0])).find('alt', '回應的內容').src).toBe('/api/captures/u1/response')
+  expect(view('application/x-www-form-urlencoded', written('a=1')).parts.filter((p) => p.type === 'td').map((p) => open(p).text)).toEqual(['a', '1'])
+  expect(view('text/html', written('x'), { encoding: 'br' }).text).toContain('用 br 壓縮過，這裡解不開')
+  expect(view('text/plain', written('x'), { size: 600_000, kept: 512_000 }).text).toContain('只記下前面的 512 KB')
+  expect(view('', undefined, { size: 0 }).text).toContain('沒有內容')
+  expect(view('application/zip', new Uint8Array([1, 0])).find('href', '/api/captures/u1/response?download').download).toBe(true)
+})
+
+it('沒有在記、內容不完整、WebSocket 都不能直接再送，固定接到某個分支的不能存假回應', async () => {
+  const at = (over: Partial<CaptureDetail> = {}, watching: Record<string, string> = { 'site:s-shop': '2099-01-01T00:00:00Z' }) => {
+    given([site('shop')], { watching }, [project({ name: 'cart' })])
+    const page = open(<Actions detail={captured(over)} asked={written('{}')} replied={written('{}')} onOpen={() => {}} />)
+    const able = page.parts.filter((p) => p.type === 'button' && !p.props.disabled).map((p) => open(p).text)
+    return { ...page, able }
+  }
+  expect(at().able).toEqual(['再送一次', '改一改再送', '存成假回應'])
+  expect(at({}, {}).able).toEqual(['存成假回應'])
+  expect(at({}, {}).text).toContain('要先勾選「記下完整內容」才能再送')
+  expect(at({ request: { type: '', encoding: '', size: 9, kept: 2 } }).able).toEqual(['改一改再送', '存成假回應'])
+  expect(at({ ended: never }).able).toEqual([])
+  expect(at({ status: 101 }).able).toEqual([])
+  expect(at({ host: 'cart-fix-cart.localhost', of: 'site:s-shop' }).text).toContain('不能存假回應')
+  expect(open(<CopyAs detail={captured()} asked={written('{}')} />).menus.map((m) => m.label)).toEqual(['curl（bash）', 'curl（cmd）', 'PowerShell 7', 'fetch'])
+  const sent = record()
+  await at().parts.find((p) => p.type === 'button')!.props.onClick()
+  expect(sent).toEqual([]) // given 換過一次，記到的是新的那一個
+})
+
+it('改一改再送：遮起來的標頭沒有改就用原本的，沒有改的內容不用再送一次', async () => {
+  given([site('shop')])
+  const sent = record()
+  const did: unknown[] = []
+  const { find, text } = open(<ReplayDialog detail={captured()} content={written('{}')} onSent={async (id) => void did.push(id)} onClose={() => did.push('關掉')} />)
+  expect([text.includes('sid=secret'), find('value', '••••••') !== undefined, find('value', '/api/cart?a=1') !== undefined]).toEqual([false, true, true])
+  vi.stubGlobal('fetch', async (url: string, { body }: { body: string }) => (sent.push(`${url} ${body}`), new Response('{"uuid":"u9"}')))
+  await find('className', 'form').onSubmit({ preventDefault: () => {} })
+  await vi.waitFor(() => expect(did).toEqual(['u9', '關掉']))
+  expect(sent).toEqual(['/api/captures/u1/replay {"change":{"method":"POST","uri":"/api/cart?a=1","headers":[{"name":"Cookie","value":"sid=secret"},{"name":"X-A","value":"1"}],"body":null}}'])
+})
+
+it('存成假回應放在最前面，專案自動的網域會先存成一筆', async () => {
+  const old = { off: false, method: '', path: '/old', status: 200, headers: [], body: '', base64: false, delay: '' }
+  const save = async (home: Site) => {
+    const told = given([site('shop', {}, { mocks: [old] })])
+    const sent = record()
+    const { find } = open(<SaveMock detail={captured()} content={written('{"a":1}')} home={home} onClose={() => {}} />)
+    await find('className', 'form').onSubmit({ preventDefault: () => {} })
+    await vi.waitFor(() => expect(told).toEqual(['ok']))
+    const [method, url, ...body] = sent[0]!.split(' ')
+    return [method, url, JSON.parse(body.join(' ')).site.options.mocks.map((m: { method: string; path: string; body: string }) => `${m.method} ${m.path} ${m.body}`)]
+  }
+  expect(await save(site('shop', {}, { mocks: [old] }))).toEqual(['PUT', 'sites/s-shop', ['POST /api/cart {"a":1}', ' /old ']])
+  expect(await save({ ...site('cart'), id: '' })).toEqual(['POST', 'sites', ['POST /api/cart {"a":1}']])
+})
+
+it('假回應、模擬網路這些開著時，寫在標題下面，按了去設定', () => {
+  const mock = { off: false, method: 'GET', path: '/a', status: 200, headers: [], body: '', base64: false, delay: '' }
+  given([linked('my-shop', 'web', { options: { ...options, network: true, mocks: [mock, { ...mock, off: true }] } }), site('blog')], {}, [shop()])
+  const chips = (screen: ReactElement) => open(screen).parts.filter((p) => p.type === 'a' && p.props.className === 'chip').map((p) => `${open(p).text} ${p.props.href}`)
+  const { groups, loose } = fake.shared as Shared
+  const want = ['正在模擬網路 /site/s-my-shop', '1 個假回應 /site/s-my-shop']
+  expect(chips(<ProjectDetail group={groups[0]!} tab="status" />)).toEqual(want)
+  expect(chips(<Detail item={groups[0]!.domains[0]!} tab="requests" />)).toEqual(want)
+  expect(chips(<Detail item={loose[0]!} tab="settings" />)).toEqual([])
+})
+
+it('模擬網路打開時先套用一個現成的，關掉會留著填過的。藏起來的欄位有錯時要看得到', () => {
+  given([])
+  const fields = (over: Partial<typeof options> = {}, errors = {}) => {
+    const got: object[] = []
+    const { text, find, parts } = open(<NetworkFields options={{ ...options, ...over }} errors={errors} onChange={(part) => got.push(part)} />)
+    return { got, text, find, names: parts.filter((p) => p.props.className === 'field-name').map((p) => open(p.props.children[0]).text) }
+  }
+  const off = fields()
+  expect(off.names).toEqual(['模擬網路'])
+  off.find('type', 'checkbox').onChange({ target: { checked: true } })
+  const kept = fields({ networkDelay: '3s' })
+  kept.find('type', 'checkbox').onChange({ target: { checked: true } })
+  expect([off.got, kept.got]).toEqual([[{ network: true, networkDelay: '562.5ms', networkDownload: '180KB', networkUpload: '84.375KB' }], [{ network: true }]])
+  const on = fields({ network: true, networkDelay: '2s', networkDownload: '50KB', networkUpload: '50KB', networkFailStatus: 418 })
+  expect([on.find('value', '3G') !== undefined, on.text.includes('回應 418')]).toEqual([true, true])
+  expect(fields({}, { 'options.networkDelay': '時間格式不對' }).text).toContain('時間格式不對')
 })
 
 it('什麼都沒改就不會送出去，自動的網域不會多存一筆', async () => {
@@ -763,11 +951,15 @@ it('每一格都有名稱，說明和錯誤也連得到，用聽的也知道在�
     expect(boxes.length).toBeGreaterThan(0)
     return [...boxes.filter((p) => !named.has(p.props.id) && !p.props['aria-label']), ...parts.filter((p) => about(p).some((id) => !ids.has(id)))]
   }
-  const full = site('iam', { targets: ['localhost:1', 'localhost:2'], rules: [rule('/api', { stripPrefix: true, when: [{ kind: 'header', name: 'X-A', op: 'is', value: '1' }] }), rule('/b', { rewrite: '/c' })] }, { cors: true, username: 'dev', hostHeader: 'custom', requestHeaders: [{ op: 'set', name: 'X-Debug', value: '1' }] })
+  const mock = { off: false, method: 'GET', path: '/a', status: 200, headers: [{ name: 'X-A', value: '1' }], body: '', base64: false, delay: '' }
+  const filters = { mocks: [mock], network: true, limit: true, limitBy: 'header' as const, cache: true, mirror: true, replace: [{ off: false, from: 'a', to: 'b', regex: true }] }
+  const full = site('iam', { targets: ['localhost:1', 'localhost:2'], rules: [rule('/api', { stripPrefix: true, when: [{ kind: 'header', name: 'X-A', op: 'is', value: '1' }] }), rule('/b', { rewrite: '/c' })] }, { cors: true, username: 'dev', hostHeader: 'custom', requestHeaders: [{ op: 'set', name: 'X-Debug', value: '1' }], ...filters })
   given([full], {}, [shop({ servers: [{ ...web, remote: 'https://test.example.com' }, api] }), project({ id: 'y', name: 'blog' })])
   expect(lost(<ProjectDetail group={(fake.shared as Shared).groups[0]!} tab="settings" />)).toEqual([])
   expect(lost(<SiteForm site={full} />)).toEqual([])
   expect(lost(<SettingsPage section="advanced" />)).toEqual([])
+  expect(lost(<ReplayDialog detail={captured()} content={written('{}')} onSent={async () => {}} onClose={() => {}} />)).toEqual([])
+  expect(lost(<SaveMock detail={captured()} content={written('{}')} home={full} onClose={() => {}} />)).toEqual([])
   const { find, parts } = open(<Field label="名稱" tip="說明" error="不對">{(p) => <Text {...p} value="" onChange={() => {}} />}</Field>)
   const said = find('aria-invalid', true as never)['aria-describedby'].split(' ').map((id: string) => open(parts.find((p) => p.props.id === id)!).text)
   expect(said).toEqual(['說明', '不對'])

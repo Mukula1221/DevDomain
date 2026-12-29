@@ -52,7 +52,7 @@ export function targetStats(report: Pick<StatsReport, 'targets'> | undefined, ta
 export const conditionKinds = () =>
   [
     ['method', t('方法')],
-    ['header', t('標頭')],
+    ['header', t('標頭｜條件的種類')],
     ['query', t('網址參數')],
     ['cookie', 'cookie'],
   ] as const

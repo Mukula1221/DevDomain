@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// Line 是一筆連線，寫法跟 internal/caddyfile 產生的設定一樣。more 是要多寫或換掉的欄位，request 裡面的寫成 request.uri。
+// Line 是一筆連線，寫法跟 internal/caddy/caddyfile 產生的設定一樣。more 是要多寫或換掉的欄位，request 裡面的寫成 request.uri。
 func Line(at time.Time, host, uri string, status int, millis float64, more map[string]any) string {
 	request := map[string]any{"remote_ip": "10.88.0.1", "remote_port": "50538", "client_ip": "10.88.0.1", "proto": "HTTP/2.0", "method": "GET", "host": host, "uri": uri}
 	line := map[string]any{

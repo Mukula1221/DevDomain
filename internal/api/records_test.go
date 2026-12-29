@@ -11,6 +11,7 @@ import (
 
 	"devdomain/internal/accesslog"
 	"devdomain/internal/config"
+	"devdomain/internal/testkit"
 )
 
 // shopOn 新增一個用 http 打開的 shop.localhost，接到 target。
@@ -25,21 +26,35 @@ func (c *client) shopOn(target string) config.Site {
 // visit 真的從 Caddy 打開網域。
 func (c *client) visit(host, uri string, headers ...string) {
 	c.t.Helper()
-	req, err := http.NewRequest("GET", fmt.Sprintf("http://127.0.0.1:%d%s", c.s.Engine.HTTPPort, uri), nil)
-	if err != nil {
-		c.t.Fatal(err)
-	}
-	req.Host = host
-	for i := 0; i < len(headers); i += 2 {
-		req.Header.Set(headers[i], headers[i+1])
-	}
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		c.t.Fatal(err)
-	}
-	defer res.Body.Close()
-	if _, err := io.Copy(io.Discard, res.Body); err != nil {
-		c.t.Fatal(err)
+	c.through("GET", host, uri, "", headers...)
+}
+
+// through 從 Caddy 送一個請求，回傳收到的內容。
+func (c *client) through(method, host, uri, body string, headers ...string) string {
+	c.t.Helper()
+	for tries := 1; ; tries++ {
+		req, err := http.NewRequest(method, fmt.Sprintf("http://127.0.0.1:%d%s", c.s.Engine.HTTPPort, uri), strings.NewReader(body))
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		req.Host = host
+		for i := 0; i < len(headers); i += 2 {
+			req.Header.Set(headers[i], headers[i+1])
+		}
+		res, err := http.DefaultClient.Do(req)
+		if testkit.CutByReload(err) && tries < 5 {
+			time.Sleep(100 * time.Millisecond)
+			continue
+		}
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		got, err := io.ReadAll(res.Body)
+		res.Body.Close()
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		return string(got)
 	}
 }
 

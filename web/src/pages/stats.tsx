@@ -157,7 +157,7 @@ function Ranking({ rows, name, onPick }: { rows: StatsRow[]; name: (row: StatsRo
             <th className="num">{t('出錯')}</th>
             <th className="num">{t('一般')}</th>
             <th className="num">{t('慢的時候')}</th>
-            <th className="num sent">{t('送出')}</th>
+            <th className="num sent">{t('送出｜送出多少')}</th>
           </tr>
         </thead>
         <tbody>

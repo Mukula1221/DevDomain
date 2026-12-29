@@ -17,6 +17,7 @@ import (
 	"devdomain/internal/config"
 	"devdomain/internal/engine"
 	"devdomain/internal/events"
+	"devdomain/internal/filter"
 	"devdomain/internal/hostaddr"
 	"devdomain/internal/mask"
 	"devdomain/internal/reply"
@@ -29,6 +30,7 @@ const maxBody = 4 << 20
 type Server struct {
 	Engine     *engine.Engine
 	Supervisor *supervisor.Supervisor
+	Filter     *filter.Filter
 	Version    string
 	Token      string
 	UI         fs.FS
@@ -70,6 +72,9 @@ func (s *Server) Handler() http.Handler {
 	handle("GET /api/history/{id}", s.getEntry)
 	handle("POST /api/history/{id}/restore", s.restore)
 	s.records(handle)
+	s.captures(handle)
+	handle("GET /api/sites/{id}/cache", s.getCache)
+	handle("DELETE /api/sites/{id}/cache", s.clearCache)
 	handle("GET /api/cert/root.crt", s.getRootCert)
 	handle("GET /api/folders", s.getFolders)
 	handle("GET /api/export", s.export)
@@ -85,7 +90,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, reply.Because(http.StatusNotFound, lang.T("沒有這個功能")))
 	})
-	mux.Handle("/mcp", assistant.New(s.Engine, s.Version))
+	mux.Handle("/mcp", assistant.New(s.Engine, s.Filter, s.Version))
 	mux.Handle("/", s.static())
 
 	// 擋掉別的網站偷偷送來的請求：先看 Host 是不是本機，再看請求是不是自己的頁面送的。

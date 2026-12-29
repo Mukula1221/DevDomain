@@ -63,13 +63,13 @@ func number(n float64) string { return strconv.FormatFloat(n, 'f', -1, 64) }
 func tenth(ms float64) string { return strconv.FormatFloat(ms, 'f', 1, 64) }
 
 func (e sheet) begin() error {
-	return e.head("time", "host", "method", "url", "status", "duration_ms", "wait_ms", "sent_bytes", "received_bytes", "target", "branch", "protocol", "tls", "client_ip", "user", "user_agent", "referer", "content_type", "page", "error", "id")
+	return e.head("time", "host", "method", "url", "status", "duration_ms", "wait_ms", "sent_bytes", "received_bytes", "target", "branch", "answered_by", "protocol", "tls", "client_ip", "user", "user_agent", "referer", "content_type", "page", "error", "id")
 }
 
 func (e sheet) add(r accesslog.Request) error {
 	return e.csv.Write([]string{
 		r.Time.Local().Format(day), text(r.Host), text(r.Method), text(r.URL()), strconv.Itoa(r.Status), tenth(r.Millis), tenth(r.Wait), strconv.FormatInt(r.Size, 10), strconv.FormatInt(r.Received, 10),
-		text(r.Target), text(r.Branch), r.Proto, r.TLS, r.IP, text(r.User), text(r.Agent), text(r.Referer), text(r.Type), r.Page, text(r.Error), r.UUID,
+		text(r.Target), text(r.Branch), r.By, r.Proto, r.TLS, r.IP, text(r.User), text(r.Agent), text(r.Referer), text(r.Type), r.Page, text(r.Error), r.UUID,
 	})
 }
 

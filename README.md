@@ -80,7 +80,7 @@ docker run -d --name devdomain --restart unless-stopped -p 127.0.0.1:80:80 -p 12
 | 打開 DevDomain | 打開管理畫面 |
 | 在跑的專案 | 打開專案的網域。右邊寫目前使用哪一份 |
 | 啟動專案 | 把還沒開的伺服器開起來，好了會跳通知 |
-| 更新到 0.20.0 | 有新版時才有，會先問一次 |
+| 更新到 0.21.0 | 有新版時才有，會先問一次 |
 | 關掉 DevDomain | 跟 `.\devdomain down` 一樣，會先問一次 |
 
 Windows 11 會先把新的圖示收在 `^` 裡，拖出來就會一直顯示。不想看到圖示的話，在 Windows 的「設定 → 個人化 → 工作列」關掉。
@@ -111,7 +111,7 @@ macOS 和 Linux 沒有圖示，管理畫面的網址 <https://devdomain.localhos
 |---|---|
 | 狀態 | 每個分支在不在跑、哪些網址會打開它、啟動失敗的原因 |
 | log | 伺服器印出來的內容。從 DevDomain 啟動的才有 |
-| 連線 | 誰打開過哪個網址、接到哪個目標、狀態碼、花多久。點一列看詳細 |
+| 連線 | 誰打開過哪個網址、接到哪個目標、狀態碼、花多久。點一列看詳細，也可以[記下完整內容](#看請求的完整內容) |
 | 設定 | 名稱、有哪些網域、每個伺服器的 port 和啟動指令、要一起啟動哪些專案 |
 
 點網域，看到的是那個網域的[設定](#網域的設定)和連線。啟動、停止和 log 都在專案裡面。不是每天會按的，例如暫停網域、打開資料夾、刪除，在標題旁邊的「更多操作」。
@@ -195,9 +195,36 @@ macOS 和 Linux 沒有圖示，管理畫面的網址 <https://devdomain.localhos
 - **接到哪裡**：選「專案」的話，接的是專案，不是固定的 port。切換分支時會跟著換，CORS 也會處理。
 - **資料夾**：只填了 port 的網域才有。選好就會加進專案，之後能從 DevDomain 啟動。
 - **路徑規則**：例如把 `/api` 接到 `shop` 的 `api`，切換分支時兩邊會一起換。
-- **進階**：標頭、CORS、帳號密碼、逾時、自己寫的 Caddyfile 指令。
+- **進階**：標頭、CORS、帳號密碼、逾時、[假回應和模擬網路](#假回應模擬網路和其他)、自己寫的 Caddyfile 指令。
 
 用指令改自動出現的網域時，要先執行 `.\devdomain save shop` 存起來。後面可以加別的網域名稱，例如 `.\devdomain save shop my-shop`。
+
+## 看請求的完整內容
+
+在專案或網域的「連線」勾選「記下完整內容」，之後的請求點進去看得到標頭、內容和 WebSocket 的訊息。還沒結束的也看得到。
+
+- **再送一次**：照原樣送，或用「改一改再送」改方法、路徑、標頭和內容。結果會跟原本的比。只會送到你自己的網域。
+- **存成假回應**：之後一樣的請求直接回這個內容，不會問伺服器。
+- **複製成 curl、PowerShell、fetch**：貼上就能執行。整批的按「匯出」選 HAR，瀏覽器的開發人員工具和很多測試工具都讀得懂。
+- **cookie 和 token 先遮起來**，按「顯示」才看得到。匯出時預設會遮掉，不是文字的內容也不會放進去。
+- **只放在記憶體**：最多 200 筆，每個內容留前面 512 KB。1 小時後自己關掉，再過 1 小時清掉，container 重開也會清掉。這些數字在左下角「設定」的「進階」可以改。
+
+打開之前的請求，和直接打開 `http://localhost:3000` 的，看不到內容。
+
+## 假回應、模擬網路和其他
+
+網域的「設定」的「進階」裡還有這些，預設都沒有打開。開著的會寫在標題下面，才不會忘記關：
+
+| 項目 | 什麼時候用 |
+|---|---|
+| 假回應 | 後端還沒好，或想看後端出錯時畫面長怎樣。寫好路徑和要回什麼，`*` 代表任何內容 |
+| 模擬網路 | 看網路很慢、不穩或突然斷線時的樣子。有現成的 3G、慢速 4G、快速 4G |
+| 限制次數 | 看畫面收到 429 會怎樣 |
+| 快取 | 後端很慢時，把 GET 的回應存起來。帶 cookie 的預設不存，按 `Ctrl+F5` 會重新問 |
+| 複製請求 | 新舊兩版一起跑，每個請求多送一份到另一版，結果在「連線」看 |
+| 取代文字 | 把回應裡的正式網址換成本機的 |
+
+用指令也能改，例如 `.\devdomain edit shop network=on networkDelay=500ms`。
 
 ## 從 DevDomain 啟動伺服器
 
@@ -255,6 +282,7 @@ claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
 
 - **AI 改不了網域和設定**，也不能指定要執行什麼指令。
 - **只停得了從 DevDomain 啟動的伺服器。** 你從 Visual Studio 開的不會動到。
+- **可以看請求的完整內容**，但是要你先勾選「記下完整內容」，AI 不能自己打開。
 - **切換要先問你。** 要換掉網址接到哪一份時，Claude Code 每次都會問。別的工具照它自己的規則。
 - **請 AI 開的伺服器會留著**，等你說停才停。
 - **只能啟動清單上的專案。** 新專案第一次，AI 會照 DevDomain 給的指令，用 `devdomain run` 開。開過一次就會記住。
@@ -337,7 +365,7 @@ claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
 | Common | `common` | 比較舊的工具 |
 | W3C | `w3c` | 讀 IIS 記錄的工具 |
 | JSON Lines | `jsonl` | 自己寫的程式，欄位最完整 |
-| HAR | `har` | 瀏覽器的開發者工具可以匯入 |
+| HAR | `har` | 瀏覽器的開發者工具可以匯入。從畫面匯出時，有[記下完整內容](#看請求的完整內容)的會帶標頭和內容，用指令匯出的沒有 |
 | ECS | `ecs` | Elasticsearch、Kibana |
 | OTLP | `otlp` | OpenTelemetry Collector |
 | syslog | `syslog` | 收集系統記錄的工具。只有事件和 Caddy 訊息 |
@@ -382,6 +410,8 @@ claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
 | 記憶體 | 約 20 MB | 約 17 MB |
 
 記憶體是在 Windows 的 Podman 上量的，沒有連線的時候。`devdomain-host` 在你的電腦上另外用約 20 MB，從它啟動的伺服器每個再多約 11 MB。兩種版本用同一份設定，隨時可以切換。
+
+cmd 版不能記下完整內容，[假回應、模擬網路和其他](#假回應模擬網路和其他)也沒有作用。設定會留著，換回有介面的版本就恢復。`.\devdomain check` 會列出有哪些。
 
 ## 指令
 
@@ -544,6 +574,7 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 cmd/              程式進入點，devdomain 在 container 裡跑，devdomain-host 在你的電腦上跑
 internal/         設定、更新、網頁的 API、指令、給 AI 工具的功能
 internal/caddy/   跟 Caddy 有關的都在這裡：產生設定檔、控制、下載新版、意外結束時重開。其他地方只透過這裡用 Caddy
+internal/filter/  記下完整內容、假回應、模擬網路這些 Caddy 沒有的功能
 internal/host/    devdomain-host：認出伺服器、切換分支、接手 port、啟動伺服器、右下角的小圖示
 lang/             翻譯，一種語言一個檔
 web/              網頁介面（React）
@@ -590,7 +621,7 @@ node test/linux.mjs
 只用 `docker run` 開 image 的測試。用的是別的 port，不會動到正在用的那一套：
 
 ```powershell
-node test/image.mjs ghcr.io/mukula1221/devdomain:0.20.0
+node test/image.mjs ghcr.io/mukula1221/devdomain:0.21.0
 ```
 
 推上 GitHub 之後，每次都會自動跑上面的測試。推 `v0.5.0` 這種標籤會自動建立 image、打包並建立 Release，步驟在 [CONTRIBUTING.md](CONTRIBUTING.md)。每一版改了什麼在 [CHANGELOG.md](CHANGELOG.md)。

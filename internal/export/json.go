@@ -3,8 +3,6 @@ package export
 import (
 	"encoding/json"
 	"io"
-	"net/http"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -27,96 +25,6 @@ func (lines) end() error                      { return nil }
 func (e lines) add(r accesslog.Request) error { return e.json.Encode(r) }
 
 type object = map[string]any
-
-// har 是 HAR 1.2，瀏覽器的開發者工具可以匯入。沒有記標頭和內容，只填知道的，其他照規格寫 -1 或空的。
-//
-// https://webperfwg.org/specs/HAR/Overview.html
-type har struct {
-	w       io.Writer
-	version string
-	more    bool
-}
-
-func (e *har) begin() error {
-	creator, err := json.Marshal(object{"name": "DevDomain", "version": e.version})
-	if err != nil {
-		return err
-	}
-	_, err = io.WriteString(e.w, `{"log":{"version":"1.2","creator":`+string(creator)+`,"entries":[`)
-	return err
-}
-
-func (e *har) end() error {
-	_, err := io.WriteString(e.w, "\n]}}\n")
-	return err
-}
-
-type pair struct {
-	Name  string `json:"name"`
-	Value string `json:"value"`
-}
-
-func headers(pairs ...pair) []pair {
-	return slices.DeleteFunc(append([]pair{}, pairs...), func(p pair) bool { return p.Value == "" })
-}
-
-// queryOf 照原本的順序列出問號後面的參數。解不開的照原樣。
-func queryOf(query string) []pair {
-	out := []pair{}
-	for part := range strings.SplitSeq(query, "&") {
-		if part == "" {
-			continue
-		}
-		name, value, _ := strings.Cut(part, "=")
-		out = append(out, pair{unescape(name), unescape(value)})
-	}
-	return out
-}
-
-func unescape(s string) string {
-	if plain, err := url.QueryUnescape(s); err == nil {
-		return plain
-	}
-	return s
-}
-
-func (e *har) add(r accesslog.Request) error {
-	_, query := split(r.URI)
-	wait := r.Millis // 不知道多久開始回應時，全部算在等
-	if r.Wait > 0 {
-		wait = min(r.Wait, r.Millis)
-	}
-	entry := object{
-		"startedDateTime": r.Start().Format("2006-01-02T15:04:05.000Z07:00"),
-		"time":            r.Millis,
-		"request": object{
-			"method": r.Method, "url": r.URL(), "httpVersion": r.Proto, "cookies": []any{}, "queryString": queryOf(query), "headersSize": -1, "bodySize": r.Received,
-			"headers": headers(pair{"Host", r.Host}, pair{"User-Agent", r.Agent}, pair{"Referer", r.Referer}),
-		},
-		"response": object{
-			"status": r.Status, "statusText": http.StatusText(r.Status), "httpVersion": r.Proto, "cookies": []any{}, "headers": headers(pair{"Content-Type", r.Type}),
-			"content": object{"size": r.Size, "mimeType": r.Type}, "redirectURL": "", "headersSize": -1, "bodySize": r.Size,
-		},
-		"cache":   object{},
-		"timings": object{"send": 0, "wait": wait, "receive": r.Millis - wait},
-	}
-	for name, value := range map[string]string{"_target": r.Target, "_branch": r.Branch, "_error": r.Error} { // 自己加的要用底線開頭
-		if value != "" {
-			entry[name] = value
-		}
-	}
-	b, err := json.Marshal(entry)
-	if err != nil {
-		return err
-	}
-	before := "\n"
-	if e.more {
-		before = ",\n"
-	}
-	e.more = true
-	_, err = io.WriteString(e.w, before+string(b))
-	return err
-}
 
 // ecs 是 Elastic Common Schema，一行一個 JSON。沒有對應欄位的放在 devdomain 底下。
 //
@@ -167,6 +75,7 @@ func (e ecs) add(r accesslog.Request) error {
 	put(request, "referrer", r.Referer)
 	put(own, "target", r.Target)
 	put(own, "branch", r.Branch)
+	put(own, "answered_by", r.By)
 	put(own, "content_type", r.Type)
 	put(own, "page", r.Page)
 	if r.IP != "" {
@@ -267,6 +176,7 @@ func (e otlp) add(r accesslog.Request) error {
 	a.decimal("devdomain.wait_ms", r.Wait)
 	a.text("devdomain.target", r.Target)
 	a.text("devdomain.branch", r.Branch)
+	a.text("devdomain.answered_by", r.By)
 	a.text("devdomain.request_id", r.UUID)
 
 	var resource attributes

@@ -53,6 +53,7 @@ var choices = map[string][]string{
 	"hostHeader":   {config.HostAuto, config.HostKeep, config.HostTarget, config.HostCustom},
 	"verifyTarget": {config.VerifyAuto, config.VerifyOn, config.VerifyOff},
 	"balance":      config.Balances,
+	"limitBy":      config.Limits,
 	"logLevel":     config.LogLevels,
 }
 
@@ -78,11 +79,38 @@ func (p param) String() string {
 			}
 		}
 		return strings.Join(parts, "; ")
+	case []config.Mock, []config.Replace:
+		return listJSON(p.value)
 	case map[string]config.Share:
 		return sharesText(v)
 	default:
 		return fmt.Sprint(v)
 	}
+}
+
+// listJSON 每一筆有好幾個欄位的清單，跟匯出檔一樣用 JSON 寫。
+func listJSON(v reflect.Value) string {
+	if v.Len() == 0 {
+		return ""
+	}
+	var b strings.Builder
+	e := json.NewEncoder(&b)
+	e.SetEscapeHTML(false) // 內容常常是 HTML
+	if err := e.Encode(v.Interface()); err != nil {
+		panic(err) // 只有基本型別，不會發生
+	}
+	return strings.TrimSpace(b.String())
+}
+
+const listShown = 100
+
+// Short 是列出來看的，很長的清單只印開頭。
+func (p param) Short() string {
+	text := p.String()
+	if letters := []rune(text); strings.HasPrefix(text, "[{") && len(letters) > listShown {
+		return string(letters[:listShown]) + "…"
+	}
+	return text
 }
 
 func (p param) set(raw string) error {
@@ -121,6 +149,14 @@ func (p param) set(raw string) error {
 			return err
 		}
 		p.value.Set(reflect.ValueOf(rules))
+	case []config.Mock, []config.Replace:
+		list := reflect.New(p.value.Type())
+		if strings.TrimSpace(raw) != "" {
+			if err := json.Unmarshal([]byte(raw), list.Interface()); err != nil {
+				return lang.T("{name}要寫成 JSON：{why}", p.name, err)
+			}
+		}
+		p.value.Set(list.Elem())
 	case map[string]config.Share:
 		shares, err := parseShares(raw)
 		if err != nil {

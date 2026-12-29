@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"devdomain/internal/config"
+	"devdomain/internal/cors"
 	"devdomain/internal/host/control"
 	"devdomain/internal/host/registry"
 	"devdomain/lang"
@@ -235,8 +236,8 @@ func pause(ctx context.Context, until time.Time) bool {
 func (g *Gate) forward(w http.ResponseWriter, r *http.Request, target registry.Target, self string, secure bool, until time.Time) {
 	t := &trip{target: target, inject: secure && isPage(r), until: until}
 	if origin := r.Header.Get("Origin"); !strings.EqualFold(origin, self) && g.isLocalOrigin(origin) {
-		if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
-			preflight(w, r, origin)
+		if cors.Asking(r) {
+			cors.Agree(w, r, origin)
 			return
 		}
 		t.origin, t.usual = origin, g.registry.Origin(origin)
@@ -292,7 +293,7 @@ func modify(res *http.Response) error {
 	t := tripOf(res.Request.Context())
 	res.Header.Set(control.ServedHeader, t.served().String())
 	if t.origin != "" {
-		allow(res.Header, t.origin)
+		cors.Allow(res.Header, t.origin)
 	}
 	if t.target.Remote != nil {
 		comeBack(res.Header, t.target.Remote)

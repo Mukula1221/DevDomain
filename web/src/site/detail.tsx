@@ -8,6 +8,8 @@ import { splits } from '../lib/targets'
 import { Link } from '../router'
 import { IconButton } from '../ui/controls'
 import { Dot, Head, Tabs } from '../ui/page'
+import { CaptureBar } from './capture-bar'
+import { ActiveFilters } from './filter-fields'
 import { ItemMenu } from './item-menu'
 import { OpenItem } from './power'
 import { titles } from './project-detail'
@@ -41,16 +43,19 @@ export function Detail({ item, tab }: { item: Item; tab: DomainTab }) {
           </>
         }
         below={
-          <p className="status" data-tone={item.tone}>
-            <Dot tone={item.tone} />
-            <span>{item.text}</span>
-            {site?.name && <span className="status-copy">{site.name}</span>}
-            {project && (
-              <Link className="status-copy" to={`/project/${project.id}`}>
-                {t('專案{name}', project.name)}
-              </Link>
-            )}
-          </p>
+          <>
+            <p className="status" data-tone={item.tone}>
+              <Dot tone={item.tone} />
+              <span>{item.text}</span>
+              {site?.name && <span className="status-copy">{site.name}</span>}
+              {project && (
+                <Link className="status-copy" to={`/project/${project.id}`}>
+                  {t('專案{name}', project.name)}
+                </Link>
+              )}
+            </p>
+            <ActiveFilters items={[item]} />
+          </>
         }
       >
         <OpenItem item={item} name={short} up={main ? serverStatus(project, main).tone === 'on' : undefined} />
@@ -68,6 +73,7 @@ export function Detail({ item, tab }: { item: Item; tab: DomainTab }) {
         {open === 'requests' && (
           <>
             <Recent scope={{ items: [item] }} of={item.key} />
+            <CaptureBar items={[item]} />
             <Requests scope={{ items: [item] }} of={item.key} />
           </>
         )}

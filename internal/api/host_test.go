@@ -26,6 +26,16 @@ type hostAnswer struct {
 	}
 }
 
+// settled 等背景的檢查做完，它還在讀引擎的設定，不能這時候改。
+func (c *client) settled() {
+	c.t.Helper()
+	c.until("背景的檢查做完", func() bool {
+		c.s.reach.mu.Lock()
+		defer c.s.reach.mu.Unlock()
+		return !c.s.reach.busy
+	})
+}
+
 func TestHostProgram(t *testing.T) {
 	c := open(t, nil)
 	var seen atomic.Value // 同時會有好幾個請求
@@ -60,6 +70,7 @@ func TestHostProgram(t *testing.T) {
 	}
 	c.want(c.send("POST", "/api/host/use", map[string]string{}), 404, nil)
 
+	c.settled()
 	c.s.Engine.HostToken = "secret"
 	slow.Store(true)
 	start := time.Now()

@@ -78,7 +78,7 @@ let ca
 const lookup = (_host, options, done) => (options.all ? done(null, [{ address: '127.0.0.1', family: 4 }]) : done(null, '127.0.0.1', 4))
 
 /** 送請求給網域。https 會真的檢查憑證是不是 DevDomain 的根憑證簽的。 */
-function open(url, { headers = {}, method = 'GET', onResponse } = {}) {
+function open(url, { headers = {}, method = 'GET', body, onResponse } = {}) {
   return new Promise((resolve, reject) => {
     const mod = url.startsWith('https') ? https : http
     const req = mod.request(url, { ca, lookup, method, headers, agent: false, timeout: 10_000 }, (res) => {
@@ -86,7 +86,7 @@ function open(url, { headers = {}, method = 'GET', onResponse } = {}) {
       let text = ''
       res.setEncoding('utf8').on('data', (d) => (text += d)).on('end', () => resolve({ status: res.statusCode, headers: res.headers, text }))
     })
-    req.on('error', reject).on('timeout', () => req.destroy(new Error(`逾時：${url}`))).end()
+    req.on('error', reject).on('timeout', () => req.destroy(new Error(`逾時：${url}`))).end(body)
   })
 }
 const at = (domain, rest = '/') => `https://${domain}:${ports.https}${rest}`
@@ -97,9 +97,10 @@ const post = (url, body, headers) =>
     req.on('error', reject).end(JSON.stringify(body))
   })
 
-// 模擬的開發 server：回報收到什麼，也支援 WebSocket 和持續推送。
-function devServer(label, host = listen, port = 0) {
+// 模擬的開發 server：回報收到什麼，也支援 WebSocket 和持續推送。answer 是自己決定怎麼回。
+function devServer(label, host = listen, port = 0, answer = undefined) {
   const server = http.createServer((req, res) => {
+    if (answer) return answer(req, res)
     if (req.url === '/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream' })
       res.write('data: first\n\n')
@@ -115,6 +116,20 @@ function devServer(label, host = listen, port = 0) {
   })
   return new Promise((resolve, reject) => server.on('error', reject).listen(port, host, () => resolve({ port: server.address().port, close: () => (server.close(), server.closeAllConnections()) })))
 }
+/** 記住收過什麼的 server。每次回的數字都不一樣，看得出來是不是真的問過。 */
+async function tapeServer() {
+  const got = []
+  const server = await devServer('tape', listen, 0, async (req, res) => {
+    let body = ''
+    for await (const part of req) body += part
+    got.push(`${req.method} ${req.url} ${body}`.trim())
+    res.setHeader('Content-Type', 'application/json')
+    if (req.url.startsWith('/login')) res.setHeader('Set-Cookie', 'sid=new-secret')
+    res.end(JSON.stringify({ n: got.length, shop: 'Old Shop', cookie: req.headers.cookie }))
+  })
+  return { ...server, got }
+}
+const captured = async () => (await api('GET', '/api/captures')).body.entries
 // devdomain-host 從 container 複製出來，用獨立的資料夾和 port。
 const program = path.join(work, 'host', windows ? 'devdomain-host.exe' : 'devdomain-host')
 const hostEnv = {
@@ -378,6 +393,103 @@ try {
     assert.equal((await open(at('shop.localhost'))).status, 200)
   })
 
+  await step('記下完整內容：標頭、內容和 WebSocket 的訊息都看得到，可以再送一次和匯出，沒打開的網域不記', async () => {
+    const tape = await tapeServer()
+    const made = await create(site('tape', tape.port))
+    const of = [`site:${made.id}`]
+    try {
+      assert.equal((await api('POST', '/api/captures/watch', { of, on: true })).status, 200)
+      assert.ok(Date.parse((await state()).watching[of[0]]) > Date.now())
+      await open(at('tape.localhost', '/login?page=2'), { method: 'POST', headers: { Cookie: 'sid=old-secret' }, body: '{"user":"demo"}' })
+      await open(at('shop.localhost', '/not-recorded'))
+      const [one, ...more] = await until('記下來', async () => {
+        const all = await captured()
+        return all[0]?.millis && all
+      })
+      assert.deepEqual([one.method, one.uri, one.status, more.length], ['POST', '/login?page=2', 200, 0])
+      const { body: detail } = await api('GET', `/api/captures/${one.uuid}`)
+      assert.deepEqual([detail.requestHeaders.find((h) => h.name === 'Cookie').secret, detail.target], [true, `localhost:${tape.port}`])
+      const content = async (part) => (await fetch(`${ui}/api/captures/${one.uuid}/${part}`)).text()
+      assert.deepEqual([await content('request'), JSON.parse(await content('response')).cookie], ['{"user":"demo"}', 'sid=old-secret'])
+      const logged = await until('跟連線記錄對得起來', async () => (await api('GET', '/api/logs')).body.entries.find((e) => e.uuid === one.uuid))
+      assert.equal(logged.target, one.target, '經過中間層也看得到接到哪裡')
+
+      const { body: sent } = await api('POST', `/api/captures/${one.uuid}/replay`, { change: { method: 'PUT', uri: '/again', headers: [], body: '{}' } })
+      const again = await until('重送的結果', async () => {
+        const { body } = await api('GET', `/api/captures/${sent.uuid}`)
+        return typeof body.origin?.same === 'boolean' && body
+      })
+      assert.deepEqual([tape.got.at(-1), again.origin.uuid, again.origin.same], ['PUT /again {}', one.uuid, false])
+
+      const socket = await socketTo(at('tape.localhost', '/hmr'))
+      socket.write(Buffer.from([0x81, 0x84, 0, 0, 0, 0, ...Buffer.from('ping')]))
+      const talk = await until('WebSocket 的訊息', async () => (await captured()).find((e) => e.uri === '/hmr' && e.messages === 2))
+      const { body: said } = await api('GET', `/api/captures/${talk.uuid}/messages`)
+      assert.deepEqual(said.messages.map((m) => [m.sent, atob(m.data)]), [[true, 'ping'], [false, 'ping']])
+      socket.destroy()
+
+      const har = async (more = '') => (await fetch(`${ui}/api/logs/export?format=har&host=tape.localhost${more}`)).text()
+      const [clean, full] = [await har(), await har('&raw=1')]
+      assert.deepEqual([JSON.parse(clean).log.version, /(old|new)-secret/.test(clean), full.includes('old-secret') && full.includes('new-secret')], ['1.2', false, true])
+      assert.ok(JSON.parse(full).log.entries.some((e) => e.request.url.endsWith('/again')), '重送的也在裡面')
+
+      await api('POST', '/api/captures/watch', { of, on: false })
+      assert.equal((await open(at('tape.localhost', '/after'))).status, 200)
+      assert.ok(!(await captured()).some((e) => e.uri === '/after'), '關掉之後就不記')
+    } finally {
+      await api('POST', '/api/captures/watch', { of, on: false })
+      await api('POST', '/api/captures/clear', {})
+      await api('DELETE', `/api/sites/${made.id}`)
+      tape.close()
+    }
+  })
+
+  await step('假回應、模擬網路、限制次數、快取、複製請求、取代文字：改完馬上有作用', async () => {
+    const [tape, copy] = [await tapeServer(), await tapeServer()]
+    const made = await create(site('tape', tape.port))
+    const set = async (options) => {
+      const now = (await state()).config.sites.find((s) => s.id === made.id)
+      const r = await api('PUT', `/api/sites/${made.id}`, { site: { ...now, options: { ...structuredClone(defaults.options), ...options } } })
+      assert.equal(r.status, 200, JSON.stringify(r.body))
+    }
+    const get = (rest, options) => open(at('tape.localhost', rest), options)
+    try {
+      await set({ mocks: [{ off: false, method: 'GET', path: '/api/*', status: 418, headers: [{ name: 'X-Mock', value: '1' }], body: '假的', base64: false, delay: '' }] })
+      const mock = await get('/api/cart')
+      assert.deepEqual([mock.status, mock.headers['x-mock'], mock.text, tape.got.length], [418, '1', '假的', 0], '不能問到伺服器')
+
+      await set({ network: true, networkDelay: '300ms' })
+      const began = Date.now()
+      await get('/slow')
+      assert.ok(Date.now() - began >= 300)
+      await set({ network: true, networkFail: 100 })
+      await assert.rejects(get('/'), (e) => !/逾時/.test(e.message), '要馬上斷線')
+
+      await set({ limit: true, limitCount: 2 })
+      const three = [await get('/'), await get('/'), await get('/')]
+      assert.deepEqual([...three.map((r) => r.status), Number(three[2].headers['retry-after']) > 0], [200, 200, 429, true])
+
+      await set({ cache: true })
+      const [first, second] = [await get('/cached'), await get('/cached')]
+      assert.deepEqual([second.text, second.headers['x-devdomain-served']], [first.text, 'cache'])
+      const kinds = await until('記錄說得出是哪一種', async () => {
+        const all = (await api('GET', '/api/logs')).body.entries.filter((e) => e.host === 'tape.localhost').map((e) => e.by).filter(Boolean)
+        return all.includes('cache') && all
+      })
+      assert.deepEqual(kinds, ['mock', 'limit', 'cache'])
+      assert.equal((await api('DELETE', `/api/sites/${made.id}/cache`)).status, 200)
+      assert.notEqual((await get('/cached')).text, first.text, '清空之後要重新問')
+
+      await set({ mirror: true, mirrorTarget: `localhost:${copy.port}`, replace: [{ off: false, from: 'Old Shop', to: 'New Shop', regex: false }] })
+      assert.match((await get('/both', { method: 'POST', body: 'apple' })).text, /"shop":"New Shop"/)
+      await until('另一台也收到', () => copy.got.includes('POST /both apple'))
+    } finally {
+      await api('DELETE', `/api/sites/${made.id}`)
+      tape.close()
+      copy.close()
+    }
+  })
+
   let web, back2, branch, cart
   const refreshCart = async () => (cart = (await state()).host.state.projects.find((p) => p.name === 'cart'))
 
@@ -515,6 +627,20 @@ try {
     await until('回到主資料夾', async () => (await text(at('cart.localhost'))) === 'main-web', 1500)
     if (windows) assert.equal((await usual(web.port)).text, 'main-web')
     await host('server', 'use', 'cart')
+  })
+
+  await step('在專案打開「記下完整內容」：每個分支的網址都記，別的網域不記', async () => {
+    const of = [`project:${cart.id}`]
+    assert.equal((await api('POST', '/api/captures/watch', { of, on: true })).status, 200)
+    for (const domain of ['cart.localhost', 'cart-main.localhost', 'api.cart.localhost', 'shop.localhost']) assert.equal((await open(at(domain))).status, 200)
+    const hosts = await until('都記下來', async () => {
+      const all = (await captured()).map((e) => e.host.split(':')[0])
+      return all.length >= 3 && all.toSorted()
+    })
+    assert.deepEqual(hosts, ['api.cart.localhost', 'cart-main.localhost', 'cart.localhost'])
+    await api('POST', '/api/captures/watch', { of, on: false })
+    await api('POST', '/api/captures/clear', { of })
+    assert.deepEqual([await captured(), await text(at('cart.localhost'))], [[], 'main-web'])
   })
 
   await step('把專案的網域存起來：路徑規則接得到另一個伺服器，切換分支跟著換，刪掉就回到自動的', async () => {
@@ -893,7 +1019,7 @@ try {
         return r.text
       }
       await host('server', 'use', 'desk', 'main') // 前面切換過，停掉 30 秒內重開會接回去
-      assert.equal((await ask('tools/list')).tools.length, 8)
+      assert.equal((await ask('tools/list')).tools.length, 9)
       const before = await states()
       const list = JSON.parse(await good('list_projects', { folder: path.join(desk.branch, 'web') }))
       assert.deepEqual([list.projects.map((p) => p.name), list.projects[0].startable.map((c) => c.name)], [['desk'], ['main', 'fix-cart']])
@@ -919,6 +1045,20 @@ try {
       assert.ok(requests.includes(`→ ${own.replace('http://', '')} fix-cart`), `要寫接到哪個目標：${requests}`)
       assert.match(await good('read_requests', { folder: desk.branch, slower_than: 600_000 }), /沒有符合的連線記錄/)
       assert.match(await good('read_events', { folder: desk.branch }), /啟動 desk 的 web（fix-cart）（e2e-agent）/)
+
+      const off = await use('read_captures', { folder: desk.branch })
+      assert.ok(off.failed && off.text.includes('「記下完整內容」'), off.text) // 只能請使用者打開
+      const of = [`project:${(await deskNow()).id}`]
+      await api('POST', '/api/captures/watch', { of, on: true })
+      await open(`${home}/say?id=8&access_token=${secret}`, { headers: { Cookie: `sid=${secret}` } })
+      const kept = await until('記下的內容', async () => {
+        const { text, failed } = await use('read_captures', { folder: desk.branch, search: '/say' })
+        return !failed && text
+      })
+      const whole = await good('read_captures', { id: kept.match(/id=([0-9a-f]{8})/)[1] })
+      assert.ok(whole.includes('branch of desk-web') && !(kept + whole).includes(secret), whole)
+      await api('POST', '/api/captures/watch', { of, on: false })
+      await api('POST', '/api/captures/clear', { of })
 
       assert.match(await good('switch_copy', { project: 'desk', copy: 'fix/cart' }), /現在接到 fix-cart/)
       assert.equal(await text(at('desk.localhost')), 'branch of desk-web')

@@ -15,6 +15,8 @@ var (
 	sizeRE     = regexp.MustCompile(`^([0-9]+(?:\.[0-9]+)?)(B|KB|MB|GB|KIB|MIB|GIB)?$`)
 )
 
+const minute = time.Minute
+
 func tidyDuration(s string) string {
 	return strings.ToLower(strings.ReplaceAll(strings.TrimSpace(s), " ", ""))
 }

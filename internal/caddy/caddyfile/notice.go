@@ -33,17 +33,7 @@ func renderNotices(w *writer, env Env) {
 	w.p("}")
 	w.p("}")
 
-	w.p("")
-	w.p("(dd_errors) {")
-	renderQuietCheck(w)
-	w.p("handle_errors {args[:]} {")
-	w.p("import dd_why")
-	if env.HostPort == 0 {
-		w.p("vars dd_listen %s", quote(env.ListenHint)) // 沒有 devdomain-host 幫忙連，server 要開在這個位址
-	}
-	w.p("import dd_notice {err.status_code}")
-	w.p("}")
-	w.p("}")
+	renderErrorPages(w, env)
 
 	w.p("")
 	w.p("(dd_paused) {")
@@ -76,6 +66,31 @@ func renderNotices(w *writer, env Env) {
 	w.p("handle {")
 	w.p("copy_response") // 給程式看的那一行，devdomain-host 已經寫好原因了
 	w.p("}")
+	w.p("}")
+	w.p("}")
+}
+
+// errors 是出錯時換成提示頁的那一段叫什麼。
+func (e Env) errors() string {
+	if e.inner {
+		return "dd_errors_inner"
+	}
+	return "dd_errors"
+}
+
+func renderErrorPages(w *writer, env Env) {
+	w.p("")
+	w.p("(%s) {", env.errors())
+	renderQuietCheck(w)
+	w.p("handle_errors {args[:]} {")
+	if env.inner {
+		w.p("header %s {http.reverse_proxy.upstream.hostport}", UpHeader)
+	}
+	w.p("import dd_why")
+	if env.HostPort == 0 {
+		w.p("vars dd_listen %s", quote(env.ListenHint)) // 沒有 devdomain-host 幫忙連，server 要開在這個位址
+	}
+	w.p("import dd_notice {err.status_code}")
 	w.p("}")
 	w.p("}")
 }

@@ -30,6 +30,12 @@ type Env struct {
 	site        string    // 正在寫哪一筆網域
 	Lang        lang.Code // 註解和給程式看的一行文字用哪一種語言
 	Chosen      lang.Code // 使用者選的，提示頁一律用這一種。空白是跟著瀏覽器
+
+	FilterSocket string   // 中間層收請求的 socket。空白是沒有中間層，例如 cmd 版
+	InnerSocket  string   // 中間層做完，交回內層的 socket
+	Watched      []string // 正在記下完整內容的網域，用編號找
+	WatchedHosts []string // 正在記的，專案自動的網域
+	inner        bool     // 正在寫的是內層
 }
 
 func (e Env) say(source string, args ...any) string { return lang.T(source, args...).In(e.Lang) }
@@ -89,9 +95,13 @@ func (w *writer) custom(lines []sourceLine, site, field string) {
 func Render(c config.Config, env Env) Output {
 	w := &writer{origins: map[int]Origin{}}
 	w.p("# %s", env.say("這份檔案由 DevDomain 產生。直接改會在下次儲存時被蓋掉。"))
-	renderGlobal(w, c.Settings, env)
+	filtering := env.filtering(c)
+	renderGlobal(w, c.Settings, filtering, env)
 	renderLogging(w, c.Settings, env)
 	renderNotices(w, env)
+	if filtering {
+		renderFilter(w, env)
+	}
 	renderBuiltin(w, env)
 	for _, s := range c.Sites {
 		renderSite(w, s, c.Paused, env)
@@ -114,7 +124,7 @@ func RenderSite(s config.Site, allPaused bool, env Env) string {
 	return strings.TrimSpace(w.b.String()) + "\n"
 }
 
-func renderGlobal(w *writer, s config.Settings, env Env) {
+func renderGlobal(w *writer, s config.Settings, filtering bool, env Env) {
 	w.p("{")
 	w.p("admin unix/%s", env.AdminSocket)
 	w.p("persist_config off")
@@ -173,6 +183,9 @@ func renderGlobal(w *writer, s config.Settings, env Env) {
 		w.p("max_header_size %s", s.MaxHeaderSize)
 	}
 	w.p("}")
+	if filtering {
+		renderFilterServer(w, s, env)
+	}
 	if s.GlobalOptions != "" {
 		w.custom(split(s.GlobalOptions), "", "settings.globalOptions")
 	}
@@ -271,6 +284,7 @@ func renderSite(w *writer, s config.Site, allPaused bool, env Env) {
 	}
 	w.p("")
 	w.p("# %s", strings.Join(strings.Fields(s.Title()), " "))
+	env.site = s.ID
 	switch s.Options.HTTPS {
 	case config.HTTPSOff:
 		renderBlock(w, s, "http://", allPaused, env)
@@ -283,6 +297,10 @@ func renderSite(w *writer, s config.Site, allPaused bool, env Env) {
 		if env.HTTPSPort != 443 {
 			renderRedirect(w, s.Domains, env)
 		}
+	}
+	if !allPaused && env.filters(s) {
+		w.p("# %s", env.say("DevDomain 處理完，從這裡接到目標"))
+		renderInner(w, s, env)
 	}
 }
 
@@ -320,7 +338,20 @@ func renderBlock(w *writer, s config.Site, scheme string, allPaused bool, env En
 	// route 裡面照寫的順序處理：自訂指令先，再來是路徑規則，最後是整個網域。
 	w.p("route {")
 	w.custom(inRoute, s.ID, "options.custom")
-	env.site = s.ID
+	if env.filters(s) {
+		w.p("handle {") // 自己寫的指令裡可能也有 handle，同一層的只會執行一個
+		grpc := slices.ContainsFunc(s.Actions(), func(a *config.Action) bool { return a.Type == config.TypeProxy && a.Scheme == "h2c" })
+		renderToFilter(w, s.ID, s.Options, grpc, env)
+		w.p("}")
+	} else {
+		renderRoutes(w, s, env)
+	}
+	w.p("}")
+	renderErrors(w, s, env)
+}
+
+// renderRoutes 是路徑規則和整個網域要做的事。
+func renderRoutes(w *writer, s config.Site, env Env) {
 	for i, r := range ordered(s.Rules) {
 		name := fmt.Sprintf("dd_rule%d", i+1)
 		renderMatch(w, name, r)
@@ -332,10 +363,11 @@ func renderBlock(w *writer, s config.Site, scheme string, allPaused bool, env En
 	w.p("handle {")
 	renderAction(w, s.Action, s.Options, env, false)
 	w.p("}")
-	w.p("}")
+}
 
+func renderErrors(w *writer, s config.Site, env Env) {
 	if s.Forwards() || slices.ContainsFunc(s.Rules, func(r config.Rule) bool { return r.Forwards() }) {
-		w.p("import dd_errors %s", errorCodes(s))
+		w.p("import %s %s", env.errors(), errorCodes(s))
 	}
 }
 

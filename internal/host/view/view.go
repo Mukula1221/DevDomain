@@ -134,6 +134,44 @@ func (s State) CopyURL(x registry.Copy, server registry.Server) string {
 	return s.URL(x.Domain)
 }
 
+// Hosts 是專案用到的全部網域：平常的，和每個分支固定的。key 有寫的話，只列現在會接到那一份的。
+func Hosts(p registry.ProjectState, key string) (out []string) {
+	add := func(name string) {
+		for _, label := range append([]string{""}, labels(p)...) {
+			host := name + ".localhost"
+			if label != "" {
+				host = label + "." + host
+			}
+			if !slices.Contains(out, host) {
+				out = append(out, host)
+			}
+		}
+	}
+	if key == "" || key == p.Now {
+		add(p.Name)
+	}
+	if key != "" {
+		add(p.Name + "-" + key)
+		return out
+	}
+	for _, f := range p.Folders {
+		add(p.Name + "-" + f.Key)
+	}
+	for _, c := range p.Copies {
+		add(p.Name + "-" + c.Key)
+	}
+	return out
+}
+
+func labels(p registry.ProjectState) (out []string) {
+	for _, s := range p.Servers {
+		if s.Label != "" {
+			out = append(out, s.Label)
+		}
+	}
+	return out
+}
+
 // Running 用分支名稱或 worktree 名稱找一份在跑的。沒寫就是主資料夾。
 func Running(p registry.ProjectState, name string) (registry.Copy, error) {
 	if name == "" {

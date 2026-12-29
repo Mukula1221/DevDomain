@@ -231,7 +231,7 @@ func TestECS(t *testing.T) {
 		"event/kind": "event", "event/category/0": "web", "event/type/0": "access", "event/outcome": "failure", "event/duration": 200_000_000.0, "event/start": "2026-12-29T06:03:05.000000Z", "event/end": "2026-12-29T06:03:05.200000Z",
 		"http/version": "2.0", "http/request/method": "POST", "http/request/id": sample().UUID, "http/request/referrer": "https://shop.localhost/", "http/request/body/bytes": 7.0, "http/response/status_code": 500.0, "http/response/body/bytes": 12600.0,
 		"url/scheme": "https", "url/domain": "api.shop.localhost", "url/port": 8443.0, "url/path": "/api/cart", "url/query": "id=3&q=a%20b&flag", "url/original": "/api/cart?id=3&q=a%20b&flag", "url/full": "https://api.shop.localhost:8443/api/cart?id=3&q=a%20b&flag",
-		"client/ip": "10.88.0.1", "source/ip": "10.88.0.1", "user/name": "dev", "user_agent/original": "curl/8.24.0", "tls/version": "1.3", "tls/version_protocol": "tls", "error/message": "壞了", "devdomain/target": "localhost:53211",
+		"devdomain/answered_by": nil, "client/ip": "10.88.0.1", "source/ip": "10.88.0.1", "user/name": "dev", "user_agent/original": "curl/8.24.0", "tls/version": "1.3", "tls/version_protocol": "tls", "error/message": "壞了", "devdomain/target": "localhost:53211",
 	})
 	// 除了自己的，最外層只能有 ECS 有定義的
 	for name := range got {
@@ -274,6 +274,19 @@ func TestOTLP(t *testing.T) {
 	raw = one(t, func(w *bytes.Buffer) encoder { return otlp{newJSON(w), ""} }, odd)
 	if !strings.Contains(raw, `"_OTHER"`) || !strings.Contains(raw, `"http.request.method_original"`) || !strings.Contains(raw, `"severityNumber":13`) || strings.Contains(raw, "error.type") {
 		t.Errorf("不認得的方法和 4xx：%s", raw)
+	}
+}
+
+// 假回應、快取這些要說得出是哪一種，不然會以為是伺服器回答的。
+func TestAnsweredBy(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "access.log")
+	caddylog.Append(t, path, caddylog.Line(time.Now(), "shop.localhost", "/a", 200, 5, map[string]any{"dd_up": "/run/devdomain/filter.sock", "dd_at": "cache"}))
+	for name, want := range map[string]string{"csv": ",,cache,", "jsonl": `"by":"cache"`, "har": `"_by":"cache"`, "ecs": `"answered_by":"cache"`, "otlp": `{"key":"devdomain.answered_by","value":{"stringValue":"cache"}}`} {
+		f, _ := Find(Requests, name)
+		var b bytes.Buffer
+		if err := Write(&b, f, Source{Path: path}); err != nil || !strings.Contains(b.String(), want) {
+			t.Errorf("%s 要有 %s，得到 %s %v", name, want, b.String(), err)
+		}
 	}
 }
 

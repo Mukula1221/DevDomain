@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"devdomain/internal/host/control"
 )
 
 var here = Here{Addrs: []string{"192.168.127.254", "host.docker.internal"}, Host: 8901}
@@ -61,9 +63,25 @@ func TestTarget(t *testing.T) {
 		{"nas.local:8080", "<b>假的</b>", "", "nas.local:8080", ""}, // 伺服器自己送的不算
 		{"", "", "", "", ""},
 	} {
-		target, branch := here.target(c.up, c.at)
-		if target != c.target || branch != c.branch {
-			t.Errorf("%q %q 得到 %q %q，要的是 %q %q", c.up, c.at, target, branch, c.target, c.branch)
+		if got := here.Served(c.up, c.at); got.Target != c.target || got.Branch != c.branch || got.By != "" {
+			t.Errorf("%q %q 得到 %+v，要的是 %q %q", c.up, c.at, got, c.target, c.branch)
+		}
+	}
+}
+
+// 假回應、快取這些是中間層回答的，沒有接到伺服器，但是跟 DevDomain 的說明頁不一樣。
+func TestAnsweredByTheFilter(t *testing.T) {
+	line := func(up, at string) string {
+		return `{"level":"info","ts":1798235039.25,"request":{"method":"GET","host":"shop.localhost","uri":"/"},"duration":0.0125,"size":12,"status":200,"dd_id":"x","dd_up":"` + up + `","dd_at":"` + at + `"}`
+	}
+	for _, by := range []string{control.ByMock, control.ByCache, control.ByLimit, control.ByNetwork} {
+		if got := parse(t, line("/run/devdomain/filter.sock", by)); got.By != by || got.Target != "" {
+			t.Errorf("%s 得到 %+v", by, got)
+		}
+	}
+	for _, up := range []string{"nas.local:8080", "/run/devdomain/to/ab12cd34.5173.sock"} { // 伺服器自己送的不算
+		if got := parse(t, line(up, control.ByMock)); got.By != "" || got.Target == "" {
+			t.Errorf("%s 得到 %+v", up, got)
 		}
 	}
 }
@@ -72,10 +90,10 @@ func TestTarget(t *testing.T) {
 func TestFromThisComputer(t *testing.T) {
 	h := Here{Gateway: "10.89.4.1"}
 	for ip, want := range map[string]string{"10.89.4.1": "127.0.0.1", "127.0.0.1": "127.0.0.1", "::1": "127.0.0.1", "10.89.4.7": "10.89.4.7", "192.168.1.20": "192.168.1.20", "": ""} {
-		if got := h.from(ip); got != want {
+		if got := h.From(ip); got != want {
 			t.Errorf("%q 得到 %q", ip, got)
 		}
-		if got := (Here{}).from(ip); ip == "10.89.4.1" && got != ip {
+		if got := (Here{}).From(ip); ip == "10.89.4.1" && got != ip {
 			t.Errorf("不知道出口是哪個時照原樣，得到 %q", got)
 		}
 	}

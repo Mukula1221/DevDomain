@@ -110,7 +110,11 @@ func TestRecoverWithoutHostProgram(t *testing.T) {
 	s := startCaddy(t, newConfig(t, throughSite("shop", func(s *config.Site) { s.Targets = []string{port} })), nil, on)
 	began := time.Now()
 	for range 3 {
-		if r := s.get(t, s.https("shop.localhost", "/"), "Accept", "text/html"); !strings.Contains(r.body, "沒有回應") {
+		r := s.get(t, s.https("shop.localhost", "/"), "Accept", "text/html")
+		if r.status == http.StatusOK { // 同時在跑的別的測試剛好用到同一個
+			t.Skipf("port 被別的程式拿走了：%s", r.body)
+		}
+		if !strings.Contains(r.body, "沒有回應") {
 			t.Fatalf("還沒開的時候得到 %d %s", r.status, r.body)
 		}
 	}

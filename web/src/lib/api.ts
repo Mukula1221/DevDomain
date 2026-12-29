@@ -1,5 +1,5 @@
 import { t } from './lang'
-import type { Added, Config, ErrorBody, EventEntry, HistoryEntry, HostSettings, Imported, LogEntry, MessageEntry, Preferences, Project, Proposal, ServerLogPart, Settings, Site, StatsRange, StatsReport } from './types'
+import type { Added, Capture, CaptureDetail, CapturedMessage, Config, ErrorBody, EventEntry, HistoryEntry, HostSettings, Imported, LogEntry, MessageEntry, Preferences, Project, Proposal, Replayed, ServerLogPart, Settings, Site, StatsRange, StatsReport } from './types'
 
 /** 後端回報的錯誤。problems 有值時，代表某些欄位要修改。 */
 export class ApiError extends Error {
@@ -56,6 +56,9 @@ export interface LogPage<T> {
 
 const after = (cursor: string, limit: number) => `after=${encodeURIComponent(cursor)}&limit=${limit}`
 
+/** 記下的內容，解開壓縮的。圖片可以直接放進畫面。 */
+export const contentUrl = (id: string, part: 'request' | 'response', download = false) => `/api/captures/${id}/${part}${download ? '?download' : ''}`
+
 export const api = {
   /** 原文，內容沒變時不用重畫。 */
   state: async () => (await send('GET', '/api/state')).text(),
@@ -83,6 +86,19 @@ export const api = {
   clearStats: () => json<unknown>('DELETE', '/api/stats'),
   events: (cursor: string, limit = 500) => json<LogPage<EventEntry>>('GET', `/api/events?${after(cursor, limit)}`),
   clearEvents: () => json<unknown>('DELETE', '/api/events'),
+  /** 記下的完整內容，每次都是整份。跟上次一樣時 entries 是 null。 */
+  captures: (cursor: string) => json<LogPage<Capture>>('GET', `/api/captures?${new URLSearchParams({ after: cursor })}`),
+  capture: (id: string) => json<CaptureDetail>('GET', `/api/captures/${id}`),
+  captureContent: async (id: string, part: 'request' | 'response') => new Uint8Array(await (await send('GET', contentUrl(id, part))).arrayBuffer()),
+  /** from 是第一則是第幾則，前面的可能已經丟掉了。 */
+  captureMessages: (id: string, after: number) => json<{ messages: CapturedMessage[]; from: number }>('GET', `/api/captures/${id}/messages?after=${after}`),
+  /** of 是哪些網域和專案，跟 watching 的 key 一樣。 */
+  watchCaptures: (of: string[], on: boolean) => post('/api/captures/watch', { of, on }),
+  clearCaptures: (of: string[]) => post('/api/captures/clear', { of }),
+  /** 沒有 change 就照原樣。回傳新的一筆的編號。 */
+  replay: async (id: string, change?: Replayed) => (await json<{ uuid: string }>('POST', `/api/captures/${id}/replay`, { change })).uuid,
+  cacheUsage: (site: string) => json<{ entries: number; bytes: number }>('GET', `/api/sites/${site}/cache`),
+  clearCache: (site: string) => json<unknown>('DELETE', `/api/sites/${site}/cache`),
   folders: () => json<string[]>('GET', '/api/folders'),
   /** add 是只加進沒有的網域，不然整份換掉。 */
   importConfig: (config: Config, add: boolean) => json<Imported>('POST', `/api/import${add ? '?add' : ''}`, config),

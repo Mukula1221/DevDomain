@@ -130,6 +130,7 @@ func (o *Options) normalize() {
 	o.RequestHeaders = tidyHeaders(o.RequestHeaders)
 	o.ResponseHeaders = tidyHeaders(o.ResponseHeaders)
 	o.Custom = tidyBlock(o.Custom)
+	o.normalizeFilter()
 }
 
 func (s *Settings) normalize() {
@@ -151,6 +152,7 @@ func (s *Settings) normalize() {
 		}
 	}
 	s.Protocols = picked
+	s.normalizeFilter()
 }
 
 // tidyStatus 整理好幾個狀態碼，用空白隔開。

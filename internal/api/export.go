@@ -79,7 +79,7 @@ func (s *Server) exportLogs(w http.ResponseWriter, r *http.Request) error {
 		return reply.Because(http.StatusBadRequest, err)
 	}
 	return download(w, f, "requests", func(out io.Writer) error {
-		return export.Write(out, f, export.Source{Path: s.Engine.AccessLog(), Here: s.Engine.Here(), Filter: filter, Raw: q.Get("raw") == "1", Version: s.Version})
+		return export.Write(out, f, export.Source{Path: s.Engine.AccessLog(), Here: s.Engine.Here(), Filter: filter, Raw: q.Get("raw") == "1", Version: s.Version, Kept: s.Filter})
 	})
 }
 

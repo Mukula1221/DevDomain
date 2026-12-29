@@ -194,7 +194,7 @@ export const nameOf = (item: Item) => (item.path.startsWith('/project/') ? item.
 export const matches = (item: Item, words: string) =>
   [item.domain, item.site?.name, ...(item.site?.domains ?? []), item.hint, item.project?.name, item.project?.title, ...(item.project?.folders ?? []).flatMap((f) => [f.title, f.branch])].join(' ').toLowerCase().includes(words)
 
-const ownsHost = (site: Site, host: string) => site.domains.some((d) => d === host || (d.startsWith('*.') && host.endsWith(d.slice(1))))
+export const ownsHost = (site: Site, host: string) => site.domains.some((d) => d === host || (d.startsWith('*.') && host.endsWith(d.slice(1))))
 
 /** 連線記錄裡的網域是哪一列的。完全一樣的優先，分支的網域也算專案的。 */
 export function itemOfHost(items: Item[], host: string): Item | undefined {

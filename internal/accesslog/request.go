@@ -30,6 +30,7 @@ type Request struct {
 	Wait     float64 `json:"wait,omitempty"`     // 多久開始回應
 	Target   string  `json:"target,omitempty"`   // 接到哪裡，例如 localhost:53211。DevDomain 自己回答的是空白
 	Branch   string  `json:"branch,omitempty"`   // 接到哪個分支，主資料夾是空白
+	By       string  `json:"by,omitempty"`       // 照網域的設定回答的是哪一種，例如 control.ByMock
 	Proto    string  `json:"proto,omitempty"`
 	TLS      string  `json:"tls,omitempty"` // 沒有用 https 是空白
 	IP       string  `json:"ip,omitempty"`
@@ -106,6 +107,16 @@ func (r Request) URL() string {
 	return r.Scheme() + "://" + host + r.URI
 }
 
+// SplitHost 把請求的 Host 分成網域和 port，沒有寫 port 是 0。
+func SplitHost(text string) (host string, port int) {
+	host, number, err := net.SplitHostPort(text)
+	if err != nil {
+		host = text
+	}
+	port, _ = strconv.Atoi(number)
+	return strings.ToLower(host), port
+}
+
 // Here 說明記錄裡的位址是誰。container 連回這台電腦時，用的不是 localhost。
 type Here struct {
 	Addrs []string // container 連回這台電腦用的位址
@@ -114,8 +125,8 @@ type Here struct {
 	Gateway string
 }
 
-// from 是從哪裡連來的。從這台電腦連的一律是 127.0.0.1。
-func (h Here) from(ip string) string {
+// From 是從哪裡連來的。從這台電腦連的一律是 127.0.0.1。
+func (h Here) From(ip string) string {
 	if a, _ := netip.ParseAddr(ip); a.IsLoopback() || (ip != "" && ip == h.Gateway) {
 		return "127.0.0.1"
 	}
@@ -125,30 +136,31 @@ func (h Here) from(ip string) string {
 // ownSocket 是接到這台電腦某個 port 用的 socket，例如 unix//run/devdomain/to/ab12cd34.5173.sock。
 var ownSocket = regexp.MustCompile(`^(?:unix/)?/.+\.(\d{1,5})\.sock$`)
 
-// target 是接到哪裡，寫法跟使用者填的一樣。up 是 Caddy 連的位址，at 是 control.ServedHeader 的內容。
+// Served 是接到哪裡，寫法跟使用者填的一樣。up 是 Caddy 連的位址，at 是 control.ServedHeader 的內容。
 // 看不懂的當作不知道，例如中間多一層時是 socket 的路徑。
-func (h Here) target(up, at string) (target, branch string) {
+func (h Here) Served(up, at string) control.Served {
 	host, port, err := net.SplitHostPort(up)
 	ip, _ := netip.ParseAddr(host)
 	local := host == "localhost" || ip.IsLoopback() || slices.Contains(h.Addrs, host)
 	if err != nil || (local && port == strconv.Itoa(h.Host)) {
-		if s, known := control.ParseServed(at); known {
-			return s.Target, s.Branch
+		own := ownSocket.FindStringSubmatch(up)
+		if s, known := control.ParseServed(at); known && (own == nil || s.Target != "") { // 連到伺服器的，對方只能說自己又接到哪裡
+			return s
 		}
-		if m := ownSocket.FindStringSubmatch(up); m != nil {
-			if n, _ := strconv.Atoi(m[1]); n < 65536 { // 上面已經確認都是數字
-				return "localhost:" + m[1], ""
+		if own != nil {
+			if n, _ := strconv.Atoi(own[1]); n < 65536 { // 上面已經確認都是數字
+				return control.Served{Target: "localhost:" + own[1]}
 			}
 		}
-		return "", ""
+		return control.Served{}
 	}
 	if local {
 		host = "localhost"
 	}
-	return net.JoinHostPort(host, port), ""
+	return control.Served{Target: net.JoinHostPort(host, port)}
 }
 
-// record 是 Caddy 寫的一行。dd_ 開頭的是 internal/caddyfile 加上去的。
+// record 是 Caddy 寫的一行。dd_ 開頭的是 internal/caddy/caddyfile 加上去的。
 type record struct {
 	TS      float64 `json:"ts"`
 	Request struct {
@@ -181,15 +193,11 @@ func (h Here) read(line []byte) (r Request, ts float64, ok bool) {
 	if e.Request.Method == "" {
 		return Request{}, e.TS, false
 	}
-	host, number, err := net.SplitHostPort(e.Request.Host)
-	if err != nil {
-		host = e.Request.Host // 沒有寫 port
-	}
-	port, _ := strconv.Atoi(number)
-	target, branch := h.target(e.Up, e.At)
+	host, port := SplitHost(e.Request.Host)
+	at := h.Served(e.Up, e.At)
 	return Request{
-		Time: seconds(e.TS), Host: strings.ToLower(host), Method: e.Request.Method, URI: e.Request.URI, Status: e.Status, Millis: e.Duration * 1000, Size: e.Size,
-		UUID: e.ID, Port: port, Received: e.Received, Wait: e.Wait, Target: target, Branch: branch, Proto: e.Request.Proto, TLS: e.TLS,
-		IP: h.from(e.Request.IP), User: e.User, Agent: e.Agent, Referer: e.Referer, Type: e.Type, Page: e.Page, Error: e.Error,
+		Time: seconds(e.TS), Host: host, Method: e.Request.Method, URI: e.Request.URI, Status: e.Status, Millis: e.Duration * 1000, Size: e.Size,
+		UUID: e.ID, Port: port, Received: e.Received, Wait: e.Wait, Target: at.Target, Branch: at.Branch, By: at.By, Proto: e.Request.Proto, TLS: e.TLS,
+		IP: h.From(e.Request.IP), User: e.User, Agent: e.Agent, Referer: e.Referer, Type: e.Type, Page: e.Page, Error: e.Error,
 	}, e.TS, true
 }

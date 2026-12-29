@@ -59,6 +59,19 @@ export const balances = () => [
   ['header', t('照標頭固定')],
   ['query', t('照網址參數固定')],
 ] as const
+export const limitKeys = (): Choices<Options['limitBy']> => [
+  ['ip', t('每個來源位址各算')],
+  ['header', t('照某個標頭的內容')],
+  ['all', t('全部一起算')],
+]
+/** 模擬網路失敗時瀏覽器會看到什麼。 */
+export const failures = () => [['0', t('直接斷線')] as const, ...[500, 502, 503, 504].map((status) => [`${status}`, t('回應{status}', status)] as const)]
+/** 現成的網路。數字跟 Chrome 開發人員工具的一樣。 */
+export const networks = () => [
+  { name: '3G', networkDelay: '2s', networkDownload: '50KB', networkUpload: '50KB' },
+  { name: t('慢速 4G'), networkDelay: '562.5ms', networkDownload: '180KB', networkUpload: '84.375KB' },
+  { name: t('快速 4G'), networkDelay: '165ms', networkDownload: '1012.5KB', networkUpload: '168.75KB' },
+]
 export const headerOps = (): Choices<HeaderRule['op']> => [
   ['set', t('設定｜標頭的動作')],
   ['add', t('新增')],
@@ -123,6 +136,31 @@ export const optionLabels = (): Record<keyof Options, string> => ({
   passwordHash: t('密碼'),
   accessLog: t('留下連線記錄'),
   custom: t('Caddyfile 指令'),
+  mocks: t('假回應'),
+  network: t('模擬網路'),
+  networkDelay: t('延遲'),
+  networkJitter: t('延遲每次加減'),
+  networkDownload: t('下載速度'),
+  networkUpload: t('上傳速度'),
+  networkFail: t('失敗的比例'),
+  networkFailStatus: t('失敗的時候'),
+  networkPaths: t('模擬哪些路徑'),
+  limit: t('限制次數'),
+  limitCount: t('最多幾次'),
+  limitPer: t('多久之內'),
+  limitBy: t('次數怎麼算'),
+  limitHeader: t('照哪個標頭'),
+  limitPaths: t('限制哪些路徑'),
+  cache: t('快取'),
+  cacheFor: t('快取存多久'),
+  cacheObey: t('照伺服器的 Cache-Control'),
+  cacheLogin: t('登入後的內容也存'),
+  cachePaths: t('快取哪些路徑'),
+  mirror: t('複製請求'),
+  mirrorTarget: t('複製到哪裡'),
+  mirrorTimeout: t('複製的最多等多久'),
+  mirrorPaths: t('複製哪些路徑'),
+  replace: t('取代文字'),
 })
 
 export const settingLabels = (): Record<keyof Settings, string> => ({
@@ -149,4 +187,11 @@ export const settingLabels = (): Record<keyof Settings, string> => ({
   hostAddress: t('連回這台電腦的位址'),
   globalOptions: t('全域選項'),
   extraCaddyfile: t('其他網域'),
+  inspectFor: t('記下完整內容多久後關掉'),
+  inspectKeep: t('最多記幾個請求'),
+  inspectBody: t('每個內容最多記多大'),
+  inspectMemory: t('記下的內容全部最多多大'),
+  cacheSize: t('快取全部最多多大'),
+  mockSize: t('每個假回應的內容最多多大'),
+  holdSize: t('先收在記憶體的內容最多多大'),
 })

@@ -3,6 +3,8 @@ import { t } from '../lib/lang'
 import { type DomainTab, type Tab, tabPath, tabs } from '../lib/places'
 import { Dot, Head, Tabs } from '../ui/page'
 import { Branches } from './branches'
+import { CaptureBar } from './capture-bar'
+import { ActiveFilters } from './filter-fields'
 import { ItemMenu } from './item-menu'
 import { ServerLog } from './log'
 import { OpenItem } from './power'
@@ -24,15 +26,18 @@ export function ProjectDetail({ group, tab: open }: { group: Group; tab: Tab }) 
       <Head
         title={<span className="domain">{project.name}</span>}
         below={
-          <p className="status">
-            {item.tone === 'paused' && (
-              <>
-                <Dot tone="paused" />
-                <span>{item.text}</span>
-              </>
-            )}
-            <code>{project.folder}</code>
-          </p>
+          <>
+            <p className="status">
+              {item.tone === 'paused' && (
+                <>
+                  <Dot tone="paused" />
+                  <span>{item.text}</span>
+                </>
+              )}
+              <code>{project.folder}</code>
+            </p>
+            <ActiveFilters items={domains} />
+          </>
         }
       >
         <OpenItem item={item} name={project.name} sites={domains.flatMap((d) => d.site ?? [])} />
@@ -53,6 +58,7 @@ export function ProjectDetail({ group, tab: open }: { group: Group; tab: Tab }) 
         {open === 'requests' && (
           <>
             <Recent scope={{ items: domains }} of={of} />
+            <CaptureBar items={domains} />
             <Requests scope={{ items: domains }} of={of} />
           </>
         )}

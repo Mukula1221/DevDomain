@@ -37,6 +37,14 @@ type (
 // TrustPath 是檢查瀏覽器有沒有信任憑證用的網址路徑。
 const TrustPath = caddyfile.TrustPath
 
+// Caddy 和中間層（internal/filter）說話用的標頭，各自的說明在 caddyfile/filter.go。
+const (
+	SiteHeader = caddyfile.SiteHeader
+	AutoSite   = caddyfile.AutoSite
+	UpHeader   = caddyfile.UpHeader
+	DropHeader = caddyfile.DropHeader
+)
+
 // GitHub 從 Caddy 官方的發布頁下載。proxy 空白代表直接連線。
 func GitHub(proxy string) (Source, error) { return versions.GitHub(proxy) }
 

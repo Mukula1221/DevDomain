@@ -32,7 +32,7 @@ function TextSetting({ name, placeholder, tip, draft, errors, set }: GroupProps 
   )
 }
 
-function NumberSetting({ name, tip, draft, errors, set }: GroupProps & { name: 'logKeep' | 'historyKeep' | 'updateCheckHours' | 'statsDays' | 'statsPaths' | 'eventKeep'; tip?: string }) {
+function NumberSetting({ name, tip, draft, errors, set }: GroupProps & { name: 'logKeep' | 'historyKeep' | 'updateCheckHours' | 'statsDays' | 'statsPaths' | 'eventKeep' | 'inspectKeep'; tip?: string }) {
   return (
     <Field label={settingLabels()[name]} tip={tip} error={errors[`settings.${name}`]}>
       {(p) => <NumberInput {...p} min={0} value={draft[name]} onChange={(v) => set({ [name]: v })} />}
@@ -95,6 +95,19 @@ function Advanced({ app, ...group }: GroupProps & { app: AppState['app'] }) {
           <NumberSetting {...group} name="statsPaths" />
           <TextSetting {...group} name="eventMaxSize" placeholder="1MB" />
           <NumberSetting {...group} name="eventKeep" />
+        </div>
+      </section>
+      <section>
+        <h2>{t('記下的內容、快取和假回應')}</h2>
+        <p className="fine">{t('記下的內容和快取放在 container 的記憶體裡，放不下時先丟最舊的。')}</p>
+        <div className="fields">
+          <TextSetting {...group} name="inspectFor" placeholder="1h" />
+          <NumberSetting {...group} name="inspectKeep" />
+          <TextSetting {...group} name="inspectBody" placeholder="512KB" />
+          <TextSetting {...group} name="inspectMemory" placeholder="64MB" />
+          <TextSetting {...group} name="cacheSize" placeholder="100MB" />
+          <TextSetting {...group} name="mockSize" placeholder="256KB" />
+          <TextSetting {...group} name="holdSize" placeholder="10MB" tip={t('複製請求和用正規表示式取代文字時，要先收下整個內容。')} />
         </div>
       </section>
       <section>

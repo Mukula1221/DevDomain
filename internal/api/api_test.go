@@ -32,8 +32,9 @@ func open(t *testing.T, github http.Handler) *client {
 	t.Helper()
 	t.Parallel()
 	e := testkit.Open(t, github)
+	middle := testkit.Filter(t, e)
 	sup, _ := testkit.Start(t, e)
-	s := &Server{Engine: e, Supervisor: sup, Version: "0.0.0", Token: "tok", UI: fstest.MapFS{
+	s := &Server{Engine: e, Supervisor: sup, Filter: middle, Version: "0.0.0", Token: "tok", UI: fstest.MapFS{
 		"index.html":    {Data: []byte(`<html lang="x"><title>DevDomain</title>`)},
 		"assets/app.js": {Data: []byte("1")},
 	}}

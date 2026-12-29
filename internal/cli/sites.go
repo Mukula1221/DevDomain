@@ -241,7 +241,7 @@ func (a *App) stdin() (string, error) {
 func (a *App) show(ps []param) {
 	rows := [][]string{}
 	for _, p := range ps {
-		value := p.String()
+		value := p.Short()
 		if strings.Contains(value, "\n") {
 			value = strings.ReplaceAll(value, "\n", "\\n")
 		}
@@ -463,10 +463,39 @@ func (a *App) check(ctx context.Context, args []string) error {
 	}
 	if len(bad) == 0 {
 		a.say("沒有問題。檢查了{sites}、{targets}。", lang.T("{n}個網域", len(c.Sites)), lang.T("{n}個目標", len(reach)))
-		return nil
 	}
 	for _, line := range bad {
 		fmt.Fprintln(a.Out, line)
 	}
-	return lang.T("有{n}個目標連不到", len(bad))
+	if !a.Engine.UI {
+		for _, s := range c.Sites {
+			if names := filtering(s.Options); len(names) > 0 {
+				a.say("{title} 的{names}在 cmd 版沒有作用，設定會留著。", s.Title(), names)
+			}
+		}
+	}
+	if len(bad) > 0 {
+		return lang.T("有{n}個目標連不到", len(bad))
+	}
+	return nil
+}
+
+// filtering 是打開了哪些要靠中間層的功能。
+func filtering(o config.Options) (names lang.Words) {
+	for _, x := range []struct {
+		on   bool
+		name *lang.Text
+	}{
+		{slices.ContainsFunc(o.Mocks, func(m config.Mock) bool { return !m.Off }), lang.T("假回應")},
+		{o.Network, lang.T("模擬網路")},
+		{o.Limit, lang.T("限制次數")},
+		{o.Cache, lang.T("快取")},
+		{o.Mirror, lang.T("複製請求")},
+		{slices.ContainsFunc(o.Replace, func(r config.Replace) bool { return !r.Off }), lang.T("取代文字")},
+	} {
+		if x.on {
+			names = append(names, x.name)
+		}
+	}
+	return names
 }

@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"slices"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -130,12 +131,46 @@ func TestListeningKeepsTheNewest(t *testing.T) {
 	l := listening{}
 	l.set(seen(5173), at)
 	l.set(seen(5174), at.Add(-time.Second)) // 比較早開始看，比較晚看完
-	if open, _ := l.get(); !open[5173] || open[5174] {
+	if open, _, _ := l.get(); !open[5173] || open[5174] {
 		t.Errorf("舊的不能蓋掉新的，得到 %v", open)
 	}
 	l.set(seen(5174), at.Add(time.Second))
-	if open, _ := l.get(); open[5173] || !open[5174] {
+	if open, _, _ := l.get(); open[5173] || !open[5174] {
 		t.Errorf("新的要換上去，得到 %v", open)
+	}
+}
+
+// WSL 用鏡像網路時，container 對外開的 port 不在清單上，要實際連一次才知道。
+func TestUnseenPorts(t *testing.T) {
+	var mu sync.Mutex
+	up, asked := map[int]bool{9000: true}, map[int]int{}
+	dial := func(ctx context.Context, port int) (net.Conn, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if asked[port]++; !up[port] {
+			return nil, errors.New("refused")
+		}
+		c, other := net.Pipe()
+		other.Close()
+		return c, nil
+	}
+	u := unseen{}
+	for range 3 {
+		if got := u.find(t.Context(), []int{9000, 9001}, false, dial); !got[9000] || got[9001] {
+			t.Fatalf("得到 %v", got)
+		}
+	}
+	if asked[9000] != 1 || asked[9001] != 1 {
+		t.Errorf("剛試過的不用一直連，連了 %v", asked)
+	}
+	up = map[int]bool{9001: true}
+	if got := u.find(t.Context(), []int{9000, 9001}, true, dial); got[9000] || !got[9001] {
+		t.Errorf("第一次問要當場再看一次，得到 %v", got)
+	}
+	slow := func(ctx context.Context, _ int) (net.Conn, error) { <-ctx.Done(); return nil, ctx.Err() }
+	at := time.Now()
+	if got := u.find(t.Context(), []int{1, 2, 3, 4, 5}, false, slow); len(got) != 5 || got[1] || time.Since(at) > 5*tryLimit/2 {
+		t.Errorf("沒有回答的要一起等，不能一個一個等：%v %v", got, time.Since(at))
 	}
 }
 

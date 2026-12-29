@@ -15,6 +15,7 @@ import (
 	"devdomain/internal/engine"
 	"devdomain/internal/events"
 	"devdomain/internal/host/control"
+	"devdomain/internal/host/view"
 	"devdomain/internal/mask"
 	"devdomain/internal/mcp"
 	"devdomain/lang"
@@ -129,28 +130,9 @@ func (s *assistant) requests(ctx context.Context, c mcp.Call) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var hosts []string // 空的代表全部
-	switch {
-	case t.Domain != "":
-		hosts = []string{hostname(t.Domain)}
-	case t.Folder != "" || t.Project != "" || t.Copy != "":
-		x, err := s.find(ctx, target{Folder: t.Folder, Project: t.Project, Copy: t.Copy})
-		if err == nil && x.copy != "" {
-			err = x.inFolder()
-		}
-		if err != nil {
-			return "", err
-		}
-		hosts = x.hosts()
-		if x.copy == "" || x.copy == x.project.Now { // 使用者自己取的網域，跟著目前使用的那一份
-			sites, err := s.sitesOf(x.project.ID)
-			if err != nil {
-				return "", err
-			}
-			for _, site := range sites {
-				hosts = append(hosts, site.Domains...)
-			}
-		}
+	hosts, err := s.hosts(ctx, t.Domain, target{Folder: t.Folder, Project: t.Project, Copy: t.Copy})
+	if err != nil {
+		return "", err
 	}
 	entries, _, err := accesslog.Requests(s.engine.AccessLog(), s.engine.Here(), "", 0)
 	if err != nil {
@@ -175,6 +157,34 @@ func (s *assistant) requests(ctx context.Context, c mcp.Call) (string, error) {
 	return s.lastPart(mask.TextIn(s.lang, strings.Join(out[max(0, len(out)-t.Lines):], "\n")), s.engine.MCPMaxText), nil
 }
 
+// hosts 是要看哪些網域的。都沒有寫是 nil，代表全部。
+func (s *assistant) hosts(ctx context.Context, domain string, t target) ([]string, error) {
+	if domain != "" {
+		return []string{hostname(domain)}, nil
+	}
+	if t.Folder == "" && t.Project == "" && t.Copy == "" {
+		return nil, nil
+	}
+	x, err := s.find(ctx, t)
+	if err == nil && x.copy != "" {
+		err = x.inFolder()
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := view.Hosts(x.project, x.copy)
+	if x.copy == "" || x.copy == x.project.Now { // 使用者自己取的網域，跟著目前使用的那一份
+		sites, err := s.sitesOf(x.project.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, site := range sites {
+			out = append(out, site.Domains...)
+		}
+	}
+	return out, nil
+}
+
 // line 是一筆連線：什麼時候、結果、花多久、接到哪裡，出錯的再加上原因。
 func (s *assistant) line(e accesslog.Request) string {
 	took := fmt.Sprintf("%.0f ms", e.Millis)
@@ -183,12 +193,31 @@ func (s *assistant) line(e accesslog.Request) string {
 	}
 	out := fmt.Sprintf("%s  %3d  %s  %s%s  %s", e.Time.Local().Format("01/02 15:04:05"), e.Status, e.Method, e.Host, e.URI, took)
 	if e.Target != "" {
-		out += strings.TrimRight("  → "+e.Target+" "+e.Branch, " ")
+		out += "  → " + where(e)
 	}
+	out += s.by(e.By)
 	if why := e.Why(); why != nil {
 		out = s.t("{what}（{why}）", out+"  ", why)
 	}
 	return out
+}
+
+// where 是接到哪裡和哪個分支。DevDomain 自己回答的是空白。
+func where(e accesslog.Request) string { return strings.TrimRight(e.Target+" "+e.Branch, " ") }
+
+// by 是照網域的設定回答的，看結果時要知道伺服器沒有收到。
+func (s *assistant) by(kind string) string {
+	switch kind {
+	case control.ByMock:
+		return "  " + s.t("（假回應，沒有問伺服器）")
+	case control.ByCache:
+		return "  " + s.t("（從快取來，沒有問伺服器）")
+	case control.ByLimit:
+		return "  " + s.t("（超過限制的次數，沒有問伺服器）")
+	case control.ByNetwork:
+		return "  " + s.t("（模擬網路失敗，沒有問伺服器）")
+	}
+	return ""
 }
 
 // sitesOf 是使用者自己新增、接到這個專案的網域。
@@ -254,27 +283,4 @@ func hostname(address string) string {
 	address, _, _ = strings.Cut(address, "/")
 	address, _, _ = strings.Cut(address, ":")
 	return strings.ToLower(address)
-}
-
-// hosts 是專案用到的網域。指定了哪一份，就只列現在會接到那一份的。
-func (x spot) hosts() (out []string) {
-	add := func(name string) {
-		out = append(out, name+".localhost")
-		for _, one := range x.project.Servers {
-			if one.Label != "" {
-				out = append(out, one.Label+"."+name+".localhost")
-			}
-		}
-	}
-	if x.copy == "" || x.copy == x.project.Now {
-		add(x.project.Name)
-	}
-	if x.copy != "" {
-		add(x.project.Name + "-" + x.copy)
-		return out
-	}
-	for _, f := range x.project.Folders {
-		add(x.project.Name + "-" + f.Key)
-	}
-	return out
 }

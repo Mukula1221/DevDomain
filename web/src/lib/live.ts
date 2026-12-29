@@ -16,9 +16,12 @@ export class Live<T> {
   #stop = () => {}
   #turn = 0 // 換了一輪之後，上一輪還在讀的就不算，不然同一段會加兩次
   #read: (cursor: string) => Promise<LogPage<T>>
+  #whole: boolean
 
-  constructor(read: (cursor: string) => Promise<LogPage<T>>) {
+  /** whole 是每次都給整份的，因為舊的也會變。 */
+  constructor(read: (cursor: string) => Promise<LogPage<T>>, whole = false) {
     this.#read = read
+    this.#whole = whole
   }
 
   /** 還沒讀到之前是 null。 */
@@ -49,7 +52,9 @@ export class Live<T> {
       const page = await this.#read(this.#cursor)
       if (turn !== this.#turn) return 0
       this.#cursor = page.next
-      if (page.entries.length > 0 || !this.#rows) this.#show([...page.entries.map((e) => ({ ...e, id: this.#nextId++ })).toReversed(), ...(this.#rows ?? [])].slice(0, KEEP))
+      if (this.#whole) {
+        if (page.entries) this.#show(page.entries.map((e, id) => ({ ...e, id })))
+      } else if (page.entries.length > 0 || !this.#rows) this.#show([...page.entries.map((e) => ({ ...e, id: this.#nextId++ })).toReversed(), ...(this.#rows ?? [])].slice(0, KEEP))
     } catch {
       // 斷線時畫面上方會說明，這裡繼續試就好
     }
@@ -65,3 +70,4 @@ export class Live<T> {
 export const requests = new Live(api.logs)
 export const messages = new Live(api.messages)
 export const events = new Live(api.events)
+export const captures = new Live(api.captures, true)

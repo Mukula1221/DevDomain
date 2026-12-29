@@ -35,6 +35,7 @@ func (c Config) Shared() Config {
 				h.Value = Removed
 			}
 		}
+		o.hideMocks()
 	}
 	return out
 }
@@ -57,6 +58,10 @@ func (c *Config) Refill(current Config) []string {
 		// 檔案可能是別人給的，只有網域同名。不比對的話，這台電腦的 token 會送到檔案裡寫的主機
 		if j >= 0 && trusted && s.sendsTo() == mine.sendsTo() {
 			s.Options.refill(mine.Options)
+		}
+		s.Options.refillMocks(mine.Options)
+		if s.Options.MirrorTarget != mine.Options.MirrorTarget || !mine.Options.Mirror { // 不先關掉的話，每個請求連同 cookie 都會送過去
+			s.Options.Mirror = false
 		}
 		if !known || s.Options.incomplete() {
 			s.Paused = true

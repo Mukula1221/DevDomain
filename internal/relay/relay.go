@@ -75,6 +75,26 @@ func Needs(c config.Config) map[key]bool {
 	return out
 }
 
+// Wait 等管理程式把 next 新用到的 socket 開好。用指令改設定時，管理程式隔一下才會看到，先回來的話會有一瞬間連不到。
+// 伺服器沒開的不會有 socket，所以最多等管理程式看完一輪。
+func Wait(ctx context.Context, dir string, old, next config.Config) {
+	ctx, cancel := context.WithTimeout(ctx, 2*checkEvery)
+	defer cancel()
+	before := Needs(old)
+	for k := range Needs(next) {
+		for !before[k] {
+			if _, err := os.Stat(Socket(dir, k.site, k.port)); err == nil {
+				break
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(20 * time.Millisecond):
+			}
+		}
+	}
+}
+
 // has 是 all 裡面有沒有全部的 some。
 func has(all, some map[key]bool) bool {
 	for k := range some {

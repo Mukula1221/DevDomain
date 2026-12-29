@@ -1,5 +1,6 @@
 import { ArrowRightLeft, CircleCheck, Eraser, GitBranch, type LucideIcon, Pause, Pencil, Play, Plus, Power, RotateCcw, RotateCw, Server, Settings, Square, Trash2, TriangleAlert } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
+import { useLive } from '../hooks'
 import { api } from '../lib/api'
 import type { Group } from '../lib/groups'
 import type { Item } from '../lib/items'
@@ -78,7 +79,7 @@ let said = '' // 讀進來的是哪一種語言
 /** 發生過的事，新的在上面。children 是選網域的那一格。 */
 export function Events({ scope, children }: { scope?: Scope; children: ReactNode }) {
   const { own, auto } = useApp()
-  const { rows, live, setLive } = useHeld(events, true)
+  const { rows, live, setLive } = useHeld(useLive(events))
   const [query, setQuery] = useState('')
   const [problems, setProblems] = useRemembered('logs-problems', '')
   const lang = current()

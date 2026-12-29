@@ -2,7 +2,6 @@ package caddyfile
 
 import (
 	"net"
-	"net/netip"
 	"strconv"
 	"strings"
 
@@ -139,12 +138,18 @@ func renderProxy(w *writer, a config.Action, o config.Options, env Env) {
 		w.p("lb_retries 1")
 		w.p("fail_duration 1s")
 	case len(upstreams) > 1:
-		renderBalance(w, a, o)
+		if viaSocket && a.Scheme == "h2c" {
+			o.HealthPath = "" // HTTP/2 沒辦法不共用連線，檢查會問錯目標，全部都被當成壞掉
+		}
+		renderBalance(w, a, o, env)
 	case o.WaitFor != "":
 		renderWait(w, o)
 	}
 	secure := a.Scheme == "https"
 	renderTransport(w, o, transport{tls: viaSocket && secure, h2c: viaSocket && a.Scheme == "h2c", anyCert: secure && !o.Verifies(public), local: allLocal})
+	if env.inner {
+		renderUp(w)
+	}
 	if through {
 		w.p("import dd_from_host")
 	}
@@ -168,6 +173,7 @@ func renderTransport(w *writer, o config.Options, t transport) {
 	if o.ResponseTimeout != "" {
 		w.p("response_header_timeout %s", o.ResponseTimeout)
 	}
+
 	if t.h2c {
 		w.p("versions h2c")
 	}
@@ -181,12 +187,4 @@ func renderTransport(w *writer, o config.Options, t transport) {
 		w.p("tls_server_name localhost")
 	}
 	w.p("}")
-}
-
-// isPublicName 判斷是不是外部的正式網域。container 名稱和 IP 不算。
-func isPublicName(host string) bool {
-	if _, err := netip.ParseAddr(host); err == nil {
-		return false
-	}
-	return strings.Contains(host, ".")
 }

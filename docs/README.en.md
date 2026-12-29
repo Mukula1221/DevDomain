@@ -111,7 +111,7 @@ Click a project to see all of it on the right:
 |---|---|
 | “Status” | Whether each branch is running, which addresses open it, and why a start failed |
 | “Log” | What the servers print. Only servers started from DevDomain have a log |
-| “Requests” | Who opened which address, which target it went to, the status code, and how long it took. Click a row for details |
+| “Requests” | Who opened which address, which target it went to, the status code, and how long it took. Click a row for details. It can also [record the full content](#seeing-the-full-content-of-requests) |
 | “Settings” | The name, the domains, the port and start command of each server, and which projects start together |
 
 Click a domain to see its [settings](#domain-settings) and requests. Starting, stopping and logs are on the project. Things you don't do every day, such as pausing a domain, opening the folder or deleting, are under “More actions” next to the title.
@@ -195,9 +195,36 @@ With a command, it's `.\devdomain server add C:\work\shop\web`, optionally follo
 - **“Where it leads”**: if you choose “Project”, the domain leads to the project instead of a fixed port. It follows when you switch branches, and CORS is handled.
 - **“Server folder”**: only for domains with just a port. Once you choose a folder, it's added to a project and can be started from DevDomain.
 - **“Path rules”**: for example, send `/api` to the `api` server of `shop`. Both switch together when you switch branches.
-- **“Advanced”**: headers, CORS, username and password, timeouts, and your own Caddyfile directives.
+- **“Advanced”**: headers, CORS, username and password, timeouts, [mock responses and a simulated network](#mock-responses-a-simulated-network-and-more), and your own Caddyfile directives.
 
 To change an automatic domain with a command, save it first with `.\devdomain save shop`. You can add another domain name, such as `.\devdomain save shop my-shop`.
+
+## Seeing the full content of requests
+
+Turn on “Record full content” under “Requests” of a project or domain. Click a request made after that to see its headers, body and WebSocket messages, even while it's still running.
+
+- **“Send again”** sends the request as it was. “Edit and send” lets you change the method, path, headers and body first. The result is compared with the original. Requests only go to your own domains.
+- **“Save as mock”**: the same request gets this response from then on, without asking the server.
+- **Copy as curl, PowerShell or fetch**, ready to paste and run. For all of them together, click “Export” and choose HAR, which browser developer tools and many testing tools can read.
+- **Cookies and tokens are hidden** until you click “Show”. They are masked by default when you export, and content that isn't text is left out.
+- **Everything stays in memory**: up to 200 requests, with the first 512 KB of each body. Recording turns itself off after an hour, and what was recorded is cleared an hour after that, or when the container restarts. You can change these numbers under “Advanced” in “Settings” at the bottom left.
+
+Requests made before you turned it on, and pages opened directly at `http://localhost:3000`, have no content to show.
+
+## Mock responses, a simulated network and more
+
+“Advanced” in a domain's “Settings” also has these. All of them are off by default. Whatever is on is shown below the title, so you don't forget to turn it off:
+
+| Setting | When to use it |
+|---|---|
+| “Mock responses” | The back end isn't ready, or you want to see what the page does when it fails. Write the path and what to answer. `*` stands for anything |
+| “Simulated network” | To see how a page behaves when the network is slow, unreliable or suddenly gone. Presets for 3G, slow 4G and fast 4G are included |
+| “Rate limit” | To see what happens when the page gets a 429 |
+| “Cache” | To keep the answers to GET requests when the back end is slow. Requests with cookies aren't kept by default. Press `Ctrl+F5` to ask the server again |
+| “Mirrored requests” | To run an old and a new version side by side. Each request is also sent to the other one, and the result is under “Requests” |
+| “Text replacement” | To replace production addresses in responses with local ones |
+
+Commands work too, such as `.\devdomain edit shop network=on networkDelay=500ms`.
 
 ## Starting servers from DevDomain
 
@@ -255,6 +282,7 @@ Then start a new conversation and ask the AI to “list the DevDomain projects�
 
 - **The AI can't change domains or settings**, and it can't choose what command to run.
 - **It can only stop servers started from DevDomain.** It doesn't touch the ones you run in Visual Studio.
+- **It can read the full content of requests**, but only after you turn on “Record full content”. The AI can't turn it on.
 - **It has to ask before switching.** Claude Code asks you every time before it changes which copy an address leads to. Other tools follow their own rules.
 - **Servers you asked it to start keep running** until you tell it to stop them.
 - **It can only start projects in the list.** For a new project, the AI starts it once with `devdomain run`, following the instructions from DevDomain. After that, the project is remembered.
@@ -337,7 +365,7 @@ Click “Export” and choose the format, domain, time and status code. The filt
 | Common | `common` | Older tools |
 | W3C | `w3c` | Tools that read IIS logs |
 | JSON Lines | `jsonl` | Your own programs. It has the most fields |
-| HAR | `har` | Can be imported into a browser's developer tools |
+| HAR | `har` | Can be imported into a browser's developer tools. When exported from the page, requests [recorded in full](#seeing-the-full-content-of-requests) include headers and body. The command doesn't include them |
 | ECS | `ecs` | Elasticsearch and Kibana |
 | OTLP | `otlp` | OpenTelemetry Collector |
 | syslog | `syslog` | Tools that collect system logs. Only for events and Caddy messages |
@@ -382,6 +410,8 @@ Events of servers and projects are stored separately by `devdomain-host`. Their 
 | Memory | About 20 MB | About 17 MB |
 
 Memory was measured with Podman on Windows, with no connections. `devdomain-host` uses about 20 MB more on your computer, plus about 11 MB for each server started from it. Both versions use the same settings, and you can switch at any time.
+
+The command line version can't record the full content of requests, and [mock responses, the simulated network and the rest](#mock-responses-a-simulated-network-and-more) have no effect. The settings are kept and work again in the version with the web page. `.\devdomain check` lists them.
 
 ## Commands
 

@@ -47,6 +47,13 @@ describe('還原會變什麼', () => {
     expect(found!.details).toEqual(['送給目標的標頭：內容不一樣'])
   })
 
+  it('假回應用方法和路徑稱呼，取代文字用要換掉的字', () => {
+    const mock = { off: false, method: 'GET', path: '/api/a', status: 200, headers: [], body: '1', base64: false, delay: '' }
+    const [found] = changes(config([site('a', {}, { mocks: [mock] })]), config([site('a', {}, { mocks: [{ ...mock, method: '' }], replace: [{ off: false, from: 'Shop', to: 'Store', regex: false }], networkFailStatus: 503, limitBy: 'all' })]))
+    expect(found!.details).toEqual(['假回應：GET /api/a → /api/a', '失敗的時候：直接斷線 → 回應 503', '次數怎麼算：每個來源位址各算 → 全部一起算', '取代文字：沒有 → Shop'])
+    const [body] = changes(config([site('a', {}, { mocks: [mock] })]), config([site('a', {}, { mocks: [{ ...mock, body: '2' }] })]))
+    expect(body!.details).toEqual(['假回應：內容不一樣'])
+  })
   it('設定和順序', () => {
     const [a, b] = [site('a'), site('b')]
     expect(changes(config([a, b]), config([b, a], { paused: true, settings: { ...settings, logKeep: 9, logLevel: 'DEBUG' } }))).toEqual([
