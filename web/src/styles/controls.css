@@ -612,7 +612,7 @@ a.btn-quiet:hover {
   gap: 2px 32px;
   align-items: baseline;
 }
-.section summary span {
+.section summary div > span {
   display: flex;
   align-items: baseline;
   gap: 8px;
@@ -671,7 +671,9 @@ a.btn-quiet:hover {
   color: var(--brand);
 }
 .section summary span > small {
+  margin-inline-start: 8px;
   color: var(--brand);
+  white-space: nowrap;
 }
 
 /* 對話框 */

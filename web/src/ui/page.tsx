@@ -56,7 +56,7 @@ export function Fold({ title, note, open, onToggle, children }: FoldProps) {
         <div>
           <span>
             <ChevronRight />
-            {title}
+            <span>{title}</span>
           </span>
           {note && <small>{note}</small>}
         </div>
