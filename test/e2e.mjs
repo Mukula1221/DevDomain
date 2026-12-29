@@ -210,13 +210,13 @@ function socketTo(url) {
 }
 
 /** 收到什麼就送回什麼的 TCP 伺服器，代替資料庫。前面加上名稱，才知道接到哪一個。 */
-async function echo(label) {
+async function echo(label, address = listen) {
   const sockets = new Set()
   const server = net.createServer({ allowHalfOpen: true }, (s) => {
     sockets.add(s)
     s.on('data', (d) => s.write(`${label}:${d}`)).on('end', () => s.end()).on('error', () => {}).on('close', () => sockets.delete(s))
   })
-  await new Promise((r) => server.listen(0, listen, r))
+  await new Promise((r) => server.listen(0, address, r))
   return { port: server.address().port, close: () => (server.close(), sockets.forEach((s) => s.destroy())) }
 }
 
@@ -980,7 +980,7 @@ try {
     assert.equal((await open(at('depot-api.localhost'))).status, 502, '沒有按啟動的那一個不能跟著開')
     await post('start', { project: first.project, copy: 'main', servers: [first.server] })
     await until('另一個也好了', async () => (await text(at('depot-api.localhost'))) === 'new-api', 15_000)
-    assert.equal((await usual(old.port)).text, 'new-api', '平常的 port 也接到從這裡啟動的')
+    await until('平常的 port 也接到從這裡啟動的', async () => (await usual(old.port)).text === 'new-api', 5000)
 
     await post('stop', { project: first.project, copy: 'main', servers: [second.server] })
     const only = await api('DELETE', `/api/host/project/${first.project}?${new URLSearchParams({ server: second.server })}`)
@@ -1187,7 +1187,7 @@ try {
 
   await step('port 轉送收 TLS：用 DevDomain 的憑證，localhost 和填的網域都通過檢查', async () => {
     const plain = await echo('plain')
-    const [port, busy] = [await freePort(), await echo('busy')]
+    const [port, busy] = [await freePort(), await echo('busy', '127.0.0.1')] // 轉送開在這裡，要撞在一起
     try {
       const f = await forwarding('POST', '', { ...forward(port, plain.port), options: { tls: 'on', certDomain: 'cache' } })
       for (const servername of ['localhost', 'cache.localhost']) {
