@@ -542,7 +542,7 @@ case $command in
     ;;
   import)
     if [ $# -ge 4 ] && [ "$2" = --from ]; then
-      from=$3 yes= file=
+      from=$3 yes='' file=''
       shift 3
       for arg in "$@"; do
         case $arg in --yes | -y) yes=--yes ;; *) file=$arg ;; esac
