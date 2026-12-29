@@ -1,0 +1,26 @@
+name: macOS
+
+# GitHub 的 Mac 常常排不到機器，等 15 分鐘就會被取消，所以自己一個流程，不會擋住發版。
+# 顯示取消的時候，按「Re-run failed jobs」重跑就好
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    name: macOS 的 devdomain-host
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: false
+      - run: go vet ./cmd/devdomain-host ./internal/host/... ./internal/fsutil ./lang
+      - run: go test -timeout 5m ./internal/host/... ./internal/fsutil ./lang

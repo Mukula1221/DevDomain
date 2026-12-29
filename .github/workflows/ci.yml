@@ -57,19 +57,11 @@ jobs:
       - name: 已知的漏洞
         run: docker run --rm -v "$PWD:/src" devdomain-dev sh -c 'go install golang.org/x/vuln/cmd/govulncheck@latest && govulncheck ./... && GOOS=windows govulncheck ./cmd/devdomain-host'
 
-  # devdomain-host 直接在使用者的電腦上跑，每個系統查 port、停程式的方法都不一樣
+  # devdomain-host 直接在使用者的電腦上跑，每個系統查 port、停程式的方法都不一樣。Mac 的在 mac.yml
   host:
-    name: ${{ matrix.title }} 的 devdomain-host
-    runs-on: ${{ matrix.os }}
+    name: Windows 的 devdomain-host
+    runs-on: windows-latest
     timeout-minutes: 20
-    # 還沒有在真的 Mac 上驗證過，先看結果，不擋發版。驗證過之後拿掉這一行
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: windows-latest, title: Windows }
-          - { os: macos-latest, title: macOS }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -80,7 +72,6 @@ jobs:
       - run: go vet ./cmd/devdomain-host ./internal/host/... ./internal/fsutil ./lang
       - run: go test -timeout 5m ./internal/host/... ./internal/fsutil ./lang
       - name: devdomain.cmd
-        if: matrix.os == 'windows-latest'
         run: node test/windows.mjs
 
   e2e:

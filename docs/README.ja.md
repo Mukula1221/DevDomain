@@ -404,7 +404,7 @@ Docker と Podman の両方があるときは、環境変数 `DEVDOMAIN_ENGINE` 
 
 フォルダーの構成とテストの実行方法は[中国語の README](../README.md#開發) にあります。プログラムの原文、コメント、設計書は繁体字中国語です。
 
-- GitHub で確認している内容は [ci.yml](../.github/workflows/ci.yml) にあります。Linux、Windows、macOS の単体テストと、本物のコンテナを使う統合テストです。
+- GitHub で確認している内容は [ci.yml](../.github/workflows/ci.yml) と [mac.yml](../.github/workflows/mac.yml) にあります。Linux、Windows、macOS の単体テストと、本物のコンテナを使う統合テストです。
 - [CONTRIBUTING.md](../CONTRIBUTING.md) に、翻訳の手順が英語で書いてあります。
 - [CHANGELOG.md](../CHANGELOG.md) に、各バージョンの変更点があります（中国語）。
 - [SECURITY.md](../SECURITY.md) に、セキュリティの問題の報告方法があります。

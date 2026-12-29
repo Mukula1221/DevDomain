@@ -57,7 +57,7 @@ The source text in the code is Traditional Chinese. Translations are JSON files,
 2. 改好之後更新版本號和 `CHANGELOG.md`。寫使用者看得到的行為，不寫檔名和函式名稱。
 3. 執行 `node tools/check.mjs`，全部通過再推上去開 PR。
 4. 合併到 `main` 之後，在 `main` 上推標籤：`git tag v0.15.0`、`git push origin v0.15.0`。
-5. GitHub Actions 會重跑全部的測試，都過了才打包，並建立 GitHub Release。發布之後，附的檔案和標籤都不能再改。
+5. GitHub Actions 會重跑 Linux、Windows 和整體測試，都過了才打包，並建立 GitHub Release。Mac 的測試另外跑，不擋發版，推標籤之前先看 `main` 上的結果。發布之後，附的檔案和標籤都不能再改。
 
 ## 寫程式
 

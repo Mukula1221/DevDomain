@@ -1,6 +1,6 @@
 name: Release
 
-# 推上 v0.5.0 這種標籤時：確認標籤跟版本號一樣，重跑全部的測試，都過了才打包，建立 GitHub Release。
+# 推上 v0.5.0 這種標籤時：確認標籤跟版本號一樣，重跑 ci.yml 全部的測試，都過了才打包，建立 GitHub Release。
 # 只有 release 工作能寫入，測試都只有讀取權限。最後替打包好的 zip 做來源證明。
 on:
   push:

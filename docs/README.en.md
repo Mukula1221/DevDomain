@@ -404,7 +404,7 @@ It asks first, then removes the settings, the certificate, the image, the Start 
 
 The folder layout and how to run the tests are in the [Chinese README](../README.md#開發). The source text in the code, comments and design documents are in Traditional Chinese.
 
-- Everything that's checked on GitHub is in [ci.yml](../.github/workflows/ci.yml): unit tests on Linux, Windows and macOS, and end-to-end tests against a real container.
+- Everything that's checked on GitHub is in [ci.yml](../.github/workflows/ci.yml) and [mac.yml](../.github/workflows/mac.yml): unit tests on Linux, Windows and macOS, and end-to-end tests against a real container.
 - [CONTRIBUTING.md](../CONTRIBUTING.md) explains translations in English.
 - [CHANGELOG.md](../CHANGELOG.md) lists what changed in each version (in Chinese).
 - [SECURITY.md](../SECURITY.md) explains how to report a security problem.
