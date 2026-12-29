@@ -3,7 +3,8 @@ import { useState } from 'react'
 import { useRest } from '../hooks'
 import { api } from '../lib/api'
 import { type Item, powerOf } from '../lib/items'
-import { after, before, currentCopy, isIdle, missing, serverTitle, startable } from '../lib/projects'
+import { list, t } from '../lib/lang'
+import { currentCopy, isIdle, missing, serverTitle, startable } from '../lib/projects'
 import type { Project, ProjectCopy, ProjectServer, Site } from '../lib/types'
 import { linkOf, useApp } from '../state'
 import { Button, IconButton, OpenButton, PauseIcon } from '../ui/controls'
@@ -53,7 +54,7 @@ export function usePower(project: Project) {
     stop: (copies: ProjectCopy[], { servers, ours, done }: { servers?: string[]; ours?: boolean; done?: string } = {}) =>
       act(() => run(key, () => Promise.all(copies.map((c) => api.host.stop({ project: project.id, copy: c.key, servers, ours }))), { done })),
     restart: () => act(() => run(key, () => api.host.restart({ project: project.id, copy: project.now }))),
-    use: (copy: string, title: string) => act(() => run(key, () => api.host.use(project.id, copy), { done: `現在用${after(title)}，打開的頁面要重新整理` })),
+    use: (copy: string, title: string) => act(() => run(key, () => api.host.use(project.id, copy), { done: t('現在用{title}，打開的頁面要重新整理', title) })),
   }
 }
 
@@ -61,10 +62,10 @@ export function usePower(project: Project) {
 export function useStopAll() {
   const { state, run, isBusy } = useApp()
   return {
-    label: '停掉全部伺服器',
+    label: t('停掉全部伺服器'),
     none: !state?.host.state?.projects.some((p) => p.copies.some((c) => c.servers.some((s) => s.ours))),
     busy: isBusy('stop-all'),
-    stop: () => void run('stop-all', () => api.host.stop({ all: true }), { done: '已停掉從這裡啟動的伺服器' }),
+    stop: () => void run('stop-all', () => api.host.stop({ all: true }), { done: t('已停掉從這裡啟動的伺服器') }),
   }
 }
 
@@ -74,10 +75,10 @@ export function usePauseAll() {
   const paused = state?.config?.paused ?? false
   return {
     paused,
-    label: paused ? '恢復全部網域' : '暫停全部網域',
+    label: paused ? t('恢復全部網域') : t('暫停全部網域'),
     busy: isBusy('service'),
     disabled: offline || !state?.config || state.service.state !== 'running',
-    flip: () => void run('service', () => api.service(paused ? 'start' : 'pause'), { done: paused ? '已恢復全部網域' : '已暫停全部網域' }),
+    flip: () => void run('service', () => api.service(paused ? 'start' : 'pause'), { done: paused ? t('已恢復全部網域') : t('已暫停全部網域') }),
   }
 }
 
@@ -106,7 +107,7 @@ export function StopButton({ project, power, name, copy, server, icon, className
     disabled: power.blocked || running.every((s) => s.state === 'stopping'),
     onClick: () => (others > 0 ? setAsking(true) : power.stop(copies, { servers, ours: true })),
   }
-  const label = `停止${after(name)}`
+  const label = t('停止{name}', name)
   const sign = power.busy ? <span className="spin" aria-hidden="true" /> : <Square />
   return (
     <>
@@ -117,12 +118,12 @@ export function StopButton({ project, power, name, copy, server, icon, className
       ) : (
         <Button className="btn-small" aria-label={label} {...props}>
           {sign}
-          停止
+          {t('停止')}
         </Button>
       )}
       {asking && (
-        <Confirm title={`要停掉${before(after(name))}的伺服器嗎？`} confirm="停掉" busyKey={`project:${project.id}`} onClose={() => setAsking(false)} onConfirm={() => power.stop(copies, { servers, done: `已停掉${after(name)}` })}>
-          <p>{others < running.length ? '裡面有不是' : '不是'}從 DevDomain 啟動的。從 Visual Studio 開的話，偵錯也會結束。</p>
+        <Confirm title={t('要停掉{name}的伺服器嗎？', name)} confirm={t('停掉')} busyKey={`project:${project.id}`} onClose={() => setAsking(false)} onConfirm={() => power.stop(copies, { servers, done: t('已停掉{name}', name) })}>
+          <p>{others < running.length ? t('裡面有不是從 DevDomain 啟動的。從 Visual Studio 開的話，偵錯也會結束。') : t('不是從 DevDomain 啟動的。從 Visual Studio 開的話，偵錯也會結束。')}</p>
         </Confirm>
       )}
     </>
@@ -137,7 +138,7 @@ export function QuickPower({ item, className = '' }: { item: Item; className?: s
   if (!what) return null
   if (what === 'stop') return <StopButton project={project} power={power} name={project.name} icon className={className} />
   return (
-    <IconButton className={className} label={`啟動${after(project.name)}`} disabled={power.blocked} onClick={() => power.start()}>
+    <IconButton className={className} label={t('啟動{name}', project.name)} disabled={power.blocked} onClick={() => power.start()}>
       {power.busy ? <span className="spin" aria-hidden="true" /> : <Play />}
     </IconButton>
   )
@@ -147,12 +148,12 @@ export function QuickPower({ item, className = '' }: { item: Item; className?: s
 export function StartMissing({ project, power, name }: { project: Project; power: Power; /** 同一頁有好幾個時，唸給看不到畫面的人聽的。 */ name?: string }) {
   const need = missing(project)
   const some = (currentCopy(project)?.servers.length ?? 0) > 0
-  const what = some ? need.map((s) => serverTitle(project, s)).join('、') : ''
+  const what = some ? list(need.map((s) => serverTitle(project, s))) : ''
   if (need.length === 0) return null
   return (
-    <Button className="btn-small" tone={some ? 'plain' : 'fill'} aria-label={name && `啟動${after(name)}${what && ` 的${after(what)}`}`} busy={power.busy} disabled={power.blocked} onClick={() => power.start()}>
+    <Button className="btn-small" tone={some ? 'plain' : 'fill'} aria-label={name && (what ? t('啟動{name}的{servers}', name, what) : t('啟動{name}', name))} busy={power.busy} disabled={power.blocked} onClick={() => power.start()}>
       {!power.busy && <Play />}
-      啟動{after(what)}
+      {what ? t('啟動{servers}', what) : t('啟動')}
     </Button>
   )
 }
@@ -178,13 +179,13 @@ export function StartCopy({ project, copy, name, power, fill, open }: StartCopyP
   return (
     <span className="split">
       {(alone || together.length > 0) && (
-        <Button className="btn-small" tone={fill ? 'fill' : 'plain'} aria-label={`啟動${after(name)}`} busy={power.busy} disabled={power.blocked} onClick={() => power.start(copy, together.length > 0 ? undefined : left.map((s) => s.path))}>
+        <Button className="btn-small" tone={fill ? 'fill' : 'plain'} aria-label={t('啟動{name}', name)} busy={power.busy} disabled={power.blocked} onClick={() => power.start(copy, together.length > 0 ? undefined : left.map((s) => s.path))}>
           {!power.busy && <Play />}
-          啟動
+          {t('啟動')}
         </Button>
       )}
       {!alone && !open && (
-        <Menu label="其他啟動方式" className="btn btn-plain btn-small btn-more" items={[left.map((s) => ({ label: `只啟動${after(s.title)}`, icon: <Play />, run: () => void power.start(copy, [s.path]) }))]} disabled={power.blocked}>
+        <Menu label={t('其他啟動方式')} className="btn btn-plain btn-small btn-more" items={[left.map((s) => ({ label: t('只啟動{title}', s.title), icon: <Play />, run: () => void power.start(copy, [s.path]) }))]} disabled={power.blocked}>
           <ChevronDown />
         </Menu>
       )}
@@ -211,7 +212,8 @@ export function useSwitch() {
       for (const s of sites ?? (site ? [site] : [])) if (s.paused === on) await api.siteAction(s.id, on ? 'start' : 'pause')
       if (project && project.off === on && (on || !project.only)) await api.host.save({ ...project, off: !on })
     }
-    return run(switchKey(item), flip, { done: `${on ? '已恢復' : '已暫停'}${sites && project ? `${before(after(project.name))}的網域` : ` ${domain}`}` })
+    const what = sites && project ? t('{name}的網域', project.name) : domain
+    return run(switchKey(item), flip, { done: on ? t('已恢復{what}', what) : t('已暫停{what}', what) })
   }
 }
 
@@ -231,15 +233,15 @@ export function OpenItem({ item, name, sites, up = item.tone === 'on' }: OpenIte
   const busy = isBusy(switchKey(item))
   if (item.tone === 'paused' && !state?.config?.paused)
     return (
-      <Button tone="fill" aria-label={`恢復${after(name)}`} busy={busy} onClick={() => flip(item, true, sites)}>
+      <Button tone="fill" aria-label={t('恢復{name}', name)} busy={busy} onClick={() => flip(item, true, sites)}>
         {!busy && <Play />}
-        恢復
+        {t('恢復')}
       </Button>
     )
   return (
     <OpenButton url={item.url} tone={up ? 'fill' : 'plain'}>
       <ExternalLink />
-      打開
+      {t('打開')}
     </OpenButton>
   )
 }
@@ -257,9 +259,9 @@ export function PauseButton({ item, name, sites }: PauseProps) {
   const flip = useSwitch()
   const busy = isBusy(switchKey(item))
   return (
-    <Button className="btn-small" aria-label={`暫停${after(name)}`} busy={busy} onClick={() => flip(item, false, sites)}>
+    <Button className="btn-small" aria-label={t('暫停{name}', name)} busy={busy} onClick={() => flip(item, false, sites)}>
       {!busy && <PauseIcon />}
-      暫停
+      {t('暫停')}
     </Button>
   )
 }

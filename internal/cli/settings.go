@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"os"
 	"strconv"
-	"strings"
 
 	"devdomain/internal/config"
 	"devdomain/internal/term"
+	"devdomain/lang"
 )
 
 func (a *App) settings(ctx context.Context, args []string) error {
@@ -33,7 +33,7 @@ func (a *App) settings(ctx context.Context, args []string) error {
 
 func (a *App) caddyfile(_ context.Context, args []string) error {
 	if len(args) > 0 {
-		return term.UsageError("")
+		return term.Usage(nil)
 	}
 	c, err := a.Engine.Store.Load()
 	if err != nil {
@@ -45,7 +45,7 @@ func (a *App) caddyfile(_ context.Context, args []string) error {
 
 func (a *App) history(_ context.Context, args []string) error {
 	if len(args) > 0 {
-		return term.UsageError("")
+		return term.Usage(nil)
 	}
 	h, err := a.Engine.Store.History()
 	if err != nil {
@@ -55,13 +55,13 @@ func (a *App) history(_ context.Context, args []string) error {
 		a.say("還沒有變更紀錄。")
 		return nil
 	}
-	rows := [][]string{{"編號", "時間", "變更", "網域"}}
+	rows := [][]string{{a.t("編號"), a.t("時間"), a.t("變更"), a.t("網域")}}
 	for i, e := range h {
-		label := e.Label
+		label := e.Said(a.Lang).Label
 		if i == 0 {
-			label += "（目前）"
+			label = a.t("{what}（目前）", label)
 		}
-		rows = append(rows, []string{strconv.Itoa(i + 1), e.At.Local().Format("01/02 15:04:05"), label, fmt.Sprintf("%d 個", e.Sites)})
+		rows = append(rows, []string{strconv.Itoa(i + 1), e.At.Local().Format("01/02 15:04:05"), label, a.t("{n}個", e.Sites)})
 	}
 	term.Table(a.Out, rows, nil)
 	return nil
@@ -69,7 +69,7 @@ func (a *App) history(_ context.Context, args []string) error {
 
 func (a *App) restore(ctx context.Context, args []string) error {
 	if len(args) != 1 {
-		return term.UsageError("要寫編號，用 devdomain history 查。")
+		return term.Usage(lang.T("要寫編號，用 devdomain history 查。"))
 	}
 	h, err := a.Engine.Store.History()
 	if err != nil {
@@ -77,18 +77,18 @@ func (a *App) restore(ctx context.Context, args []string) error {
 	}
 	n, err := strconv.Atoi(args[0])
 	if err != nil || n < 1 || n > len(h) {
-		return fmt.Errorf("沒有編號 %s 的變更紀錄，用 devdomain history 查", args[0])
+		return lang.T("沒有編號{what}的變更紀錄，用 devdomain history 查", args[0])
 	}
 	if err := a.Engine.Restore(ctx, h[n-1].ID); err != nil {
 		return err
 	}
-	a.say("已還原到 %s（%s）。", h[n-1].At.Local().Format("01/02 15:04:05"), h[n-1].Label)
+	a.say("已還原到{when}（{label}）。", h[n-1].At.Local().Format("01/02 15:04:05"), h[n-1].Said(a.Lang).Label)
 	return nil
 }
 
 func (a *App) export(_ context.Context, args []string) error {
 	if len(args) > 1 {
-		return term.UsageError("")
+		return term.Usage(nil)
 	}
 	c, err := a.Engine.Store.Load()
 	if err != nil {
@@ -122,7 +122,7 @@ func (a *App) importConfig(ctx context.Context, args []string) error {
 		defer f.Close()
 		in = f
 	default:
-		return term.UsageError("")
+		return term.Usage(nil)
 	}
 	c, err := config.Decode(in)
 	if err != nil {
@@ -132,12 +132,12 @@ func (a *App) importConfig(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	a.say("已匯入 %d 個網域。", got.Added)
+	a.say("已匯入{n}個網域。", got.Added)
 	if len(got.Skipped) > 0 {
-		a.say("已經有的沒有動：%s。", strings.Join(got.Skipped, "、"))
+		a.say("已經有的沒有動：{names}。", lang.Join(got.Skipped))
 	}
 	if len(got.Waiting) > 0 {
-		a.say("%s 先暫停了。密碼和標頭裡的 token 不會匯出，用 devdomain edit 重新填好，再用 devdomain start 啟動。", strings.Join(got.Waiting, "、"))
+		a.say("{names}先暫停了。密碼和標頭裡的 token 不會匯出，用 devdomain edit 重新填好，再用 devdomain start 啟動。", lang.Join(got.Waiting))
 	}
 	return nil
 }

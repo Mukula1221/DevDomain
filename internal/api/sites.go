@@ -2,7 +2,6 @@ package api
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"net/http"
 	"os"
@@ -11,6 +10,7 @@ import (
 	"devdomain/internal/config"
 	"devdomain/internal/engine"
 	"devdomain/internal/reply"
+	"devdomain/lang"
 )
 
 type siteBody struct {
@@ -61,7 +61,7 @@ func (s *Server) deleteSite(w http.ResponseWriter, r *http.Request) error {
 func (s *Server) siteAction(w http.ResponseWriter, r *http.Request) error {
 	action := r.PathValue("action")
 	if action != "start" && action != "pause" {
-		return reply.Because(http.StatusNotFound, "沒有這個動作")
+		return reply.Because(http.StatusNotFound, lang.T("沒有這個動作"))
 	}
 	if err := s.Engine.PauseSite(r.Context(), r.PathValue("id"), action == "pause"); err != nil {
 		return err
@@ -115,7 +115,7 @@ func (s *Server) getFolders(w http.ResponseWriter, _ *http.Request) error {
 		return nil
 	})
 	if err != nil {
-		return fmt.Errorf("讀不到 sites 資料夾：%w", err)
+		return lang.T("讀不到 sites 資料夾：{why}", err)
 	}
 	reply.JSON(w, http.StatusOK, folders)
 	return nil

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { api } from '../lib/api'
 import { actionLabels, contentTypes, redirectCodes, schemes } from '../lib/labels'
+import { t } from '../lib/lang'
 import type { FieldErrors } from '../lib/problems'
 import { decodeServer, encodeServer, serverOptions } from '../lib/projects'
 import { isOnComputer } from '../lib/sites'
@@ -33,7 +34,7 @@ interface ContentTypeProps {
 function ContentType({ value, onChange, ...rest }: ContentTypeProps) {
   // 記下自己填的，打到一半剛好跟常用的一樣時，格子才不會不見
   const [typed, setTyped] = useState<string>()
-  const own = value === typed || !contentTypes.some(([type]) => type === value)
+  const own = value === typed || !contentTypes().some(([type]) => type === value)
   const type = (text: string) => {
     setTyped(text)
     onChange(text)
@@ -45,8 +46,8 @@ function ContentType({ value, onChange, ...rest }: ContentTypeProps) {
   }
   return (
     <>
-      <Select {...rest} value={own ? 'other' : value} options={contentTypes} more={['other', '其他']} onChange={pick} />
-      {own && <Text aria-label="其他的內容類型" placeholder="text/css" autoCapitalize="none" value={value} onChange={type} />}
+      <Select {...rest} value={own ? 'other' : value} options={contentTypes()} more={['other', t('其他')]} onChange={pick} />
+      {own && <Text aria-label={t('其他的內容類型')} placeholder="text/css" autoCapitalize="none" value={value} onChange={type} />}
     </>
   )
 }
@@ -69,17 +70,17 @@ export function ActionFields({ value, prefix = '', errors, onChange }: Props) {
     case 'project': {
       const projects = state?.host.state?.projects ?? []
       const chosen = value.project && encodeServer(value.project, value.server)
-      const options = [['', '選一個專案'] as const, ...serverOptions(projects)]
-      if (chosen && !options.some(([v]) => v === chosen)) options.push([chosen, state?.host.state ? '不在清單上的專案' : '現在看不到的專案'])
+      const options = [['', t('選一個專案')] as const, ...serverOptions(projects)]
+      if (chosen && !options.some(([v]) => v === chosen)) options.push([chosen, state?.host.state ? t('不在清單上的專案') : t('現在看不到的專案')])
       return (
         <>
-          <Field label={actionLabels.project} tip="切換分支時會跟著換，不用改 port。" error={err('project')}>
+          <Field label={actionLabels().project} tip={t('切換分支時會跟著換，不用改 port。')} error={err('project')}>
             {(p) => (
               <Select
                 {...p}
                 value={chosen}
                 options={options}
-                more={state?.host.online ? ['new', '＋ 新增專案'] : undefined}
+                more={state?.host.online ? ['new', t('＋ 新增專案')] : undefined}
                 onChange={(v) => {
                   if (v === 'new') return setAdding(true)
                   const [project, server] = v ? decodeServer(v) : ['', '']
@@ -95,21 +96,21 @@ export function ActionFields({ value, prefix = '', errors, onChange }: Props) {
     }
     case 'files': {
       const known = folders ?? []
-      const options = [['', 'sites 最上層'] as const, ...known.map((f) => [f, f] as const)]
-      if (value.folder && !known.includes(value.folder)) options.push([value.folder, folders ? `${value.folder}（找不到）` : value.folder])
+      const options = [['', t('sites 最上層')] as const, ...known.map((f) => [f, f] as const)]
+      if (value.folder && !known.includes(value.folder)) options.push([value.folder, folders ? t('{folder}（找不到）', value.folder) : value.folder])
       return (
         <>
           {state?.host.online || isOnComputer(value.folder) ? (
             <FolderField value={value.folder} placeholder={exampleFolder('docs')} error={err('folder')} onChange={(folder) => onChange({ folder })} />
           ) : (
             // 沒有背景程式可以讀電腦上的檔案，只能選 container 看得到的
-            <Field label={actionLabels.folder} tip="把資料夾放進 DevDomain 的 sites 裡，這裡就選得到。" error={err('folder')}>
+            <Field label={actionLabels().folder} tip={t('把資料夾放進 DevDomain 的 sites 裡，這裡就選得到。')} error={err('folder')}>
               {(p) => <Select {...p} value={value.folder} options={options} onChange={(folder) => onChange({ folder })} />}
             </Field>
           )}
           <div className="field field-wide">
-            <Check checked={value.browse} label={actionLabels.browse} onChange={(browse) => onChange({ browse })} />
-            <Check checked={value.spa} label={actionLabels.spa} tip="React、Vue 這類單頁應用要打開。" onChange={(spa) => onChange({ spa })} />
+            <Check checked={value.browse} label={actionLabels().browse} onChange={(browse) => onChange({ browse })} />
+            <Check checked={value.spa} label={actionLabels().spa} tip={t('React、Vue 這類單頁應用要打開。')} onChange={(spa) => onChange({ spa })} />
           </div>
         </>
       )
@@ -117,27 +118,27 @@ export function ActionFields({ value, prefix = '', errors, onChange }: Props) {
     case 'redirect':
       return (
         <>
-          <Field label={actionLabels.redirectTo} error={err('redirectTo')}>
+          <Field label={actionLabels().redirectTo} error={err('redirectTo')}>
             {(p) => <Text {...p} value={value.redirectTo} placeholder="https://shop.localhost" autoCapitalize="none" onChange={(redirectTo) => onChange({ redirectTo })} />}
           </Field>
-          <Field label={actionLabels.redirectCode} error={err('redirectCode')}>
-            {(p) => <Select {...p} value={`${value.redirectCode}`} options={redirectCodes} onChange={(v) => onChange({ redirectCode: Number(v) })} />}
+          <Field label={actionLabels().redirectCode} error={err('redirectCode')}>
+            {(p) => <Select {...p} value={`${value.redirectCode}`} options={redirectCodes()} onChange={(v) => onChange({ redirectCode: Number(v) })} />}
           </Field>
           <div className="field field-wide">
-            <Check checked={value.keepPath} label={actionLabels.keepPath} onChange={(keepPath) => onChange({ keepPath })} />
+            <Check checked={value.keepPath} label={actionLabels().keepPath} onChange={(keepPath) => onChange({ keepPath })} />
           </div>
         </>
       )
     case 'respond':
       return (
         <>
-          <Field label={actionLabels.status} error={err('status')}>
+          <Field label={actionLabels().status} error={err('status')}>
             {(p) => <NumberInput {...p} min={200} max={599} value={value.status} onChange={(status) => onChange({ status })} />}
           </Field>
-          <Field label={actionLabels.contentType} error={err('contentType')}>
+          <Field label={actionLabels().contentType} error={err('contentType')}>
             {(p) => <ContentType {...p} value={value.contentType} onChange={(contentType) => onChange({ contentType })} />}
           </Field>
-          <Field label={actionLabels.body} wide error={err('body')}>
+          <Field label={actionLabels().body} wide error={err('body')}>
             {(p) => <CodeInput {...p} value={value.body} onChange={(body) => onChange({ body })} />}
           </Field>
         </>
@@ -145,11 +146,11 @@ export function ActionFields({ value, prefix = '', errors, onChange }: Props) {
   }
   return (
     <>
-      <Field label={actionLabels.targets} error={err('targets')}>
-        {(p) => <TextList {...p} label={actionLabels.targets} placeholder="5173" add="再加一個目標" values={value.targets} onChange={(targets) => onChange({ targets })} />}
+      <Field label={actionLabels().targets} error={err('targets')}>
+        {(p) => <TextList {...p} label={actionLabels().targets} placeholder="5173" add={t('再加一個目標')} values={value.targets} onChange={(targets) => onChange({ targets })} />}
       </Field>
-      <Field label={actionLabels.scheme} error={err('scheme')}>
-        {(p) => <Select {...p} value={value.scheme} options={schemes} onChange={(scheme) => onChange({ scheme })} />}
+      <Field label={actionLabels().scheme} error={err('scheme')}>
+        {(p) => <Select {...p} value={value.scheme} options={schemes()} onChange={(scheme) => onChange({ scheme })} />}
       </Field>
     </>
   )

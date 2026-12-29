@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"testing"
 	"time"
+
+	"devdomain/lang"
 )
 
 func openStore(t *testing.T) *Store {
@@ -28,7 +30,7 @@ func save(t *testing.T, s *Store, label string, edit func(*Config)) Config {
 		t.Fatal(err)
 	}
 	edit(&c)
-	if err := s.Save(c, label); err != nil {
+	if err := s.Save(c, lang.Raw(label)); err != nil {
 		t.Fatal(err)
 	}
 	return c
@@ -117,7 +119,7 @@ func TestSaveFailureKeepsOldFile(t *testing.T) {
 	if err := os.WriteFile(history, nil, 0o600); err != nil { // 資料夾變成檔案，變更紀錄寫不進去
 		t.Fatal(err)
 	}
-	if err := s.Save(Default(), "第二次"); err == nil {
+	if err := s.Save(Default(), lang.Raw("第二次")); err == nil {
 		t.Fatal("應該報錯")
 	}
 	c, err := s.Load()
@@ -158,5 +160,24 @@ func TestFirstChangeRecordsWhatWasThereBefore(t *testing.T) {
 	c, err := s.At(h[1].ID)
 	if err != nil || c.Paused {
 		t.Errorf("第一筆應該是改之前的設定：%+v, %v", c, err)
+	}
+}
+
+// 0.14 以前的變更紀錄只有一句中文，換了語言也要翻得出來。
+func TestOldLabels(t *testing.T) {
+	for label, want := range map[string]string{
+		"新增 shop.localhost":                        "Added shop.localhost",
+		"還原到 12/28 15:04（刪除 購物網站）":                 "Restored to 12/28 15:04 (Deleted 購物網站)",
+		"還原到 12/28 15:04（還原到 12/27 09:00（一開始的設定））": "Restored to 12/28 15:04 (Restored to 12/27 09:00 (Initial settings))",
+		"修改設定":   "Changed settings",
+		"沒看過的說法": "沒看過的說法",
+	} {
+		text := readLabel(label)
+		if got := text.In("en"); got != want {
+			t.Errorf("%q 翻成 %q，要是 %q", label, got, want)
+		}
+		if got := text.String(); got != label {
+			t.Errorf("%q 用原文說變成 %q", label, got)
+		}
 	}
 }

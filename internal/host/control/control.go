@@ -6,16 +6,18 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"time"
 
+	"devdomain/internal/host/registry"
 	"devdomain/internal/host/runner"
 	"devdomain/internal/host/view"
 	"devdomain/internal/reply"
+	"devdomain/lang"
 )
 
 const (
@@ -23,6 +25,12 @@ const (
 	Path = "/.devdomain/host/"
 	// TokenHeader 沒有帶對的 token 就不能操作。
 	TokenHeader = "X-DevDomain-Token"
+	// LangHeader 是回答要用哪一種語言。
+	LangHeader = "X-DevDomain-Lang"
+	// ChosenHeader 是使用者在管理畫面選的語言，背景程式照著換右下角圖示的語言。
+	ChosenHeader = "X-DevDomain-Chosen-Lang"
+	// NoChoice 是使用者沒有選，要跟著瀏覽器和系統。
+	NoChoice lang.Code = "auto"
 
 	maxAnswer = 4 << 20
 )
@@ -33,13 +41,22 @@ type Picked struct {
 }
 
 // ErrDown 是 devdomain-host 沒有在跑。
-var ErrDown = errors.New("devdomain-host 沒有在跑。執行 devdomain up 就會開起來")
+var ErrDown = lang.T("devdomain-host 沒有在跑。執行 devdomain up 就會開起來")
 
 // Client 跟 devdomain-host 說話。
 type Client struct {
 	Address string // 主機和 port，例如 127.0.0.1:8901
 	Token   string
 	HTTP    *http.Client
+	Lang    lang.Code // 空白是原文
+	Chosen  lang.Code // 使用者選的。空白是不知道，不用告訴對方
+}
+
+// In 是回答改用另一種語言的 Client。
+func (c *Client) In(l lang.Code) *Client {
+	out := *c
+	out.Lang = l
+	return &out
 }
 
 // Local 給同一台電腦上的指令用，從 devdomain-host 的資料夾找出開在哪個 port。
@@ -48,8 +65,8 @@ func Local(o Options) *Client {
 	if b, err := os.ReadFile(o.InfoFile()); err == nil {
 		json.Unmarshal(b, &at) // 讀不懂就用預設的 port，連不到時會說明
 	}
-	token, _ := o.ReadToken(false)                                                                       // 沒有 token 代表還沒啟動過，送出請求時會說明
-	return &Client{"127.0.0.1:" + strconv.Itoa(at.Port), token, &http.Client{Timeout: 10 * time.Minute}} // 停止 server 可能要等很久
+	token, _ := o.ReadToken(false)                                                                                                           // 沒有 token 代表還沒啟動過，送出請求時會說明
+	return &Client{Address: "127.0.0.1:" + strconv.Itoa(at.Port), Token: token, HTTP: &http.Client{Timeout: 10 * time.Minute}, Lang: o.Lang} // 停止 server 可能要等很久
 }
 
 // Do 送出請求，回答照原樣交回來。
@@ -59,6 +76,12 @@ func (c *Client) Do(ctx context.Context, method, action string, body []byte) (st
 		return 0, nil, err
 	}
 	req.Header.Set(TokenHeader, c.Token)
+	if c.Lang != "" {
+		req.Header.Set(LangHeader, string(c.Lang))
+	}
+	if c.Chosen != "" {
+		req.Header.Set(ChosenHeader, string(c.Chosen))
+	}
 	res, err := c.HTTP.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -115,6 +138,15 @@ type Log struct {
 	Runs []LogRun `json:"runs"` // 新的在前面
 	Run  string   `json:"run"`
 	runner.Chunk
+}
+
+// Said 是換成某一種語言的。
+func (l Log) Said(c lang.Code) any {
+	l.Runs = slices.Clone(l.Runs)
+	for i, r := range l.Runs {
+		l.Runs[i].Title = registry.CopyTitle(r.Copy).In(c)
+	}
+	return l
 }
 
 // Attached 是 devdomain run 要用的資料。

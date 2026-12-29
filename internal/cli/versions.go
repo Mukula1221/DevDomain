@@ -2,12 +2,12 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
 	"devdomain/internal/term"
 	"devdomain/internal/versions"
+	"devdomain/lang"
 )
 
 func (a *App) cert(_ context.Context, args []string) error {
@@ -25,20 +25,20 @@ func (a *App) cert(_ context.Context, args []string) error {
 			return err
 		}
 		term.Table(a.Out, [][]string{
-			{"名稱", info.Name},
-			{"到期日", info.NotAfter.Local().Format("2006/01/02")},
+			{a.t("名稱"), info.Name},
+			{a.t("到期日"), info.NotAfter.Local().Format("2006/01/02")},
 			{"SHA-1", info.SHA1},
 			{"SHA-256", info.SHA256},
 		}, nil)
 		return nil
 	}
-	return term.UsageError("")
+	return term.Usage(nil)
 }
 
 func (a *App) update(ctx context.Context, args []string) error {
 	action := "check"
 	if len(args) > 1 {
-		return term.UsageError("")
+		return term.Usage(nil)
 	}
 	if len(args) == 1 {
 		action = args[0]
@@ -51,10 +51,10 @@ func (a *App) update(ctx context.Context, args []string) error {
 			return err
 		}
 		if !s.Newer {
-			a.say("Caddy %s 已經是最新的穩定版。", s.Current)
+			a.say("Caddy {current}已經是最新的穩定版。", s.Current)
 			return nil
 		}
-		a.say("有新版 Caddy %s，目前是 %s。\n更新內容：%s\n要更新的話，執行 devdomain update apply。", s.Latest, s.Current, s.NotesURL)
+		a.say("有新版 Caddy {latest}，目前是{current}。\n更新內容：{url}\n要更新的話，執行 devdomain update apply。", s.Latest, s.Current, s.NotesURL)
 		return nil
 	case "apply":
 		s, err := v.Check(ctx)
@@ -62,32 +62,32 @@ func (a *App) update(ctx context.Context, args []string) error {
 			return err
 		}
 		if !s.Newer {
-			a.say("Caddy %s 已經是最新的穩定版。", s.Current)
+			a.say("Caddy {current}已經是最新的穩定版。", s.Current)
 			return nil
 		}
 		return a.switchTo(ctx, s.Latest)
 	case "rollback":
 		s := v.Status()
 		if s.Previous == "" {
-			return errors.New("沒有上一版可以換回去")
+			return lang.T("沒有上一版可以換回去")
 		}
 		return a.switchTo(ctx, s.Previous)
 	case "skip":
 		s := v.Status()
 		if !s.Newer {
-			return errors.New("目前沒有新版可以略過")
+			return lang.T("目前沒有新版可以略過")
 		}
 		if err := v.Skip(s.Latest); err != nil {
 			return err
 		}
-		a.say("不會再提醒 %s。下一版出來時會再通知。", s.Latest)
+		a.say("不會再提醒{latest}。下一版出來時會再通知。", s.Latest)
 		return nil
 	}
-	return term.UsageError("")
+	return term.Usage(nil)
 }
 
 func (a *App) switchTo(ctx context.Context, version string) error {
-	a.say("正在換成 Caddy %s……", version)
+	a.say("正在換成 Caddy {version}……", version)
 	if err := a.Engine.Update(ctx, version, nil); err != nil {
 		return err
 	}
@@ -98,15 +98,15 @@ func (a *App) switchTo(ctx context.Context, version string) error {
 		return nil
 	}
 	if _, now := a.Engine.Versions.Active(); now != version {
-		return fmt.Errorf("Caddy %s 起不來，已經換回 %s", version, now)
+		return lang.T("Caddy {version}起不來，已經換回{now}", version, now)
 	}
-	a.say("現在是 Caddy %s。", version)
+	a.say("現在是 Caddy {version}。", version)
 	return nil
 }
 
 func (a *App) version(ctx context.Context, args []string) error {
 	if len(args) > 0 {
-		return term.UsageError("")
+		return term.Usage(nil)
 	}
 	_, v := a.Engine.Versions.Active()
 	term.Table(a.Out, [][]string{{"DevDomain", a.Version}, {"Caddy", v}}, nil)
@@ -125,14 +125,15 @@ func (a *App) remindUpdate(ctx context.Context) {
 			s = fresh
 		}
 	}
-	if line := updateLine(s); line != "" {
-		a.say("\n%s", line)
+	if line := updateLine(s); line != nil {
+		a.say("")
+		fmt.Fprintln(a.Out, line.In(a.Lang))
 	}
 }
 
-func updateLine(s versions.Status) string {
+func updateLine(s versions.Status) *lang.Text {
 	if !s.Newer || s.Skipped {
-		return ""
+		return nil
 	}
-	return fmt.Sprintf("有新版 Caddy %s，目前是 %s。更新：devdomain update apply。不要再提醒：devdomain update skip。", s.Latest, s.Current)
+	return lang.T("有新版 Caddy {latest}，目前是{current}。更新：devdomain update apply。不要再提醒：devdomain update skip。", s.Latest, s.Current)
 }

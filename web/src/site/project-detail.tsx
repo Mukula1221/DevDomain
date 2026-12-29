@@ -1,4 +1,5 @@
 import type { Group } from '../lib/groups'
+import { t } from '../lib/lang'
 import { type Tab, tabPath, tabs } from '../lib/places'
 import { Dot, Head, Tabs } from '../ui/page'
 import { Branches } from './branches'
@@ -9,10 +10,10 @@ import { ProjectForm } from './project-form'
 import { Requests } from './requests'
 import { FailureNote, Notes } from './status'
 
-export const titles: Record<Tab, string> = { status: '狀態', log: 'log', requests: '連線', settings: '設定' }
+export const titles = (): Record<Tab, string> => ({ status: t('狀態'), log: t('log｜分頁的名稱'), requests: t('連線'), settings: t('設定') })
 
 /** 整個專案：每個分支在不在跑、哪些網址會打開它、log 和設定。 */
-export function ProjectDetail({ group, tab }: { group: Group; tab: Tab }) {
+export function ProjectDetail({ group, tab: open }: { group: Group; tab: Tab }) {
   const { item, domains } = group
   const project = item.project!
   return (
@@ -35,9 +36,9 @@ export function ProjectDetail({ group, tab }: { group: Group; tab: Tab }) {
         <OpenItem item={item} name={project.name} sites={domains.flatMap((d) => d.site ?? [])} />
         <ItemMenu item={item} name={project.name} />
       </Head>
-      <Tabs label={project.name} items={tabs.map((t) => ({ to: tabPath(item, t), title: titles[t], current: t === tab }))} />
-      <div className="body" key={`${item.key}/${tab}`}>
-        {tab === 'status' && (
+      <Tabs label={project.name} items={tabs.map((tab) => ({ to: tabPath(item, tab), title: titles()[tab], current: tab === open }))} />
+      <div className="body" key={`${item.key}/${open}`}>
+        {open === 'status' && (
           <>
             {project.failures.map((f) => (
               <FailureNote key={f.job} item={item} project={project} failure={f} />
@@ -46,9 +47,9 @@ export function ProjectDetail({ group, tab }: { group: Group; tab: Tab }) {
             <Branches group={group} />
           </>
         )}
-        {tab === 'log' && <ServerLog project={project} />}
-        {tab === 'requests' && <Requests items={domains} />}
-        {tab === 'settings' && <ProjectForm group={group} />}
+        {open === 'log' && <ServerLog project={project} />}
+        {open === 'requests' && <Requests items={domains} />}
+        {open === 'settings' && <ProjectForm group={group} />}
       </div>
     </>
   )

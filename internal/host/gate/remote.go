@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"devdomain/lang"
 )
 
 // DetailHeader 是提示頁要多寫的內容：連不到別台主機的原因，或目前有哪些網域。
@@ -58,17 +60,17 @@ func comeBack(h http.Header, remote *url.URL) {
 }
 
 // whyNot 說明為什麼連不到別台主機。憑證的問題使用者可以自己決定不檢查，所以是另一種提示。
-func whyNot(host string, err error) (page, reason string) {
+func whyNot(host string, err error) (page string, why *lang.Text) {
 	var dns *net.DNSError
 	var cert *tls.CertificateVerificationError
 	var slow net.Error
 	switch {
 	case errors.As(err, &dns):
-		return "away", "找不到 " + host + " 這台主機"
+		return "away", lang.T("找不到{host}這台主機", host)
 	case errors.As(err, &cert):
-		return "untrusted", host + " 的憑證不被這台電腦信任"
+		return "untrusted", lang.T("{host}的憑證不被這台電腦信任", host)
 	case errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &slow) && slow.Timeout()):
-		return "away", host + " 沒有回應"
+		return "away", lang.T("{targets}沒有回應", host)
 	}
-	return "away", "連不上 " + host
+	return "away", lang.T("連不上{host}", host)
 }

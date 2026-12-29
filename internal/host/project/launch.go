@@ -1,7 +1,6 @@
 package project
 
 import (
-	"fmt"
 	"maps"
 	"os"
 	"path"
@@ -10,6 +9,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"devdomain/lang"
 )
 
 // Launch 是啟動一個 server 要用的指令和環境變數。
@@ -91,20 +92,20 @@ func packageManager(folder, root string) (tool, where string) {
 }
 
 // NotInstalled 套件還沒裝時，回傳要給使用者看的說明，裝好了是空白。新的 worktree 常常忘記裝。
-func NotInstalled(folder, root, command string) string {
+func NotInstalled(folder, root, command string) *lang.Text {
 	p, ok := readPackage(folder)
 	if !ok || len(p.Dependencies)+len(p.DevDependencies) == 0 || !slices.Contains([]string{"npm", "npx", "pnpm", "yarn", "bun", "bunx", "node"}, program(command)) {
-		return ""
+		return nil
 	}
 	if _, ok := Upward(folder, root, func(dir string) bool { return exists(dir, "node_modules", ".pnp.cjs", ".pnp.js") }); ok {
-		return ""
+		return nil
 	}
 	tool, where := packageManager(folder, root)
 	install := tool + " install"
 	if exists(where, "package-lock.json") {
 		install = "npm ci"
 	}
-	return fmt.Sprintf("還沒安裝套件。在 %s 執行 %s，再啟動一次。", where, install)
+	return lang.T("還沒安裝套件。在{where}執行{install}，再啟動一次。", where, install)
 }
 
 // 路徑有空白時會用引號包起來，整段算一個字。

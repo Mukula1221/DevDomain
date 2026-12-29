@@ -21,12 +21,16 @@ import (
 	"devdomain/internal/config"
 	"devdomain/internal/host/control"
 	"devdomain/internal/host/registry"
+	"devdomain/lang"
 )
 
 // PageHeader 告訴 Caddy 要換成哪一種提示頁。
 const PageHeader = "X-DevDomain-Page"
 
 type Gate struct {
+	// Speaks 是打開網址的人用的語言。沒有給就是原文
+	Speaks func(r *http.Request) lang.Code
+
 	registry  *registry.Registry
 	httpsPort int
 	hosts     []string // 自己新增的網域接到這台電腦時，依序試這幾個位址
@@ -64,6 +68,13 @@ func New(r *registry.Registry, httpsPort int, listen ...string) *Gate {
 		l.Close()
 	}
 	return g
+}
+
+func (g *Gate) say(r *http.Request, text *lang.Text) string {
+	if g.Speaks == nil {
+		return text.String()
+	}
+	return text.In(g.Speaks(r))
 }
 
 // local 是這台電腦上的某個 port。
@@ -107,7 +118,7 @@ func (g *Gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set(DetailHeader, strings.Join(list, " "))
 	}
 	if route.Kind != registry.Found {
-		page(w, r.Host, route.Kind)
+		g.page(w, r, r.Host, route.Kind)
 		return
 	}
 	g.forward(w, r, route.Target, "https://"+r.Host, true)
@@ -117,7 +128,7 @@ func (g *Gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (g *Gate) serveTo(w http.ResponseWriter, r *http.Request, text string) {
 	to, ok := control.ParseTo(text)
 	if !ok {
-		page(w, r.Host, registry.Missing)
+		g.page(w, r, r.Host, registry.Missing)
 		return
 	}
 	if to.Folder != "" {
@@ -138,7 +149,7 @@ func (g *Gate) serveTo(w http.ResponseWriter, r *http.Request, text string) {
 	case r.URL.Path == ConnectPath:
 		g.serveConnect(w, host)
 	case route.Kind != registry.Found:
-		page(w, host, route.Kind)
+		g.page(w, r, host, route.Kind)
 	default:
 		if r.Host == "localhost" && len(route.Target.Addrs) > 0 { // 使用者選了「改成目標位址」，Caddy 不知道現在開在哪個 port
 			_, port, _ := net.SplitHostPort(route.Target.Addrs[0])
@@ -226,30 +237,31 @@ func (g *Gate) fail(w http.ResponseWriter, r *http.Request, err error) {
 	}
 	t := tripOf(r.Context())
 	if t.port != 0 {
-		notice(w, "unreachable", http.StatusBadGateway, fmt.Sprintf("localhost:%d 沒有回應", t.port))
+		notice(w, "unreachable", http.StatusBadGateway, g.say(r, lang.T("{targets}沒有回應", fmt.Sprintf("localhost:%d", t.port))))
 		return
 	}
 	if remote := t.target.Remote; remote != nil {
-		page, reason := whyNot(remote.Host, err)
+		page, why := whyNot(remote.Host, err)
+		reason := g.say(r, why)
 		w.Header().Set(DetailHeader, reason)
 		notice(w, page, http.StatusBadGateway, reason)
 		return
 	}
-	page(w, cmp.Or(r.Header.Get("X-Forwarded-Host"), r.Host), registry.Stopped)
+	g.page(w, r, cmp.Or(r.Header.Get("X-Forwarded-Host"), r.Host), registry.Stopped)
 }
 
 // page 說明為什麼沒有內容。host 是使用者打開的網域。用瀏覽器看的時候，Caddy 會換成好看的提示頁。
-func page(w http.ResponseWriter, host string, kind registry.Kind) {
-	name, status, text := "missing", http.StatusNotFound, "沒有 "+host+" 這個網域"
+func (g *Gate) page(w http.ResponseWriter, r *http.Request, host string, kind registry.Kind) {
+	name, status, text := "missing", http.StatusNotFound, lang.T("沒有{host}這個網域", host)
 	switch kind {
 	case registry.Stopped:
-		name, status, text = "stopped", http.StatusBadGateway, host+" 沒有在跑"
+		name, status, text = "stopped", http.StatusBadGateway, lang.T("{name}沒有在跑", host)
 	case registry.Off:
-		name, status, text = "off", http.StatusServiceUnavailable, host+" 暫停中"
+		name, status, text = "off", http.StatusServiceUnavailable, lang.T("{name}暫停中", host)
 	case registry.Starting:
-		name, status, text = "starting", http.StatusServiceUnavailable, host+" 正在啟動"
+		name, status, text = "starting", http.StatusServiceUnavailable, lang.T("{name}正在啟動", host)
 	}
-	notice(w, name, status, text)
+	notice(w, name, status, g.say(r, text))
 }
 
 func notice(w http.ResponseWriter, name string, status int, text string) {

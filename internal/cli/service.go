@@ -2,11 +2,11 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
 	"devdomain/internal/term"
+	"devdomain/lang"
 )
 
 func (a *App) start(ctx context.Context, args []string) error { return a.setPaused(ctx, args, false) }
@@ -14,13 +14,16 @@ func (a *App) start(ctx context.Context, args []string) error { return a.setPaus
 func (a *App) pause(ctx context.Context, args []string) error { return a.setPaused(ctx, args, true) }
 
 func (a *App) setPaused(ctx context.Context, args []string, paused bool) error {
-	done := map[bool]string{true: "已暫停", false: "已啟動"}[paused]
 	switch len(args) {
 	case 0:
 		if err := a.Engine.PauseAll(ctx, paused); err != nil {
 			return err
 		}
-		a.say("%s全部網域。", done)
+		if paused {
+			a.say("已暫停全部網域。")
+		} else {
+			a.say("已啟動全部網域。")
+		}
 	case 1:
 		s, err := a.find(args[0])
 		if err != nil {
@@ -29,12 +32,16 @@ func (a *App) setPaused(ctx context.Context, args []string, paused bool) error {
 		if err := a.Engine.PauseSite(ctx, s.ID, paused); err != nil {
 			return err
 		}
-		a.say("%s %s。", done, s.Title())
+		if paused {
+			a.say("已暫停 {name}。", s.Title())
+		} else {
+			a.say("已啟動 {name}。", s.Title())
+		}
 		if c, err := a.Engine.Store.Load(); err == nil && c.Paused && !paused {
 			a.say("不過目前全部暫停中，要再執行 devdomain start 才會生效。")
 		}
 	default:
-		return term.UsageError("")
+		return term.Usage(nil)
 	}
 	return nil
 }
@@ -51,7 +58,7 @@ func (a *App) waitBack(ctx context.Context) error {
 		for !ready() {
 			select {
 			case <-ctx.Done():
-				return errors.New("等太久了，" + whyDown)
+				return lang.T("等太久了，{why}", whyDown)
 			case <-time.After(20 * time.Millisecond):
 			}
 		}
@@ -66,7 +73,7 @@ func (a *App) waitBack(ctx context.Context) error {
 
 func (a *App) restart(ctx context.Context, args []string) error {
 	if len(args) > 0 {
-		return term.UsageError("")
+		return term.Usage(nil)
 	}
 	if err := a.Engine.Restart(ctx); err != nil {
 		return err
@@ -89,15 +96,15 @@ func (a *App) reset(ctx context.Context, args []string) error {
 		case "--yes", "-y":
 			yes = true
 		default:
-			return term.UsageError("")
+			return term.Usage(nil)
 		}
 	}
-	question, act := "要把整體設定換回預設值嗎？網域會留著。", a.Engine.ResetSettings
+	question, act := a.t("要把整體設定換回預設值嗎？網域會留著。"), a.Engine.ResetSettings
 	if all {
-		question, act = "要清掉所有網域和設定嗎？憑證會留著。", a.Engine.ResetAll
+		question, act = a.t("要清掉所有網域和設定嗎？憑證會留著。"), a.Engine.ResetAll
 	}
 	if !yes && !term.Confirm(a.In, a.Out, question) {
-		return errors.New("沒有重設")
+		return lang.T("沒有重設")
 	}
 	if err := act(ctx); err != nil {
 		return err
@@ -107,23 +114,29 @@ func (a *App) reset(ctx context.Context, args []string) error {
 }
 
 func (a *App) status(ctx context.Context, args []string) error {
+	if len(args) == 1 && args[0] == "--quiet" {
+		if !a.Engine.Admin.Running(ctx) {
+			return errQuiet
+		}
+		return nil
+	}
 	if len(args) > 0 {
-		return term.UsageError("")
+		return term.Usage(nil)
 	}
 	c, err := a.Engine.Store.Load()
 	if err != nil {
 		return err
 	}
-	service := "執行中"
+	service := lang.T("執行中")
 	switch {
 	case !a.Engine.Admin.Running(ctx):
 		service = whyDown
 	case c.Paused:
-		service = "全部暫停中"
+		service = lang.T("全部暫停中")
 	}
-	mode := "cmd 版"
+	mode := lang.T("cmd 版")
 	if a.Engine.UI {
-		mode = fmt.Sprintf("有介面的版本，http://localhost:%d", a.Engine.UIPort)
+		mode = lang.T("有介面的版本，{url}", fmt.Sprintf("http://localhost:%d", a.Engine.UIPort))
 	}
 	paused := 0
 	for _, s := range c.Sites {
@@ -133,18 +146,18 @@ func (a *App) status(ctx context.Context, args []string) error {
 	}
 	addr, detected := a.Engine.HostAddress(c.Settings)
 	if detected {
-		addr += "（自動偵測）"
+		addr = a.t("{address}（自動偵測）", addr)
 	}
 	_, version := a.Engine.Versions.Active()
 	rows := [][]string{
-		{"服務", service},
-		{"版本", mode},
-		{"網域", fmt.Sprintf("%d 個，暫停 %d 個", len(c.Sites), paused)},
+		{a.t("服務"), service.In(a.Lang)},
+		{a.t("版本"), mode.In(a.Lang)},
+		{a.t("網域"), a.t("{sites}，暫停{paused}個", lang.T("{n}個", len(c.Sites)), paused)},
 		{"Caddy", version},
-		{"本機位址", addr},
+		{a.t("本機位址"), addr},
 	}
 	if info, err := a.Engine.CertInfo(); err == nil {
-		rows = append(rows, []string{"根憑證", info.Name + "，" + info.NotAfter.Local().Format("2006/01/02") + " 到期"})
+		rows = append(rows, []string{a.t("根憑證"), a.t("{name}，{date}到期", info.Name, info.NotAfter.Local().Format("2006/01/02"))})
 	}
 	term.Table(a.Out, rows, nil)
 	a.remindUpdate(ctx)

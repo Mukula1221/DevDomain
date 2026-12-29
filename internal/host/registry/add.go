@@ -12,6 +12,7 @@ import (
 	"devdomain/internal/config"
 	"devdomain/internal/host/project"
 	"devdomain/internal/host/sdk"
+	"devdomain/lang"
 )
 
 // maxInside 是最多列出幾個可以啟動的資料夾。
@@ -46,8 +47,8 @@ type Added struct {
 	New     bool   `json:"new"`    // 專案也是新的
 }
 
-func problem(field, message string) error {
-	return config.Problems{{Field: field, Message: message}}
+func problem(field string, message *lang.Text) error {
+	return config.Problems{config.NewProblem("", field, message)}
 }
 
 // OnThisComputer 只收這台電腦的磁碟機上的完整路徑。打開網路上的資料夾時，Windows 會把登入資訊送給那台主機。
@@ -59,21 +60,21 @@ func OnThisComputer(folder string) bool {
 func read(folder string) (x Running, command string, err error) {
 	folder = strings.Trim(strings.TrimSpace(folder), `"`) // 檔案總管的「複製路徑」會加引號
 	if folder == "" {
-		return x, "", problem("folder", "還沒填資料夾")
+		return x, "", problem("folder", lang.T("還沒填資料夾"))
 	}
 	if folder = project.Native(folder); !OnThisComputer(folder) {
 		example := "/home/me/shop"
 		if runtime.GOOS == "windows" {
 			example = `C:\work\shop`
 		}
-		return x, "", problem("folder", "要寫這台電腦上的完整路徑，例如 "+example)
+		return x, "", problem("folder", lang.T("要寫這台電腦上的完整路徑，例如{example}", example))
 	}
 	if info, err := os.Stat(folder); err != nil || !info.IsDir() {
-		return x, "", problem("folder", "找不到這個資料夾")
+		return x, "", problem("folder", lang.T("找不到這個資料夾"))
 	}
 	place, ok := project.Locate(folder)
 	if !ok {
-		return x, "", problem("folder", "這個資料夾不在 git 專案裡")
+		return x, "", problem("folder", lang.T("這個資料夾不在 git 專案裡"))
 	}
 	folder = filepath.Join(place.Root, filepath.FromSlash(place.Server))
 	return Running{Place: place, Look: project.Inspect(folder), Given: true}, project.Command(folder, place.Root), nil
@@ -119,10 +120,10 @@ func (r *Registry) Add(n Addition) (Added, error) {
 	}
 	command := strings.TrimSpace(n.Command)
 	if command == "" && guess == "" {
-		return Added{}, problem("command", "看不出怎麼啟動，要自己填")
+		return Added{}, problem("command", lang.T("看不出怎麼啟動，要自己填"))
 	}
 	if err := sdk.Check(n.Env); err != nil {
-		return Added{}, problem("env", err.Error())
+		return Added{}, problem("env", lang.Wrap(err))
 	}
 	hasFront := project.HasFront(x.Place.Main)
 
@@ -136,7 +137,7 @@ func (r *Registry) Add(n Addition) (Added, error) {
 		hasFront = false // 使用者填的網域就是這一個要用的，不能等之後的網頁來用
 	}
 	if name != "" {
-		if message := r.nameProblem(id, name); message != "" {
+		if message := r.nameProblem(id, name); message != nil {
 			return Added{}, problem("name", message)
 		}
 	}

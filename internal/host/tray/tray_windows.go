@@ -3,8 +3,6 @@ package tray
 import (
 	_ "embed"
 	"encoding/binary"
-	"errors"
-	"fmt"
 	"runtime"
 	"sync"
 	"syscall"
@@ -12,6 +10,7 @@ import (
 	"unsafe"
 
 	"devdomain/internal/host/scan"
+	"devdomain/lang"
 )
 
 // 從 web/public/icon.svg 轉出來的，logo 改了要重做。
@@ -194,7 +193,7 @@ func (t *Tray) Show() error {
 		if t.add() {
 			started <- nil
 		} else {
-			started <- errors.New("工作列還沒準備好，等一下會再試")
+			started <- lang.T("工作列還沒準備好，等一下會再試")
 		}
 		var m message
 		for {
@@ -216,12 +215,12 @@ func (t *Tray) create() error {
 	class := windowClass{procedure: procedure(), instance: module, name: name}
 	class.size = uint32(unsafe.Sizeof(class))
 	if ok, _, err := registerClass.Call(uintptr(unsafe.Pointer(&class))); ok == 0 && err != errAlreadyExists {
-		return fmt.Errorf("右下角的圖示開不起來：%w", err)
+		return lang.T("右下角的圖示開不起來：{why}", err)
 	}
 	// 不能用只收訊息的視窗，那種收不到工作列重新建立的通知
 	window, _, err := createWindow.Call(0, uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(name)), 0, 0, 0, 0, 0, 0, 0, module, 0)
 	if window == 0 {
-		return fmt.Errorf("右下角的圖示開不起來：%w", err)
+		return lang.T("右下角的圖示開不起來：{why}", err)
 	}
 	t.window = window
 	text, _ := syscall.UTF16PtrFromString("TaskbarCreated")

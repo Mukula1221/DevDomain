@@ -16,9 +16,10 @@ import (
 	"devdomain/internal/host/control"
 	"devdomain/internal/host/project"
 	"devdomain/internal/host/runner"
+	"devdomain/lang"
 )
 
-const runUsage = "用法：devdomain run [--as 專案] <指令>\n例如：devdomain run npm run dev"
+var runUsage = lang.T("用法：devdomain run [--as 專案] <指令>\n例如：devdomain run npm run dev")
 
 // RunHere 是 devdomain run：在目前的終端機執行指令，給它一個空的 port，並接上專案。
 func RunHere(args []string, o control.Options, errOut io.Writer) int {
@@ -29,19 +30,19 @@ func RunHere(args []string, o control.Options, errOut io.Writer) int {
 			continue
 		}
 		if args[0] != "--" {
-			fmt.Fprintf(errOut, "沒有「%s」這個選項。\n%s\n", args[0], runUsage)
+			fmt.Fprintf(errOut, "%s\n%s\n", lang.T("沒有「{arg}」這個選項。", args[0]).In(o.Lang), runUsage.In(o.Lang))
 			return 2
 		}
 		args = args[1:]
 		break
 	}
 	if len(args) == 0 {
-		fmt.Fprintln(errOut, runUsage)
+		fmt.Fprintln(errOut, runUsage.In(o.Lang))
 		return 2
 	}
 	folder, err := os.Getwd()
 	if err != nil {
-		fmt.Fprintln(errOut, err)
+		fmt.Fprintln(errOut, lang.Say(o.Lang, err))
 		return 1
 	}
 	client := control.Local(o)
@@ -51,10 +52,10 @@ func RunHere(args []string, o control.Options, errOut io.Writer) int {
 	}
 	got, err := attach(0)
 	if err != nil {
-		fmt.Fprintln(errOut, err)
+		fmt.Fprintln(errOut, lang.Say(o.Lang, err))
 		return 1
 	}
-	fmt.Fprintf(errOut, "DevDomain：好了之後打開 %s\n", config.SecureURL(got.Domain, o.HTTPSPort))
+	fmt.Fprintln(errOut, lang.T("DevDomain：好了之後打開{url}", config.SecureURL(got.Domain, o.HTTPSPort)).In(o.Lang))
 
 	ready := project.Prepare(folder, commandLine(args), got.Port, got.Usual)
 	cmd := runner.Shell(ready.Command)
@@ -64,7 +65,7 @@ func RunHere(args []string, o control.Options, errOut io.Writer) int {
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM) // 等指令自己收尾，不能先結束
 	defer signal.Stop(signals)
 	if err := cmd.Start(); err != nil {
-		fmt.Fprintln(errOut, "開不起來：", err)
+		fmt.Fprintln(errOut, lang.T("開不起來：{why}", err).In(o.Lang))
 		return 1
 	}
 	exited := make(chan struct{})
@@ -93,7 +94,7 @@ func RunHere(args []string, o control.Options, errOut io.Writer) int {
 	err = cmd.Wait()
 	var exit *exec.ExitError
 	if err != nil && !errors.As(err, &exit) {
-		fmt.Fprintln(errOut, err)
+		fmt.Fprintln(errOut, lang.Say(o.Lang, err))
 		return 1
 	}
 	return runner.ExitCode(cmd.ProcessState)

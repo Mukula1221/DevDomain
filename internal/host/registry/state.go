@@ -7,9 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"devdomain/internal/host/project"
+	"devdomain/lang"
 )
 
 // State 是畫面和指令要的全部資料。
@@ -49,8 +51,10 @@ type Failure struct {
 	Path  string   `json:"path"`
 	Ran   bool     `json:"ran"` // 曾經打得開，後來才結束
 	Code  int      `json:"code"`
-	Lines []string `json:"lines"` // 最後印出來的幾行
+	Lines []string `json:"lines"` // 最後印出來的幾行，或還沒啟動就知道的原因
 	Log   bool     `json:"log"`   // 看得到完整的 log
+
+	why error // Lines 是原因時的原文，換語言用
 }
 
 // Copy 是正在跑或正在啟動的一份：主資料夾或某個 worktree。
@@ -76,6 +80,8 @@ type Conflict struct {
 	Port int    `json:"port"`
 	By   string `json:"by"`
 	PID  int    `json:"pid"` // 認不出是誰時是 0
+
+	by *lang.Text
 }
 
 // Unknown 是認不出專案的 server。
@@ -94,14 +100,40 @@ func CopyName(key string) string {
 	return key
 }
 
-// CopyTitle 是某一份顯示在畫面上的名稱。
-func CopyTitle(key string) string { return titleOf(CopyName(key)) }
-
-func titleOf(copy string) string {
-	if copy == "" {
-		return "主資料夾"
+// Said 是換成某一種語言的。
+func (s State) Said(c lang.Code) State {
+	s.Projects = slices.Clone(s.Projects)
+	for i := range s.Projects {
+		p := &s.Projects[i]
+		p.Folders, p.Copies, p.Conflicts, p.Failures = slices.Clone(p.Folders), slices.Clone(p.Copies), slices.Clone(p.Conflicts), slices.Clone(p.Failures)
+		for j := range p.Folders {
+			p.Folders[j].Title = CopyTitle(p.Folders[j].Key).In(c)
+		}
+		for j := range p.Copies {
+			p.Copies[j].Title = CopyTitle(p.Copies[j].Key).In(c)
+		}
+		for j := range p.Conflicts {
+			p.Conflicts[j].By = p.Conflicts[j].by.In(c)
+		}
+		for j := range p.Failures {
+			f := &p.Failures[j]
+			f.Title = CopyTitle(f.Copy).In(c)
+			if f.why != nil {
+				f.Lines = strings.Split(lang.Say(c, f.why), "\n")
+			}
+		}
 	}
-	return copy
+	return s
+}
+
+// CopyTitle 是某一份顯示在畫面上的名稱。
+func CopyTitle(key string) *lang.Text { return titleOf(CopyName(key)) }
+
+func titleOf(copy string) *lang.Text {
+	if copy == "" {
+		return lang.T("主資料夾")
+	}
+	return lang.Raw(copy)
 }
 
 // onDisk 是從專案的資料夾看出來的事。
@@ -140,7 +172,7 @@ func (r *Registry) look() map[string]onDisk {
 			d.gone = true
 		}
 		for _, c := range copies {
-			d.folders = append(d.folders, Folder{keyOf(c.Copy), titleOf(c.Copy), c.Branch})
+			d.folders = append(d.folders, Folder{keyOf(c.Copy), titleOf(c.Copy).String(), c.Branch})
 		}
 		for _, s := range p.Servers {
 			d.guesses[s.Path] = ""
@@ -224,7 +256,7 @@ func (r *Registry) copies(p Project, held []Port, folders []Folder) []Copy {
 	out := []Copy{}
 	add := func(copy, branch string) {
 		if key := keyOf(copy); !slices.ContainsFunc(out, func(c Copy) bool { return c.Key == key }) {
-			out = append(out, Copy{Key: key, Title: titleOf(copy), Branch: branch, Domain: copyDomain(p, copy) + ".localhost", Servers: r.servers(p, copy, all, held)})
+			out = append(out, Copy{Key: key, Title: titleOf(copy).String(), Branch: branch, Domain: copyDomain(p, copy) + ".localhost", Servers: r.servers(p, copy, all, held)})
 		}
 	}
 	for _, x := range all {
@@ -295,7 +327,7 @@ func (r *Registry) failures(p Project) []Failure {
 	out := []Failure{}
 	for _, j := range r.jobs {
 		if j.Failed && j.Project == p.ID {
-			out = append(out, Failure{j.ID, keyOf(j.Copy), titleOf(j.Copy), j.Server, j.Ready, j.Code, j.Lines, j.Logged})
+			out = append(out, Failure{j.ID, keyOf(j.Copy), titleOf(j.Copy).String(), j.Server, j.Ready, j.Code, j.Lines, j.Logged, j.Why})
 		}
 	}
 	return out
@@ -307,16 +339,17 @@ func (r *Registry) conflicts(p Project) []Conflict {
 		if port.project != p.ID || !port.wanted || !r.blocked[port.Number] {
 			continue
 		}
-		c := Conflict{Port: port.Number, By: "別的程式"}
+		c := Conflict{Port: port.Number, by: lang.T("別的程式")}
 		for _, x := range r.running() {
 			if x.Port != port.Number {
 				continue
 			}
-			c.By, c.PID = titleOf(x.Place.Copy), x.Process.PID
+			c.by, c.PID = titleOf(x.Place.Copy), x.Process.PID
 			if other, _, ok := r.owned(x); ok && other.ID != p.ID {
-				c.By = other.Name + " 的" + c.By
+				c.by = lang.T("{project}的{copy}", other.Name, c.by)
 			}
 		}
+		c.By = c.by.String()
 		out = append(out, c)
 	}
 	return out

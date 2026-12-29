@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"devdomain/internal/config"
+	"devdomain/lang"
 )
 
 // param 是一個可以用「參數=值」修改的欄位，名稱跟匯出檔裡的一樣。
@@ -55,6 +56,11 @@ var choices = map[string][]string{
 	"logLevel":     config.LogLevels,
 }
 
+// options 是可以填的值，空白的不用列。
+func options(allowed []string) lang.Words {
+	return lang.Join(slices.DeleteFunc(slices.Clone(allowed), func(v string) bool { return v == "" }))
+}
+
 func (p param) String() string {
 	switch v := p.value.Interface().(type) {
 	case []string:
@@ -81,7 +87,7 @@ func (p param) set(raw string) error {
 	switch p.value.Interface().(type) {
 	case string:
 		if allowed, ok := choices[p.name]; ok && !slices.Contains(allowed, raw) {
-			return fmt.Errorf("%s 只能填 %s", p.name, strings.Trim(strings.Join(allowed, "、"), "、"))
+			return lang.T("{name}只能填{choices}", p.name, options(allowed))
 		}
 		p.value.SetString(raw)
 	case bool:
@@ -91,12 +97,12 @@ func (p param) set(raw string) error {
 		case "false", "off", "no", "0":
 			p.value.SetBool(false)
 		default:
-			return fmt.Errorf("%s 只能填 on 或 off", p.name)
+			return lang.T("{name}只能填 on 或 off", p.name)
 		}
 	case int:
 		n, err := strconv.Atoi(raw)
 		if err != nil {
-			return fmt.Errorf("%s 要填數字", p.name)
+			return lang.T("{name}要填數字", p.name)
 		}
 		p.value.SetInt(int64(n))
 	case []string:
@@ -114,7 +120,7 @@ func (p param) set(raw string) error {
 		}
 		p.value.Set(reflect.ValueOf(rules))
 	default:
-		return fmt.Errorf("%s 不能用指令修改", p.name)
+		return lang.T("{name}不能用指令修改", p.name)
 	}
 	return nil
 }
@@ -124,7 +130,7 @@ func parseHeaders(raw string) ([]config.HeaderRule, error) {
 	out := []config.HeaderRule{}
 	if strings.HasPrefix(strings.TrimSpace(raw), "[") {
 		if err := json.Unmarshal([]byte(raw), &out); err != nil {
-			return nil, fmt.Errorf("標頭的 JSON 讀不懂：%w", err)
+			return nil, lang.T("標頭的 JSON 讀不懂：{why}", err)
 		}
 		return out, nil
 	}
@@ -143,7 +149,7 @@ func parseHeaders(raw string) ([]config.HeaderRule, error) {
 		}
 		name, value, ok := strings.Cut(part, ":")
 		if !ok {
-			return nil, fmt.Errorf("標頭「%s」要寫成 X-Name: 內容", part)
+			return nil, lang.T("標頭「{part}」要寫成 X-Name: 內容", part)
 		}
 		rule.Name, rule.Value = strings.TrimSpace(name), strings.TrimSpace(value)
 		out = append(out, rule)
@@ -156,7 +162,7 @@ func assign(ps []param, args []string, readStdin func() (string, error)) error {
 	for _, a := range args {
 		name, raw, ok := strings.Cut(a, "=")
 		if !ok {
-			return fmt.Errorf("「%s」要寫成 參數=值", a)
+			return lang.T("「{what}」要寫成 參數=值", a)
 		}
 		i := slices.IndexFunc(ps, func(p param) bool { return strings.EqualFold(p.name, name) })
 		if i < 0 {
@@ -164,12 +170,12 @@ func assign(ps []param, args []string, readStdin func() (string, error)) error {
 			for i, p := range ps {
 				names[i] = p.name
 			}
-			return fmt.Errorf("沒有「%s」這個參數。可以用的有：\n  %s", name, strings.Join(names, "、"))
+			return lang.T("沒有「{name}」這個參數。可以用的有：\n  {names}", name, lang.Join(names))
 		}
 		if raw == "-" {
 			text, err := readStdin()
 			if err != nil {
-				return errors.Join(errors.New("讀不到 stdin"), err)
+				return errors.Join(lang.T("讀不到 stdin"), err)
 			}
 			raw = strings.TrimRight(text, "\r\n")
 		}

@@ -13,6 +13,7 @@ import (
 	"devdomain/internal/host/scan"
 	"devdomain/internal/host/view"
 	"devdomain/internal/reply"
+	"devdomain/lang"
 )
 
 // maxReach 是一次最多檢查幾個 port 和資料夾。每個都要真的試一次。
@@ -23,11 +24,16 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 	answer := func(pattern string, h func(r *http.Request) (any, error)) {
 		api.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+			a.remember(r)
+			c := a.speaks(r)
 			out, err := h(r)
 			if err != nil {
 				status, body, _ := reply.Fail(err)
-				reply.JSON(w, status, body)
+				reply.JSON(w, status, body.Said(c))
 				return
+			}
+			if x, ok := out.(interface{ Said(lang.Code) any }); ok {
+				out = x.Said(c)
 			}
 			reply.JSON(w, http.StatusOK, out)
 		})
@@ -76,7 +82,7 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 	})
 	answer("POST "+control.Path+"pick", func(*http.Request) (any, error) {
 		if !a.choosing.TryLock() {
-			return nil, reply.Because(http.StatusConflict, "選資料夾的視窗已經開著了")
+			return nil, reply.Because(http.StatusConflict, lang.T("選資料夾的視窗已經開著了"))
 		}
 		defer a.choosing.Unlock()
 		folder, err := a.choose()
@@ -147,7 +153,7 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 			return nil, err
 		}
 		if len(b.Ports)+len(b.Folders) > maxReach {
-			return nil, reply.Because(http.StatusUnprocessableEntity, "一次問太多")
+			return nil, reply.Because(http.StatusUnprocessableEntity, lang.T("一次問太多"))
 		}
 		return control.Reach{Ports: a.gate.Open(r.Context(), b.Ports), Folders: a.gate.Folders(b.Folders)}, nil
 	})
@@ -159,7 +165,7 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc(control.Path, func(w http.ResponseWriter, r *http.Request) {
 		if !allowed(r) {
-			reply.JSON(w, http.StatusForbidden, reply.Error{Code: "failed", Message: "token 不對"})
+			reply.JSON(w, http.StatusForbidden, reply.New("failed", "", lang.T("token 不對")).Said(a.speaks(r)))
 			return
 		}
 		api.ServeHTTP(w, r)
@@ -205,7 +211,7 @@ func refused(err error) error {
 	if _, _, known := reply.Fail(err); known {
 		return err
 	}
-	return reply.Because(http.StatusConflict, err.Error())
+	return reply.Because(http.StatusConflict, err)
 }
 
 // forget 從清單移除專案，連同 log。有寫 servers 就只移除那幾個。

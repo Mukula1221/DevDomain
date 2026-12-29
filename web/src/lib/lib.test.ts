@@ -3,7 +3,8 @@ import { ApiError } from './api'
 import { currentOS } from './browser'
 import { errorsFrom, fieldErrors, fixOf, messageOf } from './problems'
 import { action, api as back, copy, project, site, started, web } from './fixtures'
-import { after, before, missing, narrow, offUsual, ours, serverTitle, startable, whereText } from './projects'
+import { t } from './lang'
+import { missing, narrow, offUsual, ours, serverTitle, startable, whereText } from './projects'
 import { completeDomain, describeAction, domainsNeedingHosts, keepUp, proposedDomain, siteUrl } from './sites'
 import { ago, isZeroTime } from './time'
 
@@ -56,10 +57,10 @@ describe('專案', () => {
   })
 
   it('英文名稱和中文中間要空一格', () => {
-    expect(`現在用${after('fix-cart')}`).toBe('現在用 fix-cart')
-    expect(`現在用${after('主資料夾')}`).toBe('現在用主資料夾')
-    expect(`${before('fix-cart')}沒有啟動成功`).toBe('fix-cart 沒有啟動成功')
-    expect(`${before('伺服器')}沒有啟動成功`).toBe('伺服器沒有啟動成功')
+    expect(t('現在用{title}，打開的頁面要重新整理', 'fix-cart')).toBe('現在用 fix-cart，打開的頁面要重新整理')
+    expect(t('現在用{title}，打開的頁面要重新整理', '主資料夾')).toBe('現在用主資料夾，打開的頁面要重新整理')
+    expect(t('{name}好了', 'fix-cart')).toBe('fix-cart 好了')
+    expect(t('{name}好了', '伺服器')).toBe('伺服器好了')
   })
 
   it('總覽寫得出哪個分支在跑、開在哪裡', () => {

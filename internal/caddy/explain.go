@@ -2,7 +2,6 @@ package caddy
 
 import (
 	"errors"
-	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
@@ -10,6 +9,7 @@ import (
 
 	"devdomain/internal/caddyfile"
 	"devdomain/internal/config"
+	"devdomain/lang"
 )
 
 var (
@@ -27,26 +27,25 @@ func Explain(err error, out caddyfile.Output) error {
 		return err
 	}
 	if m := portBusyRE.FindStringSubmatch(bad.Message); m != nil {
-		why := "已經被別的程式佔用"
 		if m[2] == "permission denied" {
-			why = "沒有權限使用"
+			return lang.T("沒有權限使用 port {port}", m[1])
 		}
-		return fmt.Errorf("port %s %s", m[1], why)
+		return lang.T("port {port}已經被別的程式佔用", m[1])
 	}
 	if p, ok := unbalanced(out); ok {
 		return config.Problems{p}
 	}
 
-	reason, line := tidy(bad.Message)
-	unknown := ""
-	if m := unrecognizedRE.FindStringSubmatch(reason); m != nil {
+	raw, line := tidy(bad.Message)
+	reason, unknown := lang.Raw(raw), ""
+	if m := unrecognizedRE.FindStringSubmatch(raw); m != nil {
 		unknown = m[1]
-		reason = "Caddy 不認得「" + unknown + "」"
+		reason = lang.T("Caddy 不認得「{name}」", unknown)
 	}
 	if from, ok := locate(out, line, unknown); ok {
-		return config.Problems{{Site: from.Site, Field: from.Field, Message: fmt.Sprintf("第 %d 行：%s", from.Line, reason)}}
+		return config.Problems{config.NewProblem(from.Site, from.Field, lang.T("第{line}行：{reason}", from.Line, reason))}
 	}
-	return fmt.Errorf("Caddy 不接受這份設定：%s", reason)
+	return lang.T("Caddy 不接受這份設定：{reason}", reason)
 }
 
 func tidy(msg string) (reason string, line int) {
@@ -111,12 +110,12 @@ func unbalanced(out caddyfile.Output) (config.Problem, bool) {
 		}
 		depth[k] += caddyfile.BraceChange(lines[n-1])
 		if depth[k] < 0 {
-			return config.Problem{Site: k.site, Field: k.field, Message: fmt.Sprintf("第 %d 行：多了一個 }", from.Line)}, true
+			return config.NewProblem(k.site, k.field, lang.T("第{line}行：多了一個 }", from.Line)), true
 		}
 	}
 	for _, k := range order {
 		if depth[k] > 0 {
-			return config.Problem{Site: k.site, Field: k.field, Message: "大括號沒有成對，少了結尾的 }"}, true
+			return config.NewProblem(k.site, k.field, lang.T("大括號沒有成對，少了結尾的 }")), true
 		}
 	}
 	return config.Problem{}, false

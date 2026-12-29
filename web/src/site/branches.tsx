@@ -2,7 +2,7 @@ import { Globe, Play } from 'lucide-react'
 import { type Address, type Branch, branchesOf, type BranchServer, type Remote } from '../lib/branches'
 import type { Group } from '../lib/groups'
 import type { Status } from '../lib/items'
-import { after } from '../lib/projects'
+import { t } from '../lib/lang'
 import type { Project } from '../lib/types'
 import { useApp } from '../state'
 import { Button } from '../ui/controls'
@@ -29,11 +29,11 @@ function Addresses({ list, several }: { list: Address[]; several: boolean }) {
     <ul className="addresses">
       {list.map((a) => (
         <li key={a.text}>
-          <a href={a.url} target="_blank" rel="noreferrer" data-follows={a.follows || undefined} title={several ? (a.follows ? '跟著使用中的分支換' : '固定打開這個分支') : undefined}>
+          <a href={a.url} target="_blank" rel="noreferrer" data-follows={a.follows || undefined} title={several ? (a.follows ? t('跟著使用中的分支換') : t('固定打開這個分支')) : undefined}>
             <Globe />
             {a.text}
           </a>
-          {a.paused && <small>暫停中</small>}
+          {a.paused && <small>{t('暫停中')}</small>}
         </li>
       ))}
     </ul>
@@ -68,9 +68,9 @@ function ServerLine({ project, branch, at, several }: ServerLineProps) {
         <StopButton project={project} power={power} name={title} copy={branch.copy} server={server} />
       ) : (
         !project.off && (
-          <Button className="btn-small" aria-label={`啟動${after(title)}`} busy={power.busy} disabled={power.blocked} onClick={() => power.start(branch.key, [server.path])}>
+          <Button className="btn-small" aria-label={t('啟動{title}', title)} busy={power.busy} disabled={power.blocked} onClick={() => power.start(branch.key, [server.path])}>
             {!power.busy && <Play />}
-            啟動
+            {t('啟動')}
           </Button>
         )
       )}
@@ -98,14 +98,14 @@ function BranchRow({ project, branch, several, idle }: BranchRowProps) {
         <StatusDot status={branch} shown={shown} />
         <div className="branch-name">
           <b>{title}</b>
-          {used && several && <span className="sr-only">使用中</span>}
-          {branch.branch && <small title={branch.branch}>git 分支：{branch.branch}</small>}
+          {used && several && <span className="sr-only">{t('使用中')}</span>}
+          {branch.branch && <small title={branch.branch}>{t('git 分支：{branch}', branch.branch)}</small>}
         </div>
         {shown && <StatusText status={branch} />}
         <div className="row-actions">
           {copy && !used && !project.off && (
-            <Button className="btn-small" disabled={power.blocked} aria-label={`改用這個分支：${title}`} onClick={() => power.use(key, title)}>
-              改用這個分支
+            <Button className="btn-small" disabled={power.blocked} aria-label={t('改用這個分支：{title}', title)} onClick={() => power.use(key, title)}>
+              {t('改用這個分支')}
             </Button>
           )}
           {copy ? <StopButton project={project} power={power} name={title} copy={copy} /> : !project.off && <StartCopy project={project} copy={key} name={title} power={power} fill={idle && used} open={open} />}
@@ -134,14 +134,14 @@ function RemoteRow({ project, remote, several }: { project: Project; remote: Rem
   return (
     <li>
       <div className="branch-head">
-        <Dot tone="on" label="改用別台主機" />
+        <Dot tone="on" label={t('改用別台主機')} />
         <div className="branch-name">
           <b>{remote.host}</b>
           {remote.title && <small>{remote.title}</small>}
         </div>
         <div className="row-actions">
-          <Button className="btn-small" aria-label={`${remote.title && `${remote.title} `}改回這台電腦`} busy={isBusy(`project:${project.id}`)} onClick={() => flip(remote.server)}>
-            改回這台電腦
+          <Button className="btn-small" aria-label={remote.title ? t('{server}改回這台電腦', remote.title) : t('改回這台電腦')} busy={isBusy(`project:${project.id}`)} onClick={() => flip(remote.server)}>
+            {t('改回這台電腦')}
           </Button>
         </div>
       </div>

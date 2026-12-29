@@ -1,6 +1,7 @@
 import { ArrowLeft } from 'lucide-react'
 import type { FormEvent, ReactNode, Ref } from 'react'
 import type { Status } from '../lib/items'
+import { t } from '../lib/lang'
 import type { FieldErrors } from '../lib/problems'
 import { Link } from '../router'
 import { Button } from './controls'
@@ -10,7 +11,7 @@ export function Dot({ tone, label }: { tone: Status['tone']; label?: string }) {
   return <span className="dot" data-tone={tone} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} />
 }
 
-export const Loading = () => <div className="skeleton" role="status" aria-label="讀取中" />
+export const Loading = () => <div className="skeleton" role="status" aria-label={t('讀取中')} />
 
 export const Empty = ({ children }: { children: ReactNode }) => <div className="empty">{children}</div>
 
@@ -27,7 +28,7 @@ export function Head({ title, below, children }: HeadProps) {
     <header className="head">
       <Link to="/" className="back">
         <ArrowLeft />
-        清單
+        {t('清單')}
       </Link>
       <div className="head-title">
         <h1>{title}</h1>
@@ -73,7 +74,7 @@ interface FormProps {
 }
 
 /** 可以儲存的一頁。改過了，右下角才會出現儲存的按鈕。 */
-export function Form({ form, dirty, busy, errors, adding, submit = '新增', children, onSubmit, onDiscard }: FormProps) {
+export function Form({ form, dirty, busy, errors, adding, submit = t('新增'), children, onSubmit, onDiscard }: FormProps) {
   const active = dirty || adding
   const send = (e: FormEvent) => {
     e.preventDefault()
@@ -88,12 +89,12 @@ export function Form({ form, dirty, busy, errors, adding, submit = '新增', chi
       )}
       {children}
       <div className="save-bar" data-show={active || undefined}>
-        {!adding && <span>有修改還沒儲存</span>}
+        {!adding && <span>{t('有修改還沒儲存')}</span>}
         <Button disabled={!active} onClick={onDiscard}>
-          {adding ? '取消' : '放棄修改'}
+          {adding ? t('取消') : t('放棄修改')}
         </Button>
         <Button tone="fill" type="submit" disabled={!active} busy={busy}>
-          {adding ? submit : '儲存'}
+          {adding ? submit : t('儲存')}
         </Button>
       </div>
     </form>

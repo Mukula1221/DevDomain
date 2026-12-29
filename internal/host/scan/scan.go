@@ -2,8 +2,9 @@
 package scan
 
 import (
-	"errors"
 	"net/netip"
+
+	"devdomain/lang"
 )
 
 // Socket 是一個正在聽的 port。
@@ -22,4 +23,4 @@ type Process struct {
 }
 
 // ErrGone 代表程式已經結束。
-var ErrGone = errors.New("程式已經結束")
+var ErrGone = lang.T("程式已經結束")

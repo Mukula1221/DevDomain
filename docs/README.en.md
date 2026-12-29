@@ -1,0 +1,410 @@
+# DevDomain
+
+[繁體中文](../README.md) | English | [日本語](README.ja.md)
+
+Open the website you are developing at an address like `https://shop.localhost` on your own computer.
+
+Start your server the way you usually do. DevDomain works out which project it belongs to, and `https://project-name.localhost` opens within a few seconds. After that, you can also start and stop the project and read its log from a web page. If you work on several branches at once with git worktree, each branch gets its own address, and you choose with one click which one the usual address leads to. Path rules, headers and passwords are set on the same page.
+
+https and certificates are handled by [Caddy](https://caddyserver.com/), a web server with automatic https. It runs in a container and isn't installed on your computer.
+
+![All projects are listed on the left. On the right is the selected project: whether each branch is running, and which addresses open it](images/sites.en.png)
+
+## What you need
+
+Docker or Podman, either one, with `compose` available. Docker Desktop and Podman Desktop both work.
+
+**Docker or Podman must be running before you start DevDomain.** Opening Docker Desktop starts Docker. On Windows and macOS, opening Podman Desktop doesn't always start Podman, so run this too:
+
+```powershell
+podman machine start
+```
+
+## Get started
+
+1. Download the latest `DevDomain-<version>.zip` from [Releases](../../../releases) and extract it to a folder you won't move. DevDomain runs from that folder from then on.
+2. Install it. The first time, an image has to be built, which takes a few minutes.
+   - **Windows**: double-click `install.cmd`. Windows asks whether to install a certificate. Click “Yes”. You don't need administrator rights. The DevDomain page opens by itself when it's done.
+   - **macOS and Linux**: open a terminal in that folder and run `./devdomain.sh install`.
+3. Start your project's server the way you usually do, for example with Visual Studio or `npm run dev`. The project appears on the left of the DevDomain page by itself. Click “Open” to see it over https.
+
+When you double-click `install.cmd`, Windows may warn that the file came from the internet. Click “More info”, then “Run anyway”, or just “Run”.
+
+To open the DevDomain page later:
+
+- Windows: click the icon near the clock, or open DevDomain from the Start menu.
+- macOS and Linux: open <https://devdomain.localhost>.
+
+**If something is wrong**, look at “Help” on the DevDomain page first. It checks your environment and explains how to fix problems. If the page doesn't open, open a terminal in the DevDomain folder and run:
+
+```powershell
+.\devdomain doctor
+```
+
+Commands in this document are written for Windows. On macOS and Linux, replace `.\devdomain` with `./devdomain.sh`.
+
+## The tray icon
+
+On Windows, an icon appears near the clock after `.\devdomain up`. Click it to open the DevDomain page. Right-click it for this menu:
+
+| Item | What it does |
+|---|---|
+| Open DevDomain | Opens the DevDomain page |
+| Running projects | Opens a project's domain. The copy in use is shown on the right |
+| Start a project | Starts the servers that aren't running yet and notifies you when they're ready |
+| Close DevDomain | Same as `.\devdomain down`. Asks first |
+
+Windows 11 puts new icons under `^` at first. Drag the icon out to keep it visible. If you don't want the icon, turn it off in Windows under Settings → Personalization → Taskbar.
+
+You also get a notification when a server started from DevDomain stops on its own. Click it to open that project.
+
+macOS and Linux have no icon. You can still open <https://devdomain.localhost> without remembering a port.
+
+## The DevDomain page
+
+The first thing you see is “Overview”. Projects and domains without a project are in separate sections, with running ones first. Empty sections are hidden:
+
+| Section | What's in it |
+|---|---|
+| “Needs attention” | Projects that failed to start or stopped on their own, and ports taken by something else. You can try again or read the log right there |
+| “Projects” | The location of the main folder. For running projects, also the port, or how many branches are running. You can open and stop them. Stopping stops the whole project, and asks first if some of it wasn't started from DevDomain |
+| “Domains without a project” | Domains that only know where they lead. You can open and pause them. If a target can't be reached, it says which one isn't responding. The address stays connected and works again once the target is up |
+
+Projects that aren't running have a “Start” button, and paused domains have “Resume”. You can also select several and click “Start selected” to start them all at once. Your selection is remembered, so you only need to select your daily set once.
+
+If a project says “No start command yet”, click those words to enter one. After that you can start it from DevDomain.
+
+The list on the left has the same two sections. The dot shows the current status, and green means running. Expand a project to see its domains. What you expanded is remembered.
+
+Click a project to see all of it on the right:
+
+| Tab | What it shows |
+|---|---|
+| “Status” | Whether each branch is running, which addresses open it, and why a start failed |
+| “Log” | What the servers print. Only servers started from DevDomain have a log |
+| “Requests” | Who opened which address, the status code, and how long it took |
+| “Settings” | The name, the domains, the port and start command of each server, and which projects start together |
+
+Click a domain to see its [settings](#domain-settings) and requests. Starting, stopping and logs are on the project. Things you don't do every day, such as pausing a domain, opening the folder or deleting, are under “More actions” next to the title.
+
+- **Find a project or domain**: press `/` or `Ctrl+K` and type. Use the arrow keys to choose and Enter to open.
+- **Start without opening**: move the mouse over a project on the left, and “Start” or “Stop” appears on the right.
+- **Stop all servers or pause all domains**: at the top right of “Overview”, or in the status at the bottom left. Pausing domains leaves the servers running, but their addresses stop working. Restarting Caddy is also in the status at the bottom left.
+- **“Appearance and language”**: click the palette at the bottom left to choose light, dark or the same as your system, one of six colors, and the [language](#languages). Your choice is remembered, even in another browser.
+
+## Languages
+
+The DevDomain page, the tray icon and its notifications, the page shown when a domain can't be opened, and error messages are available in 18 languages: 繁體中文, 台語, English, 日本語, 한국어, Deutsch, Español, Français, Bahasa Indonesia, Italiano, Polski, Português (Brasil), Türkçe, Tiếng Việt, Русский, العربية, हिन्दी and ไทย.
+
+- **It follows your browser by default**, and uses English if your language isn't available. To change it, click the palette at the bottom left. Taiwanese (台語) has to be chosen there, because browsers don't offer it.
+- **Commands, the installer and the instructions for AI tools are only in Chinese and English.** They follow your system's language, or the language you chose on the DevDomain page. To set it yourself, use the environment variable `DEVDOMAIN_LANG`, for example `en`.
+
+Except for Chinese, the translations haven't been reviewed by native speakers yet. If something reads oddly, please [open an issue](../../../issues/new/choose). [CONTRIBUTING.md](../CONTRIBUTING.md#翻譯--translations) explains how to fix a translation or add a language.
+
+## Managing projects
+
+- **Add a domain or a server**: use the project's “Settings”. The project is already filled in.
+- **Delete a project**: click “Delete” under “More actions”. Its domains, start command and logs are deleted with it, and it's stopped first if it's still running. You see a list before anything is deleted. The folder on your computer isn't touched, and the project appears again if you start its server later.
+- **Delete a domain**: click “Delete” under “More actions” on the domain. This also asks first. A server used only by this domain is removed with it. If the domain wasn't connected to a project, you can click “Undo” in the notification.
+- **Remove only one server**: in the project's “Settings”, click the trash can at the top right of that server.
+
+With a command, it's `.\devdomain server rm shop`. Add `--only api` to remove just one server. Stop it before removing it. Domains you saved are deleted separately with `.\devdomain rm`.
+
+## Projects are connected automatically
+
+The project has to be in git. The domain is named after the project folder, and you can change it in the project's “Settings”. This feature has been tested on Windows and Linux, but not yet on macOS.
+
+| Address | Opens |
+|---|---|
+| `https://shop.localhost` | The website of `shop` |
+| `https://api.shop.localhost` | Another server of `shop`. The first part comes from the folder name |
+| `https://shop-fix-cart.localhost` | The website of the `fix-cart` worktree |
+
+If a project has several servers, the one with the website gets `shop.localhost`. If there's no website, the first one found gets it. You can change this in the project's “Settings”.
+
+**Several branches at once.** “Status” lists the main folder and every branch, with the addresses that open them. For example, `https://shop-fix-cart.localhost` always opens `fix-cart`. `https://shop.localhost` and `http://localhost:3000` can only lead to one of them. Click “Use this branch” to switch them over. You don't need to change the project's config files. Reload pages that are already open.
+
+**The usual port** is the port written in the project's config files, such as 3000. It's detected the first time. If the guess is wrong, change it in “Settings”.
+
+**A new server takes about 3 seconds to appear.** DevDomain has to connect to it to find out whether it's a website, and connecting too early would disturb programs that only accept one connection, such as tests. Servers on their usual port, or started from DevDomain, appear right away.
+
+**Projects stay in the list once they've been seen.** A project is remembered after running for more than 10 seconds, and it's still there after you stop it, restart the computer or update DevDomain. To remove it, click “Delete” under “More actions”. It appears again if you start its server later. If the project folder is deleted or moved, “Folder not found” is shown and you can delete the project right there.
+
+**Servers started by tests aren't listed**, such as those in `test` or `tests` folders, or projects that use xUnit, NUnit or MSTest. If you do want one listed, start it once with `devdomain run`.
+
+**If “Help” says “Some servers are open to the whole network”**, a server is listening on every address and other people on the same network can connect to it. Start it with `--host 127.0.0.1` (`-H 127.0.0.1` for Next.js) so only this computer can connect. The domains keep working.
+
+**Redirect to https.** Turn it on in the project's “Settings”, and opening `http://localhost:3000` in a browser takes you to `https://shop.localhost`. If the project has a sign-in, register the https address with the sign-in service first.
+
+**CORS** is handled for you when a project's https domain calls the project's other servers. In production, the project still has to set it up itself.
+
+**Servers whose project isn't recognized** are at the bottom of the list on the left. You can give one a domain, [add a project](#adding-a-project-yourself), or choose the project it belongs to. Once it has a domain, it moves up. Common reasons:
+
+- The server was started as administrator.
+- The build output is copied out of the project before it runs.
+- The project isn't in git.
+
+## Adding a project yourself
+
+If you don't want to wait for a project to appear, or its server isn't recognized, add it yourself:
+
+- **No domain yet**: click `+` above the search box, choose a folder, then click “Add and start”.
+- **Already a domain with only a port**: fill in “Server folder” in the domain's “Settings” and click “Save”. It then becomes part of a project. If the original server is still running, the domain isn't interrupted. After you stop that server yourself, “Start” runs it from here.
+
+The start command can usually be guessed. If not, enter it yourself. If you choose the folder of a whole project, the folders inside it that can be started are listed. The folder has to be in git and on a drive of this computer.
+
+If a project has several servers, add them one by one. They all go into the same project. If each has its own domain, each domain only controls its own server.
+
+With a command, it's `.\devdomain server add C:\work\shop\web`, optionally followed by `command="npm run dev"`, `name=my-shop` or `port=3000`.
+
+## Domain settings
+
+“Settings” is the same page for every domain, whether it appeared automatically, leads to a project, or only has a port:
+
+- **Domain**: a site can have several. The first one is the main one.
+- **“Where it leads”**: if you choose “Project”, the domain leads to the project instead of a fixed port. It follows when you switch branches, and CORS is handled.
+- **“Server folder”**: only for domains with just a port. Once you choose a folder, it's added to a project and can be started from DevDomain.
+- **“Path rules”**: for example, send `/api` to the `api` server of `shop`. Both switch together when you switch branches.
+- **“Advanced”**: headers, CORS, username and password, timeouts, and your own Caddyfile directives.
+
+To change an automatic domain with a command, save it first with `.\devdomain save shop`. You can add another domain name, such as `.\devdomain save shop my-shop`.
+
+## Starting servers from DevDomain
+
+Once a project has run, or you've [added it yourself](#adding-a-project-yourself), it has a “Start” button. It starts the servers that aren't running yet, and doesn't start a second copy of ones you already run in Visual Studio. While starting, the latest line of the log is shown below the branch. You get a notification when it's ready.
+
+- **Start a branch**: click “Start” for that branch in “Status”. If another branch is still running, the usual address stays with it. Click “Use this branch” to switch. If the project has several servers, use the arrow next to the button to start just one. Two branches can run at the same time, because DevDomain gives every server a free port.
+- **Read the log**: on the “Log” tab. If you started a server yourself, its log is in its own window.
+- **Start command**: detected automatically. Projects with a `package.json` use `npm run dev`, and ASP.NET Core uses `dotnet run`. For others, enter it in “Settings”, with `{port}` where the port goes, for example `python app.py --port {port}`.
+- **SDK and Node versions**: chosen automatically to match the project, only for that run and without changing the project's files. The version used is on the first line of the server log.
+
+  | Project | Looks at | Chooses from |
+  |---|---|---|
+  | .NET | `global.json` | Every dotnet on this computer, including those installed in your user folder |
+  | Node | `.nvmrc`, `.node-version`, `volta` in `package.json` | Versions installed with nvm, fnm or volta |
+  | Python | `.venv`, `venv` | The project's own virtual environment |
+
+- **Environment variables**: enter them in “Settings”, one per line, such as `JAVA_HOME=C:\jdk-21`. This is how you choose a version for Java, PHP or Ruby. To add a folder to PATH, write `PATH=C:\jdk-21\bin;%PATH%`. If you set PATH yourself, versions are no longer chosen automatically. They're stored as plain text on this computer, so don't put passwords there.
+- **Always run one of them in Visual Studio**: in the project's “Settings”, turn off “Start together with the project” for that server.
+- **Projects you often use together**: select them under “Projects to start together” in “Settings”, and one click on “Start” starts them all. To stop everything, click the status at the bottom left, then “Stop all servers”.
+- Servers started from here stop when you close DevDomain.
+
+You can also start a server in your own terminal. `devdomain run` gives it a free port and connects it to its project. Everything else works as if you ran it directly:
+
+```powershell
+devdomain run npm run dev
+```
+
+After installing, the `devdomain` command works in any folder.
+
+If the command contains quotes or special characters, put the whole line in quotes. On Windows, write `\` before double quotes inside it:
+
+```powershell
+devdomain run 'node -e \"console.log(1)\"'
+```
+
+In cmd, use double quotes on the outside too.
+
+## Using it with AI tools
+
+DevDomain has an MCP server, so AI tools such as Claude Code, Codex and VS Code can look up projects, read logs, and start and stop servers. The AI doesn't have to pick ports, and it doesn't touch the page you're looking at.
+
+Go to “Connect an AI tool” under “Help”, copy the command and run it once. For Claude Code, it's:
+
+```powershell
+claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
+```
+
+Then start a new conversation and ask the AI to “list the DevDomain projects”. After that, just ask it to start the server when you're working in a project.
+
+- **The AI can't change domains or settings**, and it can't choose what command to run.
+- **It can only stop servers started from DevDomain.** It doesn't touch the ones you run in Visual Studio.
+- **It has to ask before switching.** Claude Code asks you every time before it changes which copy an address leads to. Other tools follow their own rules.
+- **Servers you asked it to start keep running** until you tell it to stop them.
+- **It can only start projects in the list.** For a new project, the AI starts it once with `devdomain run`, following the instructions from DevDomain. After that, the project is remembered.
+- **Sensitive data is masked first.** Passwords, tokens, email addresses, mobile numbers and Taiwanese ID numbers in logs and addresses are replaced with text such as `<redacted:secret>`. Things without a fixed format, such as names and postal addresses, can't be masked.
+- **Letting the AI start a project means letting it run that project's start command.** The AI can edit `package.json`, and starting the project then runs whatever it wrote.
+
+If you no longer use it, run `claude mcp remove --scope user devdomain`.
+
+Scripts can read `devdomain server --json`, which lists the addresses and ports of every project and branch, and why a start failed.
+
+## Using another host
+
+If you don't want to run a service on your computer and would rather use your test environment, enter “Address on another host” in the project's “Settings” and turn it on. The server's usual port and domain then both lead there. `localhost:5200` in the config files of your other projects doesn't need to change, and CORS is handled.
+
+This doesn't suit services with a sign-in, because sign-in cookies usually only work on their own domain.
+
+## Adding a domain yourself
+
+Click `+` above the search box, choose “Domain”, then choose “Where it leads”:
+
+| Where it leads | When to use it |
+|---|---|
+| “Project” | Another domain for a project. “+ Add project” at the bottom of the list adds one and selects it |
+| “Server” | The target is on another computer, in a container, or not in git |
+| “Folder” | Look at the files in a folder on your computer without a server, such as a built `dist` or a report |
+| “Redirect” | Go to another address |
+| “Fixed response” | Always answer with the same content, such as a fake API |
+
+For example, choose “Server”, enter `shop` as the domain and `5173` as the target. `https://shop.localhost` then shows the website running on `localhost:5173`. If an automatic project has the same name, the domain you added is used.
+
+- **Change the order**: drag it, or use “Move up” and “Move down” under “More actions”.
+- **With two or more targets**, choose “How to share between targets” below them. By default they're used in order, and the next one is only used if the previous one is down. Don't put two different services together. Use “Path rules” to send a path such as `/api` to the other one.
+- **“Folder”** needs a full path on this computer. Folders shared by other computers can't be used. If there's no `index.html`, the files are listed. Files and folders starting with a dot, such as `.env` and `.git`, are never shown.
+- **It doesn't matter which address of this computer the server listens on.** You don't need to change its start command. Only when `devdomain-host` isn't running does the server have to listen on `127.0.0.1`, or on `172.17.0.1` if Docker is installed directly on Linux.
+- **https targets, and domains with two or more targets**, are reached directly from the container and have to listen on `127.0.0.1`. If a target can't be reached because it listens on another address, the domain's “Settings” explains it.
+
+## Two versions
+
+| | With the web page | Command line only |
+|---|---|---|
+| Start | `.\devdomain up` | `.\devdomain up --cmd` |
+| Use | Web page and commands | Commands only |
+| Memory | About 20 MB | About 17 MB |
+
+Memory was measured with Podman on Windows, with no connections. `devdomain-host` uses about 20 MB more on your computer, plus about 11 MB for each server started from it. Both versions use the same settings, and you can switch at any time.
+
+## Commands
+
+```powershell
+.\devdomain up                         # Start
+.\devdomain down                       # Close. Settings are kept
+.\devdomain open                       # Open the DevDomain page
+.\devdomain trust                      # Make this computer trust the certificate
+.\devdomain add shop 5173              # Add a domain
+.\devdomain rule shop /api 5000        # Send /api to another server
+.\devdomain list                       # List domains and whether their targets can be reached
+.\devdomain pause shop                 # Pause a domain, or all of them without a name
+.\devdomain start shop                 # Resume it
+.\devdomain edit shop                  # List what can be changed for this domain
+.\devdomain edit shop compress=off     # Change it
+.\devdomain save shop                  # Save the domain of shop so it can be changed with edit
+.\devdomain logs shop -f               # Keep watching requests
+.\devdomain server                     # List automatically connected projects
+.\devdomain server start shop          # Start and wait until it's ready. Prints the reason if it fails
+.\devdomain server start shop fix-cart # Start the fix-cart branch. --use also switches to it
+.\devdomain server stop shop           # Stop
+.\devdomain server stop --all          # Stop everything started from DevDomain
+.\devdomain server restart shop        # Restart
+.\devdomain server logs shop -f        # Keep watching the server's output
+.\devdomain server use shop fix-cart   # Switch to fix-cart, or to the main folder without a branch
+.\devdomain server add C:\work\shop    # Add a folder to the list so it can be started from DevDomain
+.\devdomain server edit shop           # List what can be changed for this project
+.\devdomain server rm shop             # Remove a project that isn't running from the list
+.\devdomain run npm run dev            # Start in this terminal and connect it to its project
+.\devdomain check                      # Check every target and explain how to fix it
+.\devdomain history                    # Change history
+.\devdomain restore 2                  # Go back to entry 2
+.\devdomain doctor                     # Check for problems and explain how to fix them
+.\devdomain help                       # All commands
+```
+
+Add `--only api` to `start`, `stop`, `restart`, `logs` or `rm` of `server` to handle just one server.
+
+`custom` takes Caddyfile syntax. If there are many lines, send them from a file:
+
+```powershell
+Get-Content extra.txt | .\devdomain edit shop custom=-
+```
+
+## Updating Caddy
+
+The first start uses the latest stable version at that time. After that, DevDomain checks once a day and tells you when there's a new version. It only switches when you click “Update”. The commands are `.\devdomain update` and `.\devdomain update apply`.
+
+Before updating, the download is checked against the official checksum, and your current settings are tested with the new version. If the new version doesn't start, the old one comes back automatically.
+
+## Changing ports and other environment settings
+
+If 80, 443 or 8900 is used by another program, copy `.env.example` to `.env`, change the values, and run `.\devdomain up` again.
+
+| Name | Default | Description |
+|---|---|---|
+| `DEVDOMAIN_HTTP_PORT` | `80` | The http port |
+| `DEVDOMAIN_HTTPS_PORT` | `443` | The https port. If you change it, addresses need the port, such as `https://shop.localhost:8443` |
+| `DEVDOMAIN_UI_PORT` | `8900` | The port of the DevDomain page |
+| `DEVDOMAIN_HOST_PORT` | `8901` | The port of `devdomain-host`, the program that runs on your computer and recognizes the servers you start |
+| `DEVDOMAIN_HOST` | Detected | The address the container uses to reach this computer |
+| `DEVDOMAIN_LANG` | Same as the system | The language of commands and the installer, such as `zh-TW` or `en`. The language of the DevDomain page is chosen there |
+| `DEVDOMAIN_PROXY` | None | The proxy for downloading Caddy |
+| `DEVDOMAIN_MCP_WAIT` | `90s` | How long to wait when an AI tool starts a server before answering that it's still starting |
+| `DEVDOMAIN_MCP_MAX_TEXT` | `20000` | The most characters an AI tool gets at once from logs and requests |
+
+If both Docker and Podman are installed, choose one with the environment variable `DEVDOMAIN_ENGINE`.
+
+## Where data is stored
+
+| Data | Location |
+|---|---|
+| Settings, change history, certificate, downloaded Caddy | A Docker or Podman volume called `devdomain_data` |
+| Folders to open without `devdomain-host` | `sites` in the DevDomain folder |
+| `devdomain-host`, project settings, server logs | `host` in the DevDomain folder |
+
+**The volume contains the private key of the root certificate.** Anyone who has it can fake websites that your computer trusts, so never give the volume to anyone. Files from “Export settings” can be shared. They don't contain the private key, sign-in passwords, tokens in headers, folder locations or “Address for reaching this computer”. Caddyfile directives you wrote yourself are exported as they are, so remove any passwords from them first. Tokens in headers are recognized by their name and content, such as `X-Auth`. Ones that aren't recognized are exported as they are.
+
+To back up, or move to another computer:
+
+```powershell
+.\devdomain export backup.json
+.\devdomain import backup.json        # Replace everything
+.\devdomain import --add backup.json  # Only add domains you don't have
+```
+
+On another computer, sign-in passwords and tokens in headers have to be entered again. Domains that are missing them are paused until you fill them in under “Settings” and resume them. Domains that lead to a project need the project to be chosen again. “Address for reaching this computer” is never changed by an imported file.
+
+## Uninstalling
+
+**Windows**: double-click `uninstall.cmd`. **macOS and Linux**: run `./devdomain.sh uninstall`.
+
+It asks first, then removes the settings, the certificate, the image, the Start menu shortcut, and this computer's trust in the certificate. Delete the DevDomain folder afterwards. Your projects aren't touched.
+
+## Questions
+
+**I still get a certificate warning.** Close all browser windows and open the browser again. Firefox uses the system's certificates from version 120 on ([details](https://support.mozilla.org/en-US/kb/automatically-trust-third-party-certificates)).
+
+**Can I use it on a work computer?** Trusting the certificate adds a root certificate to your account. Your company may monitor or forbid this, so check the policy first. DevDomain also works without trusting it, but the browser shows a warning.
+
+**Switching branches says the port is in use.** If a server only listens on `127.0.0.1`, DevDomain can't take its port over until that server is stopped. “Stop the other server” is on both “Overview” and “Status”.
+
+**“Start” says packages aren't installed.** A new worktree has no `node_modules`. Run the command shown once in that folder, then click “Try again”.
+
+**“Start” asks for a certain version.** This computer doesn't have the SDK or Node version the project needs. Install it as described, then click “Try again”. To try it with the version you have, start it with `devdomain run`, or change `.nvmrc` or `global.json` to a version you have.
+
+**After starting from DevDomain, Visual Studio says the port is in use.** DevDomain is holding the usual port. Click “Stop” first, then start the project in Visual Studio.
+
+**It hangs while starting, and the log stops at a question.** For commands that ask questions in the terminal, use `devdomain run`.
+
+**Signing in doesn't work at a branch's address.** Sign-in services usually only accept registered addresses. Click “Use this branch” for that branch first, then sign in at the usual address.
+
+**A command-line tool that signs in through the browser fails or keeps waiting.** Some tools accept only one connection, and if signing in takes longer than 3 seconds, DevDomain connects first. Run `.\devdomain down`, change `"askAfter": "3s"` to `"askAfter": "1m"` in `host\projects.json`, then run `.\devdomain up`.
+
+**My servers stopped when I closed DevDomain.** Close it with `.\devdomain down`. If you end `devdomain-host` from Task Manager, some servers stop because their connection breaks suddenly.
+
+**Can my own domain end in something other than `.localhost`?** Yes, for example `shop.test`. You have to add it to the hosts file yourself, which needs administrator rights. The command to copy is shown where you enter the domain.
+
+**Safari doesn't open `.localhost`.** Safari before macOS 26 may not recognize it ([WebKit discussion](https://bugs.webkit.org/show_bug.cgi?id=160504)). Add a line `127.0.0.1 shop.localhost` to `/etc/hosts`, or use Chrome or Firefox.
+
+**`curl` shows an error.** The `curl` built into Windows checks whether certificates have been revoked, which can't be looked up for a self-signed one. Add `--ssl-no-revoke`.
+
+**After restarting the computer, domains don't open and the icon is gone.** Open Docker or Podman first (for Podman, `podman machine start`), then open DevDomain from the Start menu or run `.\devdomain up`. Your settings and certificate are still there. Servers started from DevDomain have to be started again.
+
+**A Node program can't find `api.localhost`.** Browsers know `.localhost`, but Windows doesn't. For a Node program on Windows to reach a local domain, add a line `127.0.0.1 api.localhost` to the hosts file, which needs administrator rights. It's simpler to have the program use `http://localhost:5000`.
+
+**A Node program gets a certificate error for a local domain.** Older Node versions don't use the system's certificates. Start it with `--use-system-ca`.
+
+**The first connection from a .NET program to a local domain takes about 20 seconds.** .NET tries IPv6 first, which WSL's mirrored network mode doesn't support. Set the environment variable `DOTNET_SYSTEM_NET_DISABLEIPV6` to `1` before running the program. Browsers are only 0.3 seconds slower, and only on the first connection.
+
+**The server says it doesn't know this domain.** For a domain you added yourself, open “Settings”, then “Advanced”, and under “Connections” change “Host sent to the target” to “Use the target address”.
+
+**The target is another container.** Put both containers on the same network and enter `container-name:port` as the target.
+
+**Can I connect from my phone?** Not at the moment. All ports are only open to this computer.
+
+## Development
+
+The folder layout and how to run the tests are in the [Chinese README](../README.md#開發). The source text in the code, comments and design documents are in Traditional Chinese.
+
+- Everything that's checked on GitHub is in [ci.yml](../.github/workflows/ci.yml): unit tests on Linux, Windows and macOS, and end-to-end tests against a real container.
+- [CONTRIBUTING.md](../CONTRIBUTING.md) explains translations in English.
+- [CHANGELOG.md](../CHANGELOG.md) lists what changed in each version (in Chinese).
+- [SECURITY.md](../SECURITY.md) explains how to report a security problem.

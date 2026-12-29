@@ -8,6 +8,7 @@ import (
 
 	"devdomain/internal/config"
 	"devdomain/internal/host/control"
+	"devdomain/lang"
 )
 
 // hostProgram 是使用者電腦上的 devdomain-host。
@@ -20,7 +21,7 @@ const hostToken = "{env.DEVDOMAIN_HOST_TOKEN}"
 
 // renderHost 交給 devdomain-host：自動接上的專案，或電腦上的資料夾。專案現在是哪一份由 devdomain-host 決定，切換之後不用重新載入設定。
 func renderHost(w *writer, to control.To, o config.Options, env Env) {
-	renderNoHost(w)
+	renderNoHost(w, env)
 	if env.HostPort == 0 {
 		w.p("import dd_notice 502")
 		return
@@ -42,10 +43,10 @@ func renderHost(w *writer, to control.To, o config.Options, env Env) {
 }
 
 // renderNoHost 先寫好連不到 devdomain-host 時要說什麼。
-func renderNoHost(w *writer) {
+func renderNoHost(w *writer, env Env) {
 	w.p("vars {")
 	w.p("dd_page nohost")
-	w.p("dd_text %s", quote("devdomain-host 沒有在跑。執行 devdomain up"))
+	w.p("dd_text %s", quote(env.say("devdomain-host 沒有在跑。執行 devdomain up")))
 	w.p("}")
 }
 
@@ -66,14 +67,15 @@ func renderProxy(w *writer, a config.Action, o config.Options, env Env) {
 		}
 		upstreams = append(upstreams, a.Scheme+"://"+net.JoinHostPort(t.Host, strconv.Itoa(t.Port)))
 	}
-	label, silent := strings.Join(labels, "、"), " 沒有回應"
+	label := strings.Join(labels, "、") // i18n-ignore 提示頁會換成那個語言的
+	silent := lang.T("{targets}沒有回應", lang.Join(labels))
 	if len(labels) > 1 {
-		silent = " 都沒有回應" // 少了「都」，看起來像只有最後一個
+		silent = lang.T("{targets}都沒有回應", lang.Join(labels)) // 少了「都」，看起來像只有最後一個
 	}
 	w.p("vars {")
 	w.p("dd_page unreachable")
 	w.p("dd_target %s", quote(label))
-	w.p("dd_text %s", quote(label+silent))
+	w.p("dd_text %s", quote(silent.In(env.Lang)))
 	w.p("}")
 
 	// 先請 devdomain-host 連，server 只開在 ::1 時 container 連不到。devdomain-host 沒開時才直接連。

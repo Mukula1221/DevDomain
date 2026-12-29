@@ -3,8 +3,6 @@
 package view
 
 import (
-	"errors"
-	"fmt"
 	"path"
 	"slices"
 	"strings"
@@ -13,6 +11,7 @@ import (
 	"devdomain/internal/config"
 	"devdomain/internal/host/registry"
 	"devdomain/internal/reply"
+	"devdomain/lang"
 )
 
 // State 是 devdomain-host 回答的狀態。
@@ -33,6 +32,22 @@ type StartAnswer struct {
 	Started []string      `json:"started"`
 	Also    []string      `json:"also"`    // 一起啟動的其他專案
 	Skipped []reply.Error `json:"skipped"` // 應該要一起啟動，但是開不了的，寫了原因
+}
+
+// Said 是換成某一種語言的。
+func (s State) Said(c lang.Code) any {
+	s.State = s.State.Said(c)
+	return s
+}
+
+// Said 是換成某一種語言的。
+func (a StartAnswer) Said(c lang.Code) any {
+	a.State.State = a.State.State.Said(c)
+	a.Skipped = slices.Clone(a.Skipped)
+	for i, why := range a.Skipped {
+		a.Skipped[i] = why.Said(c)
+	}
+	return a
 }
 
 // Ours 是有幾個 server 是從 DevDomain 啟動的。
@@ -58,9 +73,9 @@ func (s State) Find(name string) (registry.ProjectState, error) {
 	case i >= 0:
 		return s.Projects[i], nil
 	case len(s.Projects) == 0:
-		return registry.ProjectState{}, errors.New("還沒有任何專案。把伺服器開起來，就會自己出現")
+		return registry.ProjectState{}, lang.T("還沒有任何專案。把伺服器開起來，就會自己出現")
 	}
-	return registry.ProjectState{}, fmt.Errorf("找不到「%s」。目前有：%s", name, Join(s.Projects, func(p registry.ProjectState) string { return p.Name }))
+	return registry.ProjectState{}, lang.T("找不到「{name}」。目前有：{names}", name, Join(s.Projects, func(p registry.ProjectState) string { return p.Name }))
 }
 
 // URL 是網域的網址。
@@ -97,9 +112,9 @@ func Running(p registry.ProjectState, name string) (registry.Copy, error) {
 		}
 	}
 	if len(p.Copies) == 0 {
-		return registry.Copy{}, fmt.Errorf("%s 沒有在跑", p.Name)
+		return registry.Copy{}, lang.T("{name}沒有在跑", p.Name)
 	}
-	return registry.Copy{}, fmt.Errorf("%s 沒有「%s」在跑。目前有：%s", p.Name, name, Join(p.Copies, func(c registry.Copy) string { return c.Title }))
+	return registry.Copy{}, lang.T("{name}沒有「{what}」在跑。目前有：{names}", p.Name, name, Join(p.Copies, func(c registry.Copy) string { return c.Title }))
 }
 
 // Folder 用資料夾名稱或分支名稱找一份，不管有沒有在跑。
@@ -112,7 +127,7 @@ func Folder(p registry.ProjectState, name string) (registry.Folder, error) {
 			return x, nil
 		}
 	}
-	return registry.Folder{}, fmt.Errorf("%s 沒有「%s」這個分支。可以啟動的有：%s", p.Name, name, Join(p.Folders, func(f registry.Folder) string { return f.Title }))
+	return registry.Folder{}, lang.T("{name}沒有「{what}」這個分支。可以啟動的有：{names}", p.Name, name, Join(p.Folders, func(f registry.Folder) string { return f.Title }))
 }
 
 // Only 找出使用者指定的 server，沒指定是空的。畫面上的稱呼、網域前面那一段、資料夾名稱都認得。
@@ -121,11 +136,12 @@ func Only(p registry.ProjectState, name string) ([]string, error) {
 		return nil, nil
 	}
 	for _, s := range p.Servers {
-		if slices.Contains([]string{p.ServerTitle(s), s.Label, s.Path, path.Base(s.Path)}, name) {
+		title := p.ServerTitle(s)
+		if slices.Contains([]string{title.String(), title.In(lang.English), s.Label, s.Path, path.Base(s.Path)}, name) {
 			return []string{s.Path}, nil
 		}
 	}
-	return nil, fmt.Errorf("%s 沒有「%s」這個伺服器。目前有：%s", p.Name, name, Join(p.Servers, func(s registry.Server) string { return p.ServerTitle(s) }))
+	return nil, lang.T("{name}沒有「{what}」這個伺服器。目前有：{names}", p.Name, name, Join(p.Servers, p.ServerTitle))
 }
 
 func ServerOf(p registry.ProjectState, path string) registry.Server {
@@ -157,7 +173,7 @@ func Follow(look func() (State, error), id, key string, left []string, each func
 		}
 		i := slices.IndexFunc(s.Projects, func(x registry.ProjectState) bool { return x.ID == id })
 		if i < 0 {
-			return p, failures, errors.New("專案從清單移除了")
+			return p, failures, lang.T("專案從清單移除了")
 		}
 		p = s.Projects[i]
 		left = slices.DeleteFunc(left, func(path string) bool {
@@ -179,15 +195,14 @@ func Follow(look func() (State, error), id, key string, left []string, each func
 }
 
 // Headline 用一句話說哪個 server 失敗了。
-func Headline(p registry.ProjectState, f registry.Failure) string {
-	text := registry.Before(p.ServerTitle(ServerOf(p, f.Path)))
+func Headline(p registry.ProjectState, f registry.Failure) *lang.Text {
+	server := p.ServerTitle(ServerOf(p, f.Path))
+	text := lang.T("{server}沒有啟動成功", server)
 	if f.Ran {
-		text += "自己停掉了"
-	} else {
-		text += "沒有啟動成功"
+		text = lang.T("{server}自己停掉了", server)
 	}
 	if f.Code != 0 {
-		text += fmt.Sprintf("（結束代碼 %d）", f.Code)
+		return lang.T("{what}（結束代碼{code}）", text, f.Code)
 	}
 	return text
 }
@@ -199,29 +214,29 @@ func LogsCommand(p registry.ProjectState, f registry.Failure) string {
 		text += " " + f.Copy
 	}
 	if len(p.Servers) > 1 {
-		text += " --only " + p.ServerTitle(ServerOf(p, f.Path))
+		text += " --only " + p.ServerTitle(ServerOf(p, f.Path)).String()
 	}
 	return text
 }
 
-// FixCommand 說明用指令要怎麼修。沒辦法用指令修的是空白。
-func FixCommand(e *reply.Error, name string) string {
-	edit := "用 devdomain server edit " + name
+// FixCommand 說明用指令要怎麼修。沒辦法用指令修的是 nil。
+func FixCommand(e *reply.Error, name string) *lang.Text {
 	switch e.Code {
 	case registry.NoCommand:
-		return edit + " 填啟動指令"
+		return lang.T("用 devdomain server edit {name}填啟動指令", name)
 	case registry.NothingToStart:
-		return edit + " 改"
+		return lang.T("用 devdomain server edit {name}改", name)
 	case registry.Paused:
-		return edit + " auto=on 恢復"
+		return lang.T("用 devdomain server edit {name} auto=on 恢復", name)
 	}
-	return ""
+	return nil
 }
 
-func Join[T any](list []T, text func(T) string) string {
-	out := make([]string, len(list))
+// Join 列出每一個的名稱。
+func Join[T, S any](list []T, text func(T) S) lang.Words {
+	out := make(lang.Words, len(list))
 	for i, x := range list {
 		out[i] = text(x)
 	}
-	return strings.Join(out, "、")
+	return out
 }

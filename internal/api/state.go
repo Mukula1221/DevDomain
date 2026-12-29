@@ -48,8 +48,9 @@ type defaults struct {
 }
 
 func (s *Server) getState(w http.ResponseWriter, r *http.Request) error {
+	c := s.speaks(r)
 	body := stateBody{
-		Service: s.Supervisor.Status(), Caddy: s.Engine.Versions.Status(), Update: s.update.get(),
+		Service: s.Supervisor.Status().Said(c), Caddy: s.Engine.Versions.Status().Said(c), Update: s.update.get().said(c),
 		App:      appInfo{Version: s.Version, HTTPPort: s.Engine.HTTPPort, HTTPSPort: s.Engine.HTTPSPort, UIPort: s.Engine.UIPort, TrustURL: s.trustURL()},
 		Defaults: defaults{config.NewSite(), config.DefaultSettings()},
 		Reach:    map[string]string{}, Prefs: s.preferences(),
@@ -57,18 +58,20 @@ func (s *Server) getState(w http.ResponseWriter, r *http.Request) error {
 	if info, err := s.Engine.CertInfo(); err == nil {
 		body.Cert = &info
 	}
-	c, err := s.Engine.Store.Load()
+	saved, err := s.Engine.Store.Load()
 	if err != nil {
-		body.Error = &reply.Error{Code: "failed", Message: err.Error()}
+		code := "failed"
 		if errors.Is(err, config.ErrBroken) {
-			body.Error.Code = "broken"
+			code = "broken"
 		}
+		said := reply.New(code, "", err).Said(c)
+		body.Error = &said
 	} else {
-		body.Config = &c
-		body.App.HostAddress, body.App.HostDetected = s.Engine.HostAddress(c.Settings)
+		body.Config = &saved
+		body.App.HostAddress, body.App.HostDetected = s.Engine.HostAddress(saved.Settings)
 		body.App.ListenHint = hostaddr.ListenHint(body.App.HostDetected)
-		body.Reach = s.reach.get(s.Engine, c)
-		body.Host = s.hostState(r.Context(), c.Settings)
+		body.Reach = s.reach.get(s.Engine, saved)
+		body.Host = s.hostState(r, saved.Settings)
 	}
 	reply.JSON(w, http.StatusOK, body)
 	return nil

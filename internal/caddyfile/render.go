@@ -10,6 +10,7 @@ import (
 
 	"devdomain/internal/config"
 	"devdomain/internal/host/control"
+	"devdomain/lang"
 )
 
 // Env 是跟執行環境有關的值，不屬於使用者的設定。
@@ -24,8 +25,12 @@ type Env struct {
 	PagesDir    string
 	SitesDir    string
 	AdminSocket string
-	HostPort    int // devdomain-host 開在哪個 port，0 代表沒有自動接上的功能
+	HostPort    int       // devdomain-host 開在哪個 port，0 代表沒有自動接上的功能
+	Lang        lang.Code // 註解和給程式看的一行文字用哪一種語言
+	Chosen      lang.Code // 使用者選的，提示頁一律用這一種。空白是跟著瀏覽器
 }
+
+func (e Env) say(source string, args ...any) string { return lang.T(source, args...).In(e.Lang) }
 
 // Origin 記錄 Caddyfile 某一行是使用者在哪裡寫的，Caddy 報錯時才指得出位置。
 type Origin struct {
@@ -81,7 +86,7 @@ func (w *writer) custom(lines []sourceLine, site, field string) {
 
 func Render(c config.Config, env Env) Output {
 	w := &writer{origins: map[int]Origin{}}
-	w.p("# 這份檔案由 DevDomain 產生。直接改會在下次儲存時被蓋掉。")
+	w.p("# %s", env.say("這份檔案由 DevDomain 產生。直接改會在下次儲存時被蓋掉。"))
 	renderGlobal(w, c.Settings, env)
 	renderLogging(w, c.Settings, env)
 	renderNotices(w, env)
@@ -94,7 +99,7 @@ func Render(c config.Config, env Env) Output {
 	}
 	if c.Settings.ExtraCaddyfile != "" {
 		w.p("")
-		w.p("# 自訂 Caddyfile")
+		w.p("# %s", env.say("自訂 Caddyfile"))
 		w.custom(split(c.Settings.ExtraCaddyfile), "", "settings.extraCaddyfile")
 	}
 	return Output{Text: w.b.String(), Origins: w.origins}
@@ -199,7 +204,7 @@ func renderLogging(w *writer, s config.Settings, env Env) {
 
 func renderBuiltin(w *writer, env Env) {
 	w.p("")
-	w.p("# 管理畫面和憑證檢查")
+	w.p("# %s", env.say("管理畫面和憑證檢查"))
 	w.p("https://%s {", config.ReservedDomain)
 	w.p("handle %s {", TrustPath)
 	w.p("header Access-Control-Allow-Origin *")
@@ -210,7 +215,7 @@ func renderBuiltin(w *writer, env Env) {
 	if env.UI {
 		w.p("reverse_proxy 127.0.0.1:%d", env.UIPort)
 	} else {
-		w.p("respond %s 404", quote("cmd 版沒有管理畫面。執行 devdomain help 看可以用的指令。"))
+		w.p("respond %s 404", quote(env.say("cmd 版沒有管理畫面。執行 devdomain help 看可以用的指令。")))
 	}
 	w.p("}")
 	w.p("}")

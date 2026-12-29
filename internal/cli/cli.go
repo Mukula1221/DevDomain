@@ -11,58 +11,60 @@ import (
 	"devdomain/internal/config"
 	"devdomain/internal/engine"
 	"devdomain/internal/term"
+	"devdomain/lang"
 )
 
 // App 是執行一次指令需要的東西。
 type App struct {
 	Engine  *engine.Engine
 	Version string
+	Lang    lang.Code // 輸出用哪一種語言
 	In      io.Reader
 	Out     io.Writer
 	Err     io.Writer
 }
 
 // Caddy 起不來的原因只會印在 container 的記錄裡，不會在連線記錄裡。
-const whyDown = "Caddy 沒有在執行。原因在 container 的記錄裡，用 docker logs devdomain 或 podman logs devdomain 看"
+var whyDown = lang.T("Caddy 沒有在執行。原因在 container 的記錄裡，用 docker logs devdomain 或 podman logs devdomain 看")
 
 type command struct {
 	name  string
-	usage string
-	help  string
+	usage *lang.Text
+	help  *lang.Text
 	run   func(a *App, ctx context.Context, args []string) error
 }
 
 // 照這個順序顯示在 help 裡。空白的 name 是分隔用的標題。
 func commands() []command {
 	return []command{
-		{help: "網域"},
-		{"list", "list", "列出所有網域，還有目標連不連得到", (*App).list},
-		{"add", "add <網域> <目標> [參數=值 ...]", "新增網域，例如 add shop 5173", (*App).add},
-		{"save", "save <專案> [網域]", "把專案的網域存起來，之後可以設定路徑規則、標頭和密碼", (*App).save},
-		{"edit", "edit <網域> [參數=值 ...]", "修改網域。不寫參數就列出目前的值", (*App).edit},
-		{"rule", "rule <網域> <路徑> <目標|off>", "設定路徑規則，例如 rule shop /api 5000", (*App).rule},
-		{"rm", "rm <網域>", "刪除網域", (*App).remove},
-		{help: "控制"},
-		{"start", "start [網域]", "啟動。不寫網域就是全部", (*App).start},
-		{"pause", "pause [網域]", "暫停。不寫網域就是全部", (*App).pause},
-		{"restart", "restart", "重新啟動 Caddy", (*App).restart},
-		{"reset", "reset [--all] [--yes]", "重設設定，網域留著。加 --all 連網域一起清掉", (*App).reset},
-		{help: "查看"},
-		{"status", "status", "看目前的狀態", (*App).status},
-		{"check", "check", "檢查每個目標連不連得到，並說明怎麼修", (*App).check},
-		{"logs", "logs [網域|--caddy] [-n 筆數] [-f]", "看連線記錄。加 --caddy 看 Caddy 訊息，加 -f 會持續顯示", (*App).logs},
-		{"caddyfile", "caddyfile", "印出目前的 Caddyfile", (*App).caddyfile},
-		{help: "設定"},
-		{"settings", "settings [參數=值 ...]", "修改整體設定。不寫參數就列出目前的值", (*App).settings},
-		{"history", "history", "列出變更紀錄", (*App).history},
-		{"restore", "restore <編號>", "還原到某一筆變更紀錄", (*App).restore},
-		{"export", "export [檔案]", "匯出設定。不寫檔案就直接印出來", (*App).export},
-		{"import", "import [--add] <檔案>", "匯入設定，取代目前的。加 --add 只加進沒有的網域", (*App).importConfig},
-		{help: "憑證和版本"},
-		{"cert", "cert [--info]", "印出根憑證。加 --info 看名稱和到期日", (*App).cert},
-		{"update", "update [check|apply|skip|rollback]", "檢查、更新、略過這一版、換回上一版 Caddy", (*App).update},
-		{"version", "version", "看 DevDomain 和 Caddy 的版本", (*App).version},
-		{"help", "help", "顯示這份說明", (*App).help},
+		{help: lang.T("網域")},
+		{"list", lang.T("list"), lang.T("列出所有網域，還有目標連不連得到"), (*App).list},
+		{"add", lang.T("add <網域> <目標> [參數=值 ...]"), lang.T("新增網域，例如 add shop 5173"), (*App).add},
+		{"save", lang.T("save <專案> [網域]"), lang.T("把專案的網域存起來，之後可以設定路徑規則、標頭和密碼"), (*App).save},
+		{"edit", lang.T("edit <網域> [參數=值 ...]"), lang.T("修改網域。不寫參數就列出目前的值"), (*App).edit},
+		{"rule", lang.T("rule <網域> <路徑> <目標|off>"), lang.T("設定路徑規則，例如 rule shop /api 5000"), (*App).rule},
+		{"rm", lang.T("rm <網域>"), lang.T("刪除網域"), (*App).remove},
+		{help: lang.T("控制")},
+		{"start", lang.T("start [網域]"), lang.T("啟動。不寫網域就是全部"), (*App).start},
+		{"pause", lang.T("pause [網域]"), lang.T("暫停。不寫網域就是全部"), (*App).pause},
+		{"restart", lang.T("restart"), lang.T("重新啟動 Caddy"), (*App).restart},
+		{"reset", lang.T("reset [--all] [--yes]"), lang.T("重設設定，網域留著。加 --all 連網域一起清掉"), (*App).reset},
+		{help: lang.T("查看")},
+		{"status", lang.T("status [--quiet]"), lang.T("看目前的狀態。加 --quiet 只用結束代碼回答 Caddy 有沒有在執行"), (*App).status},
+		{"check", lang.T("check"), lang.T("檢查每個目標連不連得到，並說明怎麼修"), (*App).check},
+		{"logs", lang.T("logs [網域|--caddy] [-n 筆數] [-f]"), lang.T("看連線記錄。加 --caddy 看 Caddy 訊息，加 -f 會持續顯示"), (*App).logs},
+		{"caddyfile", lang.T("caddyfile"), lang.T("印出目前的 Caddyfile"), (*App).caddyfile},
+		{help: lang.T("設定")},
+		{"settings", lang.T("settings [參數=值 ...]"), lang.T("修改整體設定。不寫參數就列出目前的值"), (*App).settings},
+		{"history", lang.T("history"), lang.T("列出變更紀錄"), (*App).history},
+		{"restore", lang.T("restore <編號>"), lang.T("還原到某一筆變更紀錄"), (*App).restore},
+		{"export", lang.T("export [檔案]"), lang.T("匯出設定。不寫檔案就直接印出來"), (*App).export},
+		{"import", lang.T("import [--add] <檔案>"), lang.T("匯入設定，取代目前的。加 --add 只加進沒有的網域"), (*App).importConfig},
+		{help: lang.T("憑證和版本")},
+		{"cert", lang.T("cert [--info]"), lang.T("印出根憑證。加 --info 看名稱和到期日"), (*App).cert},
+		{"update", lang.T("update [check|apply|skip|rollback]"), lang.T("檢查、更新、略過這一版、換回上一版 Caddy"), (*App).update},
+		{"version", lang.T("version"), lang.T("看 DevDomain 和 Caddy 的版本"), (*App).version},
+		{"help", lang.T("help"), lang.T("顯示這份說明"), (*App).help},
 	}
 }
 
@@ -80,7 +82,7 @@ func (a *App) Run(ctx context.Context, args []string) int {
 	all := commands()
 	i := slices.IndexFunc(all, func(c command) bool { return c.name != "" && c.name == name })
 	if i < 0 {
-		fmt.Fprintf(a.Err, "沒有「%s」這個指令。執行 devdomain help 看可以用的指令。\n", args[0])
+		fmt.Fprintln(a.Err, a.t("沒有「{command}」這個指令。執行 devdomain help 看可以用的指令。", args[0]))
 		return 2
 	}
 	err := all[i].run(a, ctx, args[1:])
@@ -89,10 +91,10 @@ func (a *App) Run(ctx context.Context, args []string) int {
 	case err == nil:
 		return 0
 	case errors.As(err, &usage):
-		if usage != "" {
-			fmt.Fprintln(a.Err, usage)
+		if usage.Why != nil {
+			fmt.Fprintln(a.Err, usage.In(a.Lang))
 		}
-		fmt.Fprintf(a.Err, "用法：devdomain %s\n", all[i].usage)
+		fmt.Fprintln(a.Err, a.t("用法：devdomain {command}", all[i].usage))
 		return 2
 	default:
 		a.explain(err)
@@ -100,30 +102,39 @@ func (a *App) Run(ctx context.Context, args []string) int {
 	}
 }
 
+// errQuiet 是結束代碼要是 1，但是什麼都不用印。
+var errQuiet = errors.New("quiet")
+
 func (a *App) explain(err error) {
+	if errors.Is(err, errQuiet) {
+		return
+	}
 	var problems config.Problems
 	if errors.As(err, &problems) {
-		for _, p := range problems {
-			fmt.Fprintf(a.Err, "%s：%s\n", p.Field, p.Message)
+		for _, p := range problems.Said(a.Lang) {
+			fmt.Fprintln(a.Err, a.t("{name}：{why}", p.Field, p.Message))
 		}
 		return
 	}
-	fmt.Fprintln(a.Err, err)
+	fmt.Fprintln(a.Err, lang.Say(a.Lang, err))
 }
 
-func (a *App) say(format string, args ...any) { fmt.Fprintf(a.Out, format+"\n", args...) }
+func (a *App) t(source string, args ...any) string { return lang.T(source, args...).In(a.Lang) }
+
+func (a *App) say(source string, args ...any) { fmt.Fprintln(a.Out, a.t(source, args...)) }
 
 func (a *App) help(_ context.Context, _ []string) error {
-	a.say("DevDomain：在這台電腦上用 https 網域開發。\n")
+	a.say("DevDomain：在這台電腦上用 https 網域開發。")
+	a.say("")
 	a.say("用法：devdomain <指令>")
 	rows, titles := [][]string{}, map[int]bool{}
 	for _, c := range commands() {
 		if c.name == "" {
-			rows = append(rows, nil, []string{c.help})
+			rows = append(rows, nil, []string{c.help.In(a.Lang)})
 			titles[len(rows)-1] = true
 			continue
 		}
-		rows = append(rows, []string{"  " + c.usage, c.help})
+		rows = append(rows, []string{"  " + c.usage.In(a.Lang), c.help.In(a.Lang)})
 	}
 	paint := term.Painter(a.Out)
 	term.Table(a.Out, rows, func(row, _ int, s string) string {

@@ -15,6 +15,7 @@ import (
 	"devdomain/internal/caddy"
 	"devdomain/internal/caddyfile"
 	"devdomain/internal/engine"
+	"devdomain/lang"
 )
 
 // Caddy 目前的狀態。
@@ -31,7 +32,18 @@ type Status struct {
 	Notice  string `json:"notice"`  // 換版本失敗、已經退回時的說明
 	Done    int64  `json:"done"`    // 下載了多少 bytes
 	Total   int64  `json:"total"`
+
+	message, notice error // 上面兩個的原文，換語言用
 }
+
+// Said 是換成某一種語言的。
+func (s Status) Said(c lang.Code) Status {
+	s.Message, s.Notice = lang.Say(c, s.message), lang.Say(c, s.notice)
+	return s
+}
+
+// Reverted 是換版本失敗、已經退回時的說明。沒有是 nil。
+func (s Status) Reverted() error { return s.notice }
 
 type Supervisor struct {
 	e             *engine.Engine
@@ -71,7 +83,7 @@ func (s *Supervisor) Progress(done, total int64) {
 }
 
 // ClearNotice 在使用者看過說明、或開始另一次更新時呼叫。
-func (s *Supervisor) ClearNotice() { s.set(func(st *Status) { st.Notice = "" }) }
+func (s *Supervisor) ClearNotice() { s.set(func(st *Status) { st.Notice, st.notice = "", nil }) }
 
 // Run 會一直執行到 ctx 結束。結束前會先讓 Caddy 正常關閉。
 func (s *Supervisor) Run(ctx context.Context) {
@@ -81,13 +93,13 @@ func (s *Supervisor) Run(ctx context.Context) {
 		if err == nil {
 			break
 		}
-		s.fail(ctx, err.Error(), &wait)
+		s.fail(ctx, err, &wait)
 	}
 	wait = s.firstRetry
 	for ctx.Err() == nil {
 		s.set(func(st *Status) { st.State = Starting })
 		if err := s.e.PrepareCaddyfile(); err != nil {
-			s.fail(ctx, err.Error(), &wait)
+			s.fail(ctx, err, &wait)
 			continue
 		}
 		began := time.Now()
@@ -108,13 +120,17 @@ func (s *Supervisor) Run(ctx context.Context) {
 		if time.Since(began) > time.Minute {
 			wait = s.firstRetry
 		}
-		s.fail(ctx, err.Error(), &wait)
+		s.fail(ctx, err, &wait)
 	}
 }
 
-func (s *Supervisor) fail(ctx context.Context, reason string, wait *time.Duration) {
-	fmt.Fprintf(s.log, "Caddy 起不來，%s 後再試：%s\n", *wait, reason)
-	s.set(func(st *Status) { st.State, st.Message = Restarting, reason })
+func (s *Supervisor) print(source string, args ...any) {
+	fmt.Fprintln(s.log, lang.T(source, args...).In(lang.Console()))
+}
+
+func (s *Supervisor) fail(ctx context.Context, why error, wait *time.Duration) {
+	s.print("Caddy 起不來，{time}後再試：{why}", *wait, why)
+	s.set(func(st *Status) { st.State, st.Message, st.message = Restarting, why.Error(), why })
 	select {
 	case <-ctx.Done():
 	case <-time.After(*wait):
@@ -128,12 +144,12 @@ func (s *Supervisor) revert(cause error) {
 		cause = errors.Join(cause, err)
 	}
 	_, good := s.e.Versions.Active()
-	notice := fmt.Sprintf("Caddy %s 起不來，已經換回 %s", bad, good)
+	notice := lang.T("Caddy {bad}起不來，已經換回{good}", bad, good)
 	if cause != nil {
-		notice += "。原因：" + cause.Error()
+		notice = lang.T("{what}。原因：{why}", notice, cause)
 	}
-	fmt.Fprintln(s.log, notice)
-	s.set(func(st *Status) { st.Notice = notice })
+	s.print("{what}", notice)
+	s.set(func(st *Status) { st.Notice, st.notice = notice.Error(), notice })
 }
 
 // runOnce 啟動一次 Caddy 並等到結束。正常結束回傳 nil。
@@ -144,7 +160,7 @@ func (s *Supervisor) runOnce(ctx context.Context) error {
 	recent := &tail{limit: 16 << 10}
 	cmd.Stderr = io.MultiWriter(s.log, recent)
 	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("Caddy %s 不能執行：%w", version, err)
+		return lang.T("Caddy {version}不能執行：{why}", version, err)
 	}
 	exited := make(chan error, 1)
 	go func() { exited <- cmd.Wait() }()
@@ -165,7 +181,7 @@ func (s *Supervisor) runOnce(ctx context.Context) error {
 		if msg := caddy.LastError(recent.String()); msg != "" {
 			return caddy.Explain(&caddy.ConfigError{Message: msg}, caddyfile.Output{})
 		}
-		return fmt.Errorf("Caddy 意外結束（%w）", err)
+		return lang.T("Caddy 意外結束（{why}）", err)
 	}
 
 	tick := time.NewTicker(50 * time.Millisecond)
@@ -180,21 +196,21 @@ func (s *Supervisor) runOnce(ctx context.Context) error {
 			return nil
 		case <-deadline:
 			stop()
-			return fmt.Errorf("等了 %s 還沒啟動完成", s.healthTimeout)
+			return lang.T("等了{time}還沒啟動完成", s.healthTimeout)
 		case <-tick.C:
 			healthy = s.e.Admin.Running(ctx)
 		}
 	}
 	if s.e.Versions.OnTrial() {
 		if err := s.e.Versions.Confirm(); err != nil {
-			fmt.Fprintf(s.log, "清理舊版 Caddy 時出錯：%v\n", err)
+			s.print("清理舊版 Caddy 時出錯：{why}", err)
 		}
 	}
 	s.mu.Lock()
-	s.status.State, s.status.Message, s.status.Done, s.status.Total = Running, "", 0, 0
+	s.status.State, s.status.Message, s.status.message, s.status.Done, s.status.Total = Running, "", nil, 0, 0
 	s.starts++
 	s.mu.Unlock()
-	fmt.Fprintf(s.log, "Caddy %s 已經啟動\n", version)
+	s.print("Caddy {version}已經啟動", version)
 
 	select {
 	case err := <-exited:
@@ -208,7 +224,7 @@ func (s *Supervisor) runOnce(ctx context.Context) error {
 // errIfNil 把「還沒啟動完成就正常結束」也當成失敗，不然會無限重開。
 func errIfNil(err error) error {
 	if err == nil {
-		return errors.New("還沒啟動完成就結束了")
+		return lang.T("還沒啟動完成就結束了")
 	}
 	return nil
 }
@@ -234,7 +250,7 @@ func (s *Supervisor) WaitStarted(ctx context.Context, since int) error {
 		}
 		select {
 		case <-ctx.Done():
-			return errors.New("等太久了，Caddy 還沒啟動完成")
+			return lang.T("等太久了，Caddy 還沒啟動完成")
 		case <-tick.C:
 		}
 	}

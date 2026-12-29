@@ -78,7 +78,7 @@ func Messages(path, cursor string, limit int) (out []Message, next string, err e
 		text := e.Msg
 		for _, extra := range []string{e.Identifier, e.Error} {
 			if extra != "" {
-				text += "：" + extra
+				text += ": " + extra // Caddy 的訊息都是英文
 			}
 		}
 		out = append(out, Message{Time: seconds(e.TS), Level: strings.ToUpper(e.Level), Text: text})

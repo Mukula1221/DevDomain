@@ -1,6 +1,7 @@
 import { X } from 'lucide-react'
 import { type KeyboardEvent, type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { useCopy } from '../hooks'
+import { t } from '../lib/lang'
 import { useApp } from '../state'
 import { Button, IconButton } from './controls'
 
@@ -57,7 +58,7 @@ export function Dialog({ title, children, onClose, wide, footer }: DialogProps) 
       <div className="dialog-body">
         <header>
           <h2 id={titleId}>{title}</h2>
-          <IconButton label="關閉" onClick={onClose}>
+          <IconButton label={t('關閉')} onClick={onClose}>
             <X />
           </IconButton>
         </header>
@@ -88,7 +89,7 @@ export function Confirm({ title, children, confirm, busyKey, safe, onConfirm, on
       footer={
         <>
           <Button data-first="" onClick={onClose}>
-            取消
+            {t('取消')}
           </Button>
           <Button tone={safe ? 'fill' : 'danger'} busy={isBusy(busyKey)} onClick={async () => (await onConfirm()) && onClose()}>
             {confirm}
@@ -105,8 +106,8 @@ export function Confirm({ title, children, confirm, busyKey, safe, onConfirm, on
 export function Discard({ onStay, onLeave }: { onStay: () => void; onLeave: () => void }) {
   return (
     <Confirm
-      title="要放棄修改嗎？"
-      confirm="放棄修改"
+      title={t('要放棄修改嗎？')}
+      confirm={t('放棄修改')}
       busyKey=""
       onClose={onStay}
       onConfirm={async () => {
@@ -114,7 +115,7 @@ export function Discard({ onStay, onLeave }: { onStay: () => void; onLeave: () =
         return false
       }}
     >
-      <p>改的內容還沒有儲存。</p>
+      <p>{t('改的內容還沒有儲存。')}</p>
     </Confirm>
   )
 }
@@ -222,21 +223,21 @@ export function Toasts() {
   }, [toasts])
   return (
     <div className="toasts" role="status" aria-live="polite" popover="manual" ref={box}>
-      {toasts.map((t) => (
-        <div key={t.id} className="toast" data-tone={t.tone}>
-          <span>{t.text}</span>
-          {t.action && (
+      {toasts.map((toast) => (
+        <div key={toast.id} className="toast" data-tone={toast.tone}>
+          <span>{toast.text}</span>
+          {toast.action && (
             <button
               type="button"
               onClick={() => {
-                dismiss(t.id)
-                t.action?.run()
+                dismiss(toast.id)
+                toast.action?.run()
               }}
             >
-              {t.action.label}
+              {toast.action.label}
             </button>
           )}
-          <IconButton label="關閉" onClick={() => dismiss(t.id)}>
+          <IconButton label={t('關閉')} onClick={() => dismiss(toast.id)}>
             <X />
           </IconButton>
         </div>
@@ -253,8 +254,8 @@ export function Copyable({ text, label }: { text: string; label: string }) {
       <pre tabIndex={0} aria-label={label}>
         {text}
       </pre>
-      <Button onClick={() => copy(text)} aria-label={`複製${label}`}>
-        複製
+      <Button onClick={() => copy(text)} aria-label={t('複製{label}', label)}>
+        {t('複製')}
       </Button>
     </div>
   )

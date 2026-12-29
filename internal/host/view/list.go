@@ -1,5 +1,7 @@
 package view
 
+import "devdomain/lang"
+
 // 這個檔案是 devdomain server --json 的格式，AI 看到的也是這一份。別人的腳本會讀，欄位只能加，不能改名。
 
 type Project struct {
@@ -42,7 +44,7 @@ type Failure struct {
 }
 
 // List 整理出每個專案、每一份、每個 server 的網址和狀態。
-func List(s State) []Project {
+func List(s State, c lang.Code) []Project {
 	out := []Project{}
 	for _, p := range s.Projects {
 		project := Project{Name: p.Name, Folder: p.Folder, URL: s.URL(p.Name + ".localhost"), Now: p.Now, Paused: p.Off, Copies: []Copy{}, Startable: []Startable{}, Failures: []Failure{}}
@@ -50,7 +52,7 @@ func List(s State) []Project {
 			copy := Copy{x.Key, x.Branch, s.URL(x.Domain), []Server{}}
 			for _, one := range x.Servers {
 				server := ServerOf(p, one.Path)
-				listed := Server{p.ServerTitle(server), one.State, 0, s.CopyURL(x, server), one.Ours}
+				listed := Server{p.ServerTitle(server).In(c), one.State, 0, s.CopyURL(x, server), one.Ours}
 				if len(one.Ports) > 0 {
 					listed.Port = one.Ports[0]
 				}
@@ -62,7 +64,7 @@ func List(s State) []Project {
 			project.Startable = append(project.Startable, Startable{f.Key, f.Branch})
 		}
 		for _, f := range p.Failures {
-			project.Failures = append(project.Failures, Failure{f.Copy, p.ServerTitle(ServerOf(p, f.Path)), Headline(p, f), append([]string{}, f.Lines...)})
+			project.Failures = append(project.Failures, Failure{f.Copy, p.ServerTitle(ServerOf(p, f.Path)).In(c), Headline(p, f).In(c), append([]string{}, f.Lines...)})
 		}
 		out = append(out, project)
 	}

@@ -1,4 +1,5 @@
-import { before, copyDomain, hostOf, mainServer, missing, narrow, openPort, runningServer, serverDomain, serverTitle } from './projects'
+import { list, t } from './lang'
+import { copyDomain, hostOf, mainServer, missing, narrow, openPort, runningServer, serverDomain, serverTitle } from './projects'
 import { isLocalTarget, isOnComputer, localPorts, siteUrl } from './sites'
 import type { Action, AppState, Failure, Project, ProjectServer, Reach, RunningServer, Site } from './types'
 
@@ -37,36 +38,36 @@ export interface Stray {
   path: string
 }
 
-export const paused: Status = { tone: 'paused', text: '暫停中' }
+export const paused = (): Status => ({ tone: 'paused', text: t('暫停中') })
 
-const stopped: Status = { tone: 'off', text: '沒有在跑' }
+const stopped = (): Status => ({ tone: 'off', text: t('沒有在跑') })
 
 /** 一個伺服器現在怎樣。failed 是上一次沒開成功。 */
 export function stateOf(running: RunningServer | undefined, failed: Failure | undefined): Status {
-  if (running?.state === 'running') return { tone: 'on', text: '在跑' }
-  if (running) return { tone: 'moving', text: running.state === 'starting' ? '啟動中' : '停止中' }
-  return failed ? { tone: 'bad', text: failed.ran ? '自己停掉了' : '沒有啟動成功' } : stopped
+  if (running?.state === 'running') return { tone: 'on', text: t('在跑') }
+  if (running) return { tone: 'moving', text: running.state === 'starting' ? t('啟動中') : t('停止中') }
+  return failed ? { tone: 'bad', text: failed.ran ? t('自己停掉了') : t('沒有啟動成功') } : stopped()
 }
 
 /** 好幾個伺服器合起來怎麼說。正在變的最想知道，再來是壞掉的。不是每個都這樣時，寫出是哪一個。 */
 export function sumUp(all: (Status & { title: string })[]): Status {
   for (const tone of ['moving', 'bad', 'on'] as const) {
     const found = all.filter((s) => s.tone === tone)
-    if (found.length > 0) return { tone, text: (found.length < all.length ? before(found.map((s) => s.title).join('、')) : '') + found[0]!.text }
+    if (found.length > 0) return { tone, text: found.length < all.length ? t('{names}{state}｜例如 web 啟動中', list(found.map((s) => s.title)), found[0]!.text) : found[0]!.text }
   }
-  return stopped
+  return stopped()
 }
 
 /** 專案的某個 server 現在的狀態。分支沒開的會用主資料夾的。 */
 export function serverStatus(project: Project, server: ProjectServer): Status {
-  if (server.away) return { tone: 'on', text: `用 ${hostOf(server.remote)}` }
+  if (server.away) return { tone: 'on', text: t('用{host}', hostOf(server.remote)) }
   return stateOf(runningServer(project, server.path), project.failures.find((f) => f.copy === project.now && f.path === server.path))
 }
 
 export function projectStatus(project: Project): Status {
-  if (project.off) return paused
+  if (project.off) return paused()
   const all = sumUp(project.servers.map((s) => ({ ...serverStatus(project, s), title: serverTitle(project, s) })))
-  return all.tone === 'off' && project.gone ? { tone: 'off', text: '找不到資料夾' } : all
+  return all.tone === 'off' && project.gone ? { tone: 'off', text: t('找不到資料夾') } : all
 }
 
 /** 目標用 https 或有好幾個時，container 自己連這台電腦，server 開在 ::1 就連不到。 */
@@ -77,42 +78,42 @@ export const launchPort = (site: Site, host: AppState['host']): number =>
   site.id !== '' && host.online && !isDirect(site) && site.targets.length === 1 ? (localPorts({ ...site, rules: [] })[0] ?? 0) : 0
 
 const wrong = (tone: Tone, text: string): Status => ({ tone, text, wrong: true })
-const checking: Status = { tone: 'off', text: '檢查中' }
+const checking = (): Status => ({ tone: 'off', text: t('檢查中') })
 
 /** 哪幾個目標不對，原因一樣的寫在一起。 */
 function troubleOf(targets: string[], reach: Record<string, Reach>): string {
   const say = (states: Reach[], words: (names: string, several: boolean) => string) => {
     const found = targets.filter((t) => states.includes(reach[t]!))
-    return found.length > 0 ? words(found.join('、'), found.length > 1) : ''
+    return found.length > 0 ? words(list(found), found.length > 1) : ''
   }
   return [
-    say(['unresolved'], (names, several) => `找不到 ${names.replace(/:\d+/g, '')} ${several ? '這幾台' : '這台'}主機`),
-    say(['hidden'], (names) => `連不到 ${names}`),
-    say(['refused', 'timeout'], (names, several) => `${names} ${several ? '都' : ''}沒有回應`), // 少了「都」，看起來像只有最後一個
+    say(['unresolved'], (names, several) => (several ? t('找不到{names}這幾台主機', names.replace(/:\d+/g, '')) : t('找不到{names}這台主機', names.replace(/:\d+/g, '')))),
+    say(['hidden'], (names) => t('連不到{names}', names)),
+    say(['refused', 'timeout'], (names, several) => (several ? t('{names}都沒有回應', names) : t('{names}沒有回應', names))), // 少了「都」，看起來像只有最後一個
   ]
     .filter(Boolean)
-    .join('，')
+    .join(t('，'))
 }
 
 /** 連不到背景程式時 projects 是 undefined，專案還在，只是看不到。 */
 function actionStatus(action: Action, reach: Record<string, Reach>, projects: Project[] | undefined): Status {
   if (action.type === 'project') {
-    if (!projects) return wrong('off', '現在看不到狀態')
+    if (!projects) return wrong('off', t('現在看不到狀態'))
     const project = projects.find((p) => p.id === action.project)
     const server = project?.servers.find((s) => s.path === action.server)
-    if (!project || !server) return wrong('off', '專案不在清單上')
-    return project.off ? paused : serverStatus(project, server)
+    if (!project || !server) return wrong('off', t('專案不在清單上'))
+    return project.off ? paused() : serverStatus(project, server)
   }
   if (action.type === 'files' && isOnComputer(action.folder)) {
     const state = reach[action.folder]
-    if (!projects) return wrong('off', '現在看不到狀態')
-    if (state !== 'ok') return state ? wrong('off', `找不到 ${action.folder}`) : checking
+    if (!projects) return wrong('off', t('現在看不到狀態'))
+    if (state !== 'ok') return state ? wrong('off', t('找不到{folder}', action.folder)) : checking()
   }
-  if (action.type !== 'proxy') return { tone: 'on', text: '正常' }
+  if (action.type !== 'proxy') return { tone: 'on', text: t('正常') }
   const known = action.targets.map((t) => reach[t])
   const trouble = troubleOf(action.targets, reach)
-  if (known.includes('ok')) return trouble ? wrong('on', `在跑，${trouble}`) : { tone: 'on', text: '在跑' }
-  if (known.some((r) => !r)) return checking
+  if (known.includes('ok')) return trouble ? wrong('on', t('在跑，{trouble}', trouble)) : { tone: 'on', text: t('在跑') }
+  if (known.some((r) => !r)) return checking()
   return wrong(known.includes('unresolved') ? 'bad' : 'off', trouble)
 }
 
@@ -133,7 +134,7 @@ export const isWhole = (item: Item, id: string) => item.whole && item.project?.i
 export const itemStarted = (items: Item[], id: string, servers: string[]): Item | undefined =>
   items.filter((i) => i.project?.id === id && servers.every((path) => i.project!.servers.some((s) => s.path === path))).toSorted((a, b) => a.project!.servers.length - b.project!.servers.length)[0] ?? items.find((i) => isWhole(i, id))
 
-const siteHint = (site: Site) => localPorts({ ...site, rules: [] }).map((port) => `:${port}`).join('、')
+const siteHint = (site: Site) => localPorts({ ...site, rules: [] }).map((port) => `:${port}`).join(t('、'))
 
 export function hintOf(project: Project): string {
   const main = mainServer(project)
@@ -148,7 +149,7 @@ export function itemsOf(state: AppState): { own: Item[]; auto: Item[]; stray: St
   const projects = known ?? []
   const own = (config?.sites ?? []).map((site): Item => {
     const { project, whole } = projectOf(site, projects, config!.sites)
-    const status = config?.paused || site.paused ? paused : project ? projectStatus(project) : actionStatus(site, reach, known)
+    const status = config?.paused || site.paused ? paused() : project ? projectStatus(project) : actionStatus(site, reach, known)
     return { key: whole ? project!.id : site.id, whole, path: `/site/${site.id}`, domain: site.domains[0] ?? '', url: siteUrl(site, app), hint: project ? hintOf(project) : siteHint(site), site, project, ...status }
   })
   const moved = new Set(own.filter((i) => i.whole).map((i) => i.project!.id))
@@ -156,7 +157,7 @@ export function itemsOf(state: AppState): { own: Item[]; auto: Item[]; stray: St
     .filter((p) => !moved.has(p.id))
     .map((project): Item => {
       const domain = serverDomain(project, mainServer(project))
-      return { key: project.id, whole: true, path: `/auto/${project.id}`, domain, url: secureUrl(domain, app.httpsPort), hint: hintOf(project), project, ...(config?.paused ? paused : projectStatus(project)) }
+      return { key: project.id, whole: true, path: `/auto/${project.id}`, domain, url: secureUrl(domain, app.httpsPort), hint: hintOf(project), project, ...(config?.paused ? paused() : projectStatus(project)) }
     })
   const done = new Set((config?.sites ?? []).flatMap(localPorts)) // 已經有網域接過去了
   const stray = (host.state?.unknown ?? []).filter((u) => !done.has(u.port)).map((u) => ({ ...u, path: `/server/${u.port}` }))

@@ -428,6 +428,9 @@ func TestAgainstRealCaddy(t *testing.T) {
 		if r := s.get(t, s.https("both-down.localhost", "/"), "Accept", "text/html"); !strings.Contains(r.body, "<h1>"+both+"</h1>") {
 			t.Errorf("兩個目標都沒開，瀏覽器得到 %d %s", r.status, r.body)
 		}
+		if r := s.get(t, s.https("both-down.localhost", "/"), "Accept", "text/html", "Accept-Language", "de"); !strings.Contains(r.body, "<h1>Keine Antwort von "+closed+", "+closedToo+"</h1>") {
+			t.Errorf("兩個目標都沒開，德文的瀏覽器得到 %d %s", r.status, r.body)
+		}
 		if r := s.get(t, s.https("both-down.localhost", "/")); r.body != "DevDomain: "+both {
 			t.Errorf("兩個目標都沒開，程式得到 %d %q", r.status, r.body)
 		}

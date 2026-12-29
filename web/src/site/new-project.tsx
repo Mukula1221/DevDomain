@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { useSubmit } from '../hooks'
 import { api } from '../lib/api'
+import { t } from '../lib/lang'
 import { noLaunch } from '../lib/launch'
 import type { Added } from '../lib/types'
 import { useApp } from '../state'
@@ -25,13 +26,13 @@ export function NewProjectDialog({ onClose, onAdded }: { onClose: () => void; on
     })
   return (
     <Dialog
-      title="新增專案"
+      title={t('新增專案')}
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>取消</Button>
+          <Button onClick={onClose}>{t('取消')}</Button>
           <Button tone="fill" type="submit" form={id} busy={busy}>
-            {found?.known ? '套用' : '新增並套用'}
+            {found?.known ? t('套用') : t('新增並套用')}
           </Button>
         </>
       }
@@ -53,7 +54,7 @@ export function NewProjectDialog({ onClose, onAdded }: { onClose: () => void; on
           </p>
         )}
         <LaunchFields value={draft} look={look} errors={errors} onChange={(part) => setDraft((old) => ({ ...old, ...part }))} />
-        {found?.project && <p>{found.known ? '已經在清單上，可以直接套用。' : `會加進 ${found.name} 這個專案。`}</p>}
+        {found?.project && <p>{found.known ? t('已經在清單上，可以直接套用。') : t('會加進{name}這個專案。', found.name)}</p>}
       </form>
     </Dialog>
   )

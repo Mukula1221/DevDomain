@@ -1,5 +1,6 @@
 import { Plus, Trash2 } from 'lucide-react'
 import { headerOps } from '../lib/labels'
+import { t } from '../lib/lang'
 import type { HeaderRule } from '../lib/types'
 import { Button, IconButton, Select, Text } from './controls'
 
@@ -24,7 +25,7 @@ export function TextList({ id, label, values, placeholder, add, onChange, ...ari
         <div className="row row-tight" key={i}>
           <Text id={i === 0 ? id : undefined} aria-label={i === 0 ? undefined : `${label} ${i + 1}`} value={v} placeholder={i === 0 ? placeholder : ''} autoCapitalize="none" onChange={(next) => set(i, next)} {...aria} />
           {rows.length > 1 && (
-            <IconButton label={`移除${label} ${i + 1}`} onClick={() => onChange(rows.filter((_, j) => j !== i))}>
+            <IconButton label={t('移除{label} {number}', label, i + 1)} onClick={() => onChange(rows.filter((_, j) => j !== i))}>
               <Trash2 />
             </IconButton>
           )}
@@ -47,10 +48,10 @@ export function HeaderList({ label, values, errors, onChange }: { label: string;
         {values.map((h, i) => (
           <div key={i}>
             <div className="row row-tight header-row">
-              <Select aria-label="動作" value={h.op} options={headerOps} onChange={(op) => set(i, { op })} />
-              <Text aria-label="標頭名稱" placeholder="X-Debug" value={h.name} aria-invalid={errors(i, 'name') ? true : undefined} onChange={(name) => set(i, { name })} />
-              {h.op !== 'remove' && <Text aria-label="標頭內容" value={h.value} aria-invalid={errors(i, 'value') ? true : undefined} onChange={(value) => set(i, { value })} />}
-              <IconButton label={`移除第 ${i + 1} 個標頭`} onClick={() => onChange(values.filter((_, j) => j !== i))}>
+              <Select aria-label={t('動作')} value={h.op} options={headerOps()} onChange={(op) => set(i, { op })} />
+              <Text aria-label={t('標頭名稱')} placeholder="X-Debug" value={h.name} aria-invalid={errors(i, 'name') ? true : undefined} onChange={(name) => set(i, { name })} />
+              {h.op !== 'remove' && <Text aria-label={t('標頭內容')} value={h.value} aria-invalid={errors(i, 'value') ? true : undefined} onChange={(value) => set(i, { value })} />}
+              <IconButton label={t('移除第{number}個標頭', i + 1)} onClick={() => onChange(values.filter((_, j) => j !== i))}>
                 <Trash2 />
               </IconButton>
             </div>
@@ -59,7 +60,7 @@ export function HeaderList({ label, values, errors, onChange }: { label: string;
         ))}
         <Button tone="quiet" className="add" onClick={() => onChange([...values, { op: 'set', name: '', value: '' }])}>
           <Plus />
-          加標頭
+          {t('加標頭')}
         </Button>
       </div>
     </fieldset>

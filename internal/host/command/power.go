@@ -16,6 +16,7 @@ import (
 	"devdomain/internal/host/view"
 	"devdomain/internal/reply"
 	"devdomain/internal/term"
+	"devdomain/lang"
 )
 
 // options 是 start、stop、restart、logs 共用的選項。
@@ -32,7 +33,7 @@ func parse(args []string, allowed ...string) (o options, err error) {
 		arg := args[i]
 		if !strings.HasPrefix(arg, "-") {
 			if o.copy != "" {
-				return o, term.UsageError("")
+				return o, term.Usage(nil)
 			}
 			o.copy = arg
 			continue
@@ -41,7 +42,7 @@ func parse(args []string, allowed ...string) (o options, err error) {
 			arg = "--yes"
 		}
 		if !slices.Contains(allowed, arg) {
-			return o, term.UsageError(fmt.Sprintf("沒有「%s」這個選項。", arg))
+			return o, term.Usage(lang.T("沒有「{arg}」這個選項。", arg))
 		}
 		switch arg {
 		case "--use":
@@ -52,15 +53,15 @@ func parse(args []string, allowed ...string) (o options, err error) {
 			o.follow = true
 		case "--only":
 			if i++; i >= len(args) {
-				return o, term.UsageError("--only 後面要寫伺服器的名稱。")
+				return o, term.Usage(lang.T("--only 後面要寫伺服器的名稱。"))
 			}
 			o.only = args[i]
 		case "-n":
 			if i++; i >= len(args) {
-				return o, term.UsageError("-n 後面要寫行數。")
+				return o, term.Usage(lang.T("-n 後面要寫行數。"))
 			}
 			if o.lines, err = strconv.Atoi(args[i]); err != nil || o.lines < 1 {
-				return o, term.UsageError("-n 後面要寫行數。")
+				return o, term.Usage(lang.T("-n 後面要寫行數。"))
 			}
 		}
 	}
@@ -103,8 +104,8 @@ func (c *command) restart(p registry.ProjectState, args []string) error {
 func (c *command) withFix(err error) error {
 	var e *reply.Error
 	if errors.As(err, &e) {
-		if fix := view.FixCommand(e, c.nameOf(e.Project)); fix != "" {
-			return fmt.Errorf("%w。%s", err, fix)
+		if fix := view.FixCommand(e, c.nameOf(e.Project)); fix != nil {
+			return lang.T("{why}。{fix}", err, fix)
 		}
 	}
 	return err
@@ -117,12 +118,12 @@ func (c *command) launch(action string, p registry.ProjectState, key, title stri
 		return c.withFix(err)
 	}
 	c.state = got.State
-	c.say("正在啟動 %s 的%s：%s", p.Name, registry.After(title), view.Join(got.Started, func(path string) string { return p.ServerTitle(view.ServerOf(p, path)) }))
+	c.say("正在啟動{name}的{title}：{names}", p.Name, title, view.Join(got.Started, func(path string) *lang.Text { return p.ServerTitle(view.ServerOf(p, path)) }))
 	if len(got.Also) > 0 {
-		c.say("也一起啟動：%s", strings.Join(got.Also, "、"))
+		c.say("也一起啟動：{names}", lang.Join(got.Also))
 	}
 	for _, why := range got.Skipped {
-		c.say("%v", c.withFix(&why))
+		fmt.Fprintln(c.out, lang.Say(c.lang, c.withFix(&why)))
 	}
 	begin, told := time.Now(), false
 	look := func() (s view.State, err error) {
@@ -136,9 +137,9 @@ func (c *command) launch(action string, p registry.ProjectState, key, title stri
 	p, failures, err := view.Follow(look, p.ID, key, got.Started, func(p registry.ProjectState, path, state string) {
 		name := p.ServerTitle(view.ServerOf(p, path))
 		if state == "running" {
-			c.say("%s 好了  %s", name, c.state.Address(p, key, view.ServerOf(p, path)))
+			c.say("{name}好了：{address}", name, c.state.Address(p, key, view.ServerOf(p, path)))
 		} else {
-			c.say("%s 停掉了", name)
+			c.say("{name}停掉了", name)
 		}
 	})
 	if err != nil {
@@ -155,12 +156,12 @@ func (c *command) launch(action string, p registry.ProjectState, key, title stri
 }
 
 func (c *command) explain(p registry.ProjectState, f registry.Failure) string {
-	text := view.Headline(p, f) + "："
+	text := c.t("{what}：", view.Headline(p, f))
 	for _, line := range f.Lines {
 		text += "\n  " + line
 	}
 	if f.Log {
-		text += "\n看全部的 log：" + view.LogsCommand(p, f)
+		text += "\n" + c.t("看全部的 log：{command}", view.LogsCommand(p, f))
 	}
 	return text
 }
@@ -178,25 +179,25 @@ func (c *command) stop(p registry.ProjectState, args []string) error {
 	if err != nil {
 		return err
 	}
-	what := fmt.Sprintf("%s 的%s", p.Name, registry.After(x.Title))
+	what := lang.T("{name}的{title}", p.Name, x.Title)
 	if len(servers) > 0 {
 		if view.StateOf(p, x.Key, servers[0]) == "" {
-			return fmt.Errorf("%s沒有在跑", registry.Before(p.ServerTitle(view.ServerOf(p, servers[0]))))
+			return lang.T("{server}沒有在跑", p.ServerTitle(view.ServerOf(p, servers[0])))
 		}
-		what = fmt.Sprintf("%s 的%s", p.Name, registry.After(p.ServerTitle(view.ServerOf(p, servers[0]))))
+		what = lang.T("{name}的{server}", p.Name, p.ServerTitle(view.ServerOf(p, servers[0])))
 	}
 	others := slices.ContainsFunc(x.Servers, func(s registry.CopyServer) bool {
 		return !s.Ours && (len(servers) == 0 || slices.Contains(servers, s.Path))
 	})
 	if others && !o.yes {
-		if !term.Confirm(c.in, c.out, fmt.Sprintf("要停掉 %s嗎？裡面有不是從 DevDomain 啟動的。從 Visual Studio 開的話，偵錯也會結束。", registry.Before(what))) {
-			return errors.New("沒有停掉")
+		if !term.Confirm(c.in, c.out, lang.T("要停掉{what}嗎？裡面有不是從 DevDomain 啟動的。從 Visual Studio 開的話，偵錯也會結束。", what).In(c.lang)) {
+			return lang.T("沒有停掉")
 		}
 	}
 	if err := c.call("POST", "stop", map[string]any{"project": p.ID, "copy": x.Key, "servers": servers}, nil); err != nil {
 		return err
 	}
-	c.say("已停掉 %s。", what)
+	c.say("已停掉{what}。", what)
 	return nil
 }
 
@@ -213,7 +214,7 @@ func (c *command) stopAll() error {
 	if err := c.call("POST", "stop", map[string]bool{"all": true}, nil); err != nil {
 		return err
 	}
-	c.say("已停掉 %d 個伺服器。", s.Ours())
+	c.say("已停掉{n}個伺服器。", s.Ours())
 	return nil
 }
 
@@ -244,7 +245,7 @@ func (c *command) logs(p registry.ProjectState, args []string) error {
 		if len(servers) > 0 && !slices.Contains(servers, s.Path) {
 			continue
 		}
-		t := &tailer{name: p.ServerTitle(s), path: s.Path}
+		t := &tailer{name: p.ServerTitle(s).In(c.lang), path: s.Path}
 		got, err := c.readLog(p.ID, at.Key, t)
 		if err != nil {
 			return err
@@ -260,11 +261,10 @@ func (c *command) logs(p registry.ProjectState, args []string) error {
 		}
 	}
 	if len(all) == 0 {
-		text := fmt.Sprintf("%s 的%s還沒有 log。從 DevDomain 啟動的伺服器才有，自己開的在它自己的視窗裡。", p.Name, registry.Before(registry.After(at.Title)))
+		c.say("{name}的{title}還沒有 log。從 DevDomain 啟動的伺服器才有，自己開的在它自己的視窗裡。", p.Name, at.Title)
 		if len(elsewhere) > 0 {
-			text += "\n有 log 的：" + strings.Join(elsewhere, "、")
+			c.say("有 log 的：{names}", lang.Join(elsewhere))
 		}
-		c.say("%s", text)
 		return nil
 	}
 	paint := term.Painter(c.out)

@@ -1,3 +1,5 @@
+[English](#security-policy)
+
 # 資安政策
 
 ## 回報資安問題
@@ -48,3 +50,56 @@
 ## 用到的套件
 
 CI 每次都會掃 Go 和 npm 的已知漏洞，並核對 npm 套件的簽章。GitHub Actions 都固定在某個 commit。
+
+---
+
+# Security policy
+
+## Reporting a security problem
+
+If you find a problem that could let someone else connect, look at a website you are developing, or run programs on your computer, please don't open a public issue.
+
+Go to the “Security” tab of this repository, click “Report a vulnerability” and report it privately. Include the version, your operating system and the steps to reproduce it.
+
+## Supported versions
+
+Only the latest version is fixed. Please update first and check whether the problem is still there.
+
+## Who can connect
+
+- The DevDomain page, the domains and the background program only listen on `127.0.0.1` and `::1`, so other computers can't connect.
+- The DevDomain page has no sign-in. It only accepts requests for `localhost` and `devdomain.localhost`, and requests sent by other websites are blocked.
+- The DevDomain page can start programs, so it isn't suitable for computers that several people are signed in to at the same time. Another user who can open the page can start programs as you.
+- Every action of the background program `devdomain-host` needs a token. The token is in `host/token` and is created on the first start.
+- For domains you added yourself, `devdomain-host` is asked to connect to a port of this computer or to read a folder. These requests need a token too, so other websites can't use it to reach other ports or read other files. The token is never passed to your servers, and it doesn't appear in “View Caddyfile” or in exported files.
+- A domain that leads to a folder only shows what is inside that folder. Neither `..` in an address nor shortcuts can get out of it. Files and folders starting with a dot, such as `.env` and `.git`, are never shown. If you turn on “Allow calls from other domains (CORS)”, other websites you open can read the files in it too.
+- When you import a settings file from someone else, domains that lead to a folder are paused first. They only open after you check them in “Settings”.
+- The DevDomain page can open a project's folder in the file manager. It can only open projects in the list, not any other location.
+- Only folders on this computer's drives are accepted for projects and domains. Network folders are never read, so Windows doesn't send your sign-in information to another computer. AI tools can't add projects or set start commands.
+- If Docker is installed directly on Linux, `devdomain-host` also listens on Docker's bridge network, so other containers on this computer can reach the websites you are developing.
+- The container doesn't run as root. Its file system is read-only and it has no special privileges.
+
+## What AI tools can see and do
+
+- The address is that of the DevDomain page plus `/mcp`. Like the page, it has no sign-in and blocks requests sent by other websites. If you don't connect an AI tool, nobody uses it.
+- AI tools can see project names, folders, addresses, ports, server logs and requests. This is sent to the AI service you use.
+- Passwords, tokens and personal data with a fixed format are masked first. Things without a fixed format, such as names and postal addresses, can't be masked.
+- AI tools can start projects in the list, stop and restart servers started from DevDomain, and switch which copy an address leads to.
+- They can't change domains or settings, and they can't choose what command to run.
+- Letting an AI start a server means letting it run that project's own start command. The AI can edit `package.json`, and starting the project then runs whatever it wrote.
+
+## Certificates
+
+- A root certificate is created on the first start. Its private key is only stored in the volume `devdomain_data`. Anyone who has the key can fake websites that your computer trusts, so never give the volume to anyone.
+- For automatically connected projects, only `localhost`, `*.localhost` and `*.*.localhost` are signed. For domains you added yourself, the domain you entered is signed.
+- `devdomain untrust` and `devdomain uninstall` remove the trust.
+
+## Which websites it connects to
+
+- `github.com`: to check for and download Caddy. Downloads are checked against the official SHA-512 checksums. Set the hours between update checks to 0 in the settings to turn this off.
+- Docker Hub, npm and the Alpine package repository, while the image is being built. Install scripts of npm packages are not run.
+- Nothing else. No usage data is sent.
+
+## Dependencies
+
+CI scans Go and npm for known vulnerabilities every time and verifies the signatures of npm packages. GitHub Actions are pinned to a commit.

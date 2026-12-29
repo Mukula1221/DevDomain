@@ -1,6 +1,7 @@
 import { FolderOpen } from 'lucide-react'
 import { api } from '../lib/api'
 import { currentOS } from '../lib/browser'
+import { t } from '../lib/lang'
 import { useApp } from '../state'
 import { Button, Field, Text } from '../ui/controls'
 
@@ -21,7 +22,7 @@ interface Props {
 }
 
 /** 電腦上的一個資料夾。在 Windows 上可以跳出視窗選。 */
-export function FolderField({ label = '資料夾', value, placeholder, tip, error, edit, onChange }: Props) {
+export function FolderField({ label = t('資料夾'), value, placeholder, tip, error, edit, onChange }: Props) {
   const { run, isBusy } = useApp()
   const pick = () =>
     run('pick', async () => {
@@ -36,7 +37,7 @@ export function FolderField({ label = '資料夾', value, placeholder, tip, erro
           {windows && (
             <Button busy={isBusy('pick')} onClick={pick}>
               {!isBusy('pick') && <FolderOpen />}
-              選資料夾
+              {t('選資料夾')}
             </Button>
           )}
         </div>

@@ -1,11 +1,11 @@
 package runner
 
 import (
-	"fmt"
 	"syscall"
 	"unsafe"
 
 	"devdomain/internal/host/scan"
+	"devdomain/lang"
 )
 
 var (
@@ -23,12 +23,12 @@ func Environment() ([]string, error) {
 	}
 	var token syscall.Token
 	if err := syscall.OpenProcessToken(process, syscall.TOKEN_QUERY|syscall.TOKEN_DUPLICATE, &token); err != nil {
-		return nil, fmt.Errorf("讀不到環境變數：%w", err)
+		return nil, lang.T("讀不到環境變數：{why}", err)
 	}
 	defer token.Close()
 	var block *uint16
 	if ok, _, err := createBlock.Call(uintptr(unsafe.Pointer(&block)), uintptr(token), 0); ok == 0 {
-		return nil, fmt.Errorf("讀不到環境變數：%w", err)
+		return nil, lang.T("讀不到環境變數：{why}", err)
 	}
 	defer destroyBlock.Call(uintptr(unsafe.Pointer(block)))
 	var out []string

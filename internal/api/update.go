@@ -2,12 +2,12 @@ package api
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"sync"
 	"time"
 
 	"devdomain/internal/reply"
+	"devdomain/lang"
 )
 
 // 更新的步驟。
@@ -24,6 +24,15 @@ type updateState struct {
 	Done    int64  `json:"done"`
 	Total   int64  `json:"total"`
 	Error   string `json:"error"`
+
+	why error // Error 的原文，換語言用
+}
+
+func (st *updateState) said(c lang.Code) *updateState {
+	if st != nil && st.why != nil {
+		st.Error = lang.Say(c, st.why)
+	}
+	return st
 }
 
 // updateJob 記錄正在進行的更新。下載要一段時間，所以放背景做，畫面自己來問進度。
@@ -76,9 +85,9 @@ func (s *Server) updateAction(w http.ResponseWriter, r *http.Request) error {
 	case "check":
 		status, err := s.Engine.Versions.Check(r.Context())
 		if err != nil {
-			return reply.Because(http.StatusBadGateway, err.Error())
+			return reply.Because(http.StatusBadGateway, err)
 		}
-		reply.JSON(w, http.StatusOK, status)
+		reply.JSON(w, http.StatusOK, status.Said(s.speaks(r)))
 		return nil
 	case "skip":
 		var b struct{ Version string }
@@ -96,17 +105,17 @@ func (s *Server) updateAction(w http.ResponseWriter, r *http.Request) error {
 		}
 		return s.startUpdate(w, b.Version)
 	default:
-		return reply.Because(http.StatusNotFound, "沒有這個動作")
+		return reply.Because(http.StatusNotFound, lang.T("沒有這個動作"))
 	}
 }
 
 func (s *Server) startUpdate(w http.ResponseWriter, version string) error {
 	status := s.Engine.Versions.Status()
 	if version != status.Latest && version != status.Previous {
-		return reply.Because(http.StatusBadRequest, "只能換成最新版或上一版")
+		return reply.Because(http.StatusBadRequest, lang.T("只能換成最新版或上一版"))
 	}
 	if !s.update.start(version) {
-		return reply.Because(http.StatusConflict, "正在更新，請等這次做完")
+		return reply.Because(http.StatusConflict, lang.T("正在更新，請等這次做完"))
 	}
 	s.Supervisor.ClearNotice()
 	go func() {
@@ -117,7 +126,7 @@ func (s *Server) startUpdate(w http.ResponseWriter, version string) error {
 		s.update.set(func(st *updateState) {
 			st.Step = stepDone
 			if err != nil {
-				st.Step, st.Error = stepFailed, err.Error()
+				st.Step, st.Error, st.why = stepFailed, err.Error(), err
 			}
 		})
 	}()
@@ -145,11 +154,11 @@ func (s *Server) runUpdate(ctx context.Context, version string) error {
 		return err
 	}
 	if _, now := s.Engine.Versions.Active(); now != version {
-		if notice := s.Supervisor.Status().Notice; notice != "" {
+		if why := s.Supervisor.Status().Reverted(); why != nil {
 			s.Supervisor.ClearNotice() // 同一件事只在更新結果說一次
-			return fmt.Errorf("%s", notice)
+			return why
 		}
-		return fmt.Errorf("Caddy %s 起不來，已經換回 %s", version, now)
+		return lang.T("Caddy {version}起不來，已經換回{now}", version, now)
 	}
 	return nil
 }

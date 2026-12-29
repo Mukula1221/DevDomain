@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { copyText } from './lib/browser'
 import { catchUp, fresh, isDirty, land, sent } from './lib/draft'
+import { t } from './lib/lang'
 import type { Live, Row } from './lib/live'
 import { errorsFrom, type FieldErrors, messageOf } from './lib/problems'
 import { useSearch, useUnsaved } from './router'
@@ -15,7 +16,7 @@ export function useLive<T>(live: Live<T>, on = true): Row<T>[] | null {
 
 export function useCopy() {
   const { notify } = useApp()
-  return async (text: string, done = '已複製') => ((await copyText(text)) ? notify(done) : notify('複製不了，請自己選取文字', 'bad'))
+  return async (text: string, done = t('已複製')) => ((await copyText(text)) ? notify(done) : notify(t('複製不了，請自己選取文字'), 'bad'))
 }
 
 /** 從別的地方的按鈕過來填東西時，網址的 edit 是哪一格，直接把游標放過去。 */

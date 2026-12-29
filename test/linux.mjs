@@ -17,7 +17,7 @@ const remove = () => {
 
 /** 在那台 Linux 裡執行，回傳結束代碼和印出來的內容。 */
 function sh(script) {
-  const r = spawnSync(engine, ['exec', name, 'bash', '-c', `cd /root/DevDomain && ${script}`], { encoding: 'utf8' })
+  const r = spawnSync(engine, ['exec', '-e', 'DEVDOMAIN_LANG=zh-TW', name, 'bash', '-c', `cd /root/DevDomain && ${script}`], { encoding: 'utf8' })
   return { code: r.status, text: r.stdout + r.stderr }
 }
 
@@ -56,6 +56,7 @@ try {
   }
   call('exec', name, 'sh', '-c', 'mkdir -p /root/DevDomain && tar cf - -C /src --exclude=./host --exclude=./.git --exclude=./web/node_modules . | tar xf - -C /root/DevDomain')
   step('devdomain.sh doctor：還沒啟動時說明要做什麼', './devdomain.sh doctor; true', /DevDomain 沒有在跑\n +執行 .\/devdomain.sh up/)
+  step('devdomain.sh doctor：中文以外的語言說英文', 'DEVDOMAIN_LANG= LANG=de_DE.UTF-8 ./devdomain.sh doctor; true', /DevDomain isn't running\n +Run .\/devdomain.sh up/)
   // 加了 --keep 時會留著上次的 image，版本號沒變就不會自己重建
   step('devdomain.sh up：建立 image 並啟動', "./devdomain.sh up --build && curl -s -o /dev/null -w '管理畫面 %{http_code}' http://localhost:8900", /管理畫面 200/)
   step('trust 之後不會有憑證警告，untrust 之後恢復', `${page}; ./devdomain.sh trust && ${page} && ./devdomain.sh untrust && ! ${page}`, /^000[^]*200[^]*000$/)

@@ -106,7 +106,7 @@ a.btn-quiet:hover {
   border-end-end-radius: 0;
 }
 .split > .btn + .menu:not(:empty) > .btn {
-  margin-left: -1px;
+  margin-inline-start: -1px;
   border-start-start-radius: 0;
   border-end-start-radius: 0;
 }
@@ -222,7 +222,8 @@ a.btn-quiet:hover {
     align-self: center;
     width: 8px;
     height: 8px;
-    margin: 0 2px 4px auto;
+    margin-block: 0 4px;
+    margin-inline: auto 2px;
     border: solid var(--ink-soft);
     border-width: 0 1.5px 1.5px 0;
     rotate: 45deg;
@@ -245,7 +246,8 @@ a.btn-quiet:hover {
   .select option {
     gap: 14px;
     min-height: 0;
-    padding: 7px 12px 7px 10px;
+    padding-block: 7px;
+    padding-inline: 10px 12px;
     border-radius: 8px;
     white-space: normal;
     word-break: normal;
@@ -260,7 +262,7 @@ a.btn-quiet:hover {
   }
   .select option::checkmark {
     order: 1;
-    margin-left: auto;
+    margin-inline-start: auto;
     color: var(--brand);
   }
   .select hr {
@@ -316,7 +318,7 @@ a.btn-quiet:hover {
 }
 .add {
   justify-self: start;
-  margin-left: -10px;
+  margin-inline-start: -10px;
 }
 
 .check {
@@ -348,7 +350,7 @@ a.btn-quiet:hover {
 .term [role='tooltip'] {
   position: absolute;
   z-index: 6;
-  left: 0;
+  inset-inline-start: 0;
   bottom: calc(100% + 8px);
   width: max-content;
   max-width: min(290px, 70vw);
@@ -466,7 +468,7 @@ a.btn-quiet:hover {
 }
 .search svg {
   position: absolute;
-  left: 11px;
+  inset-inline-start: 11px;
   top: 10px;
   width: 16px;
   height: 16px;
@@ -476,7 +478,8 @@ a.btn-quiet:hover {
 .search input {
   width: 100%;
   min-height: 36px;
-  padding: 5px 11px 5px 34px;
+  padding-block: 5px;
+  padding-inline: 34px 11px;
   border: 1px solid var(--rule-strong);
   border-radius: var(--radius);
   background: var(--ground);
@@ -497,7 +500,7 @@ a.btn-quiet:hover {
 }
 .search kbd {
   position: absolute;
-  right: 9px;
+  inset-inline-end: 9px;
   top: 8px;
   min-width: 20px;
   border: 1px solid var(--rule-strong);
@@ -599,7 +602,7 @@ a.btn-quiet:hover {
   color: var(--ink-soft);
 }
 .section summary small {
-  margin-left: 10px;
+  margin-inline-start: 10px;
   color: var(--brand);
 }
 .section .fields {
@@ -658,7 +661,8 @@ a.btn-quiet:hover {
 }
 .dialog header {
   justify-content: space-between;
-  padding: 14px 14px 10px 24px;
+  padding-block: 14px 10px;
+  padding-inline: 24px 14px;
 }
 .dialog footer {
   justify-content: flex-end;
@@ -686,7 +690,7 @@ a.btn-quiet:hover {
   position: absolute;
   z-index: 5;
   top: calc(100% + 5px);
-  right: 0;
+  inset-inline-end: 0;
   display: grid;
   width: max-content;
   min-width: 176px;
@@ -698,11 +702,14 @@ a.btn-quiet:hover {
   color: var(--ink);
   box-shadow: var(--shadow-high);
   transform-origin: top right;
+  &:dir(rtl) {
+    transform-origin: top left;
+  }
   animation: pop 0.1s ease-out;
 }
 .menu [data-align='start'] {
-  right: auto;
-  left: 0;
+  inset-inline-end: auto;
+  inset-inline-start: 0;
 }
 .menu [data-up] {
   top: auto;
@@ -719,11 +726,12 @@ a.btn-quiet:hover {
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 7px 12px 7px 10px;
+  padding-block: 7px;
+  padding-inline: 10px 12px;
   border: 0;
   border-radius: 8px;
   background: none;
-  text-align: left;
+  text-align: start;
   overflow-wrap: anywhere;
 }
 .menu [role='menuitem'] svg {
@@ -772,7 +780,8 @@ body:has(.save-bar[data-show]) .toasts {
   align-items: center;
   gap: 6px;
   max-width: min(640px, 100%);
-  padding: 5px 5px 5px 17px;
+  padding-block: 5px;
+  padding-inline: 17px 5px;
   border-radius: 12px;
   background: var(--ink);
   color: var(--ground);
@@ -790,7 +799,7 @@ body:has(.save-bar[data-show]) .toasts {
   color: #fff;
 }
 .toast > span {
-  margin-right: 8px;
+  margin-inline-end: 8px;
   overflow-wrap: anywhere;
 }
 .toast > button:not(.icon-btn) {
@@ -820,7 +829,8 @@ body:has(.save-bar[data-show]) .toasts {
   align-items: center;
   gap: 12px;
   margin: 16px var(--pad) 0;
-  padding: 9px 9px 9px 16px;
+  padding-block: 9px;
+  padding-inline: 16px 9px;
   border-radius: 12px;
   background: var(--brand-soft);
 }
@@ -834,10 +844,10 @@ body:has(.save-bar[data-show]) .toasts {
   overflow-wrap: anywhere;
 }
 .banner > div > :is(span, progress):first-child:not(:only-child) {
-  margin-right: auto;
+  margin-inline-end: auto;
 }
 .banner > div > a {
-  margin-right: 7px;
+  margin-inline-end: 7px;
   font-weight: 500;
 }
 .banner[data-tone='bad'] {
@@ -848,7 +858,7 @@ body:has(.save-bar[data-show]) .toasts {
 }
 progress {
   width: 200px;
-  margin-right: 7px;
+  margin-inline-end: 7px;
   accent-color: var(--brand-fill);
 }
 

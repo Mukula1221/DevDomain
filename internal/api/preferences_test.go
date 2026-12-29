@@ -19,13 +19,13 @@ func TestPreferences(t *testing.T) {
 		t.Errorf("預設是 %+v", p)
 	}
 	c.want(c.send("PATCH", "/api/preferences", map[string]any{"color": "violet", "view": map[string]any{"logs": "server", "guide": "closed"}}), http.StatusOK, nil)
-	c.want(c.send("PATCH", "/api/preferences", map[string]any{"mode": "dark", "view": map[string]any{"guide": nil, "x": `"><script>`}}), http.StatusOK, nil)
+	c.want(c.send("PATCH", "/api/preferences", map[string]any{"mode": "dark", "view": map[string]any{"guide": nil, "x": `$1"><script>`}}), http.StatusOK, nil)
 	if p := now(); p.Mode != "dark" || p.Color != "violet" || p.View["logs"] != "server" || len(p.View) != 2 {
 		t.Errorf("只改有寫的，得到 %+v", p)
 	}
 	for _, path := range []string{"/", "/logs"} { // 送出去就是選好的顏色，畫面才不會先閃一下別的
 		page := c.send("GET", path, nil)
-		if text := page.Body.String(); !strings.HasPrefix(text, `<html data-mode="dark" data-color="violet" data-view="{&#34;logs&#34;:&#34;server&#34;,`) || strings.Contains(text, "<script>") || page.Header().Get("Cache-Control") != "no-cache" {
+		if text := page.Body.String(); !strings.HasPrefix(text, `<html data-mode="dark" data-color="violet" data-view="{&#34;logs&#34;:&#34;server&#34;,`) || !strings.Contains(text, "$1") || strings.Contains(text, "<script>") || page.Header().Get("Cache-Control") != "no-cache" {
 			t.Errorf("%s 得到 %s %v", path, text, page.Header())
 		}
 	}

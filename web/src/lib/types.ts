@@ -232,6 +232,8 @@ export interface Proposal {
 export interface Preferences {
   mode: 'auto' | 'light' | 'dark'
   color: 'blue' | 'violet' | 'amber' | 'teal' | 'rose' | 'graphite'
+  /** 語言的代碼，auto 是跟著瀏覽器。 */
+  lang: string
   /** 各個畫面自己記的東西，例如上次看的分類。 */
   view: Record<string, string>
 }

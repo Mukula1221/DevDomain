@@ -9,10 +9,23 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"devdomain/lang"
 )
 
 // Secret 是密碼和 token 遮掉之後的樣子。
 const Secret = "<已遮蔽:密鑰>"
+
+var english = strings.NewReplacer(Secret, "<redacted:secret>", "<已遮蔽:帳號密碼>", "<redacted:credentials>", "<已遮蔽:email>", "<redacted:email>",
+	"<已遮蔽:手機>", "<redacted:phone>", "<已遮蔽:身分證>", "<redacted:id-number>", "<已遮蔽:信用卡>", "<redacted:card>")
+
+// TextIn 跟 Text 一樣，標記用對方的語言寫。
+func TextIn(c lang.Code, s string) string {
+	if s = Text(s); lang.Short(c) == lang.English {
+		s = english.Replace(s)
+	}
+	return s
+}
 
 // 這種名稱後面的值是密鑰。前面可以有別的字，例如 DB_PASSWORD、spring.datasource.password。
 const (

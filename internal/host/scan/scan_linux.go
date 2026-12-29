@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"devdomain/lang"
 )
 
 // lookAgain 是隔多久把每個程式開的檔案重看一遍。平常有新的 port 才看，這裡是怕漏掉。
@@ -59,7 +61,7 @@ func listeners() (map[string]netip.AddrPort, error) {
 			continue // 沒有開 IPv6
 		}
 		if err != nil {
-			return nil, fmt.Errorf("查不到開著的 port：%w", err)
+			return nil, lang.T("查不到開著的 port：{why}", err)
 		}
 		for line := range strings.Lines(string(b)) {
 			f := strings.Fields(line)

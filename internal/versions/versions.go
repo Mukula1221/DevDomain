@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -14,6 +13,7 @@ import (
 
 	"devdomain/internal/caddy"
 	"devdomain/internal/fsutil"
+	"devdomain/lang"
 )
 
 // 換成新版之後，這段時間內又重開，就當成新版一直當掉。
@@ -32,8 +32,10 @@ type state struct {
 	Previous   string    `json:"previous"`
 	Latest     string    `json:"latest"`
 	CheckedAt  time.Time `json:"checkedAt"`
-	CheckError string    `json:"checkError"`
+	CheckError string    `json:"checkError"` // 舊版讀的
 	Skipped    string    `json:"skipped"`
+
+	CheckText lang.Saved `json:"checkText,omitzero"`
 
 	// 剛換成新版、還沒確認能不能用時才有值。
 	TrialFrom string    `json:"trialFrom"`
@@ -50,11 +52,21 @@ type Status struct {
 	CheckedAt  time.Time `json:"checkedAt"`
 	CheckError string    `json:"checkError"`
 	NotesURL   string    `json:"notesUrl"`
+
+	checkText *lang.Text
+}
+
+// Said 是換成某一種語言的。
+func (s Status) Said(c lang.Code) Status {
+	if s.checkText != nil {
+		s.CheckError = s.checkText.In(c)
+	}
+	return s
 }
 
 func Open(dir, seed string, source Source) (*Manager, error) {
 	if err := os.MkdirAll(filepath.Join(dir, "bin"), 0o755); err != nil {
-		return nil, fmt.Errorf("建立 Caddy 版本資料夾失敗：%w", err)
+		return nil, lang.T("建立 Caddy 版本資料夾失敗：{why}", err)
 	}
 	return &Manager{dir: dir, seed: seed, source: source, now: time.Now}, nil
 }
@@ -109,7 +121,7 @@ func (m *Manager) Active() (bin, version string) {
 
 func (m *Manager) Status() Status {
 	s := m.read()
-	out := Status{Current: s.Active, Latest: s.Latest, CheckedAt: s.CheckedAt, CheckError: s.CheckError}
+	out := Status{Current: s.Active, Latest: s.Latest, CheckedAt: s.CheckedAt, CheckError: s.CheckError, checkText: s.CheckText.Text}
 	if m.installed(s.Previous) {
 		out.Previous = s.Previous
 	}
@@ -131,7 +143,7 @@ func (m *Manager) EnsureFirst(ctx context.Context, progress func(done, total int
 	}
 	bundled, err := caddy.Version(ctx, m.seed)
 	if err != nil {
-		return fmt.Errorf("image 裡的 Caddy 不能用：%w", err)
+		return lang.T("image 裡的 Caddy 不能用：{why}", err)
 	}
 	chosen := bundled
 	if s.Active == "" {
@@ -205,9 +217,9 @@ func (m *Manager) cleanup() {
 func (m *Manager) Check(ctx context.Context) (Status, error) {
 	latest, checkErr := m.source.latest(ctx)
 	err := m.change(func(s *state) error {
-		s.CheckedAt, s.CheckError = m.now(), ""
+		s.CheckedAt, s.CheckError, s.CheckText = m.now(), "", lang.Saved{}
 		if checkErr != nil {
-			s.CheckError = checkErr.Error()
+			s.CheckError, s.CheckText.Text = checkErr.Error(), lang.Wrap(checkErr)
 			return nil
 		}
 		s.Latest = latest
@@ -219,7 +231,7 @@ func (m *Manager) Check(ctx context.Context) (Status, error) {
 // Install 下載指定的版本，還不會切換過去。
 func (m *Manager) Install(ctx context.Context, version string, progress func(done, total int64)) error {
 	if !stableRE.MatchString(version) {
-		return fmt.Errorf("版本號不對：%q", version)
+		return lang.T("版本號不對：「{version}」", version)
 	}
 	if m.installed(version) {
 		return nil
@@ -230,10 +242,10 @@ func (m *Manager) Install(ctx context.Context, version string, progress func(don
 		}
 		got, err := caddy.Version(ctx, filepath.Join(dir, "caddy"))
 		if err != nil {
-			return fmt.Errorf("下載的 Caddy 不能執行：%w", err)
+			return lang.T("下載的 Caddy 不能執行：{why}", err)
 		}
 		if got != version {
-			return fmt.Errorf("下載的 Caddy 是 %s，不是 %s", got, version)
+			return lang.T("下載的 Caddy 是{got}，不是{version}", got, version)
 		}
 		return nil
 	})
@@ -242,7 +254,7 @@ func (m *Manager) Install(ctx context.Context, version string, progress func(don
 // Binary 回傳已經下載好的版本的執行檔。
 func (m *Manager) Binary(version string) (string, error) {
 	if !m.installed(version) {
-		return "", fmt.Errorf("還沒有下載 Caddy %s", version)
+		return "", lang.T("還沒有下載 Caddy {version}", version)
 	}
 	return m.binary(version), nil
 }

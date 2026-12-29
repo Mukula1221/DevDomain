@@ -3,7 +3,8 @@ import { useCopy } from '../hooks'
 import { api } from '../lib/api'
 import { moved, orderOf } from '../lib/groups'
 import type { Item } from '../lib/items'
-import { before, hostOf, ours, serverTitle } from '../lib/projects'
+import { t } from '../lib/lang'
+import { hostOf, ours, serverTitle } from '../lib/projects'
 import type { Project } from '../lib/types'
 import { navigate } from '../router'
 import { useApp } from '../state'
@@ -25,8 +26,8 @@ function useMoves(item: Item): MenuItem[] {
   const [start, end] = at < first ? [0, first] : [first, order.length]
   const move = (to: number) => void run('order', () => api.reorder(moved(order, at, to)))
   return [
-    ...(at > start ? [{ label: '往上移', icon: <ArrowUp />, run: () => move(at - 1) }] : []),
-    ...(at < end - 1 ? [{ label: '往下移', icon: <ArrowDown />, run: () => move(at + 1) }] : []),
+    ...(at > start ? [{ label: t('往上移'), icon: <ArrowUp />, run: () => move(at - 1) }] : []),
+    ...(at < end - 1 ? [{ label: t('往下移'), icon: <ArrowDown />, run: () => move(at + 1) }] : []),
   ]
 }
 
@@ -40,15 +41,15 @@ function useProjectItems(project: Project | undefined, url: string): { common: M
   const several = project.folders.length > 1
   return {
     common: [
-      { label: '複製網址', icon: <Copy />, run: () => void copy(url, '已複製網址') },
-      ...(ours(project).length > 0 ? [{ label: '重新啟動', icon: <RotateCw />, run: () => void power.restart() }] : []),
+      { label: t('複製網址'), icon: <Copy />, run: () => void copy(url, t('已複製網址')) },
+      ...(ours(project).length > 0 ? [{ label: t('重新啟動'), icon: <RotateCw />, run: () => void power.restart() }] : []),
       // 改用之後，那一列旁邊就有「改回這台電腦」
       ...project.servers
         .filter((s) => s.remote && !s.away)
-        .map((s) => ({ label: `${project.servers.length > 1 ? before(serverTitle(project, s)) : ''}改用 ${hostOf(s.remote)}`, icon: <ArrowLeftRight />, run: () => flip(s) })),
+        .map((s) => ({ label: project.servers.length > 1 ? t('{server}改用{host}', serverTitle(project, s), hostOf(s.remote)) : t('改用{host}', hostOf(s.remote)), icon: <ArrowLeftRight />, run: () => flip(s) })),
     ],
     folders: project.folders.map((f) => ({
-      label: !several ? '打開資料夾' : f.key === 'main' ? '打開主資料夾' : `打開 ${f.title} 的資料夾`,
+      label: !several ? t('打開資料夾') : f.key === 'main' ? t('打開主資料夾') : t('打開{title}的資料夾', f.title),
       icon: <FolderOpen />,
       run: () => void run('open', () => api.host.open(project.id, f.key)),
     })),
@@ -76,18 +77,18 @@ export function ItemMenu({ item, name }: ItemMenuProps) {
   return (
     <>
       <Menu
-        label={name ? `${before(name)}的更多操作` : '更多操作'}
+        label={name ? t('{name}的更多操作', name) : t('更多操作')}
         disabled={isBusy(`project:${item.project?.id}`)}
         items={[
           [
             // 全部暫停時，只恢復一個沒有用
-            ...(state?.config?.paused ? [] : [{ label: off ? '恢復網域' : '暫停網域', icon: off ? <Play /> : <PauseIcon />, run: () => void flip(item, off, sites) }]),
+            ...(state?.config?.paused ? [] : [{ label: off ? t('恢復網域') : t('暫停網域'), icon: off ? <Play /> : <PauseIcon />, run: () => void flip(item, off, sites) }]),
             ...common,
-            ...(site && !project ? [{ label: '複製一份', icon: <CopyPlus />, run: () => navigate(`/new?from=${site.id}`) }] : []),
+            ...(site && !project ? [{ label: t('複製一份'), icon: <CopyPlus />, run: () => navigate(`/new?from=${site.id}`) }] : []),
           ],
           folders,
           moves,
-          [{ label: '刪除', icon: <Trash2 />, danger: true, run: ask }],
+          [{ label: t('刪除'), icon: <Trash2 />, danger: true, run: ask }],
         ]}
       >
         <Ellipsis />

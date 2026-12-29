@@ -19,6 +19,7 @@ import (
 
 	"devdomain/internal/host/control"
 	"devdomain/internal/host/registry"
+	"devdomain/lang"
 )
 
 const (
@@ -133,12 +134,12 @@ func find(root *os.Root, name string) (fs.FileInfo, error) {
 func (g *Gate) serveFolder(w http.ResponseWriter, r *http.Request, to control.To) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
-		http.Error(w, "DevDomain: 資料夾裡的檔案只能看", http.StatusMethodNotAllowed)
+		http.Error(w, "DevDomain: "+g.say(r, lang.T("資料夾裡的檔案只能看")), http.StatusMethodNotAllowed)
 		return
 	}
 	root, err := openFolder(to.Folder)
 	if err != nil {
-		lost(w, "nofolder", "找不到 "+to.Folder)
+		g.lost(w, r, "nofolder", lang.T("找不到{path}", to.Folder))
 		return
 	}
 	defer root.Close()
@@ -146,7 +147,7 @@ func (g *Gate) serveFolder(w http.ResponseWriter, r *http.Request, to control.To
 	name := cmp.Or(strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/"), ".")
 	slash := strings.HasSuffix(r.URL.Path, "/")
 	title := titleOf(to.Folder, name)
-	why := title + " 不存在"
+	why := lang.T("{path}不存在", title)
 	index := path.Join(name, indexFile)
 	if info, err := find(root, name); err == nil {
 		inside, err := find(root, index)
@@ -156,27 +157,27 @@ func (g *Gate) serveFolder(w http.ResponseWriter, r *http.Request, to control.To
 			move(w, r, "../"+path.Base(name))
 			return
 		case !info.IsDir():
-			serveFile(w, r, root, name)
+			g.serveFile(w, r, root, name)
 			return
 		case !slash && (hasIndex || to.Browse): // 結尾沒有 / 的話，頁面裡的相對位置會少一層
 			move(w, r, path.Base(name)+"/")
 			return
 		case hasIndex:
-			serveFile(w, r, root, index)
+			g.serveFile(w, r, root, index)
 			return
 		case to.Browse && !to.SPA:
-			list(w, root, name, title)
+			g.list(w, r, root, name, title)
 			return
 		}
-		why = title + " 裡面沒有 " + indexFile
+		why = lang.T("{path}裡面沒有{file}", title, indexFile)
 	}
 	if to.SPA {
 		if info, err := find(root, indexFile); err == nil && !info.IsDir() {
-			serveFile(w, r, root, indexFile)
+			g.serveFile(w, r, root, indexFile)
 			return
 		}
 	}
-	lost(w, "nofile", why)
+	g.lost(w, r, "nofile", why)
 }
 
 // titleOf 是標題和說明裡的寫法，從選的那個資料夾開始寫。
@@ -189,9 +190,10 @@ func titleOf(folder, name string) string {
 }
 
 // lost 說明為什麼沒有東西可以看。用瀏覽器打開時，Caddy 會換成提示頁。
-func lost(w http.ResponseWriter, page, why string) {
-	w.Header().Set(DetailHeader, why)
-	notice(w, page, http.StatusNotFound, why)
+func (g *Gate) lost(w http.ResponseWriter, r *http.Request, page string, why *lang.Text) {
+	reason := g.say(r, why)
+	w.Header().Set(DetailHeader, reason)
+	notice(w, page, http.StatusNotFound, reason)
 }
 
 // move 換到同一層的另一個位置。用相對位置，網域的路徑規則去掉開頭那一段時也對。
@@ -204,16 +206,16 @@ func move(w http.ResponseWriter, r *http.Request, to string) {
 	w.WriteHeader(http.StatusTemporaryRedirect) // 永久的瀏覽器會一直記著，之後網域改接別的地方就打不開
 }
 
-func serveFile(w http.ResponseWriter, r *http.Request, root *os.Root, name string) {
+func (g *Gate) serveFile(w http.ResponseWriter, r *http.Request, root *os.Root, name string) {
 	f, err := root.Open(filepath.FromSlash(name))
 	if err != nil {
-		lost(w, "nofile", path.Base(name)+" 打不開，可能沒有權限")
+		g.lost(w, r, "nofile", lang.T("{file}打不開，可能沒有權限", path.Base(name)))
 		return
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
-		lost(w, "nofile", path.Base(name)+" 打不開")
+		g.lost(w, r, "nofile", lang.T("{file}打不開", path.Base(name)))
 		return
 	}
 	w.Header().Set("Cache-Control", "no-cache") // 每次都要問有沒有改過，存檔之後重新整理才看得到
@@ -230,7 +232,7 @@ type listed struct {
 }
 
 // list 列出資料夾裡有什麼，資料夾排前面。
-func list(w http.ResponseWriter, root *os.Root, name, title string) {
+func (g *Gate) list(w http.ResponseWriter, r *http.Request, root *os.Root, name, title string) {
 	var all []listed
 	for _, one := range names(root, name) {
 		info, err := find(root, path.Join(name, one)) // 指到外面的捷徑打不開，不用列
@@ -255,7 +257,15 @@ func list(w http.ResponseWriter, root *os.Root, name, title string) {
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-store")
-	folderTemplate.Execute(w, map[string]any{"Title": title, "Up": name != ".", "All": all}) // 瀏覽器斷線才會寫不進去
+	c := lang.Source
+	if g.Speaks != nil {
+		c = cmp.Or(g.Speaks(r), c)
+	}
+	texts := map[string]string{}
+	for name, text := range map[string]*lang.Text{"up": lang.T("上一層"), "name": lang.T("名稱"), "size": lang.T("大小"), "time": lang.T("修改時間"), "empty": lang.T("這個資料夾裡沒有檔案。")} {
+		texts[name] = text.In(c)
+	}
+	folderTemplate.Execute(w, map[string]any{"Title": title, "Up": name != ".", "All": all, "Lang": lang.Of(c), "Text": texts}) // 瀏覽器斷線才會寫不進去
 }
 
 func sizeOf(n int64) string {

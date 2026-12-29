@@ -16,6 +16,7 @@ import (
 	"devdomain/internal/config"
 	"devdomain/internal/host/project"
 	"devdomain/internal/reply"
+	"devdomain/lang"
 )
 
 // Job 是從 DevDomain 啟動的 server。失敗的會留著，直到再啟動一次或使用者關掉。
@@ -28,6 +29,7 @@ type Job struct {
 	Logged                bool // 有 log 可以看。還沒開始就失敗的沒有
 	Code                  int
 	Lines                 []string
+	Why                   error // 還沒開始就知道會失敗的原因
 }
 
 // SetJobs 換成最新的狀態。
@@ -58,7 +60,7 @@ func (r *Registry) up(id, copy string) bool {
 type Start struct {
 	project.Place
 	Project string
-	Title   string
+	Title   *lang.Text
 	Folder  string // server 的資料夾
 	Command string
 	Env     string // 使用者自己填的環境變數
@@ -67,15 +69,15 @@ type Start struct {
 }
 
 // ServerTitle 是伺服器的稱呼。只有一個就叫伺服器，有好幾個時用資料夾名稱，一樣的寫完整的路徑。
-func (p Project) ServerTitle(s Server) string {
+func (p Project) ServerTitle(s Server) *lang.Text {
 	if len(p.Servers) < 2 {
-		return "伺服器"
+		return lang.T("伺服器")
 	}
 	name := p.folderName(s)
 	if slices.ContainsFunc(p.Servers, func(x Server) bool { return x.Path != s.Path && p.folderName(x) == name }) {
-		return s.Path
+		return lang.Raw(s.Path)
 	}
-	return name
+	return lang.Raw(name)
 }
 
 func (p Project) folderName(s Server) string {
@@ -97,7 +99,8 @@ const (
 // Unlisted 是 DevDomain 還沒看過的專案。
 type Unlisted struct{ Name string }
 
-func (e Unlisted) Error() string { return Before(e.Name) + "還不在清單上" }
+func (e Unlisted) Error() string         { return e.In(lang.Source) }
+func (e Unlisted) In(c lang.Code) string { return lang.T("{name}還不在清單上", e.Name).In(c) }
 
 // Plan 決定要啟動哪些 server。沒有指定就是這一份還沒開的，不含使用者說不要一起啟動的。
 func (r *Registry) Plan(id, copy string, servers []string) ([]Start, error) {
@@ -110,18 +113,18 @@ func (r *Registry) Plan(id, copy string, servers []string) ([]Start, error) {
 	copies := project.Copies(p.Folder)
 	i := slices.IndexFunc(copies, func(c project.Place) bool { return c.Copy == copy })
 	if i < 0 {
-		return nil, fmt.Errorf("找不到 %s 的資料夾，可能移走或刪掉了", cmp.Or(copy, p.Name))
+		return nil, lang.T("找不到{name}的資料夾，可能移走或刪掉了", cmp.Or(copy, p.Name))
 	}
 	root := copies[i].Root
 	var out []Start
 	var skipped error
-	var unknown []string
+	var unknown lang.Words
 	for _, s := range wanted {
 		folder := filepath.Join(root, filepath.FromSlash(s.Path))
 		start := Start{Place: copies[i], Project: id, Title: p.ServerTitle(s), Folder: folder, Command: s.Command, Env: s.Env, Usual: s.Port, Log: logFolder(p, s.Path)}
 		start.Server = s.Path
 		if info, err := os.Stat(folder); err != nil || !info.IsDir() {
-			skipped = errors.Join(skipped, fmt.Errorf("%s 裡沒有 %s 這個資料夾", root, s.Path))
+			skipped = errors.Join(skipped, lang.T("{root}裡沒有{path}這個資料夾", root, s.Path))
 			continue
 		}
 		if start.Command == "" {
@@ -134,7 +137,7 @@ func (r *Registry) Plan(id, copy string, servers []string) ([]Start, error) {
 		out = append(out, start)
 	}
 	if len(unknown) > 0 {
-		skipped = errors.Join(skipped, &reply.Error{Code: NoCommand, Project: id, Message: "不知道怎麼啟動" + After(strings.Join(unknown, "、"))})
+		skipped = errors.Join(skipped, reply.New(NoCommand, id, lang.T("不知道怎麼啟動{servers}", unknown)))
 	}
 	if len(out) == 0 || (skipped != nil && len(servers) > 0) {
 		return nil, skipped
@@ -152,7 +155,7 @@ func (r *Registry) wanted(id, copy string, servers []string) (Project, []Server,
 	p := r.data.Projects[i]
 	p.Servers = slices.Clone(p.Servers)
 	if p.Off {
-		return p, nil, &reply.Error{Code: Paused, Project: id, Message: p.Name + " 暫停中"}
+		return p, nil, reply.New(Paused, id, lang.T("{name}暫停中", p.Name))
 	}
 	var out []Server
 	running := false
@@ -164,7 +167,7 @@ func (r *Registry) wanted(id, copy string, servers []string) (Project, []Server,
 		_, starting := r.job(id, copy, s.Path)
 		if starting || slices.ContainsFunc(r.of(id), func(x Running) bool { return x.Place.Copy == copy && x.Place.Server == s.Path }) {
 			if asked {
-				return p, nil, fmt.Errorf("已經在跑了：%s", p.ServerTitle(s))
+				return p, nil, lang.T("已經在跑了：{server}", p.ServerTitle(s))
 			}
 			running = true
 			continue
@@ -177,9 +180,9 @@ func (r *Registry) wanted(id, copy string, servers []string) (Project, []Server,
 	case len(out) > 0:
 		return p, out, nil
 	case running:
-		return p, nil, fmt.Errorf("%s 都在跑了（%s）", p.Name, titleOf(copy))
+		return p, nil, lang.T("{name}都在跑了（{copy}）", p.Name, titleOf(copy))
 	}
-	return p, nil, &reply.Error{Code: NothingToStart, Project: id, Message: p.Name + " 沒有要一起啟動的伺服器"}
+	return p, nil, reply.New(NothingToStart, id, lang.T("{name}沒有要一起啟動的伺服器", p.Name))
 }
 
 // Together 是啟動這個專案時，還要一起啟動哪些。對方也有設定的話，一路算下去。
@@ -199,14 +202,6 @@ func (r *Registry) Together(id string) []string {
 	return all[1:]
 }
 
-// After 是接在中文後面的名稱。英文和數字開頭的，前面要空一格。
-func After(name string) string {
-	if name != "" && name[0] < 0x80 {
-		return " " + name
-	}
-	return name
-}
-
 // Usual 是不是某個專案平常的 port。這種 port 不能拿來當臨時的。
 func (r *Registry) Usual(port int) bool {
 	r.mu.RLock()
@@ -222,7 +217,7 @@ func (r *Registry) Locate(folder, as string) (project.Place, error) {
 	place, found := project.Locate(folder)
 	if as == "" {
 		if !found {
-			return place, errors.New("這個資料夾不在 git 專案裡，加上 --as <專案> 指定要接到哪一個")
+			return place, lang.T("這個資料夾不在 git 專案裡，加上 --as <專案> 指定要接到哪一個")
 		}
 		return place, nil
 	}
@@ -239,9 +234,9 @@ func (r *Registry) Locate(folder, as string) (project.Place, error) {
 			names = append(names, p.Name)
 		}
 		if len(names) == 0 {
-			return place, fmt.Errorf("找不到「%s」，現在還沒有任何專案", name)
+			return place, lang.T("找不到「{name}」，現在還沒有任何專案", name)
 		}
-		return place, fmt.Errorf("找不到「%s」。目前有：%s", name, strings.Join(names, "、"))
+		return place, lang.T("找不到「{name}」。目前有：{names}", name, lang.Join(names))
 	}
 	p := r.data.Projects[i]
 	if !found || idOf(place.Main) != p.ID { // 例如另外 clone 的一份，當成這個專案的另一份
@@ -253,7 +248,7 @@ func (r *Registry) Locate(folder, as string) (project.Place, error) {
 	if ok || p.server(place.Server) < 0 {
 		j := slices.IndexFunc(p.Servers, func(s Server) bool { return s.Label == label })
 		if j < 0 {
-			return place, fmt.Errorf("%s 沒有「%s」這個伺服器", p.Name, label)
+			return place, lang.T("{name}沒有「{label}」這個伺服器", p.Name, label)
 		}
 		place.Server = p.Servers[j].Path
 	}
@@ -275,7 +270,7 @@ func (r *Registry) Folder(id, copy string) (string, error) {
 	if j := slices.IndexFunc(copies, func(c project.Place) bool { return c.Copy == copy }); j >= 0 {
 		return copies[j].Root, nil
 	}
-	return "", fmt.Errorf("找不到%s的資料夾，可能移走或刪掉了", Before(After(titleOf(copy))))
+	return "", lang.T("找不到{copy}的資料夾，可能移走或刪掉了", titleOf(copy))
 }
 
 var onDrive = regexp.MustCompile(`^[A-Za-z]:[\\/]`)
@@ -284,11 +279,11 @@ var onDrive = regexp.MustCompile(`^[A-Za-z]:[\\/]`)
 func (r *Registry) Find(folder string) (id, copy string, err error) {
 	folder = project.Native(folder)
 	if !OnThisComputer(folder) {
-		return "", "", errors.New("資料夾要寫這台電腦上的完整路徑")
+		return "", "", lang.T("資料夾要寫這台電腦上的完整路徑")
 	}
 	place, found := project.Locate(folder)
 	if !found {
-		return "", "", fmt.Errorf("%s 不在 git 專案裡", folder)
+		return "", "", lang.T("{folder}不在 git 專案裡", folder)
 	}
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -317,14 +312,6 @@ func (r *Registry) Describe(place project.Place) (usual int, address string) {
 		return p.Servers[j].Port, domain(p.Servers[j].Label, name)
 	}
 	return 0, domain(label(p, Running{Place: place, Look: look}, hasFront), name)
-}
-
-// Before 是放在中文前面的名稱。英文和數字結尾的，後面要空一格。
-func Before(name string) string {
-	if name != "" && name[len(name)-1] < 0x80 {
-		return name + " "
-	}
-	return name
 }
 
 // logFolder 用看得懂的名稱，加上編號避免撞名。
@@ -363,30 +350,30 @@ func (r *Registry) Limits() (wait time.Duration, runs int, size int64) {
 	return wait, s.LogRuns, size
 }
 
-// remote 檢查別台主機的網址，回傳給使用者看的說明。
-func (s Server) remoteProblem() string {
+// remoteProblem 檢查別台主機的網址，回傳給使用者看的說明。沒問題是 nil。
+func (s Server) remoteProblem() *lang.Text {
 	if s.Remote == "" {
 		if s.Away {
-			return "還沒填網址"
+			return lang.T("還沒填網址")
 		}
-		return ""
+		return nil
 	}
 	u, err := url.Parse(s.Remote)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
-		return "要以 http:// 或 https:// 開頭，例如 https://test.example.com"
+		return lang.T("要以 http:// 或 https:// 開頭，例如 https://test.example.com")
 	}
 	host, port := hostPort(u.Host)
 	switch {
 	case u.User != nil:
-		return "網址裡不能有帳號密碼"
+		return lang.T("網址裡不能有帳號密碼")
 	case u.RawQuery != "" || u.Fragment != "":
-		return "只能填到路徑，後面不能有 ? 或 #"
+		return lang.T("只能填到路徑，後面不能有 ? 或 #")
 	case strings.HasSuffix(host, ".localhost"):
-		return "要填真正的位址，不能填 .localhost 的網域"
+		return lang.T("要填真正的位址，不能填 .localhost 的網域")
 	case isLocal(host) && port == s.Port:
-		return "這是它自己平常的 port，會轉回自己"
+		return lang.T("這是它自己平常的 port，會轉回自己")
 	}
-	return ""
+	return nil
 }
 
 func (s Server) remote() Target {

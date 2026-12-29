@@ -3,9 +3,10 @@ import { api, ApiError, OfflineError } from './lib/api'
 import { browserTrusts } from './lib/browser'
 import { groupsOf, type Lists } from './lib/groups'
 import { isSettling, type Item, itemsOf, itemStarted, launchUrl, steady, type Stray } from './lib/items'
+import { t, useLang } from './lib/lang'
 import { poll } from './lib/poll'
 import { fixOf, messageOf } from './lib/problems'
-import { after, serverTitle } from './lib/projects'
+import { serverTitle } from './lib/projects'
 import type { AppState, ErrorBody } from './lib/types'
 import { animate, navigate } from './router'
 
@@ -61,7 +62,7 @@ const Context = createContext<AppContext | null>(null)
 
 export function useApp(): AppContext {
   const value = useContext(Context)
-  if (!value) throw new Error('要放在 AppProvider 裡面')
+  if (!value) throw new Error('AppProvider')
   return value
 }
 
@@ -90,9 +91,9 @@ function settle(waiting: Launch[], { state, own, auto }: View, ready: (name: str
     if (states.includes('starting')) return true
     if (project && states.length > 0 && states.every((s) => s === 'running')) {
       const item = itemStarted([...own, ...auto], id, servers)
-      const some = servers.length < project.servers.length ? project.servers.filter((s) => servers.includes(s.path)).map((s) => serverTitle(project, s)).join('、') : ''
+      const some = servers.length < project.servers.length ? project.servers.filter((s) => servers.includes(s.path)).map((s) => serverTitle(project, s)).join(t('、')) : ''
       const which = copy === project.now ? some : up!.title
-      ready(project.name + (which && ` 的${after(which)}`), launchUrl(item?.project ?? project, copy, servers, item, state!.app.httpsPort))
+      ready(which ? t('{name}的{what}', project.name, which) : project.name, launchUrl(item?.project ?? project, copy, servers, item, state!.app.httpsPort))
     }
     return false
   })
@@ -159,7 +160,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       latest.current = { text, view: next }
       if (!old.state || rows(old) === rows(next)) setView(next)
       else animate(() => setView(next), 'list')
-      waiting.current = settle(waiting.current, next, (name, url) => notify(`${name} 好了`, 'ok', { label: '打開', run: () => window.open(url, '_blank', 'noreferrer') }))
+      waiting.current = settle(waiting.current, next, (name, url) => notify(t('{name}好了', name), 'ok', { label: t('打開'), run: () => window.open(url, '_blank', 'noreferrer') }))
     } catch (e) {
       if (!(e instanceof OfflineError)) throw e
       setOffline(true)
@@ -178,6 +179,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }),
     [refresh],
   )
+
+  // 狀態的說明是整理清單時就寫好的，換語言要重新整理一次
+  const lang = useLang()
+  useEffect(() => {
+    if (!latest.current.view.state) return // 還沒讀到
+    latest.current.text = ''
+    void refresh()
+  }, [lang, refresh])
 
   const run = useCallback<AppContext['run']>(
     async (key, work, options) => {

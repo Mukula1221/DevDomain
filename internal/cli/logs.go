@@ -9,6 +9,7 @@ import (
 
 	"devdomain/internal/accesslog"
 	"devdomain/internal/term"
+	"devdomain/lang"
 )
 
 func (a *App) logs(ctx context.Context, args []string) error {
@@ -23,7 +24,7 @@ func (a *App) logs(ctx context.Context, args []string) error {
 			i++
 			n, err := strconv.Atoi(args[i])
 			if err != nil || n < 1 {
-				return term.UsageError("-n 後面要寫筆數。")
+				return term.Usage(lang.T("-n 後面要寫筆數。"))
 			}
 			limit = n
 		case domain == "" && !strings.HasPrefix(args[i], "-"):
@@ -33,11 +34,11 @@ func (a *App) logs(ctx context.Context, args []string) error {
 			}
 			domain = strings.Join(s.Domains, ",")
 		default:
-			return term.UsageError("")
+			return term.Usage(nil)
 		}
 	}
 	if domain != "" && caddyOnly {
-		return term.UsageError("--caddy 不能跟網域一起用。")
+		return term.Usage(lang.T("--caddy 不能跟網域一起用。"))
 	}
 	read := func(cursor string) ([]string, string, error) { return a.requestLines(cursor, domain) }
 	if caddyOnly {
@@ -53,7 +54,7 @@ func (a *App) logs(ctx context.Context, args []string) error {
 			lines = lines[len(lines)-limit:]
 		}
 		for _, l := range lines {
-			a.say("%s", l)
+			fmt.Fprintln(a.Out, l)
 		}
 		if first && len(lines) == 0 && !follow {
 			a.say("還沒有記錄。")

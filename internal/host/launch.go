@@ -1,8 +1,6 @@
 package host
 
 import (
-	"errors"
-	"fmt"
 	"net"
 	"net/http"
 	"path/filepath"
@@ -18,6 +16,7 @@ import (
 	"devdomain/internal/host/sdk"
 	"devdomain/internal/host/view"
 	"devdomain/internal/reply"
+	"devdomain/lang"
 )
 
 // launched 是用 DevDomain 給的 port 開起來的 server。底下開的程式都算同一個。
@@ -36,7 +35,7 @@ func (a *agent) syncJobs() {
 	out := make([]registry.Job, len(jobs))
 	active := map[string]bool{}
 	for i, j := range jobs {
-		out[i] = registry.Job{ID: j.ID, Project: j.Project, Copy: j.Copy, Server: j.Server, Stopping: j.Stopping, Failed: j.Failed, Ready: j.Ready, Logged: j.Run != "", Code: j.Code, Lines: j.Lines}
+		out[i] = registry.Job{ID: j.ID, Project: j.Project, Copy: j.Copy, Server: j.Server, Stopping: j.Stopping, Failed: j.Failed, Ready: j.Ready, Logged: j.Run != "", Code: j.Code, Lines: j.Lines, Why: j.Why}
 		active[j.ID] = !j.Failed
 	}
 	a.registry.SetJobs(out)
@@ -60,7 +59,7 @@ func findPort(taken func(port int) bool) (int, error) {
 	for range 200 {
 		l, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
-			return 0, fmt.Errorf("找不到空的 port：%w", err)
+			return 0, lang.T("找不到空的 port：{why}", err)
 		}
 		held = append(held, l)
 		port := l.Addr().(*net.TCPAddr).Port
@@ -75,7 +74,7 @@ func findPort(taken func(port int) bool) (int, error) {
 		}
 		return port, nil
 	}
-	return 0, errors.New("找不到空的 port")
+	return 0, lang.T("找不到空的 port")
 }
 
 func (a *agent) freePort() (int, error) {
@@ -89,11 +88,12 @@ func (a *agent) freePort() (int, error) {
 // ready 是啟動之前先查好的事。problem 是不能啟動的原因。
 type ready struct {
 	sdk.Ready
-	problem string
+	problem error
 }
 
 func (a *agent) prepare(s registry.Start) (out ready) {
-	if out.problem = project.NotInstalled(s.Folder, s.Root, s.Command); out.problem != "" {
+	if why := project.NotInstalled(s.Folder, s.Root, s.Command); why != nil {
+		out.problem = why
 		return out
 	}
 	base, err := runner.Environment()
@@ -101,7 +101,7 @@ func (a *agent) prepare(s registry.Start) (out ready) {
 		out.Ready, err = sdk.Prepare(a.ctx, base, sdk.Launch{Folder: s.Folder, Root: s.Root, Command: s.Command, Env: s.Env})
 	}
 	if err != nil {
-		out.problem = err.Error()
+		out.problem = err
 	}
 	return out
 }
@@ -117,27 +117,27 @@ func (a *agent) launch(list []registry.Start, by string) (any bool) {
 	wait, runs, size := a.registry.Limits()
 	note := ""
 	if by != "" {
-		note = "（" + registry.Before(by) + "啟動的）"
+		note = lang.T("（{client}啟動的）", by).In(a.own())
 	}
 	for i, s := range list {
 		spec := runner.Spec{Project: s.Project, Copy: s.Copy, Server: s.Server, Folder: s.Folder, Log: filepath.Join(a.o.Path("logs"), s.Log), Note: note}
-		if using := picked[i].Using; using != "" {
-			spec.Note = "（用 " + using + "）" + note
+		if using := picked[i].Using; using != nil {
+			spec.Note = lang.Sentences(a.own(), lang.T("（用{version}）", using).In(a.own()), note)
 		}
-		if message := picked[i].problem; message != "" {
-			a.runner.Fail(spec, message)
+		if why := picked[i].problem; why != nil {
+			a.runner.Fail(spec, why)
 			continue
 		}
 		port, err := a.freePort()
 		if err != nil {
-			a.runner.Fail(spec, err.Error())
+			a.runner.Fail(spec, err)
 			continue
 		}
 		line := project.Prepare(s.Folder, s.Command, port, s.Usual)
 		spec.Command, spec.Env, spec.Port = line.Command, append(line.Env, picked[i].Env...), port
 		job, err := a.runner.Start(spec, runner.Limits{Wait: wait, Runs: runs, Size: size})
 		if err != nil {
-			a.runner.Fail(spec, err.Error())
+			a.runner.Fail(spec, err)
 			continue
 		}
 		at, _ := scan.Started(job.PID)
@@ -161,7 +161,7 @@ func (a *agent) stopJobs(c chosen, ids ...string) {
 	if c.By == "" {
 		a.runner.Stop(ids...)
 	} else {
-		a.runner.StopWith(registry.Before(c.By)+"停掉了", ids...)
+		a.runner.StopWith(lang.T("{client}停掉了", c.By), ids...)
 	}
 }
 
@@ -187,8 +187,7 @@ func (a *agent) together(id string) (list []registry.Start, also []string, skipp
 		p := projects[i]
 		if got, err := a.registry.Plan(p.ID, p.Now, nil); err != nil {
 			_, why, _ := reply.Fail(err)
-			why.Message = p.Name + " 沒有一起啟動：" + why.Message
-			skipped = append(skipped, why)
+			skipped = append(skipped, why.With(lang.T("{name}沒有一起啟動：{why}", p.Name, err)))
 		} else {
 			list, also = append(list, got...), append(also, p.Name)
 		}
@@ -241,24 +240,6 @@ func (a *agent) start(r *http.Request) (any, error) {
 	return answer, nil
 }
 
-// advise 補上 AI 可以照著打的指令。不能請 AI「照平常的方式開」：AI 工具常用系統管理員身分在跑，
-// 一般身分的 devdomain-host 看不到那種程式在哪個資料夾，開了也認不出是哪個專案。
-func (a *agent) advise(err error) error {
-	var unlisted registry.Unlisted
-	var fixable *reply.Error
-	run := a.o.Command() + " run "
-	how := "在伺服器的資料夾執行 " + run + "加上平常的啟動指令，例如 " + run + "npm run dev。"
-	switch {
-	case errors.As(err, &unlisted):
-		return errors.New(err.Error() + "。" + how + "開過一次就會記住，之後可以用 start_server。")
-	case errors.As(err, &fixable) && fixable.Code == registry.NoCommand:
-		return errors.New("DevDomain " + err.Error() + "。" + how + "使用者在 DevDomain 到這個專案的「設定」填好啟動指令之後，就能用 start_server。")
-	case errors.As(err, &fixable) && fixable.Code == registry.NothingToStart:
-		return errors.New(err.Error() + "。用 server 指定要啟動哪一個。")
-	}
-	return err
-}
-
 func (a *agent) restart(r *http.Request) (any, error) {
 	var b chosen
 	if err := reply.Read(r, &b); err != nil {
@@ -268,7 +249,7 @@ func (a *agent) restart(r *http.Request) (any, error) {
 	defer a.restarts.Unlock()
 	ids, servers := a.jobs(b)
 	if len(ids) == 0 {
-		return nil, reply.Because(http.StatusConflict, "沒有從 DevDomain 啟動的伺服器可以重新啟動")
+		return nil, reply.Because(http.StatusConflict, lang.T("沒有從 DevDomain 啟動的伺服器可以重新啟動"))
 	}
 	a.stopJobs(b, ids...)
 	if err := a.refresh(); err != nil { // 還記著舊的話，會以為已經在跑
@@ -313,7 +294,7 @@ func (a *agent) stop(r *http.Request) error {
 	ids, _ := a.jobs(b.chosen)
 	if b.PID != 0 {
 		if !a.registry.Knows(b.PID) {
-			return reply.Because(http.StatusConflict, "找不到這個伺服器，可能已經停了")
+			return reply.Because(http.StatusConflict, lang.T("找不到這個伺服器，可能已經停了"))
 		}
 		pids, ids = []int{b.PID}, nil
 	}
@@ -330,7 +311,7 @@ func (a *agent) stop(r *http.Request) error {
 	a.stopJobs(b.chosen, ids...)
 	for _, pid := range others {
 		if err := scan.Kill(pid); err != nil {
-			return reply.Because(http.StatusConflict, fmt.Sprintf("停不掉，可能是用別的身分開的：%v", err))
+			return reply.Because(http.StatusConflict, lang.T("停不掉，可能是用別的身分開的：{why}", err))
 		}
 	}
 	return a.refresh()
@@ -356,7 +337,7 @@ func (a *agent) log(r *http.Request) (any, error) {
 		if out.Run == "" && (q.Get("copy") == "" || q.Get("copy") == run.Copy) {
 			out.Run = run.ID
 		}
-		out.Runs = append(out.Runs, control.LogRun{Run: run, Title: registry.CopyTitle(run.Copy), Active: active[run.ID]})
+		out.Runs = append(out.Runs, control.LogRun{Run: run, Title: registry.CopyTitle(run.Copy).String(), Active: active[run.ID]})
 	}
 	if out.Run == "" {
 		return out, nil
@@ -393,7 +374,7 @@ func (a *agent) attach(r *http.Request) (any, error) {
 	}
 	at, alive := scan.Started(b.PID)
 	if !alive {
-		return nil, reply.Because(http.StatusConflict, "這個程式已經結束了")
+		return nil, reply.Because(http.StatusConflict, lang.T("這個程式已經結束了"))
 	}
 	place, err := a.registry.Locate(b.Folder, strings.TrimSuffix(strings.ToLower(b.Project), ".localhost"))
 	if err != nil {
@@ -412,5 +393,5 @@ func (a *agent) attach(r *http.Request) (any, error) {
 		a.meetAgain(b.PID)
 	}
 	usual, domain := a.registry.Describe(place)
-	return control.Attached{Port: b.Port, Usual: usual, Domain: domain, Copy: registry.CopyTitle(place.Copy)}, nil
+	return control.Attached{Port: b.Port, Usual: usual, Domain: domain, Copy: registry.CopyTitle(place.Copy).String()}, nil
 }

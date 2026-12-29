@@ -1,3 +1,4 @@
+import { list, t } from './lang'
 import type { Action, AppState, Proposal, Site } from './types'
 
 type Ports = Pick<AppState['app'], 'httpPort' | 'httpsPort'>
@@ -32,16 +33,16 @@ export const isOnComputer = (folder: string) => /^([A-Za-z]:[\\/]|\/)/.test(fold
 export function describeAction(a: Action): string {
   switch (a.type) {
     case 'project':
-      return '自動接上的專案'
+      return t('自動接上的專案')
     case 'files':
       if (isOnComputer(a.folder)) return a.folder
       return a.folder ? `sites/${a.folder}` : 'sites'
     case 'redirect':
       return a.redirectTo.replace(/^https?:\/\//, '')
     case 'respond':
-      return `固定回應 ${a.status}`
+      return t('固定回應{status}', a.status)
     default:
-      return (a.scheme === 'http' ? '' : `${a.scheme}://`) + a.targets.join('、')
+      return (a.scheme === 'http' ? '' : `${a.scheme}://`) + list(a.targets)
   }
 }
 

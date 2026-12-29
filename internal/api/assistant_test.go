@@ -48,7 +48,7 @@ func (h *fakeHost) put(copy, path, state string, port int, ours bool) {
 				branch = f.Branch
 			}
 		}
-		p.Copies = append(p.Copies, registry.Copy{Key: copy, Title: registry.CopyTitle(copy), Branch: branch, Domain: "shop-" + copy + ".localhost"})
+		p.Copies = append(p.Copies, registry.Copy{Key: copy, Title: registry.CopyTitle(copy).String(), Branch: branch, Domain: "shop-" + copy + ".localhost"})
 		i = len(p.Copies) - 1
 	}
 	c := &p.Copies[i]
@@ -83,7 +83,7 @@ func (h *fakeHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "log":
 		q := r.URL.Query()
 		text, ok := h.logs[q.Get("copy")+"/"+q.Get("server")]
-		run := map[string]any{"id": "r1", "copy": q.Get("copy"), "started": "2026-12-27T14:03:00+08:00", "title": registry.CopyTitle(q.Get("copy")), "active": true}
+		run := map[string]any{"id": "r1", "copy": q.Get("copy"), "started": "2026-12-27T14:03:00+08:00", "title": registry.CopyTitle(q.Get("copy")).String(), "active": true}
 		if !ok {
 			reply.JSON(w, 200, map[string]any{"runs": []any{}, "run": "", "text": ""})
 			return

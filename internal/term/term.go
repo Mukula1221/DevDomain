@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 	"strings"
+
+	"devdomain/lang"
 )
 
 // width 算出文字在終端機裡佔幾格。中文字佔兩格，不這樣算表格會歪掉。
@@ -77,10 +79,14 @@ func Painter(w io.Writer) func(code, s string) string {
 	return func(code, s string) string { return "\x1b[" + code + "m" + s + "\x1b[0m" }
 }
 
-// UsageError 是指令的寫法不對，印出訊息之後還要印用法。沒有要另外說的，訊息是空的。
-type UsageError string
+// UsageError 是指令的寫法不對，說明之後還要印用法。沒有要另外說明的，Why 是 nil。
+type UsageError struct{ Why *lang.Text }
 
-func (e UsageError) Error() string { return string(e) }
+// Usage 回報指令的寫法不對。
+func Usage(why *lang.Text) error { return UsageError{why} }
+
+func (e UsageError) Error() string         { return e.Why.String() }
+func (e UsageError) In(c lang.Code) string { return e.Why.In(c) }
 
 // Confirm 問使用者要不要繼續。沒有輸入就當成不要。
 func Confirm(in io.Reader, out io.Writer, question string) bool {

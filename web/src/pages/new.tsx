@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useSubmit } from '../hooks'
 import { api } from '../lib/api'
+import { rich, t } from '../lib/lang'
 import { noLaunch } from '../lib/launch'
 import { decodeServer, mainServer, serverOptions } from '../lib/projects'
 import { completeDomain, proposedDomain } from '../lib/sites'
@@ -35,7 +36,7 @@ function NewForm({ from, to }: { from: string | null; to: string | null }) {
       suggestions={(choose) =>
         stray.length > 0 && (
           <div className="suggest">
-            <p>現在開著的：</p>
+            <p>{t('現在開著的：')}</p>
             {stray.map((s) => (
               <Button key={s.port} className="btn-small" title={s.command} onClick={() => choose({ type: 'proxy', targets: [`localhost:${s.port}`] })}>
                 {s.port} <small>{s.command.split(' ')[0]}</small>
@@ -67,11 +68,11 @@ function NewProject({ port, to }: { port: number; to: string | null }) {
       if (!open) void start(project, copy, { servers: [server] })
     })
   return (
-    <Form form={form} dirty adding submit={open ? '新增' : '新增並啟動'} busy={busy} errors={errors} onSubmit={() => taken || void add()} onDiscard={() => navigate('/')}>
+    <Form form={form} dirty adding submit={open ? t('新增') : t('新增並啟動')} busy={busy} errors={errors} onSubmit={() => taken || void add()} onDiscard={() => navigate('/')}>
       <LaunchFields value={draft} look={look} errors={errors} onChange={(part) => setDraft((old) => ({ ...old, ...part }))} />
       {found?.project === '' && (
         <div className="fields">
-          <Field label="網域" error={errors.name ?? errors.domains}>
+          <Field label={t('網域')} error={errors.name ?? errors.domains}>
             {(p) => (
               <span className="with-suffix">
                 <Text {...p} value={draft.name} placeholder={found.name} autoCapitalize="none" onChange={(name) => setDraft((old) => ({ ...old, name }))} />
@@ -83,12 +84,12 @@ function NewProject({ port, to }: { port: number; to: string | null }) {
       )}
       {taken && (
         <p className="error">
-          {domain} 已經用了。換一個名稱，或到<Link to={`${taken.path}?edit=folder`}>這個網域的設定</Link>填「伺服器的資料夾」。
+          {rich('{domain}已經用了。換一個名稱，或到<a>這個網域的設定</a>填「伺服器的資料夾」。', { domain, a: (text) => <Link to={`${taken.path}?edit=folder`}>{text}</Link> })}
         </p>
       )}
       {found?.project && (
         <p>
-          {found.known ? '已經在清單上' : `會加進 ${found.name}`}，網址是 https://{found.domain}.localhost。
+          {found.known ? t('已經在清單上，網址是{url}。', `https://${found.domain}.localhost`) : t('會加進{name}，網址是{url}。', found.name, `https://${found.domain}.localhost`)}
         </p>
       )}
     </Form>
@@ -104,16 +105,16 @@ export function NewPage() {
   const shown = host.online ? kind : 'site' // 沒有背景程式就不能啟動
   return (
     <>
-      <title>新增 - DevDomain</title>
-      <Head title="新增" />
+      <title>{t('新增 - DevDomain')}</title>
+      <Head title={t('新增')} />
       <div className="body">
         {host.online && !from && (
           <Segmented
-            label="要新增什麼"
+            label={t('要新增什麼')}
             value={kind}
             options={[
-              ['project', '專案'],
-              ['site', '網域'],
+              ['project', t('專案')],
+              ['site', t('網域')],
             ]}
             onChange={setKind}
           />
@@ -135,7 +136,7 @@ export function StrayPage({ port }: { port: number }) {
       <>
         <Head title={`localhost:${port}`} />
         <div className="body">
-          <Empty>這個伺服器已經停了。</Empty>
+          <Empty>{t('這個伺服器已經停了。')}</Empty>
         </div>
       </>
     )
@@ -144,12 +145,12 @@ export function StrayPage({ port }: { port: number }) {
     submit(async () => {
       const saved = await api.createSite({ site: { ...structuredClone(state!.defaults.site), domains: [domain], targets: [`localhost:${port}`] } })
       await refresh()
-      notify(`已新增 ${saved.domains[0]}`)
+      notify(t('已新增{domain}', domain))
       opened(saved)
     })
   const assign = async (value: string) => {
     const [id, path] = decodeServer(value)
-    if (await run('assign', () => api.host.assign(server.pid, id, path), { done: '已指定，伺服器停掉就會忘記' })) navigate(`/project/${id}`, { replace: true })
+    if (await run('assign', () => api.host.assign(server.pid, id, path), { done: t('已指定，伺服器停掉就會忘記') })) navigate(`/project/${id}`, { replace: true })
   }
   return (
     <>
@@ -159,13 +160,13 @@ export function StrayPage({ port }: { port: number }) {
         below={
           <p className="status">
             <Dot tone="off" />
-            <span>認不出是哪個專案，還沒有網域</span>
+            <span>{t('認不出是哪個專案，還沒有網域')}</span>
           </p>
         }
       />
       <div className="body">
         <pre className="command">{server.command}</pre>
-        {server.hidden && <p>看不到在哪個資料夾，通常是因為用系統管理員身分開的。</p>}
+        {server.hidden && <p>{t('看不到在哪個資料夾，通常是因為用系統管理員身分開的。')}</p>}
         <form
           ref={form}
           className="form"
@@ -175,9 +176,9 @@ export function StrayPage({ port }: { port: number }) {
           }}
         >
           <section>
-            <h2>取一個網域</h2>
+            <h2>{t('取一個網域')}</h2>
             <div className="fields">
-              <Field label="網域" error={errors.domains ?? errors.other}>
+              <Field label={t('網域')} error={errors.domains ?? errors.other}>
                 {(p) => (
                   <span className="with-suffix">
                     <Text {...p} value={domain} placeholder="shop" autoFocus autoCapitalize="none" onChange={setDomain} />
@@ -187,26 +188,26 @@ export function StrayPage({ port }: { port: number }) {
               </Field>
               <div className="field field-end">
                 <Button tone="fill" type="submit" busy={busy} disabled={!domain.trim()}>
-                  新增
+                  {t('新增')}
                 </Button>
               </div>
               <HostsHelp domains={[domain]} />
             </div>
           </section>
           <section>
-            <h2>或從 DevDomain 啟動</h2>
+            <h2>{t('或從 DevDomain 啟動')}</h2>
             <Link className="btn btn-plain" to={`/new?port=${port}`}>
-              新增專案
+              {t('新增專案')}
             </Link>
           </section>
           {projects.length > 0 && (
             <section>
-              <h2>或指定是哪個專案的</h2>
+              <h2>{t('或指定是哪個專案的')}</h2>
               <Select
-                aria-label="專案"
+                aria-label={t('專案')}
                 value=""
                 disabled={isBusy('assign')}
-                options={[['', '選一個專案'], ...serverOptions(projects)]}
+                options={[['', t('選一個專案')], ...serverOptions(projects)]}
                 onChange={(v) => v && void assign(v)}
               />
             </section>

@@ -7,9 +7,14 @@ import (
 	"html"
 	"io/fs"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
+
+	"devdomain/lang"
 )
+
+var htmlTag = regexp.MustCompile(`<html[^>]*>`)
 
 func (s *Server) static() http.Handler {
 	files := http.FileServerFS(s.UI)
@@ -32,7 +37,7 @@ func (s *Server) static() http.Handler {
 	})
 }
 
-// index 送出網頁時就寫好顏色，畫面才不會先閃一下別的顏色。
+// index 送出網頁時就寫好顏色和語言，畫面才不會先閃一下別的。
 func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 	page, err := fs.ReadFile(s.UI, "index.html")
 	if err != nil {
@@ -45,6 +50,12 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	page = bytes.Replace(page, []byte("<html"), fmt.Appendf(nil, `<html data-mode="%s" data-color="%s" data-view="%s"`, p.Mode, p.Color, html.EscapeString(string(view))), 1)
+	speaks := lang.Of(s.speaks(r))
+	direction := "ltr"
+	if speaks.RightToLeft() {
+		direction = "rtl"
+	}
+	page = htmlTag.ReplaceAllLiteral(page, fmt.Appendf(nil, `<html data-mode="%s" data-color="%s" data-view="%s" data-lang="%s" lang="%s" dir="%s">`, p.Mode, p.Color, html.EscapeString(string(view)), p.Lang, speaks.Tag, direction))
+	w.Header().Set("Vary", "Accept-Language")
 	http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(page))
 }

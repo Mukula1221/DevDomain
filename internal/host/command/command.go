@@ -3,6 +3,7 @@ package command
 
 import (
 	"context"
+	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,24 +20,28 @@ import (
 	"devdomain/internal/host/sdk"
 	"devdomain/internal/host/view"
 	"devdomain/internal/term"
+	"devdomain/lang"
 )
 
+//go:embed usage.txt usage.en.txt
+var usages embed.FS
+
 // Usage 列在 devdomain help 後面。
-const Usage = `專案（自動接上的伺服器）：
-  server [--json]                     列出專案、每一份的分支和 port。--json 給腳本和 AI 工具讀
-  server start <專案> [分支] [--use]  啟動，等到打得開才結束。加 --use 會切換過去
-  server stop <專案> [分支] [--yes]   停掉伺服器。server stop --all 停掉全部從 DevDomain 啟動的
-  server restart <專案> [分支]        重新啟動從 DevDomain 啟動的伺服器
-  server logs <專案> [分支] [-n 行數] [-f]  看 log。加 -f 會持續顯示
-  server use <專案> [分支]            切換目前使用的那一份
-  server add <資料夾> [參數=值 ...]   把資料夾加進清單，就能從 DevDomain 啟動。參數有 command、name、port
-  server edit <專案> [參數=值 ...]    修改專案設定。不寫參數就列出目前的值
-  server rm <專案>                    從清單移除沒有在跑的專案
-  run [--as 專案] <指令>              在目前的終端機啟動，用空的 port，並接上專案
-  不寫分支就是主資料夾。start、stop、restart、logs、rm 加上 --only api 只處理其中一個伺服器`
+func Usage(c lang.Code) string {
+	file := "usage.txt"
+	if lang.Short(c) == lang.English {
+		file = "usage.en.txt"
+	}
+	b, err := usages.ReadFile(file)
+	if err != nil {
+		panic(err) // 編譯時就包進來了，不會發生
+	}
+	return strings.TrimSpace(string(b))
+}
 
 type command struct {
 	client *control.Client
+	lang   lang.Code
 	state  view.State
 	in     io.Reader
 	out    io.Writer
@@ -44,7 +49,7 @@ type command struct {
 
 // Run 執行 devdomain server 指令。結束代碼跟其他指令一樣：0 成功，1 失敗，2 用法不對。
 func Run(args []string, o control.Options, in io.Reader, out, errOut io.Writer) int {
-	c := &command{client: control.Local(o), in: in, out: out}
+	c := &command{client: control.Local(o), lang: o.Lang, in: in, out: out}
 	err := c.run(args)
 	var usage term.UsageError
 	var problems config.Problems
@@ -52,17 +57,17 @@ func Run(args []string, o control.Options, in io.Reader, out, errOut io.Writer) 
 	case err == nil:
 		return 0
 	case errors.As(err, &usage):
-		if usage != "" {
-			fmt.Fprintln(errOut, usage)
+		if usage.Why != nil {
+			fmt.Fprintln(errOut, usage.In(o.Lang))
 		}
-		fmt.Fprintf(errOut, "用法：\n%s\n", Usage)
+		fmt.Fprintf(errOut, "%s\n%s\n", lang.T("用法：").In(o.Lang), Usage(o.Lang))
 		return 2
 	case errors.As(err, &problems):
-		for _, p := range problems {
+		for _, p := range problems.Said(o.Lang) {
 			fmt.Fprintln(errOut, p.Message)
 		}
 	default:
-		fmt.Fprintln(errOut, err)
+		fmt.Fprintln(errOut, lang.Say(o.Lang, err))
 	}
 	return 1
 }
@@ -71,11 +76,13 @@ func (c *command) call(method, action string, body, into any) error {
 	return c.client.Call(context.Background(), method, action, body, into)
 }
 
-func (c *command) say(format string, args ...any) { fmt.Fprintf(c.out, format+"\n", args...) }
+func (c *command) t(source string, args ...any) string { return lang.T(source, args...).In(c.lang) }
+
+func (c *command) say(source string, args ...any) { fmt.Fprintln(c.out, c.t(source, args...)) }
 
 func (c *command) run(args []string) error {
 	if len(args) == 0 || args[0] != "server" {
-		return term.UsageError("")
+		return term.Usage(nil)
 	}
 	if len(args) == 1 {
 		return c.list()
@@ -98,9 +105,9 @@ func (c *command) run(args []string) error {
 	case (action == "list" || action == "ls") && len(rest) == 0:
 		return c.list()
 	case !ok:
-		return term.UsageError(fmt.Sprintf("沒有「server %s」這個指令。", action))
+		return term.Usage(lang.T("沒有「server {action}」這個指令。", action))
 	case len(rest) == 0:
-		return term.UsageError("要寫專案。")
+		return term.Usage(lang.T("要寫專案。"))
 	}
 	s, err := c.client.State(context.Background())
 	if err != nil {
@@ -121,36 +128,36 @@ func (c *command) listJSON() error {
 	}
 	encoder := json.NewEncoder(c.out)
 	encoder.SetIndent("", "  ")
-	return encoder.Encode(view.List(s))
+	return encoder.Encode(view.List(s, c.lang))
 }
 
 // portsOf 說明每個 server 開在哪裡，還在啟動或改用別台主機的也寫出來。
-func portsOf(p registry.ProjectState, c registry.Copy) string {
-	var out []string
-	add := func(s registry.Server, text string) {
+func (c *command) portsOf(p registry.ProjectState, x registry.Copy) string {
+	var out lang.Words
+	add := func(s registry.Server, what any) {
 		if len(p.Servers) > 1 {
-			text = p.ServerTitle(s) + " " + text
+			what = p.ServerTitle(s).In(c.lang) + " " + lang.Say(c.lang, what)
 		}
-		out = append(out, text)
+		out = append(out, what)
 	}
 	for _, s := range p.Servers {
 		if s.Away {
-			add(s, "用 "+hostOf(s.Remote))
+			add(s, lang.T("用{host}", hostOf(s.Remote)))
 			continue
 		}
-		for _, x := range c.Servers {
+		for _, one := range x.Servers {
 			switch {
-			case x.Path != s.Path:
-			case x.State == "running":
-				add(s, view.Join(x.Ports, strconv.Itoa))
-			case x.State == "starting":
-				add(s, "啟動中")
+			case one.Path != s.Path:
+			case one.State == "running":
+				add(s, lang.Join(one.Ports))
+			case one.State == "starting":
+				add(s, lang.T("啟動中"))
 			default:
-				add(s, "停止中")
+				add(s, lang.T("停止中"))
 			}
 		}
 	}
-	return strings.Join(out, "、")
+	return out.In(c.lang)
 }
 
 func hostOf(address string) string {
@@ -170,29 +177,29 @@ func (c *command) list() error {
 	if len(s.Projects) == 0 {
 		c.say("還沒有任何專案。把伺服器開起來，就會自己出現。")
 	} else {
-		rows, colors := [][]string{{"專案", "目前使用", "port", "網址", "分支"}}, []string{term.Bold}
+		rows, colors := [][]string{{c.t("專案"), c.t("目前使用"), "port", c.t("網址"), c.t("分支")}}, []string{term.Bold}
 		for _, p := range s.Projects {
 			if len(p.Copies) == 0 {
-				ports := portsOf(p, registry.Copy{}) // 改用別台主機的，本機沒開也能用
+				ports := c.portsOf(p, registry.Copy{}) // 改用別台主機的，本機沒開也能用
 				if ports == "" {
-					ports = "平常是 " + view.Join(p.Servers, func(s registry.Server) string { return strconv.Itoa(s.Port) })
+					ports = c.t("平常是{ports}", view.Join(p.Servers, func(s registry.Server) int { return s.Port }))
 				}
-				why := "○ 沒有在跑"
+				why := c.t("○ 沒有在跑")
 				switch {
 				case p.Gone:
-					why = "○ 找不到資料夾"
+					why = c.t("○ 找不到資料夾")
 				case p.Off:
-					why = "○ 暫停中"
+					why = c.t("○ 暫停中")
 				}
 				rows, colors = append(rows, []string{p.Name, why, ports, "", ""}), append(colors, term.Gray)
 			}
 			for i, x := range p.Copies {
-				row, color := []string{"", "○ " + x.Title, portsOf(p, x), c.state.URL(x.Domain), x.Branch}, term.Gray
+				row, color := []string{"", "○ " + x.Title, c.portsOf(p, x), c.state.URL(x.Domain), x.Branch}, term.Gray
 				if x.Key == p.Now {
 					row[1], row[3], color = "● "+x.Title, c.state.URL(p.Name+".localhost"), term.Green
 				}
 				if p.Off {
-					row[1], color = "○ "+x.Title+"（暫停中）", term.Gray
+					row[1], color = c.t("○ {copy}（暫停中）", x.Title), term.Gray
 				}
 				if i == 0 {
 					row[0] = p.Name
@@ -210,16 +217,19 @@ func (c *command) list() error {
 	}
 	for _, p := range s.Projects {
 		for _, x := range p.Conflicts {
-			c.say("\n%s 的 port %d 被%s佔住，還接不過來。", p.Name, x.Port, registry.Before(registry.After(x.By)))
+			c.say("")
+			c.say("{name}的 port {port}被{by}佔住，還接不過來。", p.Name, x.Port, x.By)
 		}
 		for _, f := range p.Failures {
-			c.say("\n%s（%s）的%s，原因：%s", p.Name, f.Title, registry.After(view.Headline(p, f)), reasonOf(p, f))
+			c.say("")
+			c.say("{name}（{title}）的{what}，原因：{why}", p.Name, f.Title, view.Headline(p, f), reasonOf(p, f))
 		}
 	}
 	if len(s.Unknown) > 0 {
-		c.say("\n認不出專案的伺服器：")
+		c.say("")
+		c.say("認不出專案的伺服器：")
 		for _, x := range s.Unknown {
-			c.say("  %d  %s", x.Port, x.Command)
+			fmt.Fprintf(c.out, "  %d  %s\n", x.Port, x.Command)
 		}
 	}
 	return nil
@@ -240,7 +250,7 @@ func (c *command) use(p registry.ProjectState, args []string) error {
 	case 1:
 		name = args[0]
 	default:
-		return term.UsageError("")
+		return term.Usage(nil)
 	}
 	x, err := view.Running(p, name)
 	if err != nil {
@@ -249,7 +259,7 @@ func (c *command) use(p registry.ProjectState, args []string) error {
 	if err := c.call("POST", "use", map[string]string{"project": p.ID, "copy": x.Key}, nil); err != nil {
 		return err
 	}
-	c.say("%s 現在用%s。已經打開的頁面要重新整理。", c.state.URL(p.Name+".localhost"), registry.After(x.Title))
+	c.say("{url}現在用{title}。已經打開的頁面要重新整理。", c.state.URL(p.Name+".localhost"), x.Title)
 	return nil
 }
 
@@ -266,7 +276,7 @@ func setText(into *string) func(string) error {
 func onOff(into *bool) func(string) error {
 	return func(v string) error {
 		if v != "on" && v != "off" {
-			return errors.New("要填 on 或 off")
+			return lang.T("要填 on 或 off")
 		}
 		*into = v == "on"
 		return nil
@@ -283,38 +293,38 @@ func word(on bool) string {
 func (c *command) edit(state registry.ProjectState, args []string) error {
 	p, auto := state.Project, !state.Off
 	params := []param{
-		{"name", p.Name, setText(&p.Name), "網域名稱，不用寫 .localhost"},
-		{"redirect", word(p.Redirect), onOff(&p.Redirect), "從瀏覽器打開平常的 port 時，自動轉到 https 網域"},
-		{"auto", word(auto), onOff(&auto), "自動接上，off 是暫停"},
-		{"with", view.Join(p.With, c.nameOf), c.setWith(&p.With), "啟動時要一起啟動的專案，用逗號隔開"},
+		{"name", p.Name, setText(&p.Name), c.t("網域名稱，不用寫 .localhost")},
+		{"redirect", word(p.Redirect), onOff(&p.Redirect), c.t("從瀏覽器打開平常的 port 時，自動轉到 https 網域")},
+		{"auto", word(auto), onOff(&auto), c.t("自動接上，off 是暫停")},
+		{"with", view.Join(p.With, c.nameOf).In(c.lang), c.setWith(&p.With), c.t("啟動時要一起啟動的專案，用逗號隔開")},
 	}
 	for i := range p.Servers {
 		s := &p.Servers[i]
 		prefix := ""
 		if s.Label != "" {
 			prefix = s.Label + "."
-			params = append(params, param{prefix + "name", s.Label, setText(&s.Label), "網域前面那一段"})
+			params = append(params, param{prefix + "name", s.Label, setText(&s.Label), c.t("網域前面那一段")})
 		}
 		together, verify := !s.Skip, !s.AnyCert
-		guess := "啟動指令"
+		guess := c.t("啟動指令")
 		if s.Command == "" && state.Guesses[s.Path] != "" {
-			guess += "，沒填就用 " + state.Guesses[s.Path]
+			guess = c.t("啟動指令，沒填就用{command}", state.Guesses[s.Path])
 		}
 		params = append(params,
-			param{prefix + "port", strconv.Itoa(s.Port), setPort(&s.Port), "平常的 port"},
+			param{prefix + "port", strconv.Itoa(s.Port), setPort(&s.Port), c.t("平常的 port")},
 			param{prefix + "command", s.Command, setText(&s.Command), guess},
 			param{prefix + "env", strings.ReplaceAll(s.Env, "\n", " "), func(v string) error {
 				name, value, ok := strings.Cut(v, "=")
 				if !ok {
-					return errors.New("要寫成 env=名稱=內容")
+					return lang.T("要寫成 env=名稱=內容")
 				}
 				s.Env = sdk.Set(s.Env, name, value)
 				return nil
-			}, "啟動時加的環境變數，一次改一個，例如 env=NODE_ENV=development。內容空白就拿掉"},
-			param{prefix + "start", word(together), func(v string) error { err := onOff(&together)(v); s.Skip = !together; return err }, "啟動專案時一起啟動"},
-			param{prefix + "remote", s.Remote, setText(&s.Remote), "別台主機的網址"},
-			param{prefix + "useremote", word(s.Away), onOff(&s.Away), "平常的 port 和網域改接到別台主機"},
-			param{prefix + "verify", word(verify), func(v string) error { err := onOff(&verify)(v); s.AnyCert = !verify; return err }, "檢查別台主機的憑證"},
+			}, c.t("啟動時加的環境變數，一次改一個，例如 env=NODE_ENV=development。內容空白就拿掉")},
+			param{prefix + "start", word(together), func(v string) error { err := onOff(&together)(v); s.Skip = !together; return err }, c.t("啟動專案時一起啟動")},
+			param{prefix + "remote", s.Remote, setText(&s.Remote), c.t("別台主機的網址")},
+			param{prefix + "useremote", word(s.Away), onOff(&s.Away), c.t("平常的 port 和網域改接到別台主機")},
+			param{prefix + "verify", word(verify), func(v string) error { err := onOff(&verify)(v); s.AnyCert = !verify; return err }, c.t("檢查別台主機的憑證")},
 		)
 	}
 	if len(args) == 0 {
@@ -338,7 +348,7 @@ func (c *command) edit(state registry.ProjectState, args []string) error {
 	if err := c.call("PUT", "project", p, nil); err != nil {
 		return err
 	}
-	c.say("已修改 %s。", state.Name)
+	c.say("已修改{name}。", state.Name)
 	return nil
 }
 
@@ -348,10 +358,10 @@ func fill(params []param, args []string) error {
 		name, value, ok := strings.Cut(arg, "=")
 		i := slices.IndexFunc(params, func(x param) bool { return x.name == name })
 		if !ok || i < 0 {
-			return fmt.Errorf("沒有「%s」這個參數。可以改的有：%s", arg, view.Join(params, func(x param) string { return x.name }))
+			return lang.T("沒有「{arg}」這個參數。可以改的有：{names}", arg, view.Join(params, func(x param) string { return x.name }))
 		}
 		if err := params[i].set(value); err != nil {
-			return fmt.Errorf("%s：%w", name, err)
+			return lang.T("{name}：{why}", name, err)
 		}
 	}
 	return nil
@@ -360,7 +370,7 @@ func fill(params []param, args []string) error {
 func setPort(into *int) func(string) error {
 	return func(v string) (err error) {
 		if *into, err = strconv.Atoi(v); err != nil {
-			return errors.New("port 要填數字")
+			return lang.T("port 要填數字")
 		}
 		return nil
 	}
@@ -368,7 +378,7 @@ func setPort(into *int) func(string) error {
 
 func (c *command) add(args []string) error {
 	if len(args) == 0 {
-		return term.UsageError("要寫資料夾。")
+		return term.Usage(lang.T("要寫資料夾。"))
 	}
 	folder, err := filepath.Abs(args[0])
 	if err != nil {
@@ -385,7 +395,7 @@ func (c *command) add(args []string) error {
 	if c.state, err = c.client.State(context.Background()); err != nil {
 		return err
 	}
-	c.say("已加進 %s，網址是 %s。用 devdomain server start %[1]s 啟動。", c.nameOf(got.Project), c.state.URL(got.Domain+".localhost"))
+	c.say("已加進{name}，網址是{url}。用 devdomain server start {name}啟動。", c.nameOf(got.Project), c.state.URL(got.Domain+".localhost"))
 	return nil
 }
 
@@ -400,10 +410,10 @@ func (c *command) nameOf(id string) string {
 func (c *command) setWith(into *[]string) func(string) error {
 	return func(value string) error {
 		ids := []string{}
-		for name := range strings.FieldsFuncSeq(value, func(r rune) bool { return r == ',' || r == '、' || r == ' ' }) {
+		for name := range strings.FieldsFuncSeq(value, func(r rune) bool { return r == ',' || r == '、' || r == ' ' }) { // i18n-ignore 使用者打的
 			i := slices.IndexFunc(c.state.Projects, func(p registry.ProjectState) bool { return p.Name == strings.ToLower(name) })
 			if i < 0 {
-				return fmt.Errorf("找不到「%s」這個專案", name)
+				return lang.T("找不到「{name}」這個專案", name)
 			}
 			ids = append(ids, c.state.Projects[i].ID)
 		}
@@ -418,25 +428,25 @@ func (c *command) remove(p registry.ProjectState, args []string) error {
 		return err
 	}
 	if o.copy != "" {
-		return term.UsageError("")
+		return term.Usage(nil)
 	}
 	servers, err := view.Only(p, o.only)
 	if err != nil {
 		return err
 	}
-	what, action := p.Name, "project/"+p.ID
+	what, action := lang.Raw(p.Name), "project/"+p.ID
 	if len(servers) > 0 {
-		what += " 的" + registry.After(p.ServerTitle(view.ServerOf(p, servers[0])))
+		what = lang.T("{name}的{server}", p.Name, p.ServerTitle(view.ServerOf(p, servers[0])))
 		action += "?" + url.Values{"server": servers}.Encode()
 	}
 	if slices.ContainsFunc(p.Copies, func(x registry.Copy) bool {
 		return len(servers) == 0 || view.StateOf(p, x.Key, servers[0]) != ""
 	}) {
-		return fmt.Errorf("%s還在跑，移除了也會馬上出現。先停掉再移除", registry.Before(what))
+		return lang.T("{what}還在跑，移除了也會馬上出現。先停掉再移除", what)
 	}
 	if err := c.call("DELETE", action, nil, nil); err != nil {
 		return err
 	}
-	c.say("已移除 %s。之後又開了伺服器，會重新出現。", what)
+	c.say("已移除{what}。之後又開了伺服器，會重新出現。", what)
 	return nil
 }

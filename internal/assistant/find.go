@@ -3,13 +3,13 @@ package assistant
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 
 	"devdomain/internal/host/control"
 	"devdomain/internal/host/registry"
 	"devdomain/internal/host/view"
+	"devdomain/lang"
 )
 
 // target 是 AI 指定要操作哪一個。
@@ -25,10 +25,10 @@ func (s *assistant) tell(ctx context.Context, method, action string, body, into 
 	}
 	host := s.engine.Host(c.Settings)
 	if host == nil {
-		return errors.New("DevDomain 這樣啟動沒有自動接上專案的功能。請使用者在 DevDomain 的資料夾改用 " + s.engine.Command("up") + " 啟動")
+		return lang.T("DevDomain 這樣啟動沒有自動接上專案的功能。請使用者在 DevDomain 的資料夾改用{command}啟動", s.engine.Command("up"))
 	}
-	if err = host.Call(ctx, method, action, body, into); errors.Is(err, control.ErrDown) {
-		return errors.New("DevDomain 的背景程式沒有在跑。請使用者在 DevDomain 的資料夾執行 " + s.engine.Command("up"))
+	if err = host.In(s.lang).Call(ctx, method, action, body, into); errors.Is(err, control.ErrDown) {
+		return lang.T("DevDomain 的背景程式沒有在跑。請使用者在 DevDomain 的資料夾執行{command}", s.engine.Command("up"))
 	}
 	return err
 }
@@ -48,17 +48,17 @@ type spot struct {
 	servers []string // 沒有指定是空的
 }
 
-func (x spot) String() string {
-	return x.project.Name + " 的" + registry.After(registry.CopyTitle(x.copy))
+func (x spot) name() *lang.Text {
+	return lang.T("{project}的{copy}", x.project.Name, registry.CopyTitle(x.copy))
 }
 
-func (x spot) titles(paths []string) string {
-	return view.Join(paths, func(path string) string { return x.project.ServerTitle(view.ServerOf(x.project, path)) })
+func (x spot) titles(paths []string) lang.Words {
+	return view.Join(paths, func(path string) *lang.Text { return x.project.ServerTitle(view.ServerOf(x.project, path)) })
 }
 
 func (s *assistant) find(ctx context.Context, t target) (x spot, err error) {
 	if t.Folder == "" && t.Project == "" {
-		return x, errors.New("要寫 folder（你現在工作的資料夾）或 project")
+		return x, lang.T("要寫 folder（你現在工作的資料夾）或 project")
 	}
 	if x.state, err = s.look(ctx); err != nil {
 		return x, err
@@ -75,7 +75,7 @@ func (s *assistant) find(ctx context.Context, t target) (x spot, err error) {
 		}
 		i := slices.IndexFunc(x.state.Projects, func(p registry.ProjectState) bool { return p.ID == got.Project })
 		if i < 0 {
-			return x, errors.New("專案剛剛從清單移除了")
+			return x, lang.T("專案剛剛從清單移除了")
 		}
 		x.project = x.state.Projects[i]
 		if x.copy == "" {
@@ -114,9 +114,9 @@ func (x *spot) ours() (ours, others []string, err error) {
 	}
 	switch {
 	case len(ours)+len(others) == 0:
-		return nil, nil, fmt.Errorf("%s的%s沒有在跑", registry.Before(x.String()), registry.Before(registry.After(x.titles(x.servers))))
+		return nil, nil, lang.T("{what}的{servers}沒有在跑", x.name(), x.titles(x.servers))
 	case len(ours) == 0:
-		return nil, nil, fmt.Errorf("%s的%s不是從 DevDomain 啟動的，要請使用者在原本開伺服器的地方停掉或重開", registry.Before(x.String()), registry.Before(registry.After(x.titles(others))))
+		return nil, nil, lang.T("{what}的{servers}不是從 DevDomain 啟動的，要請使用者在原本開伺服器的地方停掉或重開", x.name(), x.titles(others))
 	}
 	return ours, others, nil
 }

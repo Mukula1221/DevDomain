@@ -2,9 +2,9 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
-	"errors"
 	"fmt"
 	"io/fs"
 	"net"
@@ -22,6 +22,7 @@ import (
 	"devdomain/internal/hostaddr"
 	"devdomain/internal/supervisor"
 	"devdomain/internal/versions"
+	"devdomain/lang"
 )
 
 func env(name, fallback string) string {
@@ -34,7 +35,7 @@ func env(name, fallback string) string {
 func portFrom(name string, fallback int) (int, error) {
 	n, err := strconv.Atoi(env(name, strconv.Itoa(fallback)))
 	if err != nil || n < 1 || n > 65535 {
-		return 0, fmt.Errorf("%s=%s 不是正確的 port", name, os.Getenv(name))
+		return 0, lang.T("{setting}不是正確的 port", name+"="+os.Getenv(name))
 	}
 	return n, nil
 }
@@ -50,13 +51,14 @@ func OptionsFromEnv() (engine.Options, error) {
 		HostOverride: os.Getenv("DEVDOMAIN_HOST"),
 		HostToken:    os.Getenv("DEVDOMAIN_HOST_TOKEN"),
 		HostOS:       os.Getenv("DEVDOMAIN_HOST_OS"),
+		Lang:         cmp.Or(lang.FromEnv(), lang.English),
 	}
 	switch mode := env("DEVDOMAIN_MODE", "ui"); mode {
 	case "ui":
 		o.UI = true
 	case "cmd":
 	default:
-		return o, fmt.Errorf("DEVDOMAIN_MODE=%s 不對，只能填 ui 或 cmd", mode)
+		return o, lang.T("{setting}不對，只能填 ui 或 cmd", "DEVDOMAIN_MODE="+mode)
 	}
 	var err error
 	if o.HTTPPort, err = portFrom("DEVDOMAIN_HTTP_PORT", 80); err != nil {
@@ -73,17 +75,19 @@ func OptionsFromEnv() (engine.Options, error) {
 	}
 	wait := env("DEVDOMAIN_MCP_WAIT", "90s")
 	if o.MCPWait, err = config.ParseDuration(wait); err != nil || o.MCPWait < time.Second || o.MCPWait > time.Hour {
-		return o, fmt.Errorf("DEVDOMAIN_MCP_WAIT=%s 不對，要在 1s 到 1h 之間，例如 90s", wait)
+		return o, lang.T("{setting}不對，要在 1s 到 1h 之間，例如 90s", "DEVDOMAIN_MCP_WAIT="+wait)
 	}
 	text := env("DEVDOMAIN_MCP_MAX_TEXT", "20000")
 	if o.MCPMaxText, err = strconv.Atoi(text); err != nil || o.MCPMaxText < 1000 || o.MCPMaxText > 200_000 {
-		return o, fmt.Errorf("DEVDOMAIN_MCP_MAX_TEXT=%s 不對，要在 1000 到 200000 之間，例如 20000", text)
+		return o, lang.T("{setting}不對，要在 1000 到 200000 之間，例如 20000", "DEVDOMAIN_MCP_MAX_TEXT="+text)
 	}
 	o.Source, err = versions.GitHub(os.Getenv("DEVDOMAIN_PROXY"))
 	return o, err
 }
 
-func logf(format string, args ...any) { fmt.Fprintf(os.Stderr, "devdomain: "+format+"\n", args...) }
+func logf(source string, args ...any) {
+	fmt.Fprintln(os.Stderr, "devdomain: "+lang.T(source, args...).In(lang.Console()))
+}
 
 // detect 找出連回使用者電腦的位址並記住。沒找到時回傳 false。
 func detect(ctx context.Context, e *engine.Engine, port int, token string) (addr string, changed, ok bool, err error) {
@@ -125,7 +129,7 @@ func ServeUI(o engine.Options, version string, ui fs.FS) error {
 		case err != nil:
 			return err
 		case !ok:
-			return errors.New("偵測不到本機位址，可以到設定自己填")
+			return lang.T("偵測不到本機位址，可以到設定自己填")
 		case changed:
 			return e.Reapply(ctx)
 		}
@@ -134,12 +138,12 @@ func ServeUI(o engine.Options, version string, ui fs.FS) error {
 
 	listener, err := net.Listen("tcp", ":"+strconv.Itoa(o.UIPort))
 	if err != nil {
-		return fmt.Errorf("管理畫面開不起來：%w", err)
+		return lang.T("管理畫面開不起來：{why}", err)
 	}
 	httpServer := &http.Server{Handler: server.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	failed := make(chan error, 1)
 	go func() { failed <- httpServer.Serve(listener) }()
-	logf("管理畫面在 http://localhost:%d", o.UIPort)
+	logf("管理畫面在 http://localhost:{port}", o.UIPort)
 
 	caddyDone := make(chan struct{})
 	go func() { sup.Run(ctx); close(caddyDone) }()
@@ -166,14 +170,14 @@ func detectAtStart(ctx context.Context, e *engine.Engine, sup *supervisor.Superv
 	for range 20 {
 		addr, changed, ok, err := detect(ctx, e, e.UIPort, token)
 		if err != nil {
-			logf("記不住本機位址：%v", err)
+			logf("記不住本機位址：{why}", err)
 			return
 		}
 		if ok {
-			logf("本機位址是 %s", addr)
+			logf("本機位址是{address}", addr)
 			if changed && sup.WaitRunning(ctx) == nil {
 				if err := e.Reapply(ctx); err != nil {
-					logf("換成新的本機位址時出錯：%v", err)
+					logf("換成新的本機位址時出錯：{why}", err)
 				}
 			}
 			return
@@ -184,7 +188,7 @@ func detectAtStart(ctx context.Context, e *engine.Engine, sup *supervisor.Superv
 		case <-time.After(time.Second):
 		}
 	}
-	logf("偵測不到本機位址，先用 %s", hostaddr.Fallback)
+	logf("偵測不到本機位址，先用{address}", hostaddr.Fallback)
 }
 
 func checkUpdates(ctx context.Context, e *engine.Engine) {
@@ -193,7 +197,7 @@ func checkUpdates(ctx context.Context, e *engine.Engine) {
 		hours := c.Settings.UpdateCheckHours
 		if err == nil && hours > 0 && time.Since(e.Versions.Status().CheckedAt) > time.Duration(hours)*time.Hour {
 			if _, err := e.Versions.Check(ctx); err != nil && ctx.Err() == nil {
-				logf("查不到 Caddy 新版：%v", err)
+				logf("查不到 Caddy 新版：{why}", err)
 			}
 		}
 		select {
@@ -220,10 +224,10 @@ func ServeCmd(o engine.Options) error {
 	}
 	if needsDetect(e) {
 		if addr, ok := detectBeforeCaddy(ctx, e); ok {
-			logf("本機位址是 %s", addr)
+			logf("本機位址是{address}", addr)
 		} else {
 			addr, _ := e.HostAddress(engineSettings(e))
-			logf("這次偵測不到本機位址，用 %s", addr)
+			logf("這次偵測不到本機位址，用{address}", addr)
 		}
 	}
 	reverted, err := e.Versions.BeforeExec()
@@ -232,7 +236,7 @@ func ServeCmd(o engine.Options) error {
 	}
 	bin, version := e.Versions.Active()
 	if reverted {
-		logf("新版 Caddy 一直起不來，已經換回 %s", version)
+		logf("新版 Caddy 一直起不來，已經換回{version}", version)
 	}
 	if err := e.PrepareCaddyfile(); err != nil {
 		return err
@@ -240,9 +244,9 @@ func ServeCmd(o engine.Options) error {
 	if ctx.Err() != nil {
 		return nil
 	}
-	logf("cmd 版啟動，Caddy %s", version)
+	logf("cmd 版啟動，Caddy {version}", version)
 	args := []string{"caddy", "run", "--config", e.CaddyfilePath(), "--adapter", "caddyfile"}
-	return fmt.Errorf("換成 Caddy 執行失敗：%w", syscall.Exec(bin, args, slices.Clone(e.CaddyEnv())))
+	return lang.T("換成 Caddy 執行失敗：{why}", syscall.Exec(bin, args, slices.Clone(e.CaddyEnv())))
 }
 
 // detectBeforeCaddy 趁 Caddy 還沒佔用 port，先借用 http 的 port 來偵測。

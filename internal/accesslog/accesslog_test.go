@@ -90,7 +90,7 @@ func TestMessages(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "caddy.log")
 	write(t, path, `{"level":"error","ts":1798235039.25,"logger":"tls.obtain","msg":"could not get certificate","identifier":"a.localhost","error":"boom"}`+"\n")
 	ms, _, err := Messages(path, "", 10)
-	if err != nil || len(ms) != 1 || ms[0].Level != "ERROR" || ms[0].Text != "could not get certificate：a.localhost：boom" {
+	if err != nil || len(ms) != 1 || ms[0].Level != "ERROR" || ms[0].Text != "could not get certificate: a.localhost: boom" {
 		t.Errorf("得到 %+v, %v", ms, err)
 	}
 }

@@ -4,6 +4,7 @@ import { currentOS } from './lib/browser'
 import { checkAll } from './lib/checks'
 import type { Group } from './lib/groups'
 import type { Item } from './lib/items'
+import { t, useLang } from './lib/lang'
 import { itemAt, movedTo, parsePlace, type Place, tabPath } from './lib/places'
 import { onAsk } from './lib/route'
 import { HelpPage } from './pages/help'
@@ -60,11 +61,11 @@ function Page({ place, item, group, empty }: { place: Place; item: Item | undefi
   return (
     <>
       <title>DevDomain</title>
-      <Head title={lost ? '現在看不到這個專案' : ofProject ? '找不到這個專案' : '找不到這個網域'} />
+      <Head title={lost ? t('現在看不到這個專案') : ofProject ? t('找不到這個專案') : t('找不到這個網域')} />
       <div className="body">
         <Empty>
-          {lost ? '背景程式恢復之後就會回來，設定都還在。' : '可能已經刪除了。'}
-          <Link to="/">回到總覽</Link>
+          {lost ? t('背景程式恢復之後就會回來，設定都還在。') : t('可能已經刪除了。')}
+          <Link to="/">{t('回到總覽')}</Link>
         </Empty>
       </div>
     </>
@@ -81,6 +82,7 @@ function LeaveGuard() {
 }
 
 export function App() {
+  useLang() // 換語言時從這裡開始整個重畫
   const path = usePath()
   const search = useSearch()
   const { state, own, auto, groups, trusted } = useApp()
@@ -99,7 +101,7 @@ export function App() {
   return (
     <div className="app" data-page={first && empty ? 'welcome' : place.page}>
       <a className="skip" href="#main">
-        跳到內容
+        {t('跳到內容')}
       </a>
       <Sidebar currentPath={(group?.item ?? item)?.path ?? path} page={place.page} problems={problems} />
       <main id="main" tabIndex={-1}>

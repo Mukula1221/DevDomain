@@ -12,6 +12,7 @@ import (
 	"devdomain/internal/host/command"
 	"devdomain/internal/host/control"
 	"devdomain/internal/host/runner"
+	"devdomain/lang"
 )
 
 // version 在打包時填入。
@@ -43,7 +44,7 @@ func main() {
 	case "run":
 		os.Exit(command.RunHere(os.Args[2:], o, os.Stderr))
 	case "help":
-		fmt.Println(command.Usage)
+		fmt.Println(command.Usage(o.Lang))
 	default:
 		os.Exit(command.Run(os.Args[1:], o, os.Stdin, os.Stdout, os.Stderr))
 	}
@@ -53,6 +54,6 @@ func main() {
 }
 
 func fail(err error) {
-	fmt.Fprintln(os.Stderr, err)
+	fmt.Fprintln(os.Stderr, lang.Say(lang.Console(), err))
 	os.Exit(1)
 }

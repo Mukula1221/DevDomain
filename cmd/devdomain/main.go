@@ -11,6 +11,7 @@ import (
 	"devdomain/internal/app"
 	"devdomain/internal/cli"
 	"devdomain/internal/engine"
+	"devdomain/lang"
 	"devdomain/web"
 )
 
@@ -20,7 +21,7 @@ var version = "dev"
 func main() {
 	options, err := app.OptionsFromEnv()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(os.Stderr, lang.Say(lang.Console(), err))
 		os.Exit(1)
 	}
 	args := os.Args[1:]
@@ -31,7 +32,7 @@ func main() {
 			err = app.ServeCmd(options)
 		}
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "devdomain:", err)
+			fmt.Fprintln(os.Stderr, "devdomain:", lang.Say(lang.Console(), err))
 			os.Exit(1)
 		}
 		return
@@ -41,7 +42,7 @@ func main() {
 	defer stop()
 	e, err := engine.Open(options)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(os.Stderr, lang.Say(lang.Console(), err))
 		os.Exit(1)
 	}
 	if len(args) == 1 && args[0] == engine.StopLaterCommand {
@@ -52,10 +53,10 @@ func main() {
 	}
 	if !options.UI {
 		if err := e.Versions.Settle(); err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			fmt.Fprintln(os.Stderr, lang.Say(lang.Console(), err))
 		}
 	}
-	a := &cli.App{Engine: e, Version: version, In: os.Stdin, Out: os.Stdout, Err: os.Stderr}
+	a := &cli.App{Engine: e, Version: version, Lang: lang.Console(), In: os.Stdin, Out: os.Stdout, Err: os.Stderr}
 	code := a.Run(ctx, args)
 	stop()
 	os.Exit(code)

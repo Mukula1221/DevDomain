@@ -7,10 +7,10 @@ services:
     build:
       context: .
       args:
-        VERSION: 0.13.2
+        VERSION: 0.14.0
         HOST_OS: ${DEVDOMAIN_HOST_OS:-}
         HOST_ARCH: ${DEVDOMAIN_HOST_ARCH:-}
-    image: devdomain:0.13.2
+    image: devdomain:0.14.0
     container_name: ${DEVDOMAIN_NAME:-devdomain}
     restart: unless-stopped
     environment:
@@ -25,7 +25,8 @@ services:
       DEVDOMAIN_PROXY: ${DEVDOMAIN_PROXY:-}
       DEVDOMAIN_MCP_WAIT: ${DEVDOMAIN_MCP_WAIT:-90s}
       DEVDOMAIN_MCP_MAX_TEXT: ${DEVDOMAIN_MCP_MAX_TEXT:-20000}
-      TZ: ${TZ:-Asia/Taipei}
+      DEVDOMAIN_LANG: ${DEVDOMAIN_LANG:-}
+      TZ: ${TZ:-UTC}
     # 只綁 127.0.0.1，同一個網路的其他電腦連不進來。
     ports:
       - "127.0.0.1:${DEVDOMAIN_HTTP_PORT:-80}:${DEVDOMAIN_HTTP_PORT:-80}"

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { api } from './lib/api'
 import { currentOS } from './lib/browser'
 import { commandOf } from './lib/checks'
+import { rich, sentences, t } from './lib/lang'
 import { Link } from './router'
 import { usePauseAll } from './site/power'
 import { useApp } from './state'
@@ -13,7 +14,7 @@ function Banner({ tone, children, onClose }: { tone: 'info' | 'bad' | 'ok'; chil
     <div className="banner" data-tone={tone} role={tone === 'bad' ? 'alert' : 'status'}>
       <div>{children}</div>
       {onClose && (
-        <IconButton label="關閉" onClick={onClose}>
+        <IconButton label={t('關閉')} onClick={onClose}>
           <X />
         </IconButton>
       )}
@@ -26,7 +27,13 @@ export function Banners({ cert }: { cert: boolean }) {
   const { state, offline, trusted, run, isBusy } = useApp()
   const pauseAll = usePauseAll()
   const up = <code>{commandOf(currentOS(), 'up')}</code>
-  if (offline) return <Banner tone="bad">連不到 DevDomain，container 可能停了。在 DevDomain 的資料夾執行 {up} 就會恢復。</Banner>
+  if (offline) {
+    return (
+      <Banner tone="bad">
+        <span>{rich('連不到 DevDomain，container 可能停了。在 DevDomain 的資料夾執行{command}就會恢復。', { command: up })}</span>
+      </Banner>
+    )
+  }
   if (!state) return null
   const { service, caddy, config, update, error, host } = state
   const clear = () => void run('notice', api.clearNotice)
@@ -37,13 +44,17 @@ export function Banners({ cert }: { cert: boolean }) {
       {error && (
         <Banner tone="bad">
           {error.message}
-          {error.code === 'broken' && <Link to="/settings/history">打開變更紀錄</Link>}
+          {error.code === 'broken' && <Link to="/settings/history">{t('打開變更紀錄')}</Link>}
         </Banner>
       )}
-      {host.enabled && !host.online && <Banner tone="bad">現在認不到這台電腦上的伺服器。在 DevDomain 的資料夾執行 {up} 就會恢復。</Banner>}
+      {host.enabled && !host.online && (
+        <Banner tone="bad">
+          <span>{rich('現在認不到這台電腦上的伺服器。在 DevDomain 的資料夾執行{command}就會恢復。', { command: up })}</span>
+        </Banner>
+      )}
       {config?.paused && (
         <Banner tone="info">
-          <span>全部網域都暫停中。</span>
+          <span>{t('全部網域都暫停中。')}</span>
           <Button tone="fill" className="btn-small" busy={pauseAll.busy} disabled={pauseAll.disabled} onClick={pauseAll.flip}>
             {pauseAll.label}
           </Button>
@@ -51,8 +62,8 @@ export function Banners({ cert }: { cert: boolean }) {
       )}
       {cert && trusted === false && (
         <Banner tone="info">
-          <span>這個瀏覽器還不信任憑證，打開網域會看到警告。</span>
-          <Link to="/settings/cert">現在處理</Link>
+          <span>{t('這個瀏覽器還不信任憑證，打開網域會看到警告。')}</span>
+          <Link to="/settings/cert">{t('現在處理')}</Link>
         </Banner>
       )}
       {service.notice && (
@@ -62,34 +73,34 @@ export function Banners({ cert }: { cert: boolean }) {
       )}
       {update?.step === 'failed' && (
         <Banner tone="bad" onClose={clear}>
-          更新沒有成功，還在用 Caddy {caddy.current}。{update.error}
+          {sentences(t('更新沒有成功，還在用 Caddy {version}。', caddy.current), update.error)}
         </Banner>
       )}
       {update?.step === 'done' && (
         <Banner tone="ok" onClose={clear}>
-          現在是 Caddy {caddy.current}。
+          {t('現在是 Caddy {version}。', caddy.current)}
         </Banner>
       )}
       {(update?.step === 'downloading' || update?.step === 'switching') && (
         <Banner tone="info">
-          <span>{update.step === 'downloading' ? `正在下載 Caddy ${update.version}` : `正在換成 Caddy ${update.version}`}</span>
-          <progress max={update.total || 1} value={update.step === 'switching' ? undefined : update.done} aria-label="更新進度" />
+          <span>{update.step === 'downloading' ? t('正在下載 Caddy {version}', update.version) : t('正在換成 Caddy {version}', update.version)}</span>
+          <progress max={update.total || 1} value={update.step === 'switching' ? undefined : update.done} aria-label={t('更新進度')} />
         </Banner>
       )}
       {caddy.newer && !caddy.skipped && !update && (
         <Banner tone="info">
           <span>
-            Caddy {caddy.latest} 出了，目前是 {caddy.current}。
+            {t('Caddy {latest}出了，目前是{version}。', caddy.latest, caddy.current)}{' '}
             <a href={caddy.notesUrl} target="_blank" rel="noreferrer">
-              看更新內容
+              {t('看更新內容')}
             </a>
           </span>
           <span className="row">
             <Button tone="fill" className="btn-small" busy={isBusy('update')} onClick={() => run('update', () => api.applyUpdate(caddy.latest))}>
-              更新
+              {t('更新')}
             </Button>
-            <Button className="btn-small" busy={isBusy('skip')} onClick={() => run('skip', () => api.skipUpdate(caddy.latest), { done: '這一版不會再提醒' })}>
-              略過這一版
+            <Button className="btn-small" busy={isBusy('skip')} onClick={() => run('skip', () => api.skipUpdate(caddy.latest), { done: t('這一版不會再提醒') })}>
+              {t('略過這一版')}
             </Button>
           </span>
         </Banner>

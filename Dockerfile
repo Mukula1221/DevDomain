@@ -6,6 +6,7 @@ COPY web/package.json web/package-lock.json ./
 # 不執行套件的安裝腳本。惡意套件大多靠這個攻擊，這裡用到的套件都不需要
 RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts --no-audit --no-fund
 COPY web/ ./
+COPY lang/ ../lang/
 RUN npm run build
 
 FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.27-alpine AS build
@@ -17,6 +18,7 @@ WORKDIR /src
 COPY go.mod ./
 COPY cmd/ cmd/
 COPY internal/ internal/
+COPY lang/ lang/
 COPY web/embed.go web/
 COPY --from=web /src/web/dist/ web/dist/
 RUN --mount=type=cache,target=/root/.cache/go-build \

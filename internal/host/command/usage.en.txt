@@ -1,0 +1,12 @@
+Projects (auto-connected servers):
+  server [--json]                                 List projects, their branches and ports. --json is for scripts and AI tools
+  server start <project> [branch] [--use]         Start and wait until it opens. --use also switches to it
+  server stop <project> [branch] [--yes]          Stop servers. server stop --all stops everything started from DevDomain
+  server restart <project> [branch]               Restart servers started from DevDomain
+  server logs <project> [branch] [-n lines] [-f]  Show logs. -f keeps following
+  server use <project> [branch]                   Switch which copy the usual addresses open
+  server add <folder> [name=value ...]            Add a folder to the list so DevDomain can start it. Settings: command, name, port
+  server edit <project> [name=value ...]          Change project settings. Without settings, list the current values
+  server rm <project>                             Remove a project that isn't running from the list
+  run [--as project] <command>                    Run in this terminal on a free port and connect it to its project
+  Without a branch, the main folder is used. Add --only api to start, stop, restart, logs or rm for just one server

@@ -2,6 +2,7 @@ import { type ReactNode, useEffect } from 'react'
 import { useDraft, useSubmit } from '../hooks'
 import { api } from '../lib/api'
 import { logLevels, protocolNames, settingLabels } from '../lib/labels'
+import { t } from '../lib/lang'
 import { type Section, sections } from '../lib/places'
 import type { FieldErrors } from '../lib/problems'
 import type { AppState, HostSettings, Settings } from '../lib/types'
@@ -15,7 +16,7 @@ import { CaddyVersion } from './caddy'
 import { Certificate } from './cert'
 import { History } from './history'
 
-const titles: Record<Section, string> = { look: '外觀', auto: '自動接上', cert: '憑證', caddy: 'Caddy', history: '變更紀錄', backup: '備份', advanced: '進階' }
+const titles = (): Record<Section, string> => ({ look: t('外觀和語言'), auto: t('自動接上'), cert: t('憑證'), caddy: 'Caddy', history: t('變更紀錄'), backup: t('備份'), advanced: t('進階') })
 
 interface GroupProps {
   draft: Settings
@@ -25,7 +26,7 @@ interface GroupProps {
 
 function TextSetting({ name, placeholder, tip, draft, errors, set }: GroupProps & { name: keyof Settings; placeholder: string; tip?: string }) {
   return (
-    <Field label={settingLabels[name]} tip={tip} error={errors[`settings.${name}`]}>
+    <Field label={settingLabels()[name]} tip={tip} error={errors[`settings.${name}`]}>
       {(p) => <Text {...p} value={`${draft[name]}`} placeholder={placeholder} onChange={(v) => set({ [name]: v })} />}
     </Field>
   )
@@ -33,7 +34,7 @@ function TextSetting({ name, placeholder, tip, draft, errors, set }: GroupProps 
 
 function NumberSetting({ name, tip, draft, errors, set }: GroupProps & { name: 'logKeep' | 'historyKeep' | 'updateCheckHours'; tip?: string }) {
   return (
-    <Field label={settingLabels[name]} tip={tip} error={errors[`settings.${name}`]}>
+    <Field label={settingLabels()[name]} tip={tip} error={errors[`settings.${name}`]}>
       {(p) => <NumberInput {...p} min={0} value={draft[name]} onChange={(v) => set({ [name]: v })} />}
     </Field>
   )
@@ -46,10 +47,10 @@ function Advanced({ app, ...group }: GroupProps & { app: AppState['app'] }) {
   return (
     <>
       <section>
-        <h2>連線</h2>
+        <h2>{t('連線｜設定的分類')}</h2>
         <div className="fields">
           <fieldset className="field field-wide" data-invalid={err('protocols') ? '' : undefined}>
-            <legend>{settingLabels.protocols}</legend>
+            <legend>{settingLabels().protocols}</legend>
             <div className="checks">
               {protocolNames.map(([v, name]) => (
                 <Check key={v} label={name} checked={draft.protocols.includes(v)} onChange={(on) => set({ protocols: on ? [...draft.protocols, v] : draft.protocols.filter((x) => x !== v) })} />
@@ -57,35 +58,35 @@ function Advanced({ app, ...group }: GroupProps & { app: AppState['app'] }) {
             </div>
             {err('protocols') && <p className="error">{err('protocols')}</p>}
           </fieldset>
-          <TextSetting {...group} name="idleTimeout" placeholder="不限" />
-          <TextSetting {...group} name="readHeaderTimeout" placeholder="不限" />
-          <TextSetting {...group} name="readBodyTimeout" placeholder="不限" />
-          <TextSetting {...group} name="writeTimeout" placeholder="不限" />
+          <TextSetting {...group} name="idleTimeout" placeholder={t('不限')} />
+          <TextSetting {...group} name="readHeaderTimeout" placeholder={t('不限')} />
+          <TextSetting {...group} name="readBodyTimeout" placeholder={t('不限')} />
+          <TextSetting {...group} name="writeTimeout" placeholder={t('不限')} />
           <TextSetting {...group} name="maxHeaderSize" placeholder="1MB" />
-          <TextSetting {...group} name="gracePeriod" placeholder="一直等" tip="時間到還沒結束的連線會被中斷。" />
-          <Field label={settingLabels.hostAddress} tip="container 用這個位址連到你的伺服器。通常不用改。" error={err('hostAddress')}>
-            {(p) => <Text {...p} value={draft.hostAddress} placeholder={`自動（${app.hostAddress}）`} onChange={(hostAddress) => set({ hostAddress })} />}
+          <TextSetting {...group} name="gracePeriod" placeholder={t('一直等')} tip={t('時間到還沒結束的連線會被中斷。')} />
+          <Field label={settingLabels().hostAddress} tip={t('container 用這個位址連到你的伺服器。通常不用改。')} error={err('hostAddress')}>
+            {(p) => <Text {...p} value={draft.hostAddress} placeholder={t('自動（{address}）', app.hostAddress)} onChange={(hostAddress) => set({ hostAddress })} />}
           </Field>
           <div className="field field-end">
-            <Button busy={isBusy('detect')} onClick={() => run('detect', api.detectHost, { done: '已重新偵測' })}>
-              重新偵測
+            <Button busy={isBusy('detect')} onClick={() => run('detect', api.detectHost, { done: t('已重新偵測') })}>
+              {t('重新偵測')}
             </Button>
           </div>
         </div>
       </section>
       <section>
-        <h2>憑證</h2>
+        <h2>{t('憑證')}</h2>
         <div className="fields">
-          <TextSetting {...group} name="caName" placeholder="DevDomain Local CA" tip="只有下次重新產生根憑證時才會用到。" />
+          <TextSetting {...group} name="caName" placeholder="DevDomain Local CA" tip={t('只有下次重新產生根憑證時才會用到。')} />
           <TextSetting {...group} name="certLifetime" placeholder="12h" />
-          <TextSetting {...group} name="intermediateLifetime" placeholder="7d" tip="要比網站憑證長。" />
+          <TextSetting {...group} name="intermediateLifetime" placeholder="7d" tip={t('要比網站憑證長。')} />
         </div>
       </section>
       <section>
-        <h2>記錄檔</h2>
+        <h2>{t('記錄檔')}</h2>
         <div className="fields">
-          <Field label={settingLabels.logLevel} error={err('logLevel')}>
-            {(p) => <Select {...p} value={draft.logLevel as (typeof logLevels)[number][0]} options={logLevels} onChange={(logLevel) => set({ logLevel })} />}
+          <Field label={settingLabels().logLevel} error={err('logLevel')}>
+            {(p) => <Select {...p} value={draft.logLevel as ReturnType<typeof logLevels>[number][0]} options={logLevels()} onChange={(logLevel) => set({ logLevel })} />}
           </Field>
           <TextSetting {...group} name="logMaxSize" placeholder="5MB" />
           <NumberSetting {...group} name="logKeep" />
@@ -93,12 +94,12 @@ function Advanced({ app, ...group }: GroupProps & { app: AppState['app'] }) {
         </div>
       </section>
       <section>
-        <h2>自訂 Caddyfile</h2>
+        <h2>{t('自訂 Caddyfile')}</h2>
         <div className="fields">
-          <Field label={settingLabels.globalOptions} tip="寫在 Caddyfile 最上面大括號裡的內容。" wide error={err('globalOptions')}>
+          <Field label={settingLabels().globalOptions} tip={t('寫在 Caddyfile 最上面大括號裡的內容。')} wide error={err('globalOptions')}>
             {(p) => <CodeInput {...p} value={draft.globalOptions} placeholder="default_sni shop.localhost" onChange={(globalOptions) => set({ globalOptions })} />}
           </Field>
-          <Field label={settingLabels.extraCaddyfile} tip="現成的 Caddyfile 可以直接貼在這裡。" wide error={err('extraCaddyfile')}>
+          <Field label={settingLabels().extraCaddyfile} tip={t('現成的 Caddyfile 可以直接貼在這裡。')} wide error={err('extraCaddyfile')}>
             {(p) => <CodeInput {...p} value={draft.extraCaddyfile} placeholder={'old.localhost {\n\trespond "hi"\n}'} onChange={(extraCaddyfile) => set({ extraCaddyfile })} />}
           </Field>
         </div>
@@ -115,13 +116,13 @@ function AutoSettings({ draft, errors, set }: { draft: HostSettings; errors: Fie
   )
   return (
     <div className="fields">
-      {text('checkEvery', '多久檢查一次伺服器', '1s')}
-      {text('keepChoice', '分支停掉多久後換回主資料夾', '30s')}
-      {text('stopWait', '停止伺服器時最多等多久', '10s', '時間到還沒結束就強制關掉。')}
-      <Field label="伺服器 log 保留幾次" error={errors['host.logRuns']}>
+      {text('checkEvery', t('多久檢查一次伺服器'), '1s')}
+      {text('keepChoice', t('分支停掉多久後換回主資料夾'), '30s')}
+      {text('stopWait', t('停止伺服器時最多等多久'), '10s', t('時間到還沒結束就強制關掉。'))}
+      <Field label={t('伺服器 log 保留幾次')} error={errors['host.logRuns']}>
         {(p) => <NumberInput {...p} min={1} max={100} value={draft.logRuns} onChange={(logRuns) => set({ logRuns })} />}
       </Field>
-      {text('logSize', '伺服器 log 每次最大', '5MB')}
+      {text('logSize', t('伺服器 log 每次最大'), '5MB')}
     </div>
   )
 }
@@ -144,20 +145,20 @@ function SettingsForm({ section, settings, host, app }: { section: Section; sett
       if (JSON.stringify(draft.settings) !== JSON.stringify(settings)) await api.saveSettings(draft.settings)
       if (draft.host && JSON.stringify(draft.host) !== JSON.stringify(host)) await api.host.saveSettings({ ...draft.host, logRuns: Number.isNaN(draft.host.logRuns) ? 0 : draft.host.logRuns }) // 清空就換回預設值
       await stored(refresh)
-      notify('已儲存設定')
+      notify(t('已儲存設定'))
     })
 
   const pages: Partial<Record<Section, ReactNode>> = {
     look: <Appearance />,
-    auto: draft.host ? <AutoSettings draft={draft.host} errors={errors} set={(part) => set({ host: { ...draft.host!, ...part } })} /> : <p className="fine">背景程式沒有在跑，現在改不了。</p>,
+    auto: draft.host ? <AutoSettings draft={draft.host} errors={errors} set={(part) => set({ host: { ...draft.host!, ...part } })} /> : <p className="fine">{t('背景程式沒有在跑，現在改不了。')}</p>,
     cert: <Certificate />,
     caddy: (
       <>
         <CaddyVersion />
         <section>
-          <h2>檢查新版</h2>
+          <h2>{t('檢查新版')}</h2>
           <div className="fields">
-            <NumberSetting {...group} name="updateCheckHours" tip="填 0 就不檢查。" />
+            <NumberSetting {...group} name="updateCheckHours" tip={t('填 0 就不檢查。')} />
           </div>
         </section>
       </>
@@ -177,9 +178,9 @@ export function SettingsPage({ section }: { section: Section }) {
   const config = state!.config
   return (
     <>
-      <title>{`${titles[section]} - DevDomain`}</title>
-      <Head title="設定" />
-      <Tabs label="設定的分類" items={sections.map((s) => ({ to: `/settings/${s}`, title: titles[s], current: s === section, badge: s === 'caddy' && newer ? <span className="count" aria-label="有新版" /> : undefined }))} />
+      <title>{`${titles()[section]} - DevDomain`}</title>
+      <Head title={t('設定')} />
+      <Tabs label={t('設定的分類')} items={sections.map((s) => ({ to: `/settings/${s}`, title: titles()[s], current: s === section, badge: s === 'caddy' && newer ? <span className="count" aria-label={t('有新版')} /> : undefined }))} />
       <div className="body">
         {section === 'history' && <History />}
         {section === 'backup' && config && <Backup config={config} />}

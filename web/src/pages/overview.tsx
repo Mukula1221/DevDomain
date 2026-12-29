@@ -2,7 +2,8 @@ import { ExternalLink, Play, Square } from 'lucide-react'
 import { useMemo } from 'react'
 import { looseTitle } from '../lib/groups'
 import { nameOf } from '../lib/items'
-import { after, before, whereText } from '../lib/projects'
+import { rich, t } from '../lib/lang'
+import { whereText } from '../lib/projects'
 import { describeAction } from '../lib/sites'
 import type { Project, Site } from '../lib/types'
 import { launches, type Line, needsCommand, type Trouble, zonesOf } from '../lib/zones'
@@ -19,7 +20,7 @@ function TroubleNote({ item, failure, conflict }: Trouble) {
   if (failure) return <FailureNote item={item} project={project} failure={failure} brief />
   const { port, by } = conflict!
   return (
-    <Alarm title={<><Link to={item.path}>{nameOf(item)}</Link>{` 的 ${port} 被${before(after(by))}佔住，還接不過來`}</>}>
+    <Alarm title={rich('{name}的{port}被{by}佔住，還接不過來', { name: <Link to={item.path}>{nameOf(item)}</Link>, port, by })}>
       <span className="grow" />
       <FreePort project={project} conflict={conflict!} className="btn btn-plain btn-small" />
     </Alarm>
@@ -67,9 +68,9 @@ function UpRow({ line }: { line: Line }) {
         {log ? <code title={log}>{log}</code> : !shown && where && <small title={where}>{where}</small>}
       </div>
       <div className="row-actions">
-        <OpenButton className="btn-small" url={item.url} tone={tone === 'on' ? 'fill' : 'plain'} label={`打開${after(name)}`}>
+        <OpenButton className="btn-small" url={item.url} tone={tone === 'on' ? 'fill' : 'plain'} label={t('打開{name}', name)}>
           <ExternalLink />
-          打開
+          {t('打開')}
         </OpenButton>
         {project ? <ProjectActions line={line} project={project} /> : <PauseButton item={item} name={name} />}
       </div>
@@ -106,11 +107,11 @@ function DownRow({ line, picked, locked, onPick }: DownRowProps) {
   const { project, tone, text } = item
   const name = nameOf(item)
   const busy = isBusy(switchKey(item)) || isBusy(`project:${project?.id}`)
-  const act = project ? '啟動' : '恢復'
+  const act = project ? t('啟動') : t('恢復')
   return (
     <li>
       <label className="tick">
-        <input type="checkbox" checked={picked} disabled={locked} aria-label={`勾選${after(name)}`} onChange={(e) => onPick(e.target.checked)} />
+        <input type="checkbox" checked={picked} disabled={locked} aria-label={t('勾選{name}', name)} onChange={(e) => onPick(e.target.checked)} />
       </label>
       <Link to={item.path} className="row-name">
         {name}
@@ -124,10 +125,10 @@ function DownRow({ line, picked, locked, onPick }: DownRowProps) {
         ) : (
           (tone === 'paused' || project?.gone) && <small>{text}</small>
         )}
-        {needsCommand(item) && <Link to={`${item.path}/settings?edit=command`}>還沒填啟動指令</Link>}
+        {needsCommand(item) && <Link to={`${item.path}/settings?edit=command`}>{t('還沒填啟動指令')}</Link>}
       </div>
       <div className="row-actions">
-        <Button className="btn-small" aria-label={`${act}${after(name)}`} busy={busy} disabled={locked} onClick={() => launch([line])}>
+        <Button className="btn-small" aria-label={project ? t('啟動{name}', name) : t('恢復{name}', name)} busy={busy} disabled={locked} onClick={() => launch([line])}>
           {!busy && <Play />}
           {act}
         </Button>
@@ -170,12 +171,12 @@ export function OverviewPage() {
     )
   return (
     <>
-      <title>總覽 - DevDomain</title>
-      <Head title="總覽">
+      <title>{t('總覽 - DevDomain')}</title>
+      <Head title={t('總覽')}>
         {down.length > 0 && (
           <Button tone={chosen.length > 0 && !locked ? 'fill' : 'plain'} busy={busy} disabled={chosen.length === 0 || locked} onClick={() => run('start-picked', () => launch(chosen))}>
             {!busy && <Play />}
-            啟動勾選的{chosen.length > 0 && ` ${chosen.length} 個`}
+            {chosen.length > 0 ? t('啟動勾選的{n}個', chosen.length) : t('啟動勾選的')}
           </Button>
         )}
         <Button busy={pauseAll.busy} disabled={pauseAll.disabled} onClick={pauseAll.flip}>
@@ -190,7 +191,7 @@ export function OverviewPage() {
       <div className="body">
         {troubles.length > 0 && (
           <section>
-            <h2>要處理的</h2>
+            <h2>{t('要處理的')}</h2>
             <div className="alarms">
               {troubles.map((t) => (
                 <TroubleNote {...t} key={t.key} />
@@ -198,7 +199,7 @@ export function OverviewPage() {
             </div>
           </section>
         )}
-        {zone('專案', projects)}
+        {zone(t('專案｜標題，好幾個'), projects)}
         {zone(looseTitle({ groups }), sites)}
       </div>
     </>

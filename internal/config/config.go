@@ -314,7 +314,7 @@ func (s Site) Title() string {
 	if len(s.Domains) > 0 {
 		return s.Domains[0]
 	}
-	return "還沒取名的網域"
+	return s.ID // 存過的一定有網域，不會走到這裡
 }
 
 // URL 是打開某個網域的網址。不是開在預設的 port 時要帶 port。

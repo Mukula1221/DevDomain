@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"devdomain/internal/host/control"
+	"devdomain/lang"
 )
 
 // files 建一個資料夾，名稱用 / 結尾的是空的資料夾。
@@ -159,5 +160,31 @@ func TestTitle(t *testing.T) {
 		if got := titleOf(`C:\`, "work"); got != "C:/work" {
 			t.Errorf("整個磁碟機得到 %q", got)
 		}
+	}
+}
+
+func TestFolderLanguage(t *testing.T) {
+	k := open(t, 443)
+	root := files(t, map[string]string{"a.txt": "a", "空的/": ""})
+	list := func(path string) string {
+		t.Helper()
+		_, body := send(t, "GET", k.data.URL+path, "docs.localhost", control.ToHeader, control.To{Folder: root, Browse: true}.String())
+		return body
+	}
+	for code, wants := range map[lang.Code][]string{
+		"":   {`lang="zh-Hant-TW"`, "修改時間"},
+		"en": {`lang="en"`, "Modified"},
+		"ar": {`dir="rtl"`, "وقت التعديل"},
+	} {
+		k.g.Speaks = func(*http.Request) lang.Code { return code }
+		body := list("/")
+		for _, want := range wants {
+			if !strings.Contains(body, want) {
+				t.Errorf("%q 少了 %s：%s", code, want, body)
+			}
+		}
+	}
+	if body := list("/no.txt"); !strings.Contains(body, "/no.txt") {
+		t.Errorf("得到 %s", body)
 	}
 }

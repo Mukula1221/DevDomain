@@ -9,6 +9,7 @@ import (
 
 	"devdomain/internal/config"
 	"devdomain/internal/reply"
+	"devdomain/lang"
 )
 
 func (s *Server) service(w http.ResponseWriter, r *http.Request) error {
@@ -26,7 +27,7 @@ func (s *Server) service(w http.ResponseWriter, r *http.Request) error {
 			err = s.Supervisor.WaitStarted(ctx, before)
 		}
 	default:
-		return reply.Because(http.StatusNotFound, "沒有這個動作")
+		return reply.Because(http.StatusNotFound, lang.T("沒有這個動作"))
 	}
 	if err != nil {
 		return err
@@ -71,10 +72,13 @@ func (s *Server) getCaddyfile(w http.ResponseWriter, _ *http.Request) error {
 	return nil
 }
 
-func (s *Server) getHistory(w http.ResponseWriter, _ *http.Request) error {
+func (s *Server) getHistory(w http.ResponseWriter, r *http.Request) error {
 	h, err := s.Engine.Store.History()
 	if err != nil {
 		return err
+	}
+	for i, e := range h {
+		h[i] = e.Said(s.speaks(r))
 	}
 	reply.JSON(w, http.StatusOK, h)
 	return nil
@@ -111,7 +115,7 @@ func (s *Server) export(w http.ResponseWriter, _ *http.Request) error {
 func (s *Server) importConfig(w http.ResponseWriter, r *http.Request) error {
 	c, err := config.Decode(r.Body)
 	if err != nil {
-		return reply.Because(http.StatusBadRequest, err.Error())
+		return reply.Because(http.StatusBadRequest, err)
 	}
 	load := s.Engine.Import
 	if r.URL.Query().Has("add") { // 只加進沒有的
@@ -129,7 +133,7 @@ func (s *Server) importConfig(w http.ResponseWriter, r *http.Request) error {
 func (s *Server) getRootCert(w http.ResponseWriter, _ *http.Request) error {
 	b, err := s.Engine.RootCert()
 	if err != nil {
-		return reply.Because(http.StatusServiceUnavailable, err.Error())
+		return reply.Because(http.StatusServiceUnavailable, err)
 	}
 	w.Header().Set("Content-Type", "application/x-x509-ca-cert")
 	w.Header().Set("Content-Disposition", `attachment; filename="devdomain-root.crt"`)
@@ -140,7 +144,7 @@ func (s *Server) getRootCert(w http.ResponseWriter, _ *http.Request) error {
 
 func (s *Server) detectHost(w http.ResponseWriter, r *http.Request) error {
 	if s.Detect == nil {
-		return reply.Because(http.StatusNotImplemented, "這裡不能偵測")
+		return reply.Because(http.StatusNotImplemented, lang.T("這裡不能偵測"))
 	}
 	if err := s.Detect(r.Context()); err != nil {
 		return err

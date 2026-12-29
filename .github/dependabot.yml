@@ -1,0 +1,28 @@
+# 星期一到五每天檢查有沒有新版，有就開 PR。CI 過了再由人決定要不要合併。
+# Go 沒有用到第三方套件，不用檢查。image 用的版本是「最新的穩定版」，每次建立都會拿新的
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 2
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 3
+    groups:
+      # 這幾個的版本要一樣，所以放在同一個 PR
+      react:
+        patterns:
+          - "react"
+          - "react-dom"
+          - "@types/react*"
+      build:
+        patterns:
+          - "vite"
+          - "vitest"
+          - "@vitejs/*"
+          - "typescript"

@@ -2,10 +2,10 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"errors"
-	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -25,11 +25,12 @@ import (
 	"devdomain/internal/host/control"
 	"devdomain/internal/hostaddr"
 	"devdomain/internal/versions"
+	"devdomain/lang"
 )
 
 var (
-	ErrStale = errors.New("這筆網域剛剛在別的地方改過了，再試一次")
-	ErrGone  = errors.New("找不到這筆網域，可能已經刪掉了")
+	ErrStale = lang.T("這筆網域剛剛在別的地方改過了，再試一次")
+	ErrGone  = lang.T("找不到這筆網域，可能已經刪掉了")
 )
 
 type Options struct {
@@ -49,6 +50,7 @@ type Options struct {
 	HostToken    string // 跟 devdomain-host 說話要帶的密碼。空白代表沒有自動接上的功能
 	HostOS       string // 使用者電腦的系統，請使用者執行指令時，寫法不一樣
 	Source       versions.Source
+	Lang         lang.Code // 使用者沒有選語言時，記錄和給程式看的文字用哪一種
 
 	// 給 AI 工具用的功能
 	MCPWait    time.Duration // 啟動 server 最多等多久才先回答
@@ -84,7 +86,7 @@ func Open(o Options) (*Engine, error) {
 	}
 	e := &Engine{Options: o, Store: store, Versions: vers}
 	if err := os.MkdirAll(e.LogDir(), 0o700); err != nil {
-		return nil, fmt.Errorf("建立記錄檔資料夾失敗：%w", err)
+		return nil, lang.T("建立記錄檔資料夾失敗：{why}", err)
 	}
 	e.Admin = caddy.NewAdmin(e.socket())
 	return e, nil
@@ -107,6 +109,33 @@ func (e *Engine) CaddyEnv() []string {
 
 func (e *Engine) socket() string   { return filepath.Join(e.RunDir, "caddy.sock") }
 func (e *Engine) hostFile() string { return filepath.Join(e.DataDir, "devdomain", "host-address") }
+func (e *Engine) langFile() string { return filepath.Join(e.DataDir, "devdomain", "language") }
+
+// Chosen 是使用者在「外觀和語言」選的。沒有選，要跟著瀏覽器時是空白。
+func (e *Engine) Chosen() lang.Code { return lang.ReadChoice(e.langFile()) }
+
+// Speaks 是沒有瀏覽器可以問時要用的語言。
+func (e *Engine) Speaks() lang.Code { return cmp.Or(e.Chosen(), e.Lang) }
+
+// Choose 換語言。空白是跟著瀏覽器。提示頁的語言寫在 Caddyfile 裡，要重新套用。
+func (e *Engine) Choose(ctx context.Context, c lang.Code) error {
+	old := e.Chosen()
+	if c == old {
+		return nil
+	}
+	save := func(c lang.Code) error { return fsutil.WriteFile(e.langFile(), []byte(c+"\n"), 0o600) }
+	if err := save(c); err != nil {
+		return err
+	}
+	err := e.Reapply(ctx)
+	if errors.Is(err, config.ErrBroken) {
+		return nil // 設定檔壞掉時沒辦法重新套用，還原的時候會一起換
+	}
+	if err != nil {
+		return errors.Join(err, save(old)) // 不改回來的話，再選一次會以為已經換好了
+	}
+	return nil
+}
 
 func (e *Engine) ports() config.Ports {
 	return config.Ports{HTTP: e.HTTPPort, HTTPS: e.HTTPSPort, UI: e.UIPort}
@@ -133,7 +162,7 @@ func (e *Engine) Host(s config.Settings) *control.Client {
 		return nil
 	}
 	addr, _ := e.HostAddress(s)
-	return &control.Client{Address: net.JoinHostPort(addr, strconv.Itoa(e.HostPort)), Token: e.HostToken, HTTP: http.DefaultClient}
+	return &control.Client{Address: net.JoinHostPort(addr, strconv.Itoa(e.HostPort)), Token: e.HostToken, HTTP: http.DefaultClient, Lang: e.Speaks(), Chosen: cmp.Or(e.Chosen(), control.NoChoice)}
 }
 
 // RememberHost 記住偵測到的位址。跟原本不一樣時回傳 true，要重新套用設定才會生效。
@@ -152,7 +181,7 @@ func (e *Engine) env(s config.Settings) caddyfile.Env {
 		port = 0
 	}
 	return caddyfile.Env{
-		HostPort: port,
+		HostPort: port, Lang: e.Speaks(), Chosen: e.Chosen(),
 		HostAddr: addr, ListenHint: hostaddr.ListenHint(detected), HTTPPort: e.HTTPPort, HTTPSPort: e.HTTPSPort, UIPort: e.UIPort, UI: e.UI,
 		LogDir: e.LogDir(), PagesDir: e.PagesDir, SitesDir: e.SitesDir, AdminSocket: e.socket(),
 	}
@@ -186,7 +215,7 @@ func (e *Engine) PrepareCaddyfile() error {
 }
 
 // Change 改設定並馬上套用。Caddy 不接受的話什麼都不會變。
-func (e *Engine) Change(ctx context.Context, label string, edit func(*config.Config) error) error {
+func (e *Engine) Change(ctx context.Context, label *lang.Text, edit func(*config.Config) error) error {
 	unlock, err := e.Store.Lock()
 	if err != nil {
 		return err
@@ -203,7 +232,7 @@ func (e *Engine) Change(ctx context.Context, label string, edit func(*config.Con
 	return e.commit(ctx, old, next, label)
 }
 
-func (e *Engine) commit(ctx context.Context, old, next config.Config, label string) error {
+func (e *Engine) commit(ctx context.Context, old, next config.Config, label *lang.Text) error {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 
@@ -313,19 +342,20 @@ func (e *Engine) SaveSite(ctx context.Context, in SiteInput) (config.Site, error
 		bin, _ := e.Versions.Active()
 		hash, err := caddy.HashPassword(ctx, bin, in.Password)
 		if err != nil {
-			return site, fmt.Errorf("密碼存不進去：%w", err)
+			return site, lang.T("密碼存不進去：{why}", err)
 		}
 		site.Options.PasswordHash = hash
 	}
 	adding := site.ID == ""
-	label := "修改 "
 	if adding {
 		site.ID, site.Rev = config.NewID(), 0
-		label = "新增 "
 	}
 	named := config.Config{Sites: []config.Site{site}}.Clone()
 	config.Normalize(&named)
-	label += named.Sites[0].Title()
+	label := lang.T("修改 {name}", named.Sites[0].Title())
+	if adding {
+		label = lang.T("新增 {name}", named.Sites[0].Title())
+	}
 	if c, err := e.Store.Load(); err == nil { // 讀不出來的話，下面會說明
 		if err := e.checkFolders(ctx, c, named.Sites[0]); err != nil {
 			return site, err
@@ -375,7 +405,7 @@ func (e *Engine) DeleteSite(ctx context.Context, key string) error {
 	if err != nil {
 		return err
 	}
-	return e.Change(ctx, "刪除 "+s.Title(), func(c *config.Config) error {
+	return e.Change(ctx, lang.T("刪除 {name}", s.Title()), func(c *config.Config) error {
 		i := c.SiteIndex(s.ID)
 		if i < 0 {
 			return ErrGone
@@ -387,7 +417,7 @@ func (e *Engine) DeleteSite(ctx context.Context, key string) error {
 
 // Reorder 調整順序。ids 是新的順序，沒有列到的排在最後。
 func (e *Engine) Reorder(ctx context.Context, ids []string) error {
-	return e.Change(ctx, "調整順序", func(c *config.Config) error {
+	return e.Change(ctx, lang.T("調整順序"), func(c *config.Config) error {
 		place := func(s config.Site) int {
 			if i := slices.Index(ids, s.ID); i >= 0 {
 				return i
@@ -404,14 +434,14 @@ func (e *Engine) PauseSite(ctx context.Context, key string, paused bool) error {
 	if err != nil {
 		return err
 	}
-	return e.Change(ctx, verb(paused)+" "+s.Title(), func(c *config.Config) error {
+	return e.Change(ctx, pick(paused, lang.T("暫停 {name}", s.Title()), lang.T("啟動 {name}", s.Title())), func(c *config.Config) error {
 		i := c.SiteIndex(s.ID)
 		if i < 0 {
 			return ErrGone
 		}
 		// 匯入之後還沒選資料夾的。空白是 sites 最上層，不擋的話會打開別的東西
 		if !paused && e.Host(c.Settings) != nil && slices.ContainsFunc(c.Sites[i].Actions(), func(a *config.Action) bool { return a.Type == config.TypeFiles && a.Folder == "" }) {
-			return config.Problems{{Site: s.ID, Field: "folder", Message: s.Title() + " 還沒選資料夾"}}
+			return config.Problems{config.NewProblem(s.ID, "folder", lang.T("{name} 還沒選資料夾", s.Title()))}
 		}
 		c.Sites[i].Paused = paused
 		c.Sites[i].Rev++
@@ -420,21 +450,21 @@ func (e *Engine) PauseSite(ctx context.Context, key string, paused bool) error {
 }
 
 func (e *Engine) PauseAll(ctx context.Context, paused bool) error {
-	return e.Change(ctx, "全部"+verb(paused), func(c *config.Config) error {
+	return e.Change(ctx, pick(paused, lang.T("全部暫停"), lang.T("全部啟動")), func(c *config.Config) error {
 		c.Paused = paused
 		return nil
 	})
 }
 
-func verb(paused bool) string {
+func pick(paused bool, yes, no *lang.Text) *lang.Text {
 	if paused {
-		return "暫停"
+		return yes
 	}
-	return "啟動"
+	return no
 }
 
 func (e *Engine) SaveSettings(ctx context.Context, s config.Settings) error {
-	return e.Change(ctx, "修改設定", func(c *config.Config) error {
+	return e.Change(ctx, lang.T("修改設定"), func(c *config.Config) error {
 		c.Settings = s
 		return nil
 	})
@@ -442,7 +472,7 @@ func (e *Engine) SaveSettings(ctx context.Context, s config.Settings) error {
 
 // ResetSettings 把整體設定換回預設值，網域留著。
 func (e *Engine) ResetSettings(ctx context.Context) error {
-	return e.Change(ctx, "重設設定", func(c *config.Config) error {
+	return e.Change(ctx, lang.T("重設設定"), func(c *config.Config) error {
 		c.Settings = config.DefaultSettings()
 		return nil
 	})
@@ -450,7 +480,7 @@ func (e *Engine) ResetSettings(ctx context.Context) error {
 
 // ResetAll 清掉所有網域和設定。憑證不動，不然每台電腦要重新信任一次。
 func (e *Engine) ResetAll(ctx context.Context) error {
-	return e.replace(ctx, "全部重設", func(config.Config) config.Config { return config.Default() })
+	return e.replace(ctx, lang.T("全部重設"), func(config.Config) config.Config { return config.Default() })
 }
 
 func (e *Engine) Restore(ctx context.Context, id string) error {
@@ -466,19 +496,7 @@ func (e *Engine) Restore(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	return e.replace(ctx, fmt.Sprintf("還原到 %s（%s）", history[i].At.Local().Format("01/02 15:04"), originalLabel(history[i].Label)), func(config.Config) config.Config { return c })
-}
-
-// originalLabel 還原「還原過的紀錄」時，只留最原本的說明，不然名稱會一層包一層。
-func originalLabel(label string) string {
-	for strings.HasPrefix(label, "還原到 ") {
-		_, inner, ok := strings.Cut(label, "（")
-		if !ok {
-			break
-		}
-		label = strings.TrimSuffix(inner, "）")
-	}
-	return label
+	return e.replace(ctx, history[i].Restored(), func(config.Config) config.Config { return c })
 }
 
 // Imported 是匯入的結果。
@@ -490,7 +508,7 @@ type Imported struct {
 
 // Merge 只加進現在沒有的網域，已經有的和整體設定都不動。
 func (e *Engine) Merge(ctx context.Context, c config.Config) (got Imported, err error) {
-	err = e.Change(ctx, "加進匯入的網域", func(current *config.Config) error {
+	err = e.Change(ctx, lang.T("加進匯入的網域"), func(current *config.Config) error {
 		waiting := c.Refill(*current)
 		got = Imported{Skipped: []string{}, Waiting: []string{}}
 		for _, s := range c.Sites {
@@ -516,7 +534,7 @@ func (e *Engine) Merge(ctx context.Context, c config.Config) (got Imported, err 
 	return got, err
 }
 
-var errNothingNew = errors.New("裡面的網域都已經有了，沒有可以加進來的")
+var errNothingNew = lang.T("裡面的網域都已經有了，沒有可以加進來的")
 
 // Import 整份換成匯出檔的內容。
 func (e *Engine) Import(ctx context.Context, c config.Config) (got Imported, err error) {
@@ -528,7 +546,7 @@ func (e *Engine) Import(ctx context.Context, c config.Config) (got Imported, err
 		seen[c.Sites[i].ID] = true
 	}
 	got = Imported{Added: len(c.Sites), Skipped: []string{}}
-	err = e.replace(ctx, "匯入設定", func(current config.Config) config.Config {
+	err = e.replace(ctx, lang.T("匯入設定"), func(current config.Config) config.Config {
 		got.Waiting = c.Refill(current)
 		return c
 	})
@@ -536,7 +554,7 @@ func (e *Engine) Import(ctx context.Context, c config.Config) (got Imported, err
 }
 
 // replace 換掉整份設定。目前的設定檔壞掉時也能用，不然就沒辦法還原了。
-func (e *Engine) replace(ctx context.Context, label string, change func(current config.Config) config.Config) error {
+func (e *Engine) replace(ctx context.Context, label *lang.Text, change func(current config.Config) config.Config) error {
 	unlock, err := e.Store.Lock()
 	if err != nil {
 		return err
@@ -598,7 +616,7 @@ func (e *Engine) Update(ctx context.Context, version string, progress func(done,
 	}
 	out := e.Render(c)
 	if err := caddy.Explain(caddy.Validate(ctx, bin, e.CaddyEnv(), out.Text), out); err != nil {
-		return fmt.Errorf("Caddy %s 不接受目前的設定，先留在原本的版本。%w", version, err)
+		return lang.T("Caddy {version}不接受目前的設定，先留在原本的版本。{why}", version, err)
 	}
 	if err := e.Versions.Switch(version); err != nil {
 		return err

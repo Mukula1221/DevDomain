@@ -5,7 +5,6 @@ package sdk
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,6 +17,7 @@ import (
 
 	"devdomain/internal/host/project"
 	"devdomain/internal/host/runner"
+	"devdomain/lang"
 )
 
 // Launch 是要啟動什麼。
@@ -30,7 +30,7 @@ type Launch struct {
 // Ready 是要另外加的環境變數。Using 是換成了哪個版本，沒有換是空白。
 type Ready struct {
 	Env   []string
-	Using string
+	Using *lang.Text
 }
 
 // answerWithin 是問工具版本最多等多久。第一次執行可能要等防毒軟體掃描。
@@ -84,7 +84,10 @@ func Prepare(ctx context.Context, base []string, l Launch) (Ready, error) {
 }
 
 // pick 是挑到的版本。dir 要放到 PATH 最前面，home 是另外要設的環境變數。
-type pick struct{ dir, home, using string }
+type pick struct {
+	dir, home string
+	using     *lang.Text
+}
 
 type environ []string
 
@@ -158,7 +161,7 @@ func parse(text string) (out []variable, err error) {
 		}
 		name, value, ok := strings.Cut(line, "=")
 		if name = strings.TrimSpace(name); !ok || !nameRE.MatchString(name) {
-			return nil, fmt.Errorf("第 %d 行要寫成「名稱=內容」，例如 JAVA_HOME=%s", n, map[bool]string{true: `C:\jdk-21`, false: "/opt/jdk-21"}[runtime.GOOS == "windows"])
+			return nil, lang.T("第{line}行要寫成「名稱=內容」，例如 JAVA_HOME={example}", n, map[bool]string{true: `C:\jdk-21`, false: "/opt/jdk-21"}[runtime.GOOS == "windows"])
 		}
 		out = append(out, variable{name, strings.TrimSpace(value)})
 	}
@@ -193,7 +196,7 @@ func has(dir, name string) bool {
 	return dir != "" && err == nil && !info.IsDir()
 }
 
-var errUnsure = errors.New("問不出來")
+var errUnsure = lang.T("問不出來")
 
 var number = regexp.MustCompile(`\d+(?:\.\d+)+\S*`)
 
@@ -242,7 +245,7 @@ func dotnet(ctx context.Context, e environ, folder string) (pick, error) {
 			continue
 		}
 		if v, err := version(ctx, e, dir, "dotnet", folder); err == nil {
-			return pick{dir, "DOTNET_ROOT=" + dir, ".NET SDK " + v}, nil
+			return pick{dir, "DOTNET_ROOT=" + dir, lang.Raw(".NET SDK " + v)}, nil
 		}
 		installed = append(installed, sdksIn(dir)...)
 	}
@@ -250,7 +253,7 @@ func dotnet(ctx context.Context, e environ, folder string) (pick, error) {
 	if m := sdkVersion.FindSubmatch(file); m != nil {
 		want = " " + string(m[1])
 	}
-	return pick{}, fmt.Errorf("這個專案要 .NET SDK%s，%s。裝好再啟動一次：https://dotnet.microsoft.com/download", want, only(installed))
+	return pick{}, lang.T("這個專案要 .NET SDK{want}，{only}。裝好再啟動一次：https://dotnet.microsoft.com/download", want, only(installed))
 }
 
 func sdksIn(dir string) (out []string) {
@@ -262,12 +265,12 @@ func sdksIn(dir string) (out []string) {
 }
 
 // only 說明這台電腦有哪些版本。
-func only(versions []string) string {
+func only(versions []string) *lang.Text {
 	if len(versions) == 0 {
-		return "這台電腦沒有裝"
+		return lang.T("這台電腦沒有裝")
 	}
 	slices.SortFunc(versions, compare)
-	return "這台電腦只有 " + strings.Join(slices.Compact(versions), "、")
+	return lang.T("這台電腦只有{versions}", lang.Join(slices.Compact(versions)))
 }
 
 func numbers(version string) (out []int) {
@@ -312,14 +315,14 @@ func node(ctx context.Context, e environ, folder, root string) (pick, error) {
 		{"fnm", []string{e.get("FNM_DIR"), e.at("APPDATA", "fnm"), e.home(".local", "share", "fnm"), e.home("Library", "Application Support", "fnm"), e.home(".fnm")}},
 		{"volta", []string{e.get("VOLTA_HOME"), e.at("LOCALAPPDATA", "Volta"), e.home(".volta")}},
 	}
-	best, dir, install := "", "", "裝好再啟動一次。"
+	best, dir, install := "", "", lang.T("裝好再啟動一次。")
 	for _, x := range slices.Backward(managers) {
 		for _, place := range x.places {
 			if place == "" {
 				continue
 			}
 			if info, err := os.Stat(place); err == nil && info.IsDir() && x.name != "volta" { // volta 會自己下載
-				install = fmt.Sprintf("執行 %s install %s 之後，再啟動一次。", x.name, want)
+				install = lang.T("執行{name} install {want}之後，再啟動一次。", x.name, want)
 			}
 			for v, at := range nodesIn(place, 4) {
 				versions = append(versions, v)
@@ -330,9 +333,9 @@ func node(ctx context.Context, e environ, folder, root string) (pick, error) {
 		}
 	}
 	if best == "" {
-		return pick{}, fmt.Errorf("這個專案要 Node %s（%s），%s。%s", want, file, only(versions), install)
+		return pick{}, lang.T("這個專案要 Node {want}（{file}），{only}。{install}", want, file, only(versions), install)
 	}
-	return pick{dir: dir, using: "Node " + best}, nil
+	return pick{dir: dir, using: lang.Raw("Node " + best)}, nil
 }
 
 var versionFolder = regexp.MustCompile(`^v?(\d+\.\d+\.\d+)$`)
@@ -370,7 +373,7 @@ func python(folder, root string, programs []string) (out pick) {
 				continue
 			}
 			if slices.ContainsFunc(programs, func(p string) bool { return p == "py" || has(bin, p) }) {
-				out = pick{bin, "VIRTUAL_ENV=" + venv, name + " 的 Python"}
+				out = pick{bin, "VIRTUAL_ENV=" + venv, lang.T("{folder}的 Python", name)}
 				return true
 			}
 		}

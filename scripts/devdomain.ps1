@@ -14,9 +14,12 @@ $oldEncoding = [Console]::OutputEncoding
 [Console]::OutputEncoding = $utf8
 $OutputEncoding = $utf8
 
+# 中文以外都說英文。第一個是中文，第二個是英文
+function T([string]$zh, [string]$en) { if ($language -match '^(zh|nan)') { return $zh } else { return $en } }
+
 function Stop-WithMessage([string]$text) {
     [Console]::Error.WriteLine($text)
-    if ($holding) { Read-Host '按 Enter 關閉' | Out-Null } # 從開始功能表打開的，不停住就看不到原因
+    if ($holding) { Read-Host (T '按 Enter 關閉' 'Press Enter to close') | Out-Null } # 從開始功能表打開的，不停住就看不到原因
     exit 1
 }
 
@@ -30,7 +33,7 @@ function ConvertTo-NativeArgument([string]$text) {
 
 function Find-Engine {
     $installed = @(@($env:DEVDOMAIN_ENGINE, 'docker', 'podman') | Where-Object { $_ -and (Get-Command $_ -ErrorAction SilentlyContinue) } | Select-Object -Unique)
-    if ($installed.Count -eq 0) { Stop-WithMessage '找不到 Docker 或 Podman。先安裝其中一個，再執行一次。' }
+    if ($installed.Count -eq 0) { Stop-WithMessage (T '找不到 Docker 或 Podman。先安裝其中一個，再執行一次。' 'Can''t find Docker or Podman. Install one of them, then run this again.') }
     if ($installed.Count -gt 1) {
         foreach ($engine in $installed) {
             & $engine ps 2>&1 | Out-Null
@@ -46,8 +49,8 @@ function Test-Engine {
 }
 
 function Get-EngineFix {
-    if ($engine -eq 'podman') { return 'Podman 還沒開。執行 podman machine start，好了再試一次。' }
-    return 'Docker 還沒開。打開 Docker Desktop，等它準備好再試一次。'
+    if ($engine -eq 'podman') { return (T 'Podman 還沒開。執行 podman machine start，好了再試一次。' 'Podman isn''t running. Run podman machine start, then try again.') }
+    return (T 'Docker 還沒開。打開 Docker Desktop，等它準備好再試一次。' 'Docker isn''t running. Open Docker Desktop, wait until it''s ready, then try again.')
 }
 
 function Get-Setting([string]$key, [string]$fallback) {
@@ -90,7 +93,7 @@ function Get-Hash([string]$file) {
 function Start-HostProgram {
     $inside = '/opt/devdomain/host/devdomain-host'
     $new = "$(& $engine exec $name sha256sum $inside 2>$null)".Split(' ')[0]
-    if (-not $new) { return '這個 image 沒有 devdomain-host，不會自動接上專案。執行 devdomain up --build 重新建立。' }
+    if (-not $new) { return (T '這個 image 沒有 devdomain-host，不會自動接上專案。執行 devdomain up --build 重新建立。' 'This image has no devdomain-host, so projects won''t be connected automatically. Run devdomain up --build to rebuild it.') }
     $env:DEVDOMAIN_HOST_DIR = $hostDir
     $env:DEVDOMAIN_HOST_PORT = Get-Setting 'DEVDOMAIN_HOST_PORT' '8901'
     $env:DEVDOMAIN_HTTPS_PORT = Get-Setting 'DEVDOMAIN_HTTPS_PORT' '443'
@@ -104,19 +107,22 @@ function Start-HostProgram {
         }
         & $engine cp "${name}:$inside" $hostExe 2>&1 | Out-Null
         Get-ChildItem $hostDir -Filter '*.old' | Remove-Item -ErrorAction SilentlyContinue # 還在用的留到下次
-        if ((Get-Hash $hostExe) -ne $new) { return 'devdomain-host 複製不出來，不會自動接上專案。自己新增的網域不受影響。' }
+        if ((Get-Hash $hostExe) -ne $new) { return (T 'devdomain-host 複製不出來，不會自動接上專案。自己新增的網域不受影響。' 'Couldn''t copy devdomain-host, so projects won''t be connected automatically. Domains you added yourself aren''t affected.') }
     }
+    $env:DEVDOMAIN_LANG = $system # 使用者選的，devdomain-host 自己會讀
     & $hostExe start
-    if ($LASTEXITCODE -ne 0) { return 'devdomain-host 沒有開起來，原因在上面。自己新增的網域不受影響。' }
+    $env:DEVDOMAIN_LANG = $language
+    if ($LASTEXITCODE -ne 0) { return (T 'devdomain-host 沒有開起來，原因在上面。自己新增的網域不受影響。' 'devdomain-host didn''t start. The reason is shown above. Domains you added yourself aren''t affected.') }
     $me = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
     if ($me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-        '目前是用系統管理員身分執行，devdomain-host 也會有系統管理員權限。平常用一般的終端機執行就好。'
+        T '目前是用系統管理員身分執行，devdomain-host 也會有系統管理員權限。平常用一般的終端機執行就好。' 'You''re running this as administrator, so devdomain-host has administrator rights too. A normal terminal is enough for everyday use.'
     }
 }
 
 function Start-DevDomain([string[]]$options) {
     if (-not (Test-Engine)) { Stop-WithMessage (Get-EngineFix) }
     $env:DEVDOMAIN_MODE = 'ui'
+    $env:DEVDOMAIN_LANG = $system # 使用者選的不用給。換了的話，container 會重新建立，網域會斷一下
     $env:DEVDOMAIN_HOST_TOKEN = Get-HostToken
     $env:DEVDOMAIN_HOST_OS = 'windows'
     $env:DEVDOMAIN_HOST_ARCH = if ("$env:PROCESSOR_ARCHITEW6432 $env:PROCESSOR_ARCHITECTURE" -match 'ARM64') { 'arm64' } else { 'amd64' }
@@ -126,30 +132,34 @@ function Start-DevDomain([string[]]$options) {
             '--cmd' { $env:DEVDOMAIN_MODE = 'cmd' }
             '--ui' { }
             '--build' { $compose += '--build' }
-            default { Stop-WithMessage '用法：devdomain up [--cmd] [--build]' }
+            default { Stop-WithMessage (T '用法：devdomain up [--cmd] [--build]' 'Usage: devdomain up [--cmd] [--build]') }
         }
     }
+    $zone = $env:TZ
+    $env:TZ = Get-Planned 'TZ' (Get-TimeZoneName)
     Invoke-Compose @compose
+    $env:DEVDOMAIN_LANG = $language
+    $env:TZ = $zone # 從 DevDomain 啟動的伺服器不要受影響
     if ($LASTEXITCODE -ne 0) {
-        Stop-WithMessage "沒有啟動成功，原因在上面。如果是 port 被佔用，可以換一個再試，例如：`n  `$env:DEVDOMAIN_HTTPS_PORT = 8443`n  .\devdomain up"
+        Stop-WithMessage ((T '沒有啟動成功，原因在上面。如果是 port 被佔用，可以換一個再試，例如：' 'It didn''t start. The reason is shown above. If a port is in use, you can try another one, for example:') + "`n  `$env:DEVDOMAIN_HTTPS_PORT = 8443`n  .\devdomain up")
     }
     for ($i = 0; $i -lt 120; $i++) {
-        $status = & $engine exec $name devdomain status 2>$null
-        if ($LASTEXITCODE -eq 0 -and "$status" -notmatch '沒有在執行') {
+        & $engine exec $name devdomain status --quiet 2>&1 | Out-Null
+        if ($LASTEXITCODE -eq 0) {
             Start-HostProgram
-            if ($env:DEVDOMAIN_MODE -eq 'ui') { "`n已經啟動。點右下角的 DevDomain 圖示，或打開 $(Get-PageUrl)" }
-            else { "`n已經啟動 cmd 版。用 devdomain help 看可以用的指令。" }
-            if (-not $installing -and -not (Test-CurrentTrusted)) { '瀏覽器還不信任憑證，打開網域會有警告。執行一次 devdomain trust 就好。' }
+            if ($env:DEVDOMAIN_MODE -eq 'ui') { ''; T "已經啟動。點右下角的 DevDomain 圖示，或打開 $(Get-PageUrl)" "DevDomain is running. Click its icon near the clock, or open $(Get-PageUrl)" }
+            else { ''; T '已經啟動 cmd 版。用 devdomain help 看可以用的指令。' 'The command-line version is running. Run devdomain help to see the commands.' }
+            if (-not $installing -and -not (Test-CurrentTrusted)) { T '瀏覽器還不信任憑證，打開網域會有警告。執行一次 devdomain trust 就好。' 'The browser doesn''t trust the certificate yet, so domains will show a warning. Run devdomain trust once to fix that.' }
             return
         }
         Start-Sleep -Milliseconds 500
     }
-    Stop-WithMessage "等了一分鐘還沒準備好。用 $engine logs $name 看原因。"
+    Stop-WithMessage (T "等了一分鐘還沒準備好。用 $engine logs $name 看原因。" "It still isn't ready after a minute. Run $engine logs $name to see why.")
 }
 
 function Get-RootCertificate {
     $pem = & $engine exec $name devdomain cert
-    if ($LASTEXITCODE -ne 0) { Stop-WithMessage '拿不到根憑證。先執行 devdomain up。' }
+    if ($LASTEXITCODE -ne 0) { Stop-WithMessage (T '拿不到根憑證。先執行 devdomain up。' 'Couldn''t get the root certificate. Run devdomain up first.') }
     $file = Join-Path ([IO.Path]::GetTempPath()) 'devdomain-root.crt'
     [IO.File]::WriteAllText($file, ($pem -join "`n") + "`n", $utf8)
     return $file
@@ -171,17 +181,17 @@ function Add-Trust {
     $file = Get-RootCertificate
     $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 $file
     if (Test-Trusted $cert.Thumbprint) {
-        '已經信任過了，不用再做。'
+        T '已經信任過了，不用再做。' 'The certificate is already trusted. Nothing to do.'
     }
     else {
-        'Windows 會問要不要安裝憑證，請按「是」。'
+        T 'Windows 會問要不要安裝憑證，請按「是」。' 'Windows will ask whether to install the certificate. Click Yes.'
         certutil.exe -user -addstore Root $file | Out-Null
-        if (Test-Trusted $cert.Thumbprint) { '完成。打開網域如果還有警告，把瀏覽器全部關掉再打開。' }
-        else { $failed = '沒有加進去。可能是按了「否」，或公司的電腦政策不允許。' }
+        if (Test-Trusted $cert.Thumbprint) { (T '完成。打開網域如果還有警告，把瀏覽器全部關掉再打開。' 'Done. If a domain still shows a warning, close every browser window and open it again.') }
+        else { $failed = T '沒有加進去。可能是按了「否」，或公司的電腦政策不允許。' 'The certificate wasn''t added. You may have clicked No, or your company''s policy may not allow it.' }
     }
     Remove-Item $file
     if ($failed -and -not $installing) { Stop-WithMessage $failed }
-    if ($failed) { "$failed`n沒有信任憑證也能用，只是打開網域會有警告。想再加一次的話，執行 devdomain trust。" } # 安裝的後面幾步照做
+    if ($failed) { $failed; T '沒有信任憑證也能用，只是打開網域會有警告。想再加一次的話，執行 devdomain trust。' 'You can use DevDomain without trusting the certificate, but domains will show a warning. To try again, run devdomain trust.' } # 安裝的後面幾步照做
 }
 
 function Get-PageUrl { return "http://localhost:$(Get-Setting 'DEVDOMAIN_UI_PORT' '8900')" }
@@ -216,7 +226,7 @@ function Add-Shortcut {
     $link.TargetPath = Join-Path $root 'devdomain.cmd'
     $link.Arguments = 'launch'
     $link.WorkingDirectory = $root
-    $link.Description = '啟動 DevDomain，或打開管理畫面'
+    $link.Description = T '啟動 DevDomain，或打開管理畫面' 'Start DevDomain, or open its page'
     if ([IO.File]::Exists($hostExe)) { $link.IconLocation = "$hostExe,0" }
     $link.Save()
 }
@@ -240,7 +250,7 @@ function Add-Command {
             "call `"$target`" %*", 'set "code=%ERRORLEVEL%"', 'chcp %old% >nul', 'exit /b %code%')
     }
     [IO.File]::WriteAllText($file, ($lines -join "`r`n") + "`r`n", $utf8)
-    '任何資料夾都能用 devdomain 指令，例如 devdomain run npm run dev。'
+    (T '任何資料夾都能用 devdomain 指令，例如 devdomain run npm run dev。' 'You can use the devdomain command in any folder, such as devdomain run npm run dev.')
 }
 
 function Test-Running { return "$(& $engine ps --filter "name=^$name`$" --format '{{.Status}}' 2>$null)" -like 'Up*' }
@@ -256,24 +266,30 @@ function Install-DevDomain {
     Add-Trust
     Add-Shortcut
     Add-Command
-    '開始功能表多了「DevDomain」。重開機之後先開 Docker 或 Podman，再從那裡啟動。'
+    T '開始功能表多了「DevDomain」。重開機之後先開 Docker 或 Podman，再從那裡啟動。' 'DevDomain is now in the Start menu. After restarting your computer, open Docker or Podman first, then start DevDomain from there.'
     Open-Page
 }
 
 function Uninstall-DevDomain([string[]]$options) {
     if (-not (Test-Engine)) { Stop-WithMessage (Get-EngineFix) }
-    @"
+    T @'
 會移除這些東西：
   - 網域的設定、變更紀錄和憑證
   - 自動接上的專案清單和伺服器 log。專案本身不會動到
   - 開始功能表的捷徑、這台電腦對憑證的信任、DevDomain 的 image
 
-"@
-    if ($options -notcontains '--yes' -and (Read-Host '確定要移除嗎？輸入 y 繼續') -notin 'y', 'Y', 'yes') { Stop-WithMessage '沒有移除。' }
+'@ @'
+This removes:
+  - Domain settings, change history and certificates
+  - The list of projects and their server logs. Your projects are not touched
+  - The Start menu shortcut, this computer's trust in the certificate, and the DevDomain image
+
+'@
+    if ($options -notcontains '--yes' -and (Read-Host (T '確定要移除嗎？輸入 y 繼續' 'Remove DevDomain? Type y to continue')) -notin 'y', 'Y', 'yes') { Stop-WithMessage (T '沒有移除。' 'Nothing was removed.') }
     Remove-Trust
     if ([IO.File]::Exists($hostExe)) { $env:DEVDOMAIN_HOST_DIR = $hostDir; & $hostExe stop }
     Invoke-Compose down --volumes
-    if ($LASTEXITCODE -ne 0) { Stop-WithMessage '沒有移除乾淨，原因在上面。處理好再執行一次。' }
+    if ($LASTEXITCODE -ne 0) { Stop-WithMessage (T '沒有移除乾淨，原因在上面。處理好再執行一次。' 'Couldn''t remove everything. The reason is shown above. Fix it, then run this again.') }
     if (@(Get-OtherSets).Count -eq 0) { # 每一套用同樣的 image，還有別套時不能刪
         foreach ($image in @(& $engine images --format '{{.Repository}}:{{.Tag}}' | Where-Object { $_ -match '(^|/)devdomain:\d' })) { & $engine rmi $image 2>&1 | Out-Null }
     }
@@ -281,10 +297,11 @@ function Uninstall-DevDomain([string[]]$options) {
     if ($name -eq 'devdomain' -and (Test-OurCommand)) { [IO.File]::Delete((Get-CommandPath)) }
     if ([IO.Directory]::Exists($hostDir)) {
         try { [IO.Directory]::Delete($hostDir, $true) }
-        catch { Stop-WithMessage "其他都移除了，只剩 $hostDir 刪不掉，可能還有 devdomain run 開著。關掉之後把整個資料夾刪掉就好。" }
+        catch { Stop-WithMessage (T "其他都移除了，只剩 $hostDir 刪不掉，可能還有 devdomain run 開著。關掉之後把整個資料夾刪掉就好。" "Everything else was removed, but $hostDir couldn't be deleted. A devdomain run may still be open. Close it, then delete the whole folder.") }
     }
-    "`n已經移除。最後刪掉這個資料夾就好：$root"
-    '接過 AI 工具的話，也到那個工具移除 devdomain。Claude Code 執行：claude mcp remove --scope user devdomain'
+    ''
+    T "已經移除。最後刪掉這個資料夾就好：$root" "DevDomain was removed. You can now delete this folder: $root"
+    (T '接過 AI 工具的話，也到那個工具移除 devdomain。Claude Code 執行：claude mcp remove --scope user devdomain' 'If you connected an AI tool, remove devdomain there too. For Claude Code, run: claude mcp remove --scope user devdomain')
 }
 
 # 還沒啟動時，從環境變數和 .env 看會用哪個 port
@@ -299,61 +316,70 @@ function Get-Planned([string]$key, [string]$fallback) {
     return $fallback
 }
 
+# 變更紀錄和 log 的時間要跟這台電腦一樣。container 只認得 Asia/Taipei 這種名稱，Windows 自己的時區名稱不行
+function Get-TimeZoneName {
+    try {
+        [void][Windows.Globalization.Calendar, Windows.Globalization, ContentType = WindowsRuntime]
+        return (New-Object Windows.Globalization.Calendar).GetTimeZone()
+    } catch { return 'UTC' } # 用 PowerShell 7 直接執行這個檔時拿不到
+}
+
 function Get-PortOwner([int]$port) {
     $found = Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $found) { return $null }
     $process = Get-Process -Id $found.OwningProcess -ErrorAction SilentlyContinue
     if ($process) { return $process.ProcessName }
-    return '別的程式'
+    return (T '別的程式' 'another program')
 }
 
 # 一項一項檢查，有問題的說明怎麼修。DevDomain 起不來、打不開管理畫面時用
 function Test-Everything {
     $script:wrong = 0
-    function Good([string]$text) { "  正常    $text" }
-    function Bad([string]$text, [string]$fix) { $script:wrong++; "  有問題  $text"; "          $fix" }
-    if (-not (Test-Engine)) { return (Bad "$engine 沒有回應" (Get-EngineFix)) }
-    Good "$engine 開著"
+    function Good([string]$text) { "  $(T '正常  ' 'OK     ')  $text" }
+    function Bad([string]$text, [string]$fix) { $script:wrong++; "  $(T '有問題' 'Problem')  $text"; "           $fix" }
+    if (-not (Test-Engine)) { return (Bad (T "$engine 沒有回應" "$engine isn't responding") (Get-EngineFix)) }
+    Good (T "$engine 開著" "$engine is running")
     if (-not (Test-Running)) {
         $state = "$(& $engine ps -a --filter "name=^$name`$" --format '{{.Status}}' 2>$null)"
-        Bad 'DevDomain 沒有在跑' $(if ($state) { "container 停著（$state）。執行 devdomain up。" } else { '執行 devdomain up。' })
+        Bad (T 'DevDomain 沒有在跑' 'DevDomain isn''t running') $(if ($state) { (T "container 停著（$state）。執行 devdomain up。" "The container is stopped ($state). Run devdomain up.") } else { (T '執行 devdomain up。' 'Run devdomain up.') })
         foreach ($x in @(('DEVDOMAIN_HTTP_PORT', '80'), ('DEVDOMAIN_HTTPS_PORT', '443'), ('DEVDOMAIN_UI_PORT', '8900'), ('DEVDOMAIN_HOST_PORT', '8901'))) {
             $port = Get-Planned $x[0] $x[1]
             $owner = Get-PortOwner $port
-            if ($owner) { Bad "$port 已經被 $owner 用掉" "關掉那個程式，或在 .env 把 $($x[0]) 換成別的，再執行 devdomain up。" }
+            if ($owner) { Bad (T "$port 已經被 $owner 用掉" "Port $port is already used by $owner") (T "關掉那個程式，或在 .env 把 $($x[0]) 換成別的，再執行 devdomain up。" "Close that program, or set $($x[0]) in .env to another port, then run devdomain up.") }
         }
         return
     }
-    Good 'DevDomain 在跑'
-    if ("$(& $engine exec $name devdomain status 2>$null)" -match '沒有在執行') { Bad 'Caddy 沒有在執行' "執行 $engine logs $name 看原因。最近改過設定的話，執行 devdomain history 找到上一筆，再用 devdomain restore 還原。" }
-    else { Good 'Caddy 在執行' }
-    if (Test-CurrentTrusted) { Good '這台電腦信任憑證' } else { Bad '這台電腦還不信任憑證' '執行 devdomain trust。' }
-    if (-not [IO.File]::Exists($hostExe)) { Bad '不會自動接上專案' '執行 devdomain up。' }
+    Good (T 'DevDomain 在跑' 'DevDomain is running')
+    & $engine exec $name devdomain status --quiet 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { Bad (T 'Caddy 沒有在執行' 'Caddy isn''t running') (T "執行 $engine logs $name 看原因。最近改過設定的話，執行 devdomain history 找到上一筆，再用 devdomain restore 還原。" "Run $engine logs $name to see why. If you changed settings recently, find the previous entry with devdomain history and go back to it with devdomain restore.") }
+    else { Good (T 'Caddy 在執行' 'Caddy is running') }
+    if (Test-CurrentTrusted) { Good (T '這台電腦信任憑證' 'This computer trusts the certificate') } else { Bad (T '這台電腦還不信任憑證' 'This computer doesn''t trust the certificate yet') (T '執行 devdomain trust。' 'Run devdomain trust.') }
+    if (-not [IO.File]::Exists($hostExe)) { Bad (T '不會自動接上專案' 'Projects won''t be connected automatically') (T '執行 devdomain up。' 'Run devdomain up.') }
     else {
         $env:DEVDOMAIN_HOST_DIR = $hostDir
         & $hostExe server 2>&1 | Out-Null
-        if ($LASTEXITCODE -ne 0) { Bad '認不到這台電腦上的伺服器' "背景程式沒有在跑，執行 devdomain up。原因可能在 $(Join-Path $hostDir 'devdomain-host.log')。" }
-        elseif ((Get-Hash $hostExe) -ne "$(& $engine exec $name sha256sum /opt/devdomain/host/devdomain-host 2>$null)".Split(' ')[0]) { Bad '背景程式的版本不一樣' '執行 devdomain up，會換成同一版。' }
-        else { Good '會自動接上專案' }
+        if ($LASTEXITCODE -ne 0) { Bad (T '認不到這台電腦上的伺服器' 'Can''t see the servers on this computer') (T "背景程式沒有在跑，執行 devdomain up。原因可能在 $(Join-Path $hostDir 'devdomain-host.log')。" "The background program isn't running. Run devdomain up. The reason may be in $(Join-Path $hostDir 'devdomain-host.log').") }
+        elseif ((Get-Hash $hostExe) -ne "$(& $engine exec $name sha256sum /opt/devdomain/host/devdomain-host 2>$null)".Split(' ')[0]) { Bad (T '背景程式的版本不一樣' 'The background program is a different version') (T '執行 devdomain up，會換成同一版。' 'Run devdomain up to switch it to the same version.') }
+        else { Good (T '會自動接上專案' 'Projects are connected automatically') }
     }
-    if ((Get-Setting 'DEVDOMAIN_MODE' 'ui') -eq 'ui') { "`n管理畫面在 $(Get-PageUrl)，「說明」頁有更多檢查。" }
+    if ((Get-Setting 'DEVDOMAIN_MODE' 'ui') -eq 'ui') { ''; T "管理畫面在 $(Get-PageUrl)，「說明」頁有更多檢查。" "DevDomain is at $(Get-PageUrl). The Help page has more checks." }
 }
 
 function Remove-Trust {
     $own = Get-OwnThumbprint
     $alone = @(Get-OtherSets).Count -eq 0
-    if (-not $own -and -not $alone) { return '這台電腦還有別套 DevDomain，又拿不到這一套的憑證，分不出是哪一張，所以先留著。移除最後一套時會一起清掉。' }
+    if (-not $own -and -not $alone) { return (T '這台電腦還有別套 DevDomain，又拿不到這一套的憑證，分不出是哪一張，所以先留著。移除最後一套時會一起清掉。' 'There is another DevDomain on this computer and this one''s certificate couldn''t be read, so it isn''t clear which certificate to remove. It was left in place and will be cleaned up when you remove the last one.') }
     # 每一套的憑證名稱都一樣。還有別套時只刪自己的，不然別套的網域會跳警告
     $prints = @(Get-TrustedRoots | Where-Object { $_.Thumbprint -eq $own -or ($alone -and $_.Subject -like 'CN=DevDomain Local CA*') } | ForEach-Object { $_.Thumbprint } | Select-Object -Unique)
-    if ($prints.Count -eq 0) { return '這台電腦沒有信任 DevDomain 的憑證。' }
-    'Windows 會問要不要刪除憑證，請按「是」。'
+    if ($prints.Count -eq 0) { return (T '這台電腦沒有信任 DevDomain 的憑證。' 'This computer doesn''t trust a DevDomain certificate.') }
+    T 'Windows 會問要不要刪除憑證，請按「是」。' 'Windows will ask whether to delete the certificate. Click Yes.'
     foreach ($print in $prints) { certutil.exe -user -delstore Root $print | Out-Null }
-    if (@($prints | Where-Object { Test-Trusted $_ }).Count -gt 0) { Stop-WithMessage '還有憑證沒移除，可能是按了「否」。' }
-    '已移除。'
+    if (@($prints | Where-Object { Test-Trusted $_ }).Count -gt 0) { Stop-WithMessage (T '還有憑證沒移除，可能是按了「否」。' 'Some certificates weren''t removed. You may have clicked No.') }
+    (T '已移除。' 'Removed.')
 }
 
 function Show-HostHelp {
-    @'
+    T @'
 
 在本機執行的指令：
   install               啟動、信任憑證，並在開始功能表放捷徑
@@ -364,11 +390,30 @@ function Show-HostHelp {
   open                  用瀏覽器打開管理畫面
   trust                 讓這台電腦信任 DevDomain 的憑證
   untrust               移除上面加的信任
+'@ @'
+
+Commands that run on this computer:
+  install               Start, trust the certificate, and add a Start menu shortcut
+  uninstall             Remove everything. Asks first
+  doctor                Check for problems and explain how to fix them
+  up [--cmd] [--build]  Start. --cmd is the command-line version, --build rebuilds the image
+  down                  Stop and remove the container, and stop devdomain-host. Settings and certificates are kept
+  open                  Open DevDomain in the browser
+  trust                 Make this computer trust the DevDomain certificate
+  untrust               Undo trust
 '@
 }
 
 $code = 0
 try {
+    # 環境變數和 .env 指定的，再來是 Windows 的顯示語言
+    $system = Get-Planned 'DEVDOMAIN_LANG' (Get-UICulture).Name
+    # 使用者在「外觀和語言」選的，devdomain-host 會記在這裡
+    $file = Join-Path $hostDir 'language'
+    $chosen = if ([IO.File]::Exists($file)) { [IO.File]::ReadAllText($file).Trim() }
+    $language = if ($chosen) { $chosen } else { $system }
+    $env:DEVDOMAIN_LANG = $language
+
     $engine = Find-Engine
     $command = if ($args.Count -gt 0) { $args[0] } else { 'help' }
     $rest = @($args | Select-Object -Skip 1)
@@ -394,7 +439,7 @@ try {
     elseif ($command -eq 'doctor') { Test-Everything; if ($script:wrong) { $code = 1 } }
     elseif ($command -eq 'trust') { Add-Trust }
     elseif ($command -in 'server', 'run') {
-        if (-not [IO.File]::Exists($hostExe)) { Stop-WithMessage '還沒有 devdomain-host。先執行 devdomain up。' }
+        if (-not [IO.File]::Exists($hostExe)) { Stop-WithMessage (T '還沒有 devdomain-host。先執行 devdomain up。' 'devdomain-host isn''t here yet. Run devdomain up first.') }
         $env:DEVDOMAIN_HOST_DIR = $hostDir
         & $hostExe @native
         $code = $LASTEXITCODE
@@ -406,17 +451,17 @@ try {
         if ($code -eq 0) {
             $file = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($rest[0])
             [IO.File]::WriteAllText($file, ($text -join "`n") + "`n", $utf8)
-            "已匯出到 $file"
+            T "已匯出到 $file" "Exported to $file"
         }
     }
     elseif ($command -eq 'import' -and $rest.Count -gt 0 -and $rest[-1] -ne '--add') { # 檔案在這台電腦上，內容要送進 container
-        if (-not (Test-Path $rest[-1])) { Stop-WithMessage "找不到 $($rest[-1])" }
+        if (-not (Test-Path $rest[-1])) { Stop-WithMessage (T "找不到 $($rest[-1])" "Can't find $($rest[-1])") }
         $options = @($rest | Select-Object -SkipLast 1)
-        [IO.File]::ReadAllText((Resolve-Path $rest[-1]), $utf8) | & $engine exec -i $name devdomain import @options
+        [IO.File]::ReadAllText((Resolve-Path $rest[-1]), $utf8) | & $engine exec -i -e "DEVDOMAIN_LANG=$language" $name devdomain import @options
         $code = $LASTEXITCODE
     }
     else {
-        $flags = @('exec', '-i')
+        $flags = @('exec', '-i', '-e', "DEVDOMAIN_LANG=$language")
         if (-not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected) { $flags += '-t' }
         & $engine @flags $name devdomain @native
         $code = $LASTEXITCODE
@@ -425,7 +470,7 @@ try {
             Show-HostHelp
             $code = 0
         }
-        elseif ($code -eq 125 -or $code -eq 126) { [Console]::Error.WriteLine('DevDomain 沒有在執行。先執行 devdomain up。') }
+        elseif ($code -eq 125 -or $code -eq 126) { [Console]::Error.WriteLine((T 'DevDomain 沒有在執行。先執行 devdomain up。' 'DevDomain isn''t running. Run devdomain up first.')) }
     }
 }
 finally {

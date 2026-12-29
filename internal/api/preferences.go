@@ -1,23 +1,26 @@
 package api
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"devdomain/internal/fsutil"
 	"devdomain/internal/reply"
+	"devdomain/lang"
 )
 
 // Preferences 是使用者對畫面的偏好。跟設定分開放，匯出設定和變更紀錄裡都不會有。
 type Preferences struct {
 	Mode  string            `json:"mode"`
 	Color string            `json:"color"`
+	Lang  string            `json:"lang"` // 語言的代碼，auto 是跟著瀏覽器
 	View  map[string]string `json:"view"` // 各個畫面自己記的東西，例如上次看的分類
 }
 
@@ -25,6 +28,8 @@ var (
 	modes  = []string{"auto", "light", "dark"}
 	colors = []string{"blue", "violet", "amber", "teal", "rose", "graphite"}
 )
+
+const auto = "auto"
 
 const maxViews, maxViewText = 60, 2000 // 總覽勾選的專案記成一串編號，一個 9 個字
 
@@ -49,14 +54,15 @@ func (s *Server) preferences() Preferences {
 	if p.View == nil {
 		p.View = map[string]string{}
 	}
+	p.Lang = cmp.Or(string(s.Engine.Chosen()), auto) // 跟提示頁和背景程式共用，所以由 Engine 記
 	return p
 }
 
 // changePreferences 只改有寫的，其他維持原樣。View 裡的值是 null 就刪掉。
 func (s *Server) changePreferences(w http.ResponseWriter, r *http.Request) error {
 	var b struct {
-		Mode, Color *string
-		View        map[string]*string
+		Mode, Color, Lang *string
+		View              map[string]*string
 	}
 	if err := reply.Read(r, &b); err != nil {
 		return err
@@ -73,9 +79,18 @@ func (s *Server) changePreferences(w http.ResponseWriter, r *http.Request) error
 			continue
 		}
 		if !slices.Contains(x.allowed, *x.value) {
-			return reply.Because(http.StatusUnprocessableEntity, fmt.Sprintf("沒有「%s」這個選項", *x.value))
+			return reply.Because(http.StatusUnprocessableEntity, lang.T("沒有「{what}」這個選項", *x.value))
 		}
 		*x.into = *x.value
+	}
+	if b.Lang != nil {
+		if *b.Lang != auto && !lang.Valid(lang.Code(*b.Lang)) {
+			return reply.Because(http.StatusUnprocessableEntity, lang.T("沒有「{what}」這個選項", *b.Lang))
+		}
+		if err := s.Engine.Choose(r.Context(), lang.Code(strings.TrimPrefix(*b.Lang, auto))); err != nil {
+			return err
+		}
+		p.Lang = *b.Lang
 	}
 	for name, value := range b.View {
 		if value == nil {
@@ -84,7 +99,7 @@ func (s *Server) changePreferences(w http.ResponseWriter, r *http.Request) error
 		}
 		p.View[name] = *value
 		if len(name) > maxViewText || len(*value) > maxViewText || len(p.View) > maxViews {
-			return reply.Because(http.StatusUnprocessableEntity, "偏好記得太多了")
+			return reply.Because(http.StatusUnprocessableEntity, lang.T("偏好記得太多了"))
 		}
 	}
 	out, err := json.Marshal(p)
@@ -93,7 +108,7 @@ func (s *Server) changePreferences(w http.ResponseWriter, r *http.Request) error
 	}
 	if err := fsutil.WriteFile(s.preferencesFile(), out, 0o600); err != nil {
 		if errors.Is(err, fs.ErrPermission) {
-			return reply.Because(http.StatusInternalServerError, "偏好存不進去，沒有寫入的權限")
+			return reply.Because(http.StatusInternalServerError, lang.T("偏好存不進去，沒有寫入的權限"))
 		}
 		return err
 	}

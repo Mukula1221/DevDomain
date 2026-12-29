@@ -1,3 +1,4 @@
+import { t } from './lang'
 /** 一種 AI 工具要怎麼接上 DevDomain。有 text 的是要複製的，有 link 的按一下就好。 */
 export interface Connection {
   tool: string
@@ -13,6 +14,6 @@ export function connections(uiPort: number): Connection[] {
     { tool: 'Claude Code', text: `claude mcp add --transport http --scope user devdomain ${url}` },
     { tool: 'Codex', text: `codex mcp add devdomain --url ${url}` },
     { tool: 'VS Code', link: `vscode:mcp/install?${encodeURIComponent(JSON.stringify({ name: 'devdomain', type: 'http', url }))}` },
-    { tool: '其他工具', text: url, note: '新增 HTTP 的 MCP server，網址填：' },
+    { tool: t('其他工具'), text: url, note: t('新增 HTTP 的 MCP server，網址填：') },
   ]
 }

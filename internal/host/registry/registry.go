@@ -26,6 +26,7 @@ import (
 	"devdomain/internal/host/project"
 	"devdomain/internal/host/scan"
 	"devdomain/internal/host/sdk"
+	"devdomain/lang"
 )
 
 const (
@@ -174,13 +175,13 @@ func Open(file string) (*Registry, error) {
 		return r, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("讀不到專案的設定：%w", err)
+		return nil, lang.T("讀不到專案的設定：{why}", err)
 	}
 	data := r.data
 	if err := json.Unmarshal(b, &data); err != nil {
 		// 專案會自己重新出現，不用讓使用者卡在這裡。原本的檔案留著，還救得回來
 		if err := os.WriteFile(file+".broken", b, 0o600); err != nil {
-			return nil, fmt.Errorf("專案的設定壞了，也備份不了：%w", err)
+			return nil, lang.T("專案的設定壞了，也備份不了：{why}", err)
 		}
 		return r, nil
 	}
@@ -210,7 +211,7 @@ func (r *Registry) save() error {
 		return err
 	}
 	if err := fsutil.WriteFile(r.file, b, 0o600); err != nil {
-		return fmt.Errorf("專案的設定存不進去：%w", err)
+		return lang.T("專案的設定存不進去：{why}", err)
 	}
 	r.written = b
 	return nil
@@ -375,8 +376,8 @@ func (r *Registry) SetBlocked(ports map[int]bool) {
 }
 
 var (
-	errGone     = errors.New("找不到這個專案，可能已經移除了")
-	errNoServer = errors.New("這個專案沒有這個伺服器")
+	errGone     = lang.T("找不到這個專案，可能已經移除了")
+	errNoServer = lang.T("這個專案沒有這個伺服器")
 )
 
 // Use 切換到某一份。copy 是 worktree 的名稱，main 或空白是主資料夾。
@@ -388,7 +389,7 @@ func (r *Registry) Use(id, copy string) error {
 	}
 	copy = CopyName(copy)
 	if !r.up(id, copy) {
-		return fmt.Errorf("%s 沒有在跑，先把伺服器開起來", titleOf(copy))
+		return lang.T("{copy}沒有在跑，先把伺服器開起來", titleOf(copy))
 	}
 	r.picked[id] = choice{copy, r.now()}
 	return nil
@@ -396,7 +397,7 @@ func (r *Registry) Use(id, copy string) error {
 
 var (
 	nameRE  = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,28}[a-z0-9])?$`)
-	nameTip = "只能用英文、數字和 -，最多 30 個字"
+	badName = lang.T("網域只能用英文、數字和 -，最多 30 個字")
 )
 
 // cleanEnv 是使用者填的環境變數，換行統一成一種。
@@ -407,20 +408,20 @@ func domainName(text string) string {
 	return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(text)), ".localhost")
 }
 
-// nameProblem 說明這個專案為什麼不能用這個網域，可以用就是空白。
-func (r *Registry) nameProblem(id, name string) string {
+// nameProblem 說明這個專案為什麼不能用這個網域，可以用就是 nil。
+func (r *Registry) nameProblem(id, name string) *lang.Text {
 	switch {
 	case !nameRE.MatchString(name):
-		return "網域" + nameTip
+		return badName
 	case name == reserved:
-		return "devdomain.localhost 是管理畫面自己要用的，請換一個"
+		return lang.T("{domain}是 DevDomain 自己要用的，請換一個", reserved+".localhost")
 	}
 	for _, other := range r.data.Projects {
 		if other.ID != id && other.Name == name {
-			return fmt.Sprintf("%s.localhost 已經用在 %s", name, other.Folder)
+			return lang.T("{name}.localhost 已經用在{folder}", name, other.Folder)
 		}
 	}
-	return ""
+	return nil
 }
 
 // Save 修改專案的設定。資料夾、server 的位置和類型不能改，以記住的為準。
@@ -443,10 +444,10 @@ func (r *Registry) Save(next Project) error {
 	}
 
 	var ps config.Problems
-	report := func(field, message string) {
-		ps = append(ps, config.Problem{Site: p.ID, Field: field, Message: message})
+	report := func(field string, message *lang.Text) {
+		ps = append(ps, config.NewProblem(p.ID, field, message))
 	}
-	if message := r.nameProblem(p.ID, p.Name); message != "" {
+	if message := r.nameProblem(p.ID, p.Name); message != nil {
 		report("name", message)
 	}
 	used := map[string]bool{}
@@ -462,20 +463,20 @@ func (r *Registry) Save(next Project) error {
 		at := fmt.Sprintf("servers[%d].", j)
 		switch {
 		case used[s.Label] && s.Label == "":
-			report(at+"label", "只能有一個不填")
+			report(at+"label", lang.T("只能有一個不填"))
 		case used[s.Label]:
-			report(at+"label", fmt.Sprintf("「%s」已經用在別的伺服器", s.Label))
+			report(at+"label", lang.T("「{label}」已經用在別的伺服器", s.Label))
 		case s.Label != "" && !nameRE.MatchString(s.Label):
-			report(at+"label", "網域"+nameTip)
+			report(at+"label", badName)
 		}
 		used[s.Label] = true
 		if s.Port < 1 || s.Port > 65535 {
-			report(at+"port", "port 要在 1 到 65535 之間")
+			report(at+"port", lang.T("port 要在 1 到 65535 之間"))
 		}
 		if err := sdk.Check(s.Env); err != nil {
-			report(at+"env", err.Error())
+			report(at+"env", lang.Wrap(err))
 		}
-		if message := s.remoteProblem(); message != "" {
+		if message := s.remoteProblem(); message != nil {
 			report(at+"remote", message)
 		}
 	}
@@ -526,23 +527,23 @@ func (r *Registry) SaveSettings(s Settings) error {
 	for _, x := range []struct {
 		field, value string
 		min, max     time.Duration
-		message      string
+		message      *lang.Text
 	}{
-		{"checkEvery", s.CheckEvery, 200 * time.Millisecond, time.Minute, "要在 200ms 到 1m 之間，例如 1s"},
-		{"keepChoice", s.KeepChoice, 0, time.Hour, "最多 1h，例如 30s"},
-		{"askAfter", s.AskAfter, 0, askAfterMax, "最多 10m，例如 3s"},
-		{"rememberAfter", s.RememberAfter, 0, 10 * time.Minute, "最多 10m，例如 10s"},
-		{"stopWait", s.StopWait, 0, 5 * time.Minute, "最多 5m，例如 10s"},
+		{"checkEvery", s.CheckEvery, 200 * time.Millisecond, time.Minute, lang.T("要在 200ms 到 1m 之間，例如 1s")},
+		{"keepChoice", s.KeepChoice, 0, time.Hour, lang.T("最多 1h，例如 30s")},
+		{"askAfter", s.AskAfter, 0, askAfterMax, lang.T("最多 10m，例如 3s")},
+		{"rememberAfter", s.RememberAfter, 0, 10 * time.Minute, lang.T("最多 10m，例如 10s")},
+		{"stopWait", s.StopWait, 0, 5 * time.Minute, lang.T("最多 5m，例如 10s")},
 	} {
 		if d, err := config.ParseDuration(x.value); err != nil || d < x.min || d > x.max {
-			ps = append(ps, config.Problem{Field: "host." + x.field, Message: x.message})
+			ps = append(ps, config.NewProblem("", "host."+x.field, x.message))
 		}
 	}
 	if s.LogRuns < 1 || s.LogRuns > 100 {
-		ps = append(ps, config.Problem{Field: "host.logRuns", Message: "要在 1 到 100 之間"})
+		ps = append(ps, config.NewProblem("", "host.logRuns", lang.T("要在 1 到 100 之間")))
 	}
 	if n, err := config.ParseSize(s.LogSize); err != nil || n < 100_000 || n > 1_000_000_000 {
-		ps = append(ps, config.Problem{Field: "host.logSize", Message: "要在 100KB 到 1GB 之間，例如 5MB"})
+		ps = append(ps, config.NewProblem("", "host.logSize", lang.T("要在 100KB 到 1GB 之間，例如 5MB")))
 	}
 	if len(ps) > 0 {
 		return ps
@@ -589,7 +590,7 @@ func (r *Registry) Assign(pid int, id, server string) error {
 			return nil
 		}
 	}
-	return errors.New("這個伺服器已經停了")
+	return lang.T("這個伺服器已經停了")
 }
 
 // running 是目前全部算得上某個專案的 server，包含使用者自己指定的。

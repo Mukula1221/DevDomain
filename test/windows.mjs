@@ -23,6 +23,7 @@ const name = 'devdomain-windows-test'
 const shortcut = path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs', `DevDomain ${name}.lnk`)
 const env = {
   ...process.env, PATH: `${bin};${process.env.PATH}`, DEVDOMAIN_NAME: name, DEVDOMAIN_ENGINE: path.join(bin, 'docker.exe'),
+  DEVDOMAIN_LANG: 'zh-TW', // GitHub 的機器是英文的
   FAKE_CALLS: log, FAKE_CERT: path.join(work, 'root.crt'), FAKE_OTHER: '',
 }
 
@@ -33,12 +34,11 @@ using System.IO;
 class Fake {
   static int Main(string[] args) {
     string me = Path.GetFileNameWithoutExtension(System.Reflection.Assembly.GetExecutingAssembly().Location), all = string.Join(" ", args);
-    File.AppendAllText(Environment.GetEnvironmentVariable("FAKE_CALLS"), me + "\u001f" + string.Join("\u001f", args) + "\u001e");
+    File.AppendAllText(Environment.GetEnvironmentVariable("FAKE_CALLS"), me + "\u001f" + string.Join("\u001f", args) + (all.StartsWith("compose") ? "\u001fTZ=" + Environment.GetEnvironmentVariable("TZ") : "") + "\u001e");
     string cert = Environment.GetEnvironmentVariable("FAKE_CERT");
     if (all.EndsWith("devdomain cert") && !File.Exists(cert)) return 1; // 這一套沒有在跑
     if (all.EndsWith("devdomain cert")) Console.Write(File.ReadAllText(cert));
     else if (all.EndsWith("printenv DEVDOMAIN_MODE")) Console.Write("cmd"); // 才不會打開瀏覽器
-    else if (all.EndsWith("devdomain status")) Console.Write("ok");
     else if (all.StartsWith("ps -a --filter label=com.docker.compose.service=devdomain ")) Console.Write(Environment.GetEnvironmentVariable("FAKE_OTHER"));
     return 0;
   }
@@ -114,13 +114,27 @@ try {
   })
   test('交給 container 的指令，引號也要留著', () => {
     devdomain(String.raw`edit shop "custom=respond /health \"ok then\""`)
-    assert.deepEqual(calls('docker').at(-1), ['exec', '-i', name, 'devdomain', 'edit', 'shop', 'custom=respond /health "ok then"'])
+    assert.deepEqual(calls('docker').at(-1), ['exec', '-i', '-e', 'DEVDOMAIN_LANG=zh-TW', name, 'devdomain', 'edit', 'shop', 'custom=respond /health "ok then"'])
+  })
+  test('中文以外的語言說英文，使用者在畫面上選的優先', () => {
+    const passed = () => calls('docker').at(-1).find((x) => x.startsWith('DEVDOMAIN_LANG='))
+    const german = devdomain('help', { DEVDOMAIN_LANG: 'de-DE' })
+    assert.match(german.stdout, /Commands that run on this computer:/)
+    assert.doesNotMatch(german.stdout, /[\u4e00-\u9fff]/)
+    assert.equal(passed(), 'DEVDOMAIN_LANG=de-DE')
+    const chosen = path.join(app, 'host', 'language')
+    fs.writeFileSync(chosen, 'ja\n')
+    assert.match(devdomain('help').stdout, /Commands that run on this computer:/)
+    assert.equal(passed(), 'DEVDOMAIN_LANG=ja')
+    fs.rmSync(chosen)
+    assert.match(devdomain('help').stdout, /在本機執行的指令：/)
   })
 
   test('沒有信任憑證，安裝還是會做完', () => {
     const got = devdomain('install')
     assert.equal(calls('certutil').length, 1, '要試著加一次')
     assert.match(got.stdout, /沒有信任憑證也能用/)
+    assert.match(calls('docker').find((c) => c.includes('up')).at(-1), /^TZ=[A-Z][\w/+-]+$/, '時區要跟這台電腦一樣')
     assert.ok(fs.existsSync(shortcut), `要有開始功能表的捷徑：${got.stdout}${got.stderr}`)
     assert.equal(got.status, 0)
   })

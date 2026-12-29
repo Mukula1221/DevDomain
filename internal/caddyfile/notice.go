@@ -10,6 +10,11 @@ func renderNotices(w *writer, env Env) {
 	w.p("header X-DevDomain-Page {vars.dd_page}") // 提示頁用這個標頭分辨恢復了沒
 	w.p("@dd_html header Accept *text/html*")
 	w.p("handle @dd_html {")
+	if env.Chosen != "" {
+		w.p("vars dd_lang %s", env.Chosen)
+	} else if env.Lang != "" {
+		w.p("vars dd_own %s", env.Lang) // 對方沒有說要用哪一種語言時用的
+	}
 	w.p("root * %s", quote(env.PagesDir))
 	w.p("rewrite * /notice.html")
 	w.p("templates")
@@ -39,7 +44,7 @@ func renderNotices(w *writer, env Env) {
 	w.p("vars {")
 	w.p("dd_page paused")
 	w.p("dd_scope {args[0]}")
-	w.p("dd_text %s", quote("{host} 暫停中"))
+	w.p("dd_text %s", quote(env.say("{name}暫停中", "{host}")))
 	w.p("}")
 	w.p("import dd_notice 503")
 	w.p("}")

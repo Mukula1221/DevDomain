@@ -1,10 +1,11 @@
 package tray
 
 import (
-	"fmt"
 	"runtime"
 	"syscall"
 	"unsafe"
+
+	"devdomain/lang"
 )
 
 var (
@@ -55,7 +56,7 @@ func Choose(title string) (folder string, err error) {
 	}()
 	<-done
 	if err != nil {
-		return "", fmt.Errorf("選資料夾的視窗開不起來：%w", err)
+		return "", lang.T("選資料夾的視窗開不起來：{why}", err)
 	}
 	return folder, nil
 }

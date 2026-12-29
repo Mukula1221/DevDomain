@@ -1,3 +1,4 @@
+import { dateTag, t } from './lang'
 const pad = (n: number) => String(n).padStart(2, '0')
 
 export function clock(iso: string): string {
@@ -6,20 +7,18 @@ export function clock(iso: string): string {
 }
 
 export function dateTime(iso: string): string {
-  const d = new Date(iso)
-  return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+  return new Intl.DateTimeFormat(dateTag(), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso))
 }
 
 export function fullDate(iso: string): string {
-  const d = new Date(iso)
-  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`
+  return new Intl.DateTimeFormat(dateTag(), { year: 'numeric', month: 'numeric', day: 'numeric' }).format(new Date(iso))
 }
 
 export function ago(iso: string, now = Date.now()): string {
   const minutes = Math.floor((now - new Date(iso).getTime()) / 60_000)
-  if (minutes < 1) return '剛剛'
-  if (minutes < 60) return `${minutes} 分鐘前`
-  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} 小時前`
+  if (minutes < 1) return t('剛剛')
+  if (minutes < 60) return t('{n}分鐘前', minutes)
+  if (minutes < 24 * 60) return t('{n}小時前', Math.floor(minutes / 60))
   return dateTime(iso)
 }
 

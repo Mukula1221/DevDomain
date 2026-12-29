@@ -8,9 +8,10 @@ import (
 
 	"devdomain/internal/config"
 	"devdomain/internal/reply"
+	"devdomain/lang"
 )
 
-func onlyLocalHost(next http.Handler) http.Handler {
+func (s *Server) onlyLocalHost(next http.Handler) http.Handler {
 	allowed := []string{"localhost", "127.0.0.1", "::1", config.ReservedDomain}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := r.Host
@@ -18,7 +19,7 @@ func onlyLocalHost(next http.Handler) http.Handler {
 			host = h
 		}
 		if !slices.Contains(allowed, strings.Trim(strings.ToLower(host), "[]")) {
-			writeError(w, reply.Because(http.StatusForbidden, "管理畫面只能從 localhost 打開"))
+			s.writeError(w, r, reply.Because(http.StatusForbidden, lang.T("管理畫面只能從 localhost 打開")))
 			return
 		}
 		next.ServeHTTP(w, r)

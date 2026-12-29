@@ -12,6 +12,7 @@ import (
 	"devdomain/internal/config"
 	"devdomain/internal/host/control"
 	"devdomain/internal/hostaddr"
+	"devdomain/lang"
 )
 
 // Reach 檢查所有目標連不連得到，回傳「目標 → 結果」。暫停的不檢查，專案的狀態 devdomain-host 另外會說。
@@ -118,8 +119,8 @@ func (e *Engine) checkFolders(ctx context.Context, c config.Config, site config.
 		}
 	}
 	var ps config.Problems
-	report := func(field, message string) {
-		ps = append(ps, config.Problem{Site: site.ID, Field: field, Message: message})
+	report := func(field string, message *lang.Text) {
+		ps = append(ps, config.NewProblem(site.ID, field, message))
 	}
 	fields := map[string][]string{} // 要問還在不在的資料夾，和它們在哪幾個欄位
 	for i, a := range site.Actions() {
@@ -131,9 +132,9 @@ func (e *Engine) checkFolders(ctx context.Context, c config.Config, site config.
 		switch {
 		case a.Type != config.TypeFiles, known && old.Type == a.Type && old.Folder == a.Folder:
 		case a.Folder == "" && !site.Paused && e.Host(c.Settings) != nil:
-			report(field, "還沒選資料夾")
+			report(field, lang.T("還沒選資料夾"))
 		case a.OnComputer() && e.Host(c.Settings) == nil:
-			report(field, "這樣啟動的 DevDomain 看不到電腦上的資料夾，只能選 sites 裡面的")
+			report(field, lang.T("這樣啟動的 DevDomain 看不到電腦上的資料夾，只能選 sites 裡面的"))
 		case a.OnComputer():
 			fields[a.Folder] = append(fields[a.Folder], field)
 		}
@@ -142,7 +143,7 @@ func (e *Engine) checkFolders(ctx context.Context, c config.Config, site config.
 		for folder, list := range fields {
 			if !slices.Contains(seen.Folders, folder) {
 				for _, field := range list {
-					report(field, "找不到這個資料夾")
+					report(field, lang.T("找不到這個資料夾"))
 				}
 			}
 		}

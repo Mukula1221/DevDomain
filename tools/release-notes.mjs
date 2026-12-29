@@ -19,8 +19,18 @@ console.log(`${part.slice(part.indexOf('\n')).trim()}
 2. 下載 \`DevDomain-${version}.zip\`，解壓縮到固定的資料夾。
 3. Windows 雙擊 \`install.cmd\`，macOS 和 Linux 執行 \`./devdomain.sh install\`。第一次要建立 image，大約幾分鐘。
 
+**Install:** start Docker Desktop or run \`podman machine start\`. Download \`DevDomain-${version}.zip\` and extract it to a folder you won't move. On Windows, double-click \`install.cmd\`. On macOS and Linux, run \`./devdomain.sh install\`. More in the [English README](https://github.com/Mukula1221/DevDomain/blob/main/docs/README.en.md).
+
 ## 從舊版更新
 
 把舊資料夾裡的 \`host\` 和 \`.env\` 複製到新的資料夾，再執行一次安裝。設定和憑證都會留著。
 
-想確認檔案沒有被改過，用 \`.sha256\` 核對。`)
+**Update:** copy \`host\` and \`.env\` from the old folder to the new one, then install again. Your settings and certificate are kept.
+
+## 確認檔案沒有被改過
+
+用 \`.sha256\` 核對，或用 [GitHub CLI](https://cli.github.com/) 確認是這個專案打包的 / Verify the download:
+
+\`\`\`
+gh attestation verify DevDomain-${version}.zip --repo Mukula1221/DevDomain
+\`\`\``)

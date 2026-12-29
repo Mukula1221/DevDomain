@@ -3,67 +3,68 @@ import type { ReactNode } from 'react'
 import { currentOS } from '../lib/browser'
 import { type Check, checkAll, commandOf } from '../lib/checks'
 import { connections } from '../lib/connect'
+import { rich, t } from '../lib/lang'
 import { Link } from '../router'
 import { useApp } from '../state'
 import { Copyable } from '../ui/overlay'
 import { Head } from '../ui/page'
 
 const icons = { ok: CircleCheck, warn: TriangleAlert, bad: CircleAlert, wait: LoaderCircle }
-const spoken = { ok: '正常', warn: '注意', bad: '有問題', wait: '還沒好' }
+const spoken = () => ({ ok: t('正常'), warn: t('注意'), bad: t('有問題'), wait: t('還沒好') })
 const urgency: Check['tone'][] = ['bad', 'warn', 'wait', 'ok']
 
 function CheckRow({ check }: { check: Check }) {
   const Icon = icons[check.tone]
   return (
     <li data-tone={check.tone}>
-      <Icon aria-label={spoken[check.tone]} />
+      <Icon aria-label={spoken()[check.tone]} />
       <div>
         <b>{check.title}</b>
         {check.fix && <p>{check.fix}</p>}
-        {check.command && <Copyable label="修正的指令" text={check.command} />}
+        {check.command && <Copyable label={t('修正的指令')} text={check.command} />}
         {check.link && <Link to={check.link.to}>{check.link.text}</Link>}
       </div>
     </li>
   )
 }
 
-const uses: [string, ReactNode][] = [
-  ['一次開好幾個', '在「總覽」勾選，按「啟動勾選的」就一次開好。勾過的會記住，下次還是勾著。'],
-  ['看有哪些專案', '「總覽」一個專案一列，點進去看得到每個分支，和哪些網址會打開它。不要的在「更多操作」按「刪除」，電腦上的資料夾不會動到。'],
-  ['專案自己出現', '照平常的方式開伺服器就會接上，專案要在 git 裡。網域是 https://資料夾名稱.localhost，在專案的「設定」可以改。'],
-  ['自己新增專案', '按搜尋上面的 +，選資料夾就好。已經有網域、只填了 port 的，在網域的「設定」填「伺服器的資料夾」。'],
-  ['從這裡啟動', '按「啟動」，開好會通知。指令猜錯時在專案的「設定」改。伺服器印出來的內容在「log」。'],
-  ['好幾個分支一起開', '每個分支有自己的網址，寫在「狀態」裡。平常的網址只能接到其中一個，按「改用這個分支」就接過去，已經打開的頁面要重新整理。'],
-  ['一起啟動', '常常要一起開的專案，在「設定」勾選「一起啟動的專案」。之後按一次「啟動」就全部開好。'],
-  ['路徑規則、標頭、密碼', '在網域的「設定」裡。改用別的分支時照舊。'],
-  ['自動轉到 https', '在專案的「設定」打開。打開 http://localhost:3000 就會轉到 https 網域。'],
-  ['改用別台主機', '不想在這台電腦開某個服務時，在專案的「設定」填測試環境的網址。其他專案的設定檔不用改。'],
-  ['自己新增網域', '按搜尋上面的 +，選「網域」。可以接到別台電腦或 container 裡的伺服器，也可以直接看電腦上的一個資料夾。'],
+const uses = (): [string, ReactNode][] => [
+  [t('一次開好幾個'), t('在「總覽」勾選，按「啟動勾選的」就一次開好。勾過的會記住，下次還是勾著。')],
+  [t('看有哪些專案'), t('「總覽」一個專案一列，點進去看得到每個分支，和哪些網址會打開它。不要的在「更多操作」按「刪除」，電腦上的資料夾不會動到。')],
+  [t('專案自己出現'), t('照平常的方式開伺服器就會接上，專案要在 git 裡。網域是 https://資料夾名稱.localhost，在專案的「設定」可以改。')],
+  [t('自己新增專案'), t('按搜尋上面的 +，選資料夾就好。已經有網域、只填了 port 的，在網域的「設定」填「伺服器的資料夾」。')],
+  [t('從這裡啟動'), t('按「啟動」，開好會通知。指令猜錯時在專案的「設定」改。伺服器印出來的內容在「log」。')],
+  [t('好幾個分支一起開'), t('每個分支有自己的網址，寫在「狀態」裡。平常的網址只能接到其中一個，按「改用這個分支」就接過去，已經打開的頁面要重新整理。')],
+  [t('一起啟動'), t('常常要一起開的專案，在「設定」勾選「一起啟動的專案」。之後按一次「啟動」就全部開好。')],
+  [t('路徑規則、標頭、密碼'), t('在網域的「設定」裡。改用別的分支時照舊。')],
+  [t('自動轉到 https'), t('在專案的「設定」打開。打開 http://localhost:3000 就會轉到 https 網域。')],
+  [t('改用別台主機'), t('不想在這台電腦開某個服務時，在專案的「設定」填測試環境的網址。其他專案的設定檔不用改。')],
+  [t('自己新增網域'), t('按搜尋上面的 +，選「網域」。可以接到別台電腦或 container 裡的伺服器，也可以直接看電腦上的一個資料夾。')],
 ]
 
-const troubles: [string, ReactNode][] = [
-  ['打開網域有「不安全」的警告', <>還沒信任憑證，<Link to="/settings/cert">照著做一次</Link>。做過了還有的話，把瀏覽器全部關掉再打開。</>],
-  ['專案沒有出現', '確認專案在 git 裡，而且伺服器不是用系統管理員身分開的。認不出來的會列在清單最下面，可以取網域、新增專案，或指定是哪個專案。放在 test、tests 資料夾裡的不會列出來。'],
-  ['專案停掉了還在清單上', '看過的會一直留著，下次可以直接按「啟動」。不要的話，在「更多操作」按「刪除」，之後再開它的伺服器才會重新出現。'],
-  ['網頁寫「沒有回應」', '伺服器還沒開，或開在別的 port。開好之後，網頁會自己打開。'],
-  ['改用別的分支時說 port 被佔住', '有別的伺服器開在同一個 port，按旁邊的「停掉佔住的」。'],
-  ['按「啟動」說還沒安裝套件', '新的 worktree 沒有 node_modules。照說明執行一次，再按「再試一次」。'],
-  ['按「啟動」說要某個版本', '這台電腦沒有專案要的 SDK 或 Node。照說明裝好，再按「再試一次」。'],
-  ['Visual Studio 說 port 被佔用', '專案已經從 DevDomain 啟動了。先按「停止」，再從 Visual Studio 開。'],
-  ['分支的網址不能登入', '登入服務通常只認登記過的網址。先按那個分支的「改用這個分支」，再從平常的網址登入。'],
-  ['電腦重開機之後打不開', '先開 Docker 或 Podman，再啟動 DevDomain。設定和憑證都還在。'],
-  ['AI 工具說連不上 DevDomain', '通常是 AI 工具比 DevDomain 早開。這個畫面打得開的話，開一個新的對話就好。'],
+const troubles = (): [string, ReactNode][] => [
+  [t('打開網域有「不安全」的警告'), rich('還沒信任憑證，<a>照著做一次</a>。做過了還有的話，把瀏覽器全部關掉再打開。', { a: (text) => <Link to="/settings/cert">{text}</Link> })],
+  [t('專案沒有出現'), t('確認專案在 git 裡，而且伺服器不是用系統管理員身分開的。認不出來的會列在清單最下面，可以取網域、新增專案，或指定是哪個專案。放在 test、tests 資料夾裡的不會列出來。')],
+  [t('專案停掉了還在清單上'), t('看過的會一直留著，下次可以直接按「啟動」。不要的話，在「更多操作」按「刪除」，之後再開它的伺服器才會重新出現。')],
+  [t('網頁寫「沒有回應」'), t('伺服器還沒開，或開在別的 port。開好之後，網頁會自己打開。')],
+  [t('改用別的分支時說 port 被佔住'), t('有別的伺服器開在同一個 port，按旁邊的「停掉佔住的」。')],
+  [t('按「啟動」說還沒安裝套件'), t('新的 worktree 沒有 node_modules。照說明執行一次，再按「再試一次」。')],
+  [t('按「啟動」說要某個版本'), t('這台電腦沒有專案要的 SDK 或 Node。照說明裝好，再按「再試一次」。')],
+  [t('Visual Studio 說 port 被佔用'), t('專案已經從 DevDomain 啟動了。先按「停止」，再從 Visual Studio 開。')],
+  [t('分支的網址不能登入'), t('登入服務通常只認登記過的網址。先按那個分支的「改用這個分支」，再從平常的網址登入。')],
+  [t('電腦重開機之後打不開'), t('先開 Docker 或 Podman，再啟動 DevDomain。設定和憑證都還在。')],
+  [t('AI 工具說連不上 DevDomain'), t('通常是 AI 工具比 DevDomain 早開。這個畫面打得開的話，開一個新的對話就好。')],
 ]
 
-const commands: [string, string][] = [
-  ['server', '列出專案、分支和 port'],
-  ['server start shop', '啟動專案，等到打得開才結束'],
-  ['server use shop fix-cart', '切換到 fix-cart 這個分支'],
-  ['server logs shop -f', '持續看伺服器印出來的內容'],
-  ['run npm run dev', '在目前的終端機啟動，並接上專案'],
-  ['save shop', '把 shop 的網域存起來，才能改路徑規則、標頭和密碼'],
-  ['doctor', '檢查環境。這個畫面打不開時用'],
-  ['help', '全部的指令'],
+const commands = (): [string, string][] => [
+  ['server', t('列出專案、分支和 port')],
+  ['server start shop', t('啟動專案，等到打得開才結束')],
+  ['server use shop fix-cart', t('切換到 fix-cart 這個分支')],
+  ['server logs shop -f', t('持續看伺服器印出來的內容')],
+  ['run npm run dev', t('在目前的終端機啟動，並接上專案')],
+  ['save shop', t('把 shop 的網域存起來，才能改路徑規則、標頭和密碼')],
+  ['doctor', t('檢查環境。這個畫面打不開時用')],
+  ['help', t('全部的指令')],
 ]
 
 export function HelpPage() {
@@ -73,12 +74,12 @@ export function HelpPage() {
   const wrong = checks.filter((c) => c.tone === 'bad' || c.tone === 'warn').length
   return (
     <>
-      <title>說明 - DevDomain</title>
-      <Head title="說明" />
+      <title>{t('說明 - DevDomain')}</title>
+      <Head title={t('說明')} />
       <div className="body">
         <section>
-          <h2>檢查環境</h2>
-          <p role="status">{wrong === 0 ? '都正常。' : `有 ${wrong} 項可以處理。`}</p>
+          <h2>{t('檢查環境')}</h2>
+          <p role="status">{wrong === 0 ? t('都正常。') : t('有{n}項可以處理。', wrong)}</p>
           <ul className="checks-list">
             {checks.map((c) => (
               <CheckRow key={c.id} check={c} />
@@ -86,9 +87,9 @@ export function HelpPage() {
           </ul>
         </section>
         <section>
-          <h2>怎麼用</h2>
+          <h2>{t('怎麼用')}</h2>
           <dl className="uses">
-            {uses.map(([title, text]) => (
+            {uses().map(([title, text]) => (
               <div key={title}>
                 <dt>{title}</dt>
                 <dd>{text}</dd>
@@ -97,9 +98,9 @@ export function HelpPage() {
           </dl>
         </section>
         <section>
-          <h2>遇到問題</h2>
+          <h2>{t('遇到問題')}</h2>
           <div>
-            {troubles.map(([title, text]) => (
+            {troubles().map(([title, text]) => (
               <details className="section" key={title}>
                 <summary>{title}</summary>
                 <p>{text}</p>
@@ -108,31 +109,31 @@ export function HelpPage() {
           </div>
         </section>
         <section>
-          <h2>接到 AI 工具</h2>
-          <p>接好之後，AI 可以查專案、看 log、啟動和停止伺服器，但是不能改設定。</p>
+          <h2>{t('接到 AI 工具')}</h2>
+          <p>{t('接好之後，AI 可以查專案、看 log、啟動和停止伺服器，但是不能改設定。')}</p>
           <dl className="connect">
             {connections(state!.app.uiPort).map(({ tool, text, link, note }) => (
               <div key={tool}>
                 <dt>{tool}</dt>
                 <dd>
                   {note}
-                  {text && <Copyable label={`${tool} 的接法`} text={text} />}
+                  {text && <Copyable label={t('{tool}的接法', tool)} text={text} />}
                   {link && (
                     <a className="btn btn-plain" href={link}>
-                      加到 {tool}
+                      {t('加到{tool}', tool)}
                     </a>
                   )}
                 </dd>
               </div>
             ))}
           </dl>
-          <p>接好之後開一個新的對話，請 AI「列出 DevDomain 的專案」。</p>
+          <p>{t('接好之後開一個新的對話，請 AI「列出 DevDomain 的專案」。')}</p>
         </section>
         <section>
-          <h2>常用指令</h2>
-          <p>在 DevDomain 的資料夾打開終端機執行。</p>
+          <h2>{t('常用指令')}</h2>
+          <p>{t('在 DevDomain 的資料夾打開終端機執行。')}</p>
           <dl className="commands">
-            {commands.map(([command, text]) => (
+            {commands().map(([command, text]) => (
               <div key={command}>
                 <dt>
                   <code>{commandOf(os, command)}</code>

@@ -263,3 +263,28 @@ func TestLogsFilterByDomain(t *testing.T) {
 	contains(t, s.ok("logs", "--caddy"), "INFO")
 	s.fails(2, "不能跟網域一起用", "logs", "a", "--caddy")
 }
+
+func TestEnglish(t *testing.T) {
+	s := open(t, nil)
+	s.app.Lang = "en"
+	contains(t, s.ok("list"), "No domains yet. Add one with devdomain add shop 5173.")
+	contains(t, s.ok("add", "shop", "5173"), "Added https://shop.localhost:", "The target is localhost:5173.")
+	contains(t, s.ok("history"), "Added shop.localhost")
+	contains(t, s.ok("status"), "1, 0 paused", "Web page at http://localhost:")
+	contains(t, s.ok("help"), "add <domain> <target> [name=value ...]", "Certificate and versions")
+	s.fails(2, "There's no “fly” command", "fly")
+	s.fails(1, "Can't find “nope”", "rm", "nope")
+}
+
+// 腳本用結束代碼判斷 Caddy 開了沒，不能靠文字，文字會換語言。
+func TestQuietStatus(t *testing.T) {
+	s := open(t, nil)
+	if code, out, errOut := s.run("", "status", "--quiet"); code != 0 || out+errOut != "" {
+		t.Errorf("Caddy 開著時得到 %d %q %q", code, out, errOut)
+	}
+	down := &shell{t, &App{Engine: testkit.Open(t, nil), Version: "0.0.0"}}
+	if code, out, errOut := down.run("", "status", "--quiet"); code != 1 || out+errOut != "" {
+		t.Errorf("Caddy 沒開時得到 %d %q %q", code, out, errOut)
+	}
+	s.fails(2, "status", "status", "--loud")
+}

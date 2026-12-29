@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"devdomain/internal/config"
+	"devdomain/lang"
 )
 
 // Error 是送給網頁和指令的錯誤。Problems 有值時，代表某些欄位要修改。
@@ -17,20 +18,44 @@ type Error struct {
 	Message  string          `json:"message"`
 	Problems config.Problems `json:"problems,omitempty"`
 	Project  string          `json:"project,omitempty"`
+
+	why error // Message 的原文，換語言用。從別的程式收到的沒有
 }
 
-func (e *Error) Error() string { return e.Message }
+// New 是有代碼的錯誤。project 是到哪個專案的設定改了就會好，沒有就留空白。
+func New(code, project string, why error) *Error {
+	return &Error{Code: code, Project: project, Message: why.Error(), why: why}
+}
+
+// With 換掉說明，其他的不變。
+func (e Error) With(why error) Error {
+	e.Message, e.why = why.Error(), why
+	return e
+}
+
+// Said 是換成某一種語言的。
+func (e Error) Said(c lang.Code) Error {
+	if e.why != nil {
+		e.Message = lang.Say(c, e.why)
+	}
+	e.Problems = e.Problems.Said(c)
+	return e
+}
+
+func (e *Error) Error() string         { return e.Message }
+func (e *Error) In(c lang.Code) string { return e.Said(c).Message }
 
 // Status 是帶有 HTTP 狀態碼的錯誤。
 type Status struct {
-	Code    int
-	Message string
+	Code int
+	Why  error
 }
 
-func (e *Status) Error() string { return e.Message }
+func (e *Status) Error() string         { return e.Why.Error() }
+func (e *Status) In(c lang.Code) string { return lang.Say(c, e.Why) }
 
 // Because 回報一個帶狀態碼的錯誤。
-func Because(code int, message string) error { return &Status{Code: code, Message: message} }
+func Because(code int, why error) error { return &Status{Code: code, Why: why} }
 
 func JSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -39,7 +64,7 @@ func JSON(w http.ResponseWriter, status int, v any) {
 	json.NewEncoder(w).Encode(v) // 對方已經斷線的話，寫不進去也沒關係
 }
 
-// Fail 把常見的錯誤換成對應的狀態碼。known 是 false 時，代表是沒有特別處理的錯誤。
+// Fail 把常見的錯誤換成對應的狀態碼，送出去之前要用 Said 換成對方的語言。known 是 false 時，代表是沒有特別處理的錯誤。
 func Fail(err error) (status int, body Error, known bool) {
 	var problems config.Problems
 	var coded *Status
@@ -47,17 +72,15 @@ func Fail(err error) (status int, body Error, known bool) {
 	var told *Error
 	switch {
 	case errors.As(err, &problems):
-		return http.StatusUnprocessableEntity, Error{Code: "invalid", Message: "有欄位要修改", Problems: problems}, true
+		return http.StatusUnprocessableEntity, Error{Code: "invalid", Problems: problems}.With(lang.T("有欄位要修改")), true
 	case errors.As(err, &told):
-		body = *told
-		body.Message = err.Error() // 可能跟別的原因放在一起
-		return http.StatusConflict, body, true
+		return http.StatusConflict, told.With(err), true // 可能跟別的原因放在一起
 	case errors.As(err, &tooBig):
-		return http.StatusRequestEntityTooLarge, Error{Code: "too-big", Message: "內容太大了"}, true
+		return http.StatusRequestEntityTooLarge, *New("too-big", "", lang.T("內容太大了")), true
 	case errors.As(err, &coded):
-		return coded.Code, Error{Code: "failed", Message: err.Error()}, true
+		return coded.Code, *New("failed", "", err), true
 	}
-	return http.StatusInternalServerError, Error{Code: "failed", Message: err.Error()}, false
+	return http.StatusInternalServerError, *New("failed", "", err), false
 }
 
 // Read 讀請求裡的 JSON。
@@ -67,7 +90,7 @@ func Read(r *http.Request, v any) error {
 		if errors.As(err, &tooBig) {
 			return err
 		}
-		return Because(http.StatusBadRequest, "送來的內容讀不懂："+err.Error())
+		return Because(http.StatusBadRequest, lang.T("送來的內容讀不懂：{why}", err))
 	}
 	return nil
 }

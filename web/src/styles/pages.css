@@ -27,7 +27,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 10px;
-  padding: 8px 8px 8px 18px;
+  padding-block: 8px;
+  padding-inline: 18px 8px;
 }
 .failure header b {
   color: var(--bad);
@@ -85,7 +86,8 @@
   align-items: center;
   column-gap: 12px;
   min-height: 52px;
-  padding: 7px 10px 7px 16px;
+  padding-block: 7px;
+  padding-inline: 16px 10px;
 }
 .rows li:hover {
   background: var(--zone);
@@ -169,8 +171,10 @@
   position: relative;
   z-index: 1;
   display: grid;
-  margin: -14px -12px -14px -16px;
-  padding: 14px 12px 14px 16px;
+  margin-block: -14px;
+  margin-inline: -16px -12px;
+  padding-block: 14px;
+  padding-inline: 16px 12px;
   cursor: pointer;
 }
 .tick:has(:disabled) {
@@ -182,7 +186,8 @@
 .branches > li {
   display: grid;
   gap: 4px;
-  padding: 9px 10px 12px 16px;
+  padding-block: 9px 12px;
+  padding-inline: 16px 10px;
 }
 .branches > li[data-used] {
   background: var(--brand-soft);
@@ -210,7 +215,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 1px 18px;
-  padding-left: 24px;
+  padding-inline-start: 24px;
 }
 .branches > li > .branch-text:empty {
   display: none;
@@ -227,7 +232,8 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 1px 11px 1px 8px;
+  padding-block: 1px;
+  padding-inline: 8px 11px;
   border: 1px solid var(--rule-strong);
   border-radius: 14px;
   background: var(--ground);
@@ -257,13 +263,13 @@
   font-weight: 400;
 }
 .addresses small {
-  margin-left: 6px;
+  margin-inline-start: 6px;
 }
 .branch-servers {
   display: grid;
   grid-template-columns: 12px minmax(0, max-content) minmax(0, 1fr) auto;
   column-gap: 12px;
-  margin-left: 24px;
+  margin-inline-start: 24px;
 }
 .branch-servers > li {
   display: grid;
@@ -274,7 +280,7 @@
   padding-block: 3px;
 }
 .branch-servers .branch-text {
-  padding-left: 10px;
+  padding-inline-start: 10px;
 }
 
 .chip {
@@ -312,7 +318,7 @@
   color: var(--ink-soft);
   font-size: 13px;
   font-weight: 500;
-  text-align: left;
+  text-align: start;
   white-space: nowrap;
 }
 .log td {
@@ -322,10 +328,10 @@
   white-space: nowrap;
 }
 .log :is(th, td):first-child {
-  padding-left: 0;
+  padding-inline-start: 0;
 }
 .log :is(th, td):last-child {
-  padding-right: 0;
+  padding-inline-end: 0;
 }
 .log tbody tr:hover td {
   background: var(--zone);
@@ -336,6 +342,10 @@
   overflow-wrap: anywhere;
   white-space: normal;
 }
+.log .url:dir(rtl) {
+  direction: ltr;
+  text-align: right;
+}
 .log b {
   font-weight: 500;
 }
@@ -343,7 +353,7 @@
   color: var(--ink-soft);
 }
 .log .num {
-  text-align: right;
+  text-align: end;
 }
 .code {
   font-weight: 600;
@@ -417,12 +427,13 @@
   counter-increment: step;
   display: grid;
   gap: 2px;
-  padding: 0 0 30px 50px;
+  padding-block: 0 30px;
+  padding-inline: 50px 0;
 }
 .guide li::before {
   content: counter(step);
   position: absolute;
-  left: 0;
+  inset-inline-start: 0;
   top: -3px;
   z-index: 1;
   display: grid;
@@ -438,7 +449,7 @@
 .guide li:not(:last-child)::after {
   content: '';
   position: absolute;
-  left: 14px;
+  inset-inline-start: 14px;
   top: 20px;
   bottom: -4px;
   width: 4px;
@@ -501,7 +512,7 @@
   gap: 18px;
   max-width: 760px;
   margin-top: 20px;
-  padding-left: 22px;
+  padding-inline-start: 22px;
   list-style: decimal;
 }
 .steps li::marker {
@@ -546,7 +557,7 @@ section.card {
   margin-bottom: 6px;
 }
 .links small {
-  margin-left: 8px;
+  margin-inline-start: 8px;
 }
 .versions {
   display: grid;
@@ -707,14 +718,28 @@ section.card {
 }
 
 @media (max-width: 760px) {
+  /* 按鈕移到最下面，不然名稱只剩一個字 */
+  .rows {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .row-actions {
+    flex-wrap: wrap;
+  }
+  .rows .row-actions {
+    grid-row: 3;
+    grid-column: 2;
+    justify-content: flex-start;
+    margin-top: 5px;
+  }
   .branch-head {
     flex-wrap: wrap;
   }
   .branch-head .row-actions {
-    margin-left: auto;
+    margin-inline-start: auto;
   }
   /* 分支名稱移到下面 */
   .branch-name {
+    flex-basis: 140px;
     flex-wrap: wrap;
     gap: 0 10px;
   }
@@ -731,7 +756,7 @@ section.card {
   .branch-servers .branch-text {
     grid-row: 2;
     grid-column: 2 / -1;
-    padding-left: 0;
+    padding-inline-start: 0;
   }
   .failure .grow {
     flex-basis: 100%;

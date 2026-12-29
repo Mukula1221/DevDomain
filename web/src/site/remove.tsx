@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { api } from '../lib/api'
 import { removalOf } from '../lib/groups'
 import type { Item } from '../lib/items'
-import { after, before, serverTitle } from '../lib/projects'
+import { list, sentences, t } from '../lib/lang'
+import { serverTitle } from '../lib/projects'
 import type { ProjectServer } from '../lib/types'
 import { hasUnsaved, navigate, usePath } from '../router'
 import { useApp } from '../state'
@@ -21,7 +22,7 @@ export function RemoveDialog({ item, only, onClose }: Target & { onClose: () => 
   const path = usePath()
   const { sites, project, servers, whole, broken, running, others } = removalOf(item, { own, groups }, only && [only])
   const group = groups.find((g) => g.item.key === item.key)
-  const what = only ? `${project!.name} 的${after(serverTitle(project!, only))}` : group ? `專案 ${project!.name}` : item.domain
+  const what = only ? t('{name}的{server}', project!.name, serverTitle(project!, only)) : group ? t('專案{name}', project!.name) : item.domain
   const key = item.site ? `site:${item.site.id}` : `project:${project?.id}`
   const leaving = !only && (path === item.path || path.startsWith(`${item.path}/`)) // 正在看的就是要刪掉的
   const extra = only ? sites.flatMap((s) => s.domains) : group ? group.domains.map((d) => d.domain) : []
@@ -35,23 +36,23 @@ export function RemoveDialog({ item, only, onClose }: Target & { onClose: () => 
   }
   const undo = () => {
     const [site] = sites
-    void run('undo', () => api.createSite({ site: site!, position: own.findIndex((i) => i.site!.id === site!.id) }), { done: `已復原 ${item.domain}` })
+    void run('undo', () => api.createSite({ site: site!, position: own.findIndex((i) => i.site!.id === site!.id) }), { done: t('已復原{domain}', item.domain) })
   }
-  const remove = () => run(key, work, { done: `已刪除${after(what)}`, action: servers.length > 0 ? undefined : { label: '復原', run: undo } })
+  const remove = () => run(key, work, { done: t('已刪除{what}', what), action: servers.length > 0 ? undefined : { label: t('復原'), run: undo } })
   return (
-    <Confirm title={`要刪除${before(after(what))}嗎？`} confirm="刪除" busyKey={key} onClose={onClose} onConfirm={remove}>
+    <Confirm title={t('要刪除{what}嗎？', what)} confirm={t('刪除')} busyKey={key} onClose={onClose} onConfirm={remove}>
       <div className="stack">
         {servers.length === 0 && (
           <p>
-            {sites.flatMap((s) => s.domains).join('、')} 的設定會刪掉，網址會打不開。{project && `專案 ${project.name} 會留著。`}
+            {sentences(t('{names}的設定會刪掉，網址會打不開。', list(sites.flatMap((s) => s.domains))), project && t('專案{name}會留著。', project.name))}
           </p>
         )}
-        {extra.length > 0 && <p>接到這個{only ? '伺服器' : '專案'}的網域會一起刪掉：{extra.join('、')}。</p>}
-        {servers.length > 0 && !group && <p>{whole ? `專案 ${project!.name} 會一起從清單移除。` : `${project!.name} 的${before(after(servers.map((s) => serverTitle(project!, s)).join('、')))}會一起移除。`}</p>}
-        {servers.length > 0 && <p>啟動指令、環境變數和 log 會刪掉，不能復原。電腦上的資料夾不會動到，再開伺服器就會重新出現。</p>}
-        {running.length > 0 && <p>現在還在跑，會先停掉。{others && '有不是從 DevDomain 啟動的，從 Visual Studio 開的話，偵錯也會結束。'}</p>}
-        {broken.length > 0 && <p>這些路徑規則會接不到：{broken.join('、')}。</p>}
-        {leaving && hasUnsaved() && <p>還沒儲存的修改也不會留下。</p>}
+        {extra.length > 0 && <p>{only ? t('接到這個伺服器的網域會一起刪掉：{names}。', list(extra)) : t('接到這個專案的網域會一起刪掉：{names}。', list(extra))}</p>}
+        {servers.length > 0 && !group && <p>{whole ? t('專案{name}會一起從清單移除。', project!.name) : t('{name}的{names}會一起移除。', project!.name, list(servers.map((s) => serverTitle(project!, s))))}</p>}
+        {servers.length > 0 && <p>{t('啟動指令、環境變數和 log 會刪掉，不能復原。電腦上的資料夾不會動到，再開伺服器就會重新出現。')}</p>}
+        {running.length > 0 && <p>{sentences(t('現在還在跑，會先停掉。'), others && t('有不是從 DevDomain 啟動的，從 Visual Studio 開的話，偵錯也會結束。'))}</p>}
+        {broken.length > 0 && <p>{t('這些路徑規則會接不到：{names}。', list(broken))}</p>}
+        {leaving && hasUnsaved() && <p>{t('還沒儲存的修改也不會留下。')}</p>}
       </div>
     </Confirm>
   )

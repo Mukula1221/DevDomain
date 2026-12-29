@@ -3,14 +3,14 @@ package scan
 import (
 	"context"
 	"encoding/binary"
-	"errors"
-	"fmt"
 	"net/netip"
 	"path/filepath"
 	"strings"
 	"syscall"
 	"unicode/utf16"
 	"unsafe"
+
+	"devdomain/lang"
 )
 
 const (
@@ -73,10 +73,10 @@ func readTable(family uintptr) ([]byte, error) {
 		case syscall.ERROR_INSUFFICIENT_BUFFER:
 			size += 4 << 10
 		default:
-			return nil, fmt.Errorf("查不到開著的 port：%w", syscall.Errno(code))
+			return nil, lang.T("查不到開著的 port：{why}", syscall.Errno(code))
 		}
 	}
-	return nil, errors.New("查不到開著的 port：一直在變")
+	return nil, lang.T("查不到開著的 port：一直在變")
 }
 
 func rows(table []byte, size int) func(func([]byte) bool) {
@@ -95,7 +95,7 @@ func Inspect(pid int) (Process, error) {
 	if !readable {
 		// 對方是用系統管理員身分開的，只查得到指令，查不到資料夾
 		if h, err = syscall.OpenProcess(processQueryLimited, false, uint32(pid)); err != nil {
-			return Process{}, fmt.Errorf("查不到程式 %d：%w", pid, err)
+			return Process{}, lang.T("查不到程式{pid}：{why}", pid, err)
 		}
 	}
 	defer syscall.CloseHandle(h)
@@ -232,7 +232,7 @@ func Kill(pid int) error {
 			syscall.CloseHandle(h)
 		}
 		if err != nil && i == 0 {
-			first = fmt.Errorf("停不了程式 %d：%w", id, err)
+			first = lang.T("停不了程式{id}：{why}", id, err)
 		}
 	}
 	return first

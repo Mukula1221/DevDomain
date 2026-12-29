@@ -3,6 +3,7 @@ import { type CSSProperties, type DragEvent, type HTMLAttributes, type KeyboardE
 import { api } from './lib/api'
 import { type Group, looseTitle, moved, orderOf } from './lib/groups'
 import { type Item, matches, shortName, type Stray } from './lib/items'
+import { t } from './lib/lang'
 import type { AppState } from './lib/types'
 import { countRunning } from './lib/zones'
 import { useRemembered } from './preferences'
@@ -16,18 +17,18 @@ import { Dot } from './ui/page'
 
 /** 整個服務現在怎樣，寫在左下角。 */
 function headline(state: AppState | null, offline: boolean, active: number): { tone: Item['tone']; text: string } {
-  if (offline) return { tone: 'bad', text: '連不到 DevDomain' }
-  if (!state) return { tone: 'moving', text: '讀取中' }
+  if (offline) return { tone: 'bad', text: t('連不到 DevDomain') }
+  if (!state) return { tone: 'moving', text: t('讀取中') }
   const { service, config } = state
   if (service.state === 'preparing') {
-    const percent = service.total > 0 ? ` ${Math.floor((service.done / service.total) * 100)}%` : ''
-    return { tone: 'moving', text: `正在準備 Caddy${percent}` }
+    const percent = service.total > 0 && `${Math.floor((service.done / service.total) * 100)}%`
+    return { tone: 'moving', text: percent ? t('正在準備 Caddy：{percent}', percent) : t('正在準備 Caddy') }
   }
-  if (service.state === 'starting') return { tone: 'moving', text: '正在啟動' }
-  if (service.state === 'restarting') return { tone: 'bad', text: 'Caddy 停止了，正在重試' }
-  if (!config) return { tone: 'bad', text: '設定檔讀不出來' }
-  if (config.paused) return { tone: 'paused', text: '全部暫停中' }
-  return { tone: 'on', text: active > 0 ? `${active} 個在跑` : '已就緒' }
+  if (service.state === 'starting') return { tone: 'moving', text: t('正在啟動') }
+  if (service.state === 'restarting') return { tone: 'bad', text: t('Caddy 停止了，正在重試') }
+  if (!config) return { tone: 'bad', text: t('設定檔讀不出來') }
+  if (config.paused) return { tone: 'paused', text: t('全部暫停中') }
+  return { tone: 'on', text: active > 0 ? t('{n}個在跑', active) : t('已就緒') }
 }
 
 /** 換位置時，每一列靠這個名稱對到原本在哪裡。 */
@@ -104,7 +105,7 @@ function GroupRow({ group: { item, domains: all }, domains, folded, onFold, curr
   const inside = domains.some((d) => d.path === currentPath)
   return (
     <li className="group" style={rowName(item)} {...sort}>
-      <button type="button" className="fold" aria-expanded={!folded} aria-label={`${name} 的網域`} onClick={() => onFold(!folded)}>
+      <button type="button" className="fold" aria-expanded={!folded} aria-label={t('{name}的網域', name)} onClick={() => onFold(!folded)}>
         <ChevronRight />
       </button>
       <Row item={item} name={name} current={item.path === currentPath || (folded && inside)} />
@@ -139,17 +140,17 @@ function StatusMenu() {
   const pauseAll = usePauseAll()
   return (
     <Menu
-      label={`${text}，打開選單`}
+      label={t('{what}，打開選單', text)}
       className="status-btn"
       up
       align="start"
       items={[
         [
           { label: pauseAll.label, icon: pauseAll.paused ? <Play /> : <PauseIcon />, disabled: pauseAll.disabled || pauseAll.busy, run: pauseAll.flip },
-          { label: '重新啟動 Caddy', icon: <RotateCw />, disabled: !usable || isBusy('restart'), run: () => void run('restart', () => api.service('restart'), { done: '已重新啟動' }) },
+          { label: t('重新啟動 Caddy'), icon: <RotateCw />, disabled: !usable || isBusy('restart'), run: () => void run('restart', () => api.service('restart'), { done: t('已重新啟動') }) },
         ],
         !stopAll.none ? [{ label: stopAll.label, icon: <PowerIcon />, disabled: stopAll.busy, run: stopAll.stop }] : [],
-        [{ label: '檢查環境', icon: <Stethoscope />, run: () => navigate('/help') }],
+        [{ label: t('檢查環境'), icon: <Stethoscope />, run: () => navigate('/help') }],
       ]}
     >
       <Dot tone={tone} />
@@ -174,10 +175,10 @@ function useSearchKey(focus: () => void) {
   }, [])
 }
 
-const pages = [
-  { to: '/logs', title: '連線記錄', icon: <Activity /> },
-  { to: '/settings', title: '設定', icon: <Settings /> },
-  { to: '/help', title: '說明', icon: <CircleHelp /> },
+const pages = () => [
+  { to: '/logs', title: t('連線記錄'), icon: <Activity /> },
+  { to: '/settings', title: t('設定'), icon: <Settings /> },
+  { to: '/help', title: t('說明'), icon: <CircleHelp /> },
 ]
 
 interface SidebarProps {
@@ -234,7 +235,7 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
           </svg>
           DevDomain
         </Link>
-        <Link to="/new" className="icon-btn" title="新增專案或網域" aria-label="新增專案或網域" aria-current={page === 'new' ? 'page' : undefined}>
+        <Link to="/new" className="icon-btn" title={t('新增專案或網域')} aria-label={t('新增專案或網域')} aria-current={page === 'new' ? 'page' : undefined}>
           <Plus />
         </Link>
       </div>
@@ -243,8 +244,8 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
         <input
           ref={search}
           type="search"
-          aria-label="搜尋專案和網域"
-          placeholder="搜尋"
+          aria-label={t('搜尋專案和網域')}
+          placeholder={t('搜尋')}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
@@ -255,17 +256,17 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
         <kbd aria-hidden="true">/</kbd>
       </label>
       {groups.length + loose.length > 0 && (
-        <nav className="pages" aria-label="全部的專案和網域">
+        <nav className="pages" aria-label={t('全部的專案和網域')}>
           <Link to="/overview" aria-current={page === 'home' || page === 'overview' ? 'page' : undefined}>
             <LayoutDashboard />
-            總覽
+            {t('總覽')}
           </Link>
         </nav>
       )}
-      <nav className="lists" aria-label="專案和網域" onKeyDown={onKeyDown}>
+      <nav className="lists" aria-label={t('專案和網域')} onKeyDown={onKeyDown}>
         {shownGroups.length > 0 && (
           <section>
-            <h2>專案</h2>
+            <h2>{t('專案｜標題，好幾個')}</h2>
             <ul className="groups">
               {shownGroups.map(({ group, domains }) => {
                 const { id } = group.item.project!
@@ -288,7 +289,7 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
         )}
         {shownStray.length > 0 && (
           <section>
-            <h2>還沒有網域的伺服器</h2>
+            <h2>{t('還沒有網域的伺服器')}</h2>
             <ul>
               {shownStray.map((s) => (
                 <li key={`${s.pid}:${s.port}`}>
@@ -298,29 +299,29 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
             </ul>
           </section>
         )}
-        {none && <p className="fine">沒有符合「{query.trim()}」的。</p>}
-        {!words && state?.config && groups.length + loose.length === 0 && <p className="fine">還沒有網域。</p>}
+        {none && <p className="fine">{t('沒有符合「{what}」的。', query.trim())}</p>}
+        {!words && state?.config && groups.length + loose.length === 0 && <p className="fine">{t('還沒有網域。')}</p>}
       </nav>
       <div className="side-bottom">
-        <nav className="pages" aria-label="其他頁面">
-          {pages.map((p) => (
+        <nav className="pages" aria-label={t('其他頁面')}>
+          {pages().map((p) => (
             <Link key={p.to} to={p.to} aria-current={p.to === `/${page}` ? 'page' : undefined}>
               {p.icon}
               {p.title}
-              {p.to === '/help' && problems > 0 && <span className="count" aria-label={`${problems} 項要處理`}>{problems}</span>}
-              {p.to === '/settings' && state?.caddy.newer && !state.caddy.skipped && <span className="count" aria-label="有新版" />}
+              {p.to === '/help' && problems > 0 && <span className="count" aria-label={t('{n}項要處理', problems)}>{problems}</span>}
+              {p.to === '/settings' && state?.caddy.newer && !state.caddy.skipped && <span className="count" aria-label={t('有新版')} />}
             </Link>
           ))}
         </nav>
         <div className="side-status">
           <StatusMenu />
-          <IconButton label="外觀" onClick={() => setChoosing(true)}>
+          <IconButton label={t('外觀和語言')} onClick={() => setChoosing(true)}>
             <Palette />
           </IconButton>
         </div>
       </div>
       {choosing && (
-        <Dialog title="外觀" onClose={() => setChoosing(false)}>
+        <Dialog title={t('外觀和語言')} onClose={() => setChoosing(false)}>
           <Appearance />
         </Dialog>
       )}

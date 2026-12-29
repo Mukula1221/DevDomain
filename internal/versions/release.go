@@ -19,6 +19,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"devdomain/lang"
 )
 
 const maxArchiveSize = 300 << 20
@@ -56,7 +58,7 @@ func GitHub(proxy string) (Source, error) {
 	if proxy != "" {
 		u, err := url.Parse(proxy)
 		if err != nil {
-			return Source{}, fmt.Errorf("proxy 網址不對：%w", err)
+			return Source{}, lang.T("proxy 網址不對：{why}", err)
 		}
 		transport.Proxy = http.ProxyURL(u)
 	}
@@ -80,12 +82,12 @@ func (s Source) latest(ctx context.Context) (string, error) {
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	res, err := client.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("連不到 GitHub：%w", err)
+		return "", lang.T("連不到 GitHub：{why}", err)
 	}
 	res.Body.Close()
 	version := path.Base(res.Header.Get("Location"))
 	if !stableRE.MatchString(version) {
-		return "", fmt.Errorf("GitHub 沒有給出最新版本（回應 %d）", res.StatusCode)
+		return "", lang.T("GitHub 沒有給出最新版本（回應{code}）", res.StatusCode)
 	}
 	return version, nil
 }
@@ -97,11 +99,11 @@ func (s Source) open(ctx context.Context, version, name string) (*http.Response,
 	}
 	res, err := s.HTTP.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("下載 %s 失敗：%w", name, err)
+		return nil, lang.T("下載{name}失敗：{why}", name, err)
 	}
 	if res.StatusCode != http.StatusOK {
 		res.Body.Close()
-		return nil, fmt.Errorf("下載 %s 失敗：GitHub 回應 %d", name, res.StatusCode)
+		return nil, lang.T("下載{name}失敗：GitHub 回應{code}", name, res.StatusCode)
 	}
 	return res, nil
 }
@@ -118,7 +120,7 @@ func (s Source) fetch(ctx context.Context, version, dir string, progress func(do
 	sums, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	res.Body.Close()
 	if err != nil {
-		return fmt.Errorf("下載檢查碼失敗：%w", err)
+		return lang.T("下載檢查碼失敗：{why}", err)
 	}
 	want := ""
 	for line := range strings.Lines(string(sums)) {
@@ -127,7 +129,7 @@ func (s Source) fetch(ctx context.Context, version, dir string, progress func(do
 		}
 	}
 	if want == "" {
-		return fmt.Errorf("官方的檢查碼裡沒有 %s", name)
+		return lang.T("官方的檢查碼裡沒有{name}", name)
 	}
 
 	res, err = s.open(ctx, version, name)
@@ -146,10 +148,10 @@ func (s Source) fetch(ctx context.Context, version, dir string, progress func(do
 	sum := sha512.New()
 	body := &counter{r: io.LimitReader(res.Body, maxArchiveSize), total: res.ContentLength, report: progress}
 	if _, err := io.Copy(io.MultiWriter(f, sum), body); err != nil {
-		return fmt.Errorf("下載到一半中斷：%w", err)
+		return lang.T("下載到一半中斷：{why}", err)
 	}
 	if got := hex.EncodeToString(sum.Sum(nil)); got != want {
-		return errors.New("下載的檔案跟官方的檢查碼不一樣，已經丟掉")
+		return lang.T("下載的檔案跟官方的檢查碼不一樣，已經丟掉")
 	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return err
@@ -160,16 +162,16 @@ func (s Source) fetch(ctx context.Context, version, dir string, progress func(do
 func extract(archive io.Reader, dst string) error {
 	gz, err := gzip.NewReader(archive)
 	if err != nil {
-		return fmt.Errorf("解壓縮失敗：%w", err)
+		return lang.T("解壓縮失敗：{why}", err)
 	}
 	tr := tar.NewReader(gz)
 	for {
 		h, err := tr.Next()
 		if errors.Is(err, io.EOF) {
-			return errors.New("壓縮檔裡沒有 caddy")
+			return lang.T("壓縮檔裡沒有 caddy")
 		}
 		if err != nil {
-			return fmt.Errorf("解壓縮失敗：%w", err)
+			return lang.T("解壓縮失敗：{why}", err)
 		}
 		if h.Name != "caddy" || h.Typeflag != tar.TypeReg {
 			continue

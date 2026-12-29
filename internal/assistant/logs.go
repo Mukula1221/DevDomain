@@ -3,7 +3,6 @@ package assistant
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -14,22 +13,22 @@ import (
 	"devdomain/internal/accesslog"
 	"devdomain/internal/config"
 	"devdomain/internal/host/control"
-	"devdomain/internal/host/registry"
 	"devdomain/internal/mask"
 	"devdomain/internal/mcp"
+	"devdomain/lang"
 )
 
-func masked(lines []string) []string {
+func (s *assistant) masked(lines []string) []string {
 	if len(lines) == 0 {
 		return lines
 	}
-	return strings.Split(mask.Text(strings.Join(lines, "\n")), "\n")
+	return strings.Split(mask.TextIn(s.lang, strings.Join(lines, "\n")), "\n")
 }
 
 // howMany 檢查要看幾行。沒寫就用預設的。
 func howMany(lines, usual int) (int, error) {
 	if lines < 0 {
-		return 0, errors.New("lines 要是 1 以上的數字")
+		return 0, lang.T("lines 要是 1 以上的數字")
 	}
 	return cmp.Or(lines, usual), nil
 }
@@ -71,19 +70,20 @@ func (s *assistant) log(ctx context.Context, c mcp.Call) (string, error) {
 		if i < 0 {
 			continue
 		}
-		now := "已經結束"
+		now := lang.T("已經結束")
 		if got.Runs[i].Active {
-			now = "還在跑"
+			now = lang.T("還在跑")
 		}
 		// 先遮再找，不然可以用 search 試出密碼
-		text := pickLines(mask.Text(got.Text), t.Search, t.Lines)
+		text := pickLines(mask.TextIn(s.lang, got.Text), t.Search, t.Lines)
 		if text == "" {
-			text = "沒有符合的內容。"
+			text = s.t("沒有符合的內容。")
 		}
-		out = append(out, fmt.Sprintf("== %s，%s 啟動，%s ==\n%s", x.titles([]string{path}), got.Runs[i].Started.Local().Format("01/02 15:04"), now, lastPart(text, s.engine.MCPMaxText/len(paths))))
+		head := s.t("== {servers}，{when}啟動，{now} ==", x.titles([]string{path}), got.Runs[i].Started.Local().Format("01/02 15:04"), now)
+		out = append(out, head+"\n"+s.lastPart(text, s.engine.MCPMaxText/len(paths)))
 	}
 	if len(out) == 0 {
-		return fmt.Sprintf("%s還沒有 log。從 DevDomain 啟動的伺服器才有，別的地方開的在原本開伺服器的視窗裡。", registry.Before(x.String())), nil
+		return lang.T("{what}還沒有 log。從 DevDomain 啟動的伺服器才有，別的地方開的在原本開伺服器的視窗裡。", x.name()).In(s.lang), nil
 	}
 	return strings.Join(out, "\n"), nil
 }
@@ -98,7 +98,7 @@ func pickLines(text, search string, count int) string {
 }
 
 // lastPart 留下最後 most 個字，從完整的一行開始。只有一行又太長時，只好切開。
-func lastPart(text string, most int) string {
+func (s *assistant) lastPart(text string, most int) string {
 	if utf8.RuneCountInString(text) <= most {
 		return text
 	}
@@ -107,7 +107,7 @@ func lastPart(text string, most int) string {
 	if _, rest, more := strings.Cut(text, "\n"); more {
 		text = rest
 	}
-	return "（前面太長，沒有列出來）\n" + text
+	return s.t("（前面太長，沒有列出來）") + "\n" + text
 }
 
 func (s *assistant) requests(ctx context.Context, c mcp.Call) (string, error) {
@@ -159,7 +159,7 @@ func (s *assistant) requests(ctx context.Context, c mcp.Call) (string, error) {
 			continue
 		}
 		if t.Search != "" {
-			e.URI = mask.Text(e.URI) // 先遮再找，不然可以用 search 試出密碼
+			e.URI = mask.TextIn(s.lang, e.URI) // 先遮再找，不然可以用 search 試出密碼
 		}
 		if !strings.Contains(strings.ToLower(e.URI), strings.ToLower(t.Search)) {
 			continue
@@ -167,9 +167,9 @@ func (s *assistant) requests(ctx context.Context, c mcp.Call) (string, error) {
 		out = append(out, fmt.Sprintf("%s  %3d  %s  %s%s  %.0f ms", e.Time.Local().Format("01/02 15:04:05"), e.Status, e.Method, e.Host, e.URI, e.Millis))
 	}
 	if len(out) == 0 {
-		return "沒有符合的連線記錄。從 https 網域打開的才有記錄。", nil
+		return s.t("沒有符合的連線記錄。從 https 網域打開的才有記錄。"), nil
 	}
-	return lastPart(mask.Text(strings.Join(out[max(0, len(out)-t.Lines):], "\n")), s.engine.MCPMaxText), nil
+	return s.lastPart(mask.TextIn(s.lang, strings.Join(out[max(0, len(out)-t.Lines):], "\n")), s.engine.MCPMaxText), nil
 }
 
 func hostname(address string) string {

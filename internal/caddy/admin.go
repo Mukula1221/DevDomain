@@ -4,17 +4,17 @@ package caddy
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"strings"
 	"time"
+
+	"devdomain/lang"
 )
 
 // ErrDown 代表 Caddy 沒有在跑。
-var ErrDown = errors.New("Caddy 沒有在執行")
+var ErrDown = lang.T("Caddy 沒有在執行")
 
 // ConfigError 是 Caddy 不接受設定時給的原因。
 type ConfigError struct{ Message string }
@@ -44,7 +44,7 @@ func (a *Admin) send(ctx context.Context, method, path, contentType, body string
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return fmt.Errorf("%w（%v）", ErrDown, err)
+		return lang.T("{what}（{why}）", ErrDown, err)
 	}
 	defer res.Body.Close()
 	b, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))

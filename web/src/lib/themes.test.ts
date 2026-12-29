@@ -37,7 +37,7 @@ function contrast(front: string, back: string, vars: Record<string, string>, dar
 }
 
 describe('色系', () => {
-  const cases = colors.flatMap((c) => [false, true].map((dark) => [c.title, dark ? '深色' : '淺色', c.value, dark] as const))
+  const cases = colors().flatMap((c) => [false, true].map((dark) => [c.title, dark ? '深色' : '淺色', c.value, dark] as const))
   it.each(cases)('%s在%s下，文字都看得清楚', (_title, _mode, color, dark) => {
     const vars = variables(color)
     const low = [
@@ -50,6 +50,6 @@ describe('色系', () => {
   })
 
   it('每一種都有自己的主色', () => {
-    expect(new Set(colors.map((c) => variables(c.value)['brand-fill'])).size).toBe(colors.length)
+    expect(new Set(colors().map((c) => variables(c.value)['brand-fill'])).size).toBe(colors().length)
   })
 })

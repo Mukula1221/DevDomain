@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { api } from './lib/api'
+import { auto, change as changeLang, resolve } from './lib/lang'
 import { messageOf } from './lib/problems'
 import type { Preferences } from './lib/types'
 import { useApp } from './state'
@@ -8,6 +9,7 @@ import { useApp } from './state'
 interface PreferenceChange {
   mode?: Preferences['mode']
   color?: Preferences['color']
+  lang?: string
   view?: Record<string, string | null>
 }
 
@@ -22,15 +24,15 @@ function merge(old: Preferences, { view, ...rest }: PreferenceChange): Preferenc
 
 /** 後端送出網頁時就寫在最外層，不用等第一次讀取，畫面才不會閃一下。 */
 function first(): Preferences {
-  const { mode, color, view } = document.documentElement.dataset
-  return { mode: 'auto', color: 'blue', ...(mode && { mode }), ...(color && { color }), view: view ? JSON.parse(view) : {} } as Preferences
+  const { mode = 'auto', color = 'blue', lang = auto, view = '{}' } = document.documentElement.dataset
+  return { mode, color, lang, view: JSON.parse(view) } as Preferences
 }
 
 const Context = createContext<{ preferences: Preferences; change: (part: PreferenceChange) => void } | null>(null)
 
 export function usePreferences() {
   const value = useContext(Context)
-  if (!value) throw new Error('要放在 PreferencesProvider 裡面')
+  if (!value) throw new Error('PreferencesProvider')
   return value
 }
 
@@ -51,6 +53,11 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     document.documentElement.dataset.mode = preferences.mode
     document.documentElement.dataset.color = preferences.color
   }, [preferences.mode, preferences.color])
+
+  // 在別的分頁換了語言，這裡也會跟著換
+  useEffect(() => {
+    changeLang(resolve(preferences.lang)).catch((e) => notify(messageOf(e), 'bad'))
+  }, [preferences.lang, notify])
 
   const change = useCallback(
     (part: PreferenceChange) => {

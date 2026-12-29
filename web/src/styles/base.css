@@ -1,5 +1,5 @@
 :root {
-  --sans: 'Barlow', 'PingFang TC', 'Microsoft JhengHei UI', 'Microsoft JhengHei', 'Noto Sans TC', system-ui, sans-serif;
+  --sans: 'Barlow', 'Segoe UI', system-ui, sans-serif;
   --mono: 'Cascadia Code', 'Cascadia Mono', ui-monospace, 'SF Mono', Menlo, Consolas, 'Microsoft JhengHei UI', monospace;
 
   --radius: 9px;
@@ -13,6 +13,22 @@
   --dim: 42%;
   --shadow-low: 0 1px 2px rgb(8 12 28 / 0.1), 0 1px 6px rgb(8 12 28 / 0.06);
   --shadow-high: 0 2px 6px rgb(8 12 28 / 0.08), 0 14px 40px rgb(8 12 28 / 0.2);
+}
+
+/* 中文、日文、韓文要各自指定，不然會用到別種寫法的漢字 */
+:root:lang(zh),
+:root:lang(nan) {
+  --sans: 'Barlow', 'PingFang TC', 'Microsoft JhengHei UI', 'Microsoft JhengHei', 'Noto Sans TC', system-ui, sans-serif;
+}
+:root:lang(ja) {
+  --sans: 'Barlow', 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', 'Noto Sans JP', system-ui, sans-serif;
+}
+:root:lang(ko) {
+  --sans: 'Barlow', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', system-ui, sans-serif;
+}
+/* Barlow 沒有俄文字母，整個換掉字才會一致 */
+:root:lang(ru) {
+  --sans: 'Segoe UI', system-ui, sans-serif;
 }
 
 *,
@@ -94,6 +110,24 @@ code,
   font-size: 0.9em;
   overflow-wrap: anywhere;
 }
+/* 指令、路徑、網域和 log，不管畫面是哪一種語言都從左寫到右 */
+code,
+pre,
+.console,
+.code-input,
+.copyable,
+.with-suffix {
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-align: left;
+}
+.item-name,
+.item small {
+  unicode-bidi: plaintext;
+}
+:root:dir(rtl) :is(code, .item-name) {
+  text-align: right;
+}
 svg {
   width: 17px;
   height: 17px;
@@ -115,7 +149,7 @@ svg {
 }
 .skip {
   position: fixed;
-  left: 16px;
+  inset-inline-start: 16px;
   top: -60px;
   z-index: 10;
   padding: 8px 16px;
@@ -137,7 +171,8 @@ main {
   display: flex;
   flex-direction: column;
   min-height: calc(100dvh - 16px);
-  margin: 8px 8px 8px 0;
+  margin-block: 8px;
+  margin-inline: 0 8px;
   border: 1px solid var(--rule);
   border-radius: 14px;
   background: var(--ground);
@@ -161,7 +196,8 @@ main:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 0 10px 8px;
+  padding-block: 0 10px;
+  padding-inline: 8px 0;
 }
 .side-top .icon-btn {
   color: var(--brand);
@@ -218,7 +254,7 @@ main:focus-visible {
 .lists section > ul:not(.groups) > li + li::before {
   content: '';
   position: absolute;
-  left: 15px;
+  inset-inline-start: 15px;
   top: -9px;
   width: 2px;
   height: 18px;
@@ -256,14 +292,14 @@ main:focus-visible {
 
 /* 一個專案一組，底下的網域從專案的圓點接出來 */
 .groups .item {
-  padding-left: 32px;
+  padding-inline-start: 32px;
 }
 .groups > li + li {
   margin-top: 2px;
 }
 .fold {
   position: absolute;
-  left: 3px;
+  inset-inline-start: 3px;
   top: 4px;
   z-index: 1;
   display: grid;
@@ -288,10 +324,18 @@ main:focus-visible {
 .fold[aria-expanded='true'] svg {
   rotate: 90deg;
 }
+/* 箭頭是往右指的，從右寫到左的語言要指另一邊 */
+.fold svg:dir(rtl),
+.back svg:dir(rtl) {
+  scale: -1 1;
+}
+.fold[aria-expanded='true'] svg:dir(rtl) {
+  rotate: -90deg;
+}
 .groups ul .item {
   min-height: 30px;
   padding-block: 2px;
-  padding-left: 54px;
+  padding-inline-start: 54px;
 }
 .groups ul .item-name {
   font-size: 14px;
@@ -303,14 +347,16 @@ main:focus-visible {
 .groups ul li::before {
   content: '';
   position: absolute;
-  left: 37px;
+  inset-inline-start: 37px;
   top: -9px;
   z-index: 1;
   width: 11px;
   height: 25px;
   border: solid var(--rule-strong);
-  border-width: 0 0 2px 2px;
-  border-bottom-left-radius: 7px;
+  border-width: 0;
+  border-block-end-width: 2px;
+  border-inline-start-width: 2px;
+  border-end-start-radius: 7px;
   opacity: 0.7;
   pointer-events: none;
 }
@@ -334,7 +380,8 @@ main:focus-visible {
 }
 .quick {
   position: absolute;
-  inset: 0 4px 0 auto;
+  inset-block: 0;
+  inset-inline: auto 4px;
   width: 28px;
   height: 28px;
   margin-block: auto;
@@ -356,7 +403,7 @@ main:focus-visible {
 }
 @media (hover: none) {
   .entry:has(.quick) .item {
-    padding-right: 40px;
+    padding-inline-end: 40px;
   }
 }
 
@@ -396,7 +443,7 @@ main:focus-visible {
   box-shadow: var(--shadow-low);
 }
 .side-bottom .count {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .side-status {
   display: flex;
@@ -413,13 +460,14 @@ main:focus-visible {
   gap: 10px;
   width: 100%;
   min-height: 36px;
-  padding: 4px 10px 4px 11px;
+  padding-block: 4px;
+  padding-inline: 11px 10px;
   border: 0;
   border-radius: var(--radius);
   background: none;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  text-align: left;
+  text-align: start;
 }
 .status-btn:hover,
 .status-btn[aria-expanded='true'] {

@@ -53,7 +53,7 @@ jobs:
       - name: 建立測試環境
         run: docker build -q -t devdomain-dev -f test/Dockerfile .
       - name: 格式、vet、單元測試
-        run: docker run --rm -v "$PWD:/src" devdomain-dev sh -c 'test -z "$(gofmt -l cmd internal web/embed.go)" && go vet ./... && go test -timeout 5m ./...'
+        run: docker run --rm -v "$PWD:/src" devdomain-dev sh -c 'test -z "$(gofmt -l cmd internal lang web/embed.go)" && go vet ./... && go test -timeout 5m ./...'
       - name: 已知的漏洞
         run: docker run --rm -v "$PWD:/src" devdomain-dev sh -c 'go install golang.org/x/vuln/cmd/govulncheck@latest && govulncheck ./... && GOOS=windows govulncheck ./cmd/devdomain-host'
 
@@ -77,8 +77,8 @@ jobs:
           go-version-file: go.mod
           check-latest: true
           cache: false
-      - run: go vet ./cmd/devdomain-host ./internal/host/...
-      - run: go test -timeout 5m ./internal/host/...
+      - run: go vet ./cmd/devdomain-host ./internal/host/... ./internal/fsutil ./lang
+      - run: go test -timeout 5m ./internal/host/... ./internal/fsutil ./lang
       - name: devdomain.cmd
         if: matrix.os == 'windows-latest'
         run: node test/windows.mjs

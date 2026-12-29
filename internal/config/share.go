@@ -3,14 +3,19 @@ package config
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"io"
 	"slices"
 	"strings"
 
 	"devdomain/internal/mask"
+	"devdomain/lang"
 )
+
+// Removed 是匯出檔裡拿掉的 token。匯出檔可能給用別種語言的人，所以不寫中文。
+const Removed = "<removed>"
+
+// isRemoved 0.13 以前用的是給 AI 看的那種標記。
+func isRemoved(value string) bool { return value == Removed || value == mask.Secret }
 
 // Shared 是可以給別人的一份：登入的密碼、標頭裡的 token、這台電腦的位址和資料夾的位置都拿掉。其他的照原樣，包含自己寫的 Caddyfile 指令。
 func (c Config) Shared() Config {
@@ -27,7 +32,7 @@ func (c Config) Shared() Config {
 		o.PasswordHash = ""
 		for _, h := range o.headers() {
 			if h.Value != "" && mask.SecretHeader(h.Name, h.Value) {
-				h.Value = mask.Secret
+				h.Value = Removed
 			}
 		}
 	}
@@ -122,7 +127,7 @@ func (o *Options) headers() (out []*HeaderRule) {
 
 // incomplete 是不是還有沒填的密碼或 token。
 func (o Options) incomplete() bool {
-	return (o.Username != "" && o.PasswordHash == "") || slices.ContainsFunc(o.headers(), func(h *HeaderRule) bool { return h.Value == mask.Secret })
+	return (o.Username != "" && o.PasswordHash == "") || slices.ContainsFunc(o.headers(), func(h *HeaderRule) bool { return isRemoved(h.Value) })
 }
 
 func (o *Options) refill(from Options) {
@@ -132,7 +137,7 @@ func (o *Options) refill(from Options) {
 	for _, x := range []struct{ into, from []HeaderRule }{{o.RequestHeaders, from.RequestHeaders}, {o.ResponseHeaders, from.ResponseHeaders}} {
 		for i := range x.into {
 			h := &x.into[i]
-			if h.Value != mask.Secret {
+			if !isRemoved(h.Value) {
 				continue
 			}
 			same := func(y HeaderRule) bool { return y.Op == h.Op && strings.EqualFold(y.Name, h.Name) }
@@ -159,14 +164,14 @@ func Decode(r io.Reader) (Config, error) {
 		Sites  json.RawMessage `json:"sites"`
 	}
 	if err := json.Unmarshal(b, &shape); err != nil || shape.Schema < 1 || shape.Sites == nil {
-		return Config{}, errors.New("這不是 DevDomain 匯出的設定檔")
+		return Config{}, lang.T("這不是 DevDomain 匯出的設定檔")
 	}
 	if shape.Schema > SchemaVersion {
-		return Config{}, errors.New("這份設定檔是比較新的 DevDomain 匯出的，請先更新 DevDomain")
+		return Config{}, lang.T("這份設定檔是比較新的 DevDomain 匯出的，請先更新 DevDomain")
 	}
 	var c Config
 	if err := json.Unmarshal(b, &c); err != nil {
-		return Config{}, fmt.Errorf("設定檔的內容不對：%w", err)
+		return Config{}, lang.T("設定檔的內容不對：{why}", err)
 	}
 	return c, nil
 }

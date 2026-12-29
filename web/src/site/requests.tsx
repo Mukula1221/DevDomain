@@ -3,6 +3,7 @@ import { type ReactNode, useState } from 'react'
 import { useLive } from '../hooks'
 import { api } from '../lib/api'
 import { type Item, itemOfHost } from '../lib/items'
+import { t } from '../lib/lang'
 import { type Live, messages, requests, type Row } from '../lib/live'
 import { clock } from '../lib/time'
 import type { LogEntry, MessageEntry } from '../lib/types'
@@ -27,11 +28,11 @@ export function RequestTable({ rows, host = true }: { rows: Row<LogEntry>[]; hos
       <table className="log">
         <thead>
           <tr>
-            <th>時間</th>
-            <th>狀態</th>
-            <th>方法</th>
-            <th>網址</th>
-            <th className="num">花費</th>
+            <th>{t('時間')}</th>
+            <th>{t('狀態')}</th>
+            <th>{t('方法')}</th>
+            <th>{t('網址')}</th>
+            <th className="num">{t('花費')}</th>
           </tr>
         </thead>
         <tbody>
@@ -39,7 +40,7 @@ export function RequestTable({ rows, host = true }: { rows: Row<LogEntry>[]; hos
             <tr key={r.id}>
               <td>{clock(r.time)}</td>
               <td className="code" data-tone={tone(r.status)}>
-                {r.status || '中斷'}
+                {r.status || t('中斷')}
               </td>
               <td>{r.method}</td>
               <td className="url">
@@ -55,7 +56,7 @@ export function RequestTable({ rows, host = true }: { rows: Row<LogEntry>[]; hos
   )
 }
 
-const levels: Record<string, [text: string, tone: string]> = { DEBUG: ['細節', 'none'], INFO: ['訊息', 'none'], WARN: ['注意', 'warn'], ERROR: ['錯誤', 'bad'] }
+const levels = (): Record<string, [text: string, tone: string]> => ({ DEBUG: [t('細節'), 'none'], INFO: [t('訊息'), 'none'], WARN: [t('注意'), 'warn'], ERROR: [t('錯誤'), 'bad'] })
 
 function MessageTable({ rows }: { rows: Row<MessageEntry>[] }) {
   return (
@@ -63,17 +64,17 @@ function MessageTable({ rows }: { rows: Row<MessageEntry>[] }) {
       <table className="log">
         <thead>
           <tr>
-            <th>時間</th>
-            <th>等級</th>
-            <th>內容</th>
+            <th>{t('時間')}</th>
+            <th>{t('等級')}</th>
+            <th>{t('內容｜Caddy 的訊息')}</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.id}>
               <td>{clock(r.time)}</td>
-              <td className="code" data-tone={levels[r.level]?.[1]}>
-                {levels[r.level]?.[0] ?? r.level}
+              <td className="code" data-tone={levels()[r.level]?.[1]}>
+                {levels()[r.level]?.[0] ?? r.level}
               </td>
               <td className="url">{r.text}</td>
             </tr>
@@ -101,14 +102,14 @@ export function LogToolbar({ live, onLive, query, onQuery, children, extra }: To
     <div className="toolbar">
       <label className="search">
         <Search aria-hidden="true" />
-        <input type="search" aria-label="搜尋記錄" placeholder="搜尋" value={query} onChange={(e) => onQuery(e.target.value)} />
+        <input type="search" aria-label={t('搜尋記錄')} placeholder={t('搜尋')} value={query} onChange={(e) => onQuery(e.target.value)} />
       </label>
       {children}
       <span className="grow" />
       {extra}
       <Button onClick={() => onLive(!live)}>
         {live ? <PauseIcon /> : <Play />}
-        {live ? '停在這裡' : '繼續更新'}
+        {live ? t('停在這裡') : t('繼續更新')}
       </Button>
     </div>
   )
@@ -124,14 +125,14 @@ function useHeld<T>(live: Live<T>, on: boolean) {
 function ClearButton() {
   const { run, isBusy } = useApp()
   const clear = async () => {
-    if (!(await run('clear-logs', api.clearLogs, { done: '已清除記錄' }))) return
+    if (!(await run('clear-logs', api.clearLogs, { done: t('已清除記錄') }))) return
     requests.restart()
     messages.restart()
   }
   return (
     <Button busy={isBusy('clear-logs')} onClick={clear}>
       <Trash2 />
-      清除
+      {t('清除')}
     </Button>
   )
 }
@@ -149,14 +150,14 @@ export function Requests({ items, children }: { items?: Item[]; children?: React
     <>
       <LogToolbar live={live} onLive={setLive} query={query} onQuery={setQuery} extra={!items && <ClearButton />}>
         {children}
-        <Check checked={problems !== ''} label="只看有問題的" onChange={(on) => setProblems(on ? '1' : '')} />
+        <Check checked={problems !== ''} label={t('只看有問題的')} onChange={(on) => setProblems(on ? '1' : '')} />
       </LogToolbar>
       {!mine || !shown ? (
         <Loading />
       ) : mine.length === 0 ? (
-        <Empty>還沒有連線記錄。用瀏覽器打開{items ? '這個' : '任何一個'}網域就會出現。</Empty>
+        <Empty>{items ? t('還沒有連線記錄。用瀏覽器打開這個網域就會出現。') : t('還沒有連線記錄。用瀏覽器打開任何一個網域就會出現。')}</Empty>
       ) : shown.length === 0 ? (
-        <Empty>沒有符合條件的記錄。</Empty>
+        <Empty>{t('沒有符合條件的記錄。')}</Empty>
       ) : (
         <RequestTable rows={shown} host={!items || new Set(mine.map((r) => r.host)).size > 1} />
       )}
@@ -175,9 +176,9 @@ export function Messages({ children }: { children?: ReactNode }) {
     <>
       <LogToolbar live={live} onLive={setLive} query={query} onQuery={setQuery} extra={<ClearButton />}>
         {children}
-        <Check checked={problems !== ''} label="只看有問題的" onChange={(on) => setProblems(on ? '1' : '')} />
+        <Check checked={problems !== ''} label={t('只看有問題的')} onChange={(on) => setProblems(on ? '1' : '')} />
       </LogToolbar>
-      {!shown ? <Loading /> : shown.length === 0 ? <Empty>沒有符合條件的訊息。</Empty> : <MessageTable rows={shown} />}
+      {!shown ? <Loading /> : shown.length === 0 ? <Empty>{t('沒有符合條件的訊息。')}</Empty> : <MessageTable rows={shown} />}
     </>
   )
 }

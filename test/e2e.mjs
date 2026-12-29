@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
+process.env.DEVDOMAIN_LANG = 'zh-TW' // 不管在哪一台電腦跑，訊息都是中文的才比得到
 // 測試用的 server 開在這支程式裡。留在 repo 的話，正在用的 DevDomain 會把 repo 當成在跑的專案。
 // 找 engine 要一兩秒，所以一開始就離開
 process.chdir(os.tmpdir())
@@ -392,6 +393,19 @@ try {
     await until('畫面顯示連得到', async () => (await state()).reach[`localhost:${front.port}`] === 'ok', 6000)
   })
 
+  await step('換語言：提示頁、訊息和 devdomain-host 都跟著換，沒有選就看瀏覽器', async () => {
+    const lost = async (accept) => (await open(at('nobody.localhost'), { headers: { Accept: 'text/html', ...(accept && { 'Accept-Language': accept }) } })).text
+    const chosen = () => (fs.existsSync(path.join(path.dirname(program), 'language')) ? fs.readFileSync(path.join(path.dirname(program), 'language'), 'utf8').trim() : '')
+    assert.match(await lost(), /<h1>沒有 nobody\.localhost 這個網域<\/h1>/)
+    assert.match(await lost('de'), /<h1>Die Domain nobody\.localhost gibt es nicht<\/h1>/)
+    assert.equal((await api('PATCH', '/api/preferences', { lang: 'fr' })).status, 200)
+    await until('提示頁換成法文', async () => (await lost('de')).includes('<h1>Le domaine nobody.localhost n’existe pas</h1>'))
+    await until('devdomain-host 記住法文', async () => (await state(), chosen() === 'fr'))
+    assert.equal((await api('GET', '/api/nothing')).body.message, 'Cette fonction n’existe pas')
+    assert.match((await run(engine, ['exec', '-e', 'DEVDOMAIN_LANG=fr', name, 'devdomain', 'help'])).stdout, /add <domain> <target>/)
+    await api('PATCH', '/api/preferences', { lang: 'auto' })
+    await until('改回跟著瀏覽器', async () => (await lost('de')).includes('gibt es nicht') && (await state(), chosen() === ''))
+  })
   await step('後端只認平常的網址，從 https 網域呼叫會成功', async () => {
     const page = at('cart.localhost', '')
     const r = await open(at('api.cart.localhost', '/strict'), { headers: { Origin: page } })

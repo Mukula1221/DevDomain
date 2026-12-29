@@ -16,7 +16,7 @@ const askPath = "/.devdomain/ask"
 // Caddy 會以為自己新增的 shop.localhost 已經有憑證了，結果連不上。
 func renderAuto(w *writer, c config.Config, env Env) {
 	w.p("")
-	w.p("# 自動接上的專案")
+	w.p("# %s", env.say("自動接上的專案"))
 	w.p("https:// {")
 	w.p("tls {")
 	w.p("on_demand")
@@ -30,7 +30,7 @@ func renderAuto(w *writer, c config.Config, env Env) {
 		if list := addresses(c, env); list != "" {
 			w.p("vars dd_sites %s", quote(list))
 		}
-		renderNoHost(w)
+		renderNoHost(w, env)
 		w.p("reverse_proxy %s {", env.hostProgram())
 		w.p("header_up Host {hostport}")
 		o := config.DefaultOptions()

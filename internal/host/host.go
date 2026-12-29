@@ -2,6 +2,7 @@
 package host
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net"
@@ -14,10 +15,11 @@ import (
 	"devdomain/internal/host/gate"
 	"devdomain/internal/host/registry"
 	"devdomain/internal/host/scan"
+	"devdomain/lang"
 )
 
-func logf(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, time.Now().Format("01/02 15:04:05 ")+format+"\n", args...)
+func logf(source string, args ...any) {
+	fmt.Fprintln(os.Stderr, time.Now().Format("01/02 15:04:05 ")+lang.T(source, args...).In(lang.Console()))
 }
 
 // Serve 會一直執行到 ctx 結束，或有人從 API 叫它停。
@@ -36,19 +38,22 @@ func Serve(ctx context.Context, o control.Options) error {
 	for _, host := range o.Listen {
 		l, err := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(o.Port)))
 		if err != nil {
-			return fmt.Errorf("port %d 開不起來，可能已經有一個在跑：%w", o.Port, err)
+			return lang.T("port {port}開不起來，可能已經有一個在跑：{why}", o.Port, err)
 		}
 		listeners = append(listeners, l)
 	}
 	token, err := o.ReadToken(true)
 	if err != nil {
-		return fmt.Errorf("token 讀不到：%w", err)
+		return lang.T("token 讀不到：{why}", err)
 	}
 	reg, err := registry.Open(o.Path("projects.json"))
 	if err != nil {
 		return err
 	}
 	g := gate.New(reg, o.HTTPSPort, o.Listen...)
+	g.Speaks = func(r *http.Request) lang.Code {
+		return cmp.Or(o.Chosen(), lang.FromHeader(r.Header.Get("Accept-Language")), o.System)
+	}
 	a := newAgent(ctx, o, reg, g)
 	// 開始回應之前就要寫好，不然別人連得到，卻不知道開在哪個 port
 	if err := o.WriteInfo(); err != nil {
@@ -58,7 +63,7 @@ func Serve(ctx context.Context, o control.Options) error {
 	for _, l := range listeners {
 		go server.Serve(l)
 	}
-	logf("devdomain-host %s 開在 port %d", o.Version, o.Port)
+	logf("devdomain-host {version}開在 port {port}", o.Version, o.Port)
 	if scan.Elevated() {
 		logf("目前是用系統管理員身分在跑")
 	}

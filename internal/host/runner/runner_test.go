@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"devdomain/internal/host/scan"
+	"devdomain/lang"
 )
 
 // 測試執行檔重新啟動自己，當成 hold、開發 server 或 devdomain-host。
@@ -227,7 +228,7 @@ func TestFailure(t *testing.T) {
 	if text := k.log("web"); !strings.Contains(text, "結束代碼 3") {
 		t.Errorf("log 最後要寫結束代碼：\n%s", text)
 	}
-	k.r.Fail(k.spec("api", "npm run dev"), "還沒安裝套件")
+	k.r.Fail(k.spec("api", "npm run dev"), lang.T("還沒安裝套件"))
 	if jobs := k.r.Jobs(); len(jobs) != 2 || !jobs[1].Failed || !slices.Equal(jobs[1].Lines, []string{"還沒安裝套件"}) {
 		t.Errorf("沒有真的啟動也要留下原因：%+v", jobs)
 	}

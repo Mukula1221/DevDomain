@@ -1,11 +1,12 @@
 package config
 
 import (
-	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
+
+	"devdomain/lang"
 )
 
 var (
@@ -26,7 +27,7 @@ func tidySize(s string) string {
 func ParseSize(s string) (int64, error) {
 	m := sizeRE.FindStringSubmatch(tidySize(s))
 	if m == nil {
-		return 0, fmt.Errorf("大小格式不對：%q", s)
+		return 0, lang.T("大小格式不對：「{what}」", s)
 	}
 	n, err := strconv.ParseFloat(m[1], 64)
 	unit := map[string]float64{"": 1, "B": 1, "KB": 1e3, "MB": 1e6, "GB": 1e9, "KIB": 1 << 10, "MIB": 1 << 20, "GIB": 1 << 30}[m[2]]
@@ -36,7 +37,7 @@ func ParseSize(s string) (int64, error) {
 // ParseDuration 比標準函式庫多認得 d（天），跟 Caddy 的寫法一致。
 func ParseDuration(s string) (time.Duration, error) {
 	if !durationRE.MatchString(s) {
-		return 0, fmt.Errorf("時間格式不對：%q", s)
+		return 0, lang.T("時間格式不對：「{what}」", s)
 	}
 	hours := dayPartRE.ReplaceAllStringFunc(s, func(m string) string {
 		n, _ := strconv.ParseFloat(strings.TrimSuffix(m, "d"), 64)

@@ -1,3 +1,4 @@
+import { t } from './lang'
 import type { Added, Config, ErrorBody, HistoryEntry, HostSettings, Imported, LogEntry, MessageEntry, Preferences, Project, Proposal, ServerLogPart, Settings, Site } from './types'
 
 /** 後端回報的錯誤。problems 有值時，代表某些欄位要修改。 */
@@ -13,7 +14,7 @@ export class ApiError extends Error {
 /** 連不到後端，通常是 container 停了。 */
 export class OfflineError extends Error {
   constructor() {
-    super('連不到 DevDomain，container 可能停了')
+    super(t('連不到 DevDomain，container 可能停了'))
   }
 }
 
@@ -34,7 +35,7 @@ async function send(method: string, path: string, body?: unknown): Promise<Respo
   try {
     parsed = JSON.parse(text)
   } catch {
-    parsed = { code: 'failed', message: `伺服器回應 ${res.status}` }
+    parsed = { code: 'failed', message: t('伺服器回應{status}', res.status) }
   }
   throw new ApiError(res.status, parsed)
 }

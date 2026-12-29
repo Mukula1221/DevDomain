@@ -3,6 +3,7 @@ package host
 import (
 	"cmp"
 	"context"
+	"net/http"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -21,6 +22,7 @@ import (
 	"devdomain/internal/host/scan"
 	"devdomain/internal/host/tray"
 	"devdomain/internal/mask"
+	"devdomain/lang"
 )
 
 // 這些程式就算在專案資料夾裡開了 port，也不是開發 server。
@@ -85,7 +87,7 @@ func newAgent(ctx context.Context, o control.Options, r *registry.Registry, g *g
 		o.Only = real
 	}
 	a := &agent{ctx: ctx, o: o, registry: r, gate: g, wake: make(chan struct{}, 1), ended: make(chan struct{}, 1), started: time.Now().UnixNano(), known: map[int]*entry{}, launched: map[int]launched{}}
-	a.show, a.choose = tray.Open, func() (string, error) { return tray.Choose("選資料夾") }
+	a.show, a.choose = tray.Open, func() (string, error) { return tray.Choose(lang.T("選資料夾").In(a.own())) }
 	if o.Only != "" { // 整體測試時，不要在使用者的畫面上跳出視窗
 		a.show, a.choose = func(string) error { return nil }, func() (string, error) { return a.o.Only, nil }
 	}
@@ -97,7 +99,28 @@ func newAgent(ctx context.Context, o control.Options, r *registry.Registry, g *g
 		default: // 還沒處理上一次的，等一下會一起看
 		}
 	})
+	a.runner.Lang = a.own
 	return a
+}
+
+// own 是右下角的圖示和 log 要用的語言：使用者在管理畫面選的，沒有選就用系統的。
+func (a *agent) own() lang.Code { return cmp.Or(a.o.Chosen(), a.o.System) }
+
+// remember 記住使用者在管理畫面選了什麼語言。要先確認過 token。
+func (a *agent) remember(r *http.Request) {
+	if c := lang.Code(r.Header.Get(control.ChosenHeader)); c != "" {
+		if err := a.o.Remember(c); err != nil {
+			logf("記不住選的語言：{why}", err)
+		}
+	}
+}
+
+// speaks 是回答要用的語言，由對方指定。
+func (a *agent) speaks(r *http.Request) lang.Code {
+	if c := lang.Code(r.Header.Get(control.LangHeader)); lang.Valid(c) {
+		return c
+	}
+	return a.own()
 }
 
 // run 定時檢查，直到 ctx 結束。
@@ -106,10 +129,10 @@ func (a *agent) run() {
 	for a.ctx.Err() == nil {
 		message := ""
 		if err := a.refresh(); err != nil {
-			message = err.Error()
+			message = lang.Say(lang.Console(), err)
 		}
 		if message != failed && message != "" { // 同一個錯誤不要每秒記一次
-			logf("%s", message)
+			logf("{why}", message)
 		}
 		failed = message
 		select {

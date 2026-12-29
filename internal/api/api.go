@@ -2,9 +2,11 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io/fs"
+	"log"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -14,8 +16,10 @@ import (
 	"devdomain/internal/config"
 	"devdomain/internal/engine"
 	"devdomain/internal/hostaddr"
+	"devdomain/internal/mask"
 	"devdomain/internal/reply"
 	"devdomain/internal/supervisor"
+	"devdomain/lang"
 )
 
 const maxBody = 4 << 20
@@ -45,7 +49,7 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 			if err := h(w, r); err != nil {
-				writeError(w, err)
+				s.writeError(w, r, err)
 			}
 		})
 	}
@@ -75,17 +79,22 @@ func (s *Server) Handler() http.Handler {
 	handle("DELETE /api/notice", s.clearNotice)
 	handle("PATCH /api/preferences", s.changePreferences)
 	handle("/api/host/{action...}", s.hostAction)
-	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
-		writeError(w, reply.Because(http.StatusNotFound, "沒有這個功能"))
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		s.writeError(w, r, reply.Because(http.StatusNotFound, lang.T("沒有這個功能")))
 	})
 	mux.Handle("/mcp", assistant.New(s.Engine, s.Version))
 	mux.Handle("/", s.static())
 
 	// 擋掉別的網站偷偷送來的請求：先看 Host 是不是本機，再看請求是不是自己的頁面送的。
-	return secure(onlyLocalHost(http.NewCrossOriginProtection().Handler(mux)))
+	return secure(s.onlyLocalHost(http.NewCrossOriginProtection().Handler(mux)))
 }
 
-func writeError(w http.ResponseWriter, err error) {
+// speaks 是回答要用的語言：使用者在「外觀和語言」選的，再來是瀏覽器的。
+func (s *Server) speaks(r *http.Request) lang.Code {
+	return cmp.Or(s.Engine.Chosen(), lang.FromHeader(r.Header.Get("Accept-Language")), s.Engine.Lang, lang.Source)
+}
+
+func (s *Server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 	status, body, known := reply.Fail(err)
 	if !known {
 		switch {
@@ -96,10 +105,13 @@ func writeError(w http.ResponseWriter, err error) {
 		case errors.Is(err, config.ErrBroken):
 			body.Code = "broken"
 		case errors.Is(err, caddy.ErrDown):
-			status, body = http.StatusServiceUnavailable, reply.Error{Code: "down", Message: "Caddy 還沒啟動完成，等一下再試"}
+			status, body = http.StatusServiceUnavailable, *reply.New("down", "", lang.T("Caddy 還沒啟動完成，等一下再試"))
 		}
 	}
-	reply.JSON(w, status, body)
+	if status == http.StatusInternalServerError {
+		log.Printf("%s %s: %s", r.Method, r.URL.Path, mask.Text(lang.Say(lang.Console(), err)))
+	}
+	reply.JSON(w, status, body.Said(s.speaks(r)))
 }
 
 func ok(w http.ResponseWriter) error {

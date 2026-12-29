@@ -4,10 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"os/exec"
 	"regexp"
 	"strings"
+
+	"devdomain/lang"
 )
 
 // Validate 用指定的 Caddy 執行檔檢查設定，不會真的套用。
@@ -72,5 +73,5 @@ func run(ctx context.Context, bin string, env []string, stdin string, args ...st
 	if msg := LastError(stderr.String()); msg != "" {
 		return "", &ConfigError{Message: msg}
 	}
-	return "", fmt.Errorf("執行 caddy %s 失敗：%w %s", args[0], err, strings.TrimSpace(stderr.String()))
+	return "", lang.T("執行 caddy {command}失敗：{why} {output}", args[0], err, strings.TrimSpace(stderr.String()))
 }

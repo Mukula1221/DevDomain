@@ -1,7 +1,6 @@
 package tray
 
 import (
-	"fmt"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -9,6 +8,7 @@ import (
 	"unsafe"
 
 	"devdomain/internal/host/scan"
+	"devdomain/lang"
 )
 
 const apartment, disableDDE = 0x2, 0x4 // 給 initializeCOM 用的
@@ -59,7 +59,7 @@ func Open(target string) error {
 			return
 		}
 		if got, _, err := shellExecute.Call(0, uintptr(unsafe.Pointer(verb)), uintptr(unsafe.Pointer(file)), 0, 0, showNormal); got <= 32 {
-			done <- fmt.Errorf("打不開 %s：%w", target, err)
+			done <- lang.T("打不開{target}：{why}", target, err)
 			return
 		}
 		done <- nil

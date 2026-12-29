@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { checkWords } from './lang.mjs'
 import { missingNames } from './names.mjs'
 
 process.chdir(path.dirname(path.dirname(fileURLToPath(import.meta.url))))
@@ -17,7 +18,8 @@ const compose = read('compose.yaml')
 const version = /^\s+VERSION: (\S+)$/m.exec(compose)?.[1] ?? ''
 need(/^\d+\.\d+\.\d+$/.test(version), `compose.yaml 的 VERSION 要像 0.5.0，現在是「${version}」`)
 need(compose.includes(`image: devdomain:${version}\n`), `compose.yaml 的 image 標籤不是 ${version}`)
-for (const [, found] of read('README.md').matchAll(/devdomain:(\d+\.\d+\.\d+)/g)) need(found === version, `README.md 寫的 image 是 ${found}，不是 ${version}`)
+const readmes = files.filter((f) => /(^|\/)README(\.\S+)?\.md$/.test(f))
+for (const file of readmes) for (const [, found] of read(file).matchAll(/devdomain:(\d+\.\d+\.\d+)/g)) need(found === version, `${file} 寫的 image 是 ${found}，不是 ${version}`)
 
 const log = [...read('CHANGELOG.md').matchAll(/^## (.+)$/gm)].map(([, title]) => title)
 need(log[0]?.startsWith(`${version} - `), `CHANGELOG.md 最上面不是 ${version}`)
@@ -47,7 +49,12 @@ for (const file of files) {
 const modes = execFileSync('git', ['ls-files', '-s', 'devdomain.sh'], { encoding: 'utf8' })
 need(modes.startsWith('100755'), 'devdomain.sh 沒有執行權限。執行 git update-index --chmod=+x devdomain.sh')
 
-problems.push(...missingNames(files, read))
+problems.push(...missingNames(files, read), ...checkWords(files, read))
+
+// 提示頁讀不到 languages.json，自己寫了一份
+const languages = Object.entries(JSON.parse(read('lang/languages.json'))).map(([base, l]) => [base, l.code])
+const known = [...(/\$known := dict ([^}]*)\}\}/.exec(read('pages/notice.html'))?.[1] ?? '').matchAll(/"([^"]+)" "([^"]+)"/g)].map(([, base, code]) => [base, code])
+need(JSON.stringify(known.sort()) === JSON.stringify(languages.sort()), 'pages/notice.html 的 $known 跟 lang/languages.json 不一樣')
 
 // 標籤可以被改成別的內容，固定在 commit 才不會執行到被換掉的 Action
 for (const file of files.filter((f) => f.startsWith('.github/workflows/'))) {

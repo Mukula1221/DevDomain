@@ -1,4 +1,5 @@
 import { rebase } from './draft'
+import { list, t } from './lang'
 import type { Project, ProjectCopy, ProjectServer, RunningServer } from './types'
 
 /** 專案的設定可以改的欄位。狀態一直在變，不能混在草稿裡。 */
@@ -17,7 +18,7 @@ export const followProject = (draft: Editable, before: Editable, after: Editable
 /** 伺服器的稱呼。只有一個就叫伺服器，有好幾個時用資料夾名稱，一樣的寫完整的路徑。規則跟背景程式的 ServerTitle 一樣。 */
 export function serverTitle(project: Pick<Project, 'servers' | 'all' | 'folder'>, server: ProjectServer): string {
   const all = project.all ?? project.servers
-  if (all.length < 2) return '伺服器'
+  if (all.length < 2) return t('伺服器')
   const nameOf = (s: ProjectServer) => (s.path === '.' ? project.folder : s.path).split(/[\\/]/).at(-1)!
   const name = nameOf(server)
   return all.some((s) => s.path !== server.path && nameOf(s) === name) ? server.path : name
@@ -71,16 +72,17 @@ export function openPort(project: Project, server: ProjectServer, running: Runni
 /** 總覽寫在專案名稱後面的：哪個分支、開在哪裡。好幾個分支在跑時只寫幾個，要看哪一個的話點進去。 */
 export function whereText(project: Project): string {
   const [copy, ...more] = project.copies
-  if (more.length > 0) return `${project.copies.length} 個分支`
+  if (more.length > 0) return t('{n}個分支', project.copies.length)
   const many = project.servers.length > 1
   const places = project.servers.flatMap((server) => {
-    const name = many ? before(serverTitle(project, server)) : ''
-    if (server.away) return [`${name}用 ${hostOf(server.remote)}`]
+    const title = serverTitle(project, server)
+    if (server.away) return [many ? t('{server}用{host}', title, hostOf(server.remote)) : t('用{host}', hostOf(server.remote))]
     const running = copy?.servers.find((s) => s.path === server.path)
     const port = running ? openPort(project, server, running) : 0
-    return port > 0 ? [many ? name + port : `localhost:${port}`] : []
+    return port > 0 ? [many ? t('{server} {port}', title, port) : `localhost:${port}`] : []
   })
-  return [copy && copy.key !== 'main' ? copy.title : '', places.join('、')].filter(Boolean).join('　')
+  const branch = copy && copy.key !== 'main' ? copy.title : ''
+  return branch && places.length > 0 ? t('{copy}　{places}', branch, list(places)) : branch || list(places)
 }
 
 /** 目前使用的那一份，有哪些是從 DevDomain 啟動的。 */
@@ -103,12 +105,8 @@ export function offUsual(project: Project): number[] {
 
 /** 每個專案的每個 server，給選單用。 */
 export const serverOptions = (projects: Project[]): (readonly [string, string])[] =>
-  projects.flatMap((p) => p.servers.map((s) => [encodeServer(p.id, s.path), p.servers.length > 1 ? `${p.name} 的${after(serverTitle(p, s))}` : p.name] as const))
+  projects.flatMap((p) => p.servers.map((s) => [encodeServer(p.id, s.path), p.servers.length > 1 ? t('{name}的{server}', p.name, serverTitle(p, s)) : p.name] as const))
 
 export const encodeServer = (project: string, server: string) => JSON.stringify([project, server])
 export const decodeServer = (value: string) => JSON.parse(value) as [project: string, server: string]
 
-/** 接在中文後面的名稱。英文和數字開頭的，前面要空一格。 */
-export const after = (name: string) => (/^[\x21-\x7e]/.test(name) ? ` ${name}` : name)
-/** 放在中文前面的名稱。英文和數字結尾的，後面要空一格。 */
-export const before = (name: string) => (/[\x21-\x7e]$/.test(name) ? `${name} ` : name)

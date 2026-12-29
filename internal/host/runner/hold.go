@@ -7,6 +7,8 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"devdomain/lang"
 )
 
 // 啟動不到這段時間就要停的話，直接關掉。server 還沒有東西要收尾，
@@ -39,7 +41,7 @@ func Hold(args []string) int {
 	}
 	begin := time.Now()
 	if err := cmd.Start(); err != nil {
-		fmt.Println("開不起來：", err)
+		fmt.Println(lang.T("開不起來：{why}", err).In(lang.Console()))
 		return 1
 	}
 	exited, asked := make(chan struct{}), make(chan struct{})

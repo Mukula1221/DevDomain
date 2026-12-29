@@ -1,10 +1,10 @@
 package control
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"devdomain/internal/fsutil"
+	"devdomain/lang"
 )
 
 // Options 是 devdomain-host 開在哪些 port、東西放在哪個資料夾。
@@ -24,11 +25,13 @@ type Options struct {
 	HTTPSPort int
 	UIPort    int // 管理畫面，cmd 版沒有，是 0
 	Listen    []string
+	Lang      lang.Code // 指令的輸出用哪一種語言
+	System    lang.Code // 使用者沒有選語言時，右下角的圖示用哪一種
 }
 
 // OptionsFromEnv 讀環境變數。沒有指定資料夾時，用執行檔所在的資料夾。
 func OptionsFromEnv(version string) (Options, error) {
-	o := Options{Version: version, Dir: os.Getenv("DEVDOMAIN_HOST_DIR"), Only: os.Getenv("DEVDOMAIN_HOST_ONLY"), Listen: []string{"127.0.0.1"}}
+	o := Options{Version: version, Dir: os.Getenv("DEVDOMAIN_HOST_DIR"), Only: os.Getenv("DEVDOMAIN_HOST_ONLY"), Listen: []string{"127.0.0.1"}, Lang: lang.Console(), System: cmp.Or(lang.FromEnv(), lang.System(), lang.English)}
 	if o.Dir == "" {
 		exe, err := os.Executable()
 		if err != nil {
@@ -48,12 +51,26 @@ func OptionsFromEnv(version string) (Options, error) {
 		if v := os.Getenv(x.name); v != "" {
 			n, err := strconv.Atoi(v)
 			if err != nil || n < 1 || n > 65535 {
-				return o, fmt.Errorf("%s=%s 不是正確的 port", x.name, v)
+				return o, lang.T("{setting}不是正確的 port", x.name+"="+v)
 			}
 			*x.into = n
 		}
 	}
 	return o, nil
+}
+
+// Chosen 是使用者在管理畫面選的語言，沒有選是空白。腳本也會讀這個檔。
+func (o Options) Chosen() lang.Code { return lang.ReadChoice(o.Path("language")) }
+
+// Remember 記住管理畫面選的語言。
+func (o Options) Remember(c lang.Code) error {
+	if c == NoChoice {
+		c = ""
+	}
+	if c == o.Chosen() || (c != "" && !lang.Valid(c)) {
+		return nil
+	}
+	return fsutil.WriteFile(o.Path("language"), []byte(c+"\n"), 0o600)
 }
 
 // Path 是資料夾裡某個檔案的位置。

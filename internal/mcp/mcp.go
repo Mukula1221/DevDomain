@@ -9,7 +9,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -18,6 +17,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"devdomain/lang"
 )
 
 // Tool 是 AI 可以用的一個功能。
@@ -47,6 +48,7 @@ type Server struct {
 	Name, Title, Version string
 	Instructions         string // 給 AI 的規則，一接上就會讀到
 	Tools                []Tool
+	Lang                 lang.Code     // 說明請求哪裡不對時用的語言
 	Beat                 time.Duration // 等的時候多久回報一次，沒填是 5 秒
 }
 
@@ -72,7 +74,7 @@ const (
 // refusal 是請求本身有問題。功能做不到不算，那個要讓 AI 看到原因。
 type refusal struct {
 	status, code int
-	message      string
+	message      *lang.Text
 	data         any
 }
 
@@ -104,17 +106,17 @@ type params struct {
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost { // 舊協定會用 GET 等通知，這裡沒有通知要送
 		w.Header().Set("Allow", http.MethodPost)
-		http.Error(w, "只收 POST", http.StatusMethodNotAllowed)
+		http.Error(w, lang.T("只收 POST").In(s.Lang), http.StatusMethodNotAllowed)
 		return
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
 	var tooBig *http.MaxBytesError
 	switch {
 	case errors.As(err, &tooBig):
-		http.Error(w, "內容太大了", http.StatusRequestEntityTooLarge)
+		http.Error(w, lang.T("內容太大了").In(s.Lang), http.StatusRequestEntityTooLarge)
 		return
 	case err != nil:
-		http.Error(w, "內容沒有收完", http.StatusBadRequest)
+		http.Error(w, lang.T("內容沒有收完").In(s.Lang), http.StatusBadRequest)
 		return
 	}
 	q, no := read(body)
@@ -135,7 +137,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		result, no = s.describe(q)
 	}
 	if no != nil {
-		writeJSON(w, no.status, answer{ID: q.ID, Error: &failure{no.code, no.message, no.data}})
+		writeJSON(w, no.status, answer{ID: q.ID, Error: &failure{no.code, no.message.In(s.Lang), no.data}})
 		return
 	}
 	writeJSON(w, http.StatusOK, answer{ID: q.ID, Result: result})
@@ -144,22 +146,22 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func read(body []byte) (*request, *refusal) {
 	q := &request{}
 	if bytes.HasPrefix(bytes.TrimLeft(body, " \t\r\n"), []byte("[")) {
-		return q, &refusal{http.StatusBadRequest, badRequest, "一次只能送一個請求", nil}
+		return q, &refusal{http.StatusBadRequest, badRequest, lang.T("一次只能送一個請求"), nil}
 	}
 	if err := json.Unmarshal(body, q); err != nil {
 		*q = request{}
-		return q, &refusal{http.StatusBadRequest, badJSON, "看不懂送來的內容：" + err.Error(), nil}
+		return q, &refusal{http.StatusBadRequest, badJSON, lang.T("看不懂送來的內容：{why}", err), nil}
 	}
 	if q.ID != nil && q.ID[0] != '"' && q.ID[0] != '-' && (q.ID[0] < '0' || q.ID[0] > '9') {
 		q.ID = nil
-		return q, &refusal{http.StatusBadRequest, badRequest, "id 要是文字或數字", nil}
+		return q, &refusal{http.StatusBadRequest, badRequest, lang.T("id 要是文字或數字"), nil}
 	}
 	if q.JSONRPC != "2.0" || q.Method == "" {
-		return q, &refusal{http.StatusBadRequest, badRequest, "不是 JSON-RPC 2.0 的請求", nil}
+		return q, &refusal{http.StatusBadRequest, badRequest, lang.T("不是 JSON-RPC 2.0 的請求"), nil}
 	}
 	if len(q.Params) > 0 {
 		if err := json.Unmarshal(q.Params, &q.params); err != nil {
-			return q, &refusal{http.StatusBadRequest, badParams, "看不懂 params：" + err.Error(), nil}
+			return q, &refusal{http.StatusBadRequest, badParams, lang.T("看不懂 params：{why}", err), nil}
 		}
 	}
 	return q, nil
@@ -168,7 +170,7 @@ func read(body []byte) (*request, *refusal) {
 // check 看請求用哪一種協定，標頭跟內容有沒有對上。
 func (q *request) check(h http.Header) *refusal {
 	version, meta := h.Get("MCP-Protocol-Version"), q.params.Meta
-	unsupported := &refusal{http.StatusBadRequest, unsupportedVersion, "不支援這個版本的 MCP", map[string]any{"supported": versions, "requested": version}}
+	unsupported := &refusal{http.StatusBadRequest, unsupportedVersion, lang.T("不支援這個版本的 MCP"), map[string]any{"supported": versions, "requested": version}}
 	if q.modern = version >= firstModern || meta.Version >= firstModern; !q.modern {
 		// 規格說沒帶版本的當成 2025-03-26
 		if version != "" && version != "2025-03-26" && !slices.Contains(versions, version) {
@@ -180,7 +182,7 @@ func (q *request) check(h http.Header) *refusal {
 		if got == want {
 			return nil
 		}
-		return &refusal{http.StatusBadRequest, headerMismatch, fmt.Sprintf("標頭 %s 是「%s」，跟內容的「%s」不一樣", name, got, want), nil}
+		return &refusal{http.StatusBadRequest, headerMismatch, lang.T("標頭{name}是「{got}」，跟內容的「{want}」不一樣", name, got, want), nil}
 	}
 	name, wanted := "", ""
 	if q.Method == "tools/call" {
@@ -193,7 +195,7 @@ func (q *request) check(h http.Header) *refusal {
 		return unsupported
 	}
 	if len(meta.Capabilities) == 0 || meta.Capabilities[0] != '{' {
-		return &refusal{http.StatusBadRequest, badParams, "_meta 裡少了 io.modelcontextprotocol/clientCapabilities", nil}
+		return &refusal{http.StatusBadRequest, badParams, lang.T("_meta 裡少了 io.modelcontextprotocol/clientCapabilities"), nil}
 	}
 	return nil
 }
@@ -237,7 +239,7 @@ func (s *Server) describe(q *request) (any, *refusal) {
 	if q.modern {
 		status = http.StatusNotFound
 	}
-	return nil, &refusal{status, noMethod, "沒有 " + q.Method + " 這個方法", nil}
+	return nil, &refusal{status, noMethod, lang.T("沒有{name}這個方法", q.Method), nil}
 }
 
 func (s *Server) info() map[string]any {
@@ -275,23 +277,23 @@ func (t Tool) describe() map[string]any {
 func (s *Server) call(w http.ResponseWriter, r *http.Request, q *request) *refusal {
 	i := slices.IndexFunc(s.Tools, func(t Tool) bool { return t.Name == q.params.Name })
 	if i < 0 {
-		return &refusal{http.StatusOK, badParams, "沒有 " + q.params.Name + " 這個功能", nil}
+		return &refusal{http.StatusOK, badParams, lang.T("沒有{name}這個功能", q.params.Name), nil}
 	}
 	t, args := s.Tools[i], q.params.Arguments
 	if len(args) == 0 || string(args) == "null" {
 		args = json.RawMessage("{}")
 	}
 	if args[0] != '{' {
-		return &refusal{http.StatusOK, badParams, "arguments 要是物件", nil}
+		return &refusal{http.StatusOK, badParams, lang.T("arguments 要是物件"), nil}
 	}
-	c := Call{Client: clientName(q.params.Meta.Client.Name, r.UserAgent()), Args: args, Tell: func(string) {}}
+	c := Call{Client: cmp.Or(clientName(q.params.Meta.Client.Name, r.UserAgent()), lang.T("AI 工具").In(s.Lang)), Args: args, Tell: func(string) {}}
 	run := func(tell func(string)) answer {
 		if tell != nil {
 			c.Tell = tell
 		}
 		text, err := t.safely(r.Context(), c)
 		if err != nil {
-			text = err.Error()
+			text = lang.Say(s.Lang, err)
 		}
 		return answer{ID: q.ID, Result: s.complete(q, map[string]any{"content": []any{map[string]any{"type": "text", "text": text}}, "isError": err != nil})}
 	}
@@ -307,8 +309,8 @@ func (s *Server) call(w http.ResponseWriter, r *http.Request, q *request) *refus
 func (t Tool) safely(ctx context.Context, c Call) (text string, err error) {
 	defer func() {
 		if p := recover(); p != nil {
-			log.Printf("MCP 的 %s 出錯：%v\n%s", t.Name, p, debug.Stack())
-			err = fmt.Errorf("DevDomain 出錯了：%v", p)
+			log.Printf("MCP %s: %v\n%s", t.Name, p, debug.Stack())
+			err = lang.T("DevDomain 出錯了：{what}", p)
 		}
 	}()
 	return t.Run(ctx, c)
@@ -317,7 +319,7 @@ func (t Tool) safely(ctx context.Context, c Call) (text string, err error) {
 // 只看得出是用什麼寫的，看不出是哪個 AI 工具。
 var generic = []string{"node", "undici", "mozilla", "axios", "bun", "deno", "go-http-client", "python-httpx", "python-requests", "curl"}
 
-// clientName 是 AI 工具的名稱。舊協定不會每次都說自己是誰，從 User-Agent 看。
+// clientName 是 AI 工具的名稱，看不出來是空白。舊協定不會每次都說自己是誰，從 User-Agent 看。
 func clientName(name, agent string) string {
 	if name == "" {
 		name, _, _ = strings.Cut(agent, "/")
@@ -335,5 +337,5 @@ func clientName(name, agent string) string {
 	if letters := []rune(name); len(letters) > 40 {
 		name = string(letters[:40])
 	}
-	return cmp.Or(name, "AI 工具")
+	return name
 }

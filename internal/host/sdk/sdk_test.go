@@ -136,7 +136,7 @@ func TestDotnet(t *testing.T) {
 	right := tool(t, c.userDotnet(), "dotnet", "10.0.405")
 	for _, command := range []string{"dotnet run", "dotnet watch", "cd api && dotnet run"} {
 		r, err := c.prepare(command, "")
-		if err != nil || first(r) != right || value(r.Env, "DOTNET_ROOT") != right || r.Using != ".NET SDK 10.0.405" || !strings.HasSuffix(value(r.Env, "PATH"), wrong) {
+		if err != nil || first(r) != right || value(r.Env, "DOTNET_ROOT") != right || r.Using.String() != ".NET SDK 10.0.405" || !strings.HasSuffix(value(r.Env, "PATH"), wrong) {
 			t.Errorf("%s：要換成使用者資料夾的那一套：%+v %v", command, r, err)
 		}
 	}
@@ -144,7 +144,7 @@ func TestDotnet(t *testing.T) {
 		t.Errorf("使用者自己填了 PATH 就不挑：%+v %v", r, err)
 	}
 	c.path = []string{right, wrong}
-	if r, err := c.prepare("dotnet run", ""); err != nil || len(r.Env) != 0 || r.Using != "" {
+	if r, err := c.prepare("dotnet run", ""); err != nil || len(r.Env) != 0 || r.Using.String() != "" {
 		t.Errorf("PATH 上的就可以用，不用換：%+v %v", r, err)
 	}
 	c.path = nil
@@ -211,7 +211,7 @@ func TestNode(t *testing.T) {
 		t.Errorf("專案外面的不算：%+v %v", r, err)
 	}
 	write(t, filepath.Join(c.project, ".nvmrc"), "20")
-	if r, err := c.prepare("npm run dev", ""); err != nil || first(r) != volta || r.Using != "Node 20.1.0" {
+	if r, err := c.prepare("npm run dev", ""); err != nil || first(r) != volta || r.Using.String() != "Node 20.1.0" {
 		t.Errorf("專案最上層的要算：%+v %v", r, err)
 	}
 }
@@ -228,7 +228,7 @@ func TestPython(t *testing.T) {
 	}
 	write(t, filepath.Join(venv, "pyvenv.cfg"), "")
 	r, err := c.prepare("uvicorn app:app --port {port}", "")
-	if err != nil || first(r) != bin || value(r.Env, "VIRTUAL_ENV") != venv || r.Using != ".venv 的 Python" {
+	if err != nil || first(r) != bin || value(r.Env, "VIRTUAL_ENV") != venv || r.Using.String() != ".venv 的 Python" {
 		t.Errorf("要用專案的虛擬環境：%+v %v", r, err)
 	}
 	if r, err := c.prepare("go run .", ""); err != nil || first(r) != "" {

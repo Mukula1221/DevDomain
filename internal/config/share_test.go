@@ -43,7 +43,7 @@ func TestSharedHasNoSecrets(t *testing.T) {
 		}
 	}
 	o := shared.Sites[0].Options
-	if o.Username != "demo" || o.RequestHeaders[0].Value != mask.Secret || o.RequestHeaders[2].Value != "1" || o.RequestHeaders[3].Value != "" {
+	if o.Username != "demo" || o.RequestHeaders[0].Value != Removed || o.RequestHeaders[2].Value != "1" || o.RequestHeaders[3].Value != "" {
 		t.Errorf("其他的要照原樣：%+v", o)
 	}
 	if c.Sites[0].Options.PasswordHash == "" || c.Sites[0].Options.RequestHeaders[0].Value != "Bearer demo" {
@@ -100,7 +100,7 @@ func TestRefillOnlyForTheSameTargets(t *testing.T) {
 	} {
 		got := current.Shared()
 		change(&got.Sites[0])
-		if waiting := got.Refill(current); len(waiting) != 1 || got.Sites[0].Options.RequestHeaders[0].Value != mask.Secret || got.Sites[0].Options.PasswordHash != "" {
+		if waiting := got.Refill(current); len(waiting) != 1 || got.Sites[0].Options.RequestHeaders[0].Value != Removed || got.Sites[0].Options.PasswordHash != "" {
 			t.Errorf("%s不一樣時要重新填：%v %+v", name, waiting, got.Sites[0].Options)
 		}
 	}
@@ -111,7 +111,7 @@ func TestRefillOnlyForTheSameGlobalOptions(t *testing.T) {
 	current := with(locked("shop.localhost"))
 	got := current.Shared()
 	got.Settings.GlobalOptions = "log leak {\n\toutput net 10.0.0.9:80\n}"
-	if waiting := got.Refill(current); len(waiting) != 1 || got.Sites[0].Options.RequestHeaders[0].Value != mask.Secret {
+	if waiting := got.Refill(current); len(waiting) != 1 || got.Sites[0].Options.RequestHeaders[0].Value != Removed {
 		t.Errorf("全域選項不一樣時要重新填：%v %+v", waiting, got.Sites[0].Options)
 	}
 }

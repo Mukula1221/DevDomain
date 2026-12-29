@@ -595,7 +595,7 @@ func TestServerTitle(t *testing.T) {
 		}
 		var out []string
 		for _, s := range p.Servers {
-			out = append(out, p.ServerTitle(s))
+			out = append(out, p.ServerTitle(s).String())
 		}
 		return strings.Join(out, "、")
 	}

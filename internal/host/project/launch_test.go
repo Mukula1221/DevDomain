@@ -156,7 +156,7 @@ func TestNotInstalled(t *testing.T) {
 		{"fresh", "dotnet run", "", ""},
 		{"fresh", `"C:\Program Files\nodejs\node.exe" server.mjs`, "fresh/web", "npm install"},
 	} {
-		got := NotInstalled(filepath.Join(root, c.name, "web"), filepath.Join(root, c.name), c.command)
+		got := NotInstalled(filepath.Join(root, c.name, "web"), filepath.Join(root, c.name), c.command).String()
 		if c.where == "" && got != "" {
 			t.Errorf("%s 用 %s：不用提醒，得到 %q", c.name, c.command, got)
 		}

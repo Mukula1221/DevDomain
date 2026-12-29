@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../lib/api'
+import { t } from '../lib/lang'
 import { toneOf } from '../lib/log'
 import { poll } from '../lib/poll'
 import { messageOf } from '../lib/problems'
@@ -79,14 +80,14 @@ function Console({ text, words, run }: { text: string; words: string; run: strin
     atEnd.current = true
   }, [run])
 
-  if (words && lines.length === 0) return <Empty>沒有符合條件的記錄。</Empty>
+  if (words && lines.length === 0) return <Empty>{t('沒有符合條件的記錄。')}</Empty>
   return (
     <div
       className="console"
       ref={box}
       tabIndex={0}
       role="log"
-      aria-label="伺服器 log"
+      aria-label={t('伺服器 log')}
       onScroll={(e) => {
         const el = e.currentTarget
         atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
@@ -117,7 +118,7 @@ export function ServerLog({ project }: { project: Project }) {
       <LogToolbar live={live} onLive={setLive} query={query} onQuery={setQuery}>
         {project.servers.length > 1 && (
           <Select
-            aria-label="伺服器"
+            aria-label={t('伺服器')}
             value={server}
             options={project.servers.map((s) => [s.path, serverTitle(project, s)] as const)}
             onChange={(next) => {
@@ -129,9 +130,9 @@ export function ServerLog({ project }: { project: Project }) {
         )}
         {runs && runs.length > 0 && (
           <Select
-            aria-label="哪一次啟動"
+            aria-label={t('哪一次啟動')}
             value={reading.run}
-            options={runs.map((r) => [r.id, `${dateTime(r.started)} ${r.title}${r.active ? '（在跑）' : ''}`] as const)}
+            options={runs.map((r) => [r.id, r.active ? t('{when} {copy}（在跑）', dateTime(r.started), r.title) : `${dateTime(r.started)} ${r.title}`] as const)}
             onChange={setRun}
           />
         )}
@@ -142,7 +143,7 @@ export function ServerLog({ project }: { project: Project }) {
         <Loading />
       ) : runs.length === 0 ? (
         <Empty>
-          <p>還沒有 log。從這裡啟動的伺服器才有，自己開的在它自己的視窗裡。</p>
+          <p>{t('還沒有 log。從這裡啟動的伺服器才有，自己開的在它自己的視窗裡。')}</p>
           {!project.off && <StartMissing project={project} power={power} />}
         </Empty>
       ) : (

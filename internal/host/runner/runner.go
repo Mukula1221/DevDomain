@@ -3,8 +3,6 @@ package runner
 
 import (
 	"crypto/rand"
-	"errors"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -15,6 +13,7 @@ import (
 	"time"
 
 	"devdomain/internal/host/scan"
+	"devdomain/lang"
 )
 
 // Spec 是要啟動什麼。
@@ -50,6 +49,7 @@ type Job struct {
 	Ready    bool // 曾經打得開
 	Code     int  // 結束代碼
 	Lines    []string
+	Why      error // 還沒開始就知道會失敗的原因
 }
 
 type job struct {
@@ -62,6 +62,9 @@ type job struct {
 }
 
 type Runner struct {
+	// Lang 是 log 裡自己寫的那幾行要用的語言。沒有給就是原文
+	Lang func() lang.Code
+
 	changed func()
 
 	mu     sync.Mutex
@@ -73,7 +76,16 @@ type Runner struct {
 // New 的 changed 會在 server 自己結束時呼叫。
 func New(changed func()) *Runner { return &Runner{changed: changed, logs: map[string]*logFile{}} }
 
-var errClosed = errors.New("DevDomain 正在關閉")
+func (r *Runner) speaks() lang.Code {
+	if r.Lang == nil {
+		return lang.Source
+	}
+	return r.Lang()
+}
+
+func (r *Runner) say(text *lang.Text) string { return text.In(r.speaks()) }
+
+var errClosed = lang.T("DevDomain 正在關閉")
 
 const failureLines = 8
 
@@ -85,10 +97,10 @@ func (r *Runner) Start(s Spec, l Limits) (Job, error) {
 		return Job{}, errClosed
 	}
 	if slices.ContainsFunc(r.jobs, func(j *job) bool { return !j.Failed && j.same(s) }) {
-		return Job{}, errors.New("已經啟動了")
+		return Job{}, lang.T("已經啟動了")
 	}
 	if info, err := os.Stat(s.Folder); err != nil || !info.IsDir() {
-		return Job{}, fmt.Errorf("找不到資料夾 %s", s.Folder)
+		return Job{}, lang.T("找不到資料夾{folder}", s.Folder)
 	}
 	env, err := Environment()
 	if err != nil {
@@ -106,7 +118,7 @@ func (r *Runner) Start(s Spec, l Limits) (Job, error) {
 		return slices.ContainsFunc(r.jobs, func(j *job) bool { return !j.Failed && j.log.path == path })
 	})
 	if err != nil {
-		return Job{}, fmt.Errorf("log 開不起來：%w", err)
+		return Job{}, lang.T("log 開不起來：{why}", err)
 	}
 	started := false
 	defer func() {
@@ -114,8 +126,8 @@ func (r *Runner) Start(s Spec, l Limits) (Job, error) {
 			log.finish("")
 		}
 	}()
-	if err := log.note("在 %s 執行 %s%s", s.Folder, s.Command, s.Note); err != nil {
-		return Job{}, fmt.Errorf("log 寫不進去：%w", err)
+	if err := log.note(lang.Sentences(r.speaks(), r.say(lang.T("在{folder}執行{command}", s.Folder, s.Command)), s.Note)); err != nil {
+		return Job{}, lang.T("log 寫不進去：{why}", err)
 	}
 	log.header = log.size
 
@@ -135,7 +147,7 @@ func (r *Runner) Start(s Spec, l Limits) (Job, error) {
 	in.Close()
 	if err != nil {
 		out.Close()
-		return Job{}, fmt.Errorf("開不起來：%w", err)
+		return Job{}, lang.T("開不起來：{why}", err)
 	}
 	started = true
 	run := strings.TrimSuffix(filepath.Base(log.path), ".log")
@@ -168,7 +180,7 @@ func (r *Runner) watch(j *job, cmd *exec.Cmd, out *os.File) {
 		r.jobs = slices.DeleteFunc(r.jobs, func(x *job) bool { return x == j })
 	} else {
 		j.Failed, j.Code, j.Lines = true, ExitCode(cmd.ProcessState), j.log.tail(failureLines)
-		last = fmt.Sprintf("自己結束了，結束代碼 %d", j.Code)
+		last = r.say(lang.T("自己結束了，結束代碼{code}", j.Code))
 	}
 	r.mu.Unlock()
 	j.log.finish(last) // 少了最後一行不影響使用
@@ -181,18 +193,19 @@ func (r *Runner) forgetFailed(s Spec) {
 }
 
 // Fail 記下一次還沒開始就知道會失敗的啟動。
-func (r *Runner) Fail(s Spec, message string) {
+func (r *Runner) Fail(s Spec, why error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.forgetFailed(s)
-	r.jobs = append(r.jobs, &job{Job: Job{Spec: s, ID: rand.Text()[:10], Failed: true, Lines: []string{message}}})
+	r.jobs = append(r.jobs, &job{Job: Job{Spec: s, ID: rand.Text()[:10], Failed: true, Lines: []string{why.Error()}, Why: why}})
 }
 
 // Stop 停掉這幾個 server，等到都結束才回來。
-func (r *Runner) Stop(ids ...string) { r.StopWith("已停止", ids...) }
+func (r *Runner) Stop(ids ...string) { r.StopWith(lang.T("已停止"), ids...) }
 
 // StopWith 指定 log 的最後一行要寫什麼，例如是誰停的。
-func (r *Runner) StopWith(last string, ids ...string) {
+func (r *Runner) StopWith(why *lang.Text, ids ...string) {
+	last := r.say(why)
 	r.mu.Lock()
 	var stopping []*job
 	for _, j := range r.jobs {
@@ -268,7 +281,7 @@ func (r *Runner) Latest() map[[3]string]string {
 // Read 讀某一次的 log。after 是上次讀到哪裡，0 代表從最後一段開始。
 func (r *Runner) Read(folder, run string, after int64, limit int) (Chunk, error) {
 	if !slices.ContainsFunc(Runs(folder), func(x Run) bool { return x.ID == run }) {
-		return Chunk{}, errors.New("找不到這次的 log，可能已經清掉了")
+		return Chunk{}, lang.T("找不到這次的 log，可能已經清掉了")
 	}
 	path := filepath.Join(folder, run+".log")
 	r.mu.Lock()

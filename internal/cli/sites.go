@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -15,6 +14,7 @@ import (
 	"devdomain/internal/host/view"
 	"devdomain/internal/hostaddr"
 	"devdomain/internal/term"
+	"devdomain/lang"
 )
 
 // find 用網域或名稱找一筆。找不到時列出有哪些可以選。
@@ -34,9 +34,9 @@ func (a *App) find(key string) (config.Site, error) {
 		names = append(names, s.Domains...)
 	}
 	if len(names) == 0 {
-		return config.Site{}, errors.New("還沒有任何網域。用 devdomain add shop 5173 新增")
+		return config.Site{}, lang.T("還沒有任何網域。用 devdomain add shop 5173 新增")
 	}
-	return config.Site{}, fmt.Errorf("找不到「%s」。目前有：%s", key, strings.Join(names, "、"))
+	return config.Site{}, lang.T("找不到「{what}」。目前有：{names}", key, lang.Join(names))
 }
 
 func (a *App) url(s config.Site) string {
@@ -63,69 +63,71 @@ func projectOf(s view.State, x config.Action) (registry.ProjectState, registry.S
 	return s.Projects[i], view.ServerOf(s.Projects[i], x.Server), true
 }
 
-func describe(x config.Action, s view.State) string {
+func describe(x config.Action, s view.State) *lang.Text {
 	switch x.Type {
 	case config.TypeProject:
 		p, server, ok := projectOf(s, x)
 		if !ok {
-			return "專案"
+			return lang.T("專案")
 		}
 		if len(p.Servers) == 1 {
-			return "專案 " + p.Name
+			return lang.T("專案{name}", p.Name)
 		}
-		return "專案 " + p.Name + "（" + p.ServerTitle(server) + "）"
+		return lang.T("專案{name}（{server}）", p.Name, p.ServerTitle(server))
 	case config.TypeFiles:
 		if x.OnComputer() {
-			return "資料夾 " + x.Folder
+			return lang.T("資料夾{path}", x.Folder)
 		}
-		return "資料夾 sites/" + x.Folder
+		return lang.T("資料夾{path}", "sites/"+x.Folder)
 	case config.TypeRedirect:
-		return "轉址 " + x.RedirectTo
+		return lang.T("轉址{url}", x.RedirectTo)
 	case config.TypeRespond:
-		return fmt.Sprintf("固定回應 %d", x.Status)
+		return lang.T("固定回應{status}", x.Status)
 	}
 	prefix := ""
 	if x.Scheme != "http" {
 		prefix = x.Scheme + "://"
 	}
-	return prefix + strings.Join(x.Targets, "、")
+	return lang.T("{prefix}{targets}", prefix, lang.Join(x.Targets))
 }
 
+var stopped = lang.T("○ 沒有在跑")
+
 // stateOf 回傳狀態文字和顏色。暫停優先，因為暫停時目標連不連得到都沒差。
-func stateOf(x config.Action, paused bool, reach map[string]string, s view.State) (string, string) {
+func stateOf(x config.Action, paused bool, reach map[string]string, s view.State) (*lang.Text, string) {
 	if paused {
-		return "○ 暫停", term.Gray
+		return lang.T("○ 暫停"), term.Gray
 	}
 	if x.Type == config.TypeProject && s.Projects == nil { // 問不到 devdomain-host，不是沒有在跑
-		return "○ 看不到狀態", term.Gray
+		return lang.T("○ 看不到狀態"), term.Gray
 	}
 	if p, server, ok := projectOf(s, x); x.Type == config.TypeProject {
 		now := view.StateOf(p, p.Now, server.Path)
 		switch {
 		case server.Away || now == "running" || view.StateOf(p, "main", server.Path) == "running": // 分支沒開的會用主資料夾的
-			return "● 正常", term.Green
+			return lang.T("● 正常"), term.Green
 		case ok && now == "starting":
-			return "◌ 啟動中", term.Yellow
+			return lang.T("◌ 啟動中"), term.Yellow
 		}
-		return "○ 沒有在跑", term.Gray
+		return stopped, term.Gray
 	}
 	if x.OnComputer() && reach[x.Folder] == hostaddr.Gone {
-		return "○ 找不到資料夾", term.Gray
+		return lang.T("○ 找不到資料夾"), term.Gray
 	}
 	if x.Type != config.TypeProxy {
-		return "● 正常", term.Green
+		return lang.T("● 正常"), term.Green
 	}
 	for _, t := range x.Targets {
 		if reach[t] == hostaddr.Reachable {
-			return "● 正常", term.Green
+			return lang.T("● 正常"), term.Green
 		}
 	}
-	return "○ 沒有回應", term.Gray
+	return lang.T("○ 沒有回應"), term.Gray
 }
 
 func (a *App) list(ctx context.Context, args []string) error {
 	if len(args) > 0 {
-		return term.UsageError("")
+		return term.Usage(nil)
 	}
 	c, err := a.Engine.Store.Load()
 	if err != nil {
@@ -137,17 +139,17 @@ func (a *App) list(ctx context.Context, args []string) error {
 		return nil
 	}
 	reach, projects := a.Engine.Reach(ctx, c), a.projects(ctx, c)
-	rows, colors := [][]string{{"狀態", "網域", "目標", "名稱"}}, []string{term.Bold}
+	rows, colors := [][]string{{a.t("狀態"), a.t("網域"), a.t("目標"), a.t("名稱")}}, []string{term.Bold}
 	for _, s := range c.Sites {
 		paused := c.Paused || s.Paused
 		state, color := stateOf(s.Action, paused, reach, projects)
-		rows, colors = append(rows, []string{state, a.url(s), describe(s.Action, projects), s.Name}), append(colors, color)
+		rows, colors = append(rows, []string{state.In(a.Lang), a.url(s), describe(s.Action, projects).In(a.Lang), s.Name}), append(colors, color)
 		for _, d := range s.Domains[1:] {
-			rows, colors = append(rows, []string{"", "  也用 " + d, "", ""}), append(colors, term.Gray)
+			rows, colors = append(rows, []string{"", "  " + a.t("也用{domain}", d), "", ""}), append(colors, term.Gray)
 		}
 		for _, r := range s.Rules {
 			state, color := stateOf(r.Action, paused, reach, projects)
-			rows, colors = append(rows, []string{state, "  " + r.Path, describe(r.Action, projects), ""}), append(colors, color)
+			rows, colors = append(rows, []string{state.In(a.Lang), "  " + r.Path, describe(r.Action, projects).In(a.Lang), ""}), append(colors, color)
 		}
 	}
 	paint := term.Painter(a.Out)
@@ -158,7 +160,8 @@ func (a *App) list(ctx context.Context, args []string) error {
 		return s
 	})
 	if c.Paused {
-		a.say("\n目前全部暫停中。用 devdomain start 啟動。")
+		a.say("")
+		a.say("目前全部暫停中。用 devdomain start 啟動。")
 	}
 	a.remindUpdate(ctx)
 	return nil
@@ -166,7 +169,7 @@ func (a *App) list(ctx context.Context, args []string) error {
 
 func (a *App) add(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return term.UsageError("要寫網域。")
+		return term.Usage(lang.T("要寫網域。"))
 	}
 	in := engine.SiteInput{Site: config.NewSite()}
 	in.Domains = []string{args[0]}
@@ -181,7 +184,7 @@ func (a *App) add(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	a.say("已新增 %s，目標是 %s。", a.url(saved), describe(saved.Action, view.State{}))
+	a.say("已新增{url}，目標是{target}。", a.url(saved), describe(saved.Action, view.State{}))
 	a.hint(ctx, saved)
 	return nil
 }
@@ -189,11 +192,11 @@ func (a *App) add(ctx context.Context, args []string) error {
 // save 把專案自動的網域存成一筆，才能改設定。啟動、停止和切換分支照舊。
 func (a *App) save(ctx context.Context, args []string) error {
 	if len(args) == 0 || len(args) > 2 {
-		return term.UsageError("要寫專案。")
+		return term.Usage(lang.T("要寫專案。"))
 	}
 	host := a.Engine.Host(a.settingsOrDefault())
 	if host == nil {
-		return errors.New("這樣啟動沒有自動接上的功能，改用 devdomain up")
+		return lang.T("這樣啟動沒有自動接上的功能，改用 devdomain up")
 	}
 	state, err := host.State(ctx)
 	if err != nil {
@@ -213,7 +216,7 @@ func (a *App) save(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	a.say("已把 %s 的網域存起來，網址是 %s。", p.Name, a.url(saved))
+	a.say("已把{name}的網域存起來，網址是{url}。", p.Name, a.url(saved))
 	return nil
 }
 
@@ -244,7 +247,7 @@ func (a *App) show(ps []param) {
 		}
 		note := ""
 		if allowed, ok := choices[p.name]; ok {
-			note = "可以填 " + strings.Trim(strings.Join(allowed, "、"), "、")
+			note = a.t("可以填{choices}", options(allowed))
 		}
 		rows = append(rows, []string{p.name, value, note})
 	}
@@ -259,7 +262,7 @@ func (a *App) show(ps []param) {
 
 func (a *App) edit(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return term.UsageError("要寫網域。")
+		return term.Usage(lang.T("要寫網域。"))
 	}
 	s, err := a.find(args[0])
 	if err != nil {
@@ -277,13 +280,13 @@ func (a *App) edit(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	a.say("已修改 %s。", saved.Title())
+	a.say("已修改 {title}。", saved.Title())
 	return nil
 }
 
 func (a *App) rule(ctx context.Context, args []string) error {
 	if len(args) != 3 {
-		return term.UsageError("")
+		return term.Usage(nil)
 	}
 	s, err := a.find(args[0])
 	if err != nil {
@@ -298,7 +301,7 @@ func (a *App) rule(ctx context.Context, args []string) error {
 	i := slices.IndexFunc(s.Rules, func(r config.Rule) bool { return r.Path == next.Path })
 	switch {
 	case args[2] == "off" && i < 0:
-		return fmt.Errorf("%s 沒有 %s 這條路徑規則", s.Title(), next.Path)
+		return lang.T("{title} 沒有{path}這條路徑規則", s.Title(), next.Path)
 	case args[2] == "off":
 		s.Rules = slices.Delete(s.Rules, i, i+1)
 	case i >= 0:
@@ -312,17 +315,17 @@ func (a *App) rule(ctx context.Context, args []string) error {
 		return err
 	}
 	if args[2] == "off" {
-		a.say("已移除 %s 的 %s。", saved.Title(), next.Path)
+		a.say("已移除 {title} 的{path}。", saved.Title(), next.Path)
 		return nil
 	}
-	a.say("%s%s 現在會轉到 %s。", a.url(saved), next.Path, describe(next.Action, view.State{}))
+	a.say("{url}現在會轉到{target}。", a.url(saved)+next.Path, describe(next.Action, view.State{}))
 	a.hint(ctx, saved)
 	return nil
 }
 
 func (a *App) remove(ctx context.Context, args []string) error {
 	if len(args) != 1 {
-		return term.UsageError("要寫網域。")
+		return term.Usage(lang.T("要寫網域。"))
 	}
 	s, err := a.find(args[0])
 	if err != nil {
@@ -331,7 +334,7 @@ func (a *App) remove(ctx context.Context, args []string) error {
 	if err := a.Engine.DeleteSite(ctx, s.ID); err != nil {
 		return err
 	}
-	a.say("已刪除 %s。要復原的話，執行 devdomain restore 2。", s.Title())
+	a.say("已刪除 {title}。要復原的話，執行 devdomain restore 2。", s.Title())
 	return nil
 }
 
@@ -339,7 +342,7 @@ func (a *App) remove(ctx context.Context, args []string) error {
 func (a *App) hint(ctx context.Context, s config.Site) {
 	reach := a.Engine.Reach(ctx, config.Config{Settings: a.settingsOrDefault(), Sites: []config.Site{s}})
 	for _, line := range a.explainReach(ctx, reach) {
-		a.say("%s", line)
+		fmt.Fprintln(a.Out, line)
 	}
 }
 
@@ -355,12 +358,12 @@ func (a *App) settingsOrDefault() config.Settings {
 func (a *App) explainReach(ctx context.Context, reach map[string]string) []string {
 	settings := a.settingsOrDefault()
 	_, detected := a.Engine.HostAddress(settings)
-	listen := fmt.Sprintf("啟動伺服器時加上 --host %s。", hostaddr.ListenHint(detected))
-	fix := "已經開了的話，" + listen
+	listen := lang.T("啟動伺服器時加上 --host {address}。", hostaddr.ListenHint(detected))
+	fix := lang.T("已經開了的話，{how}", listen)
 	if host := a.Engine.Host(settings); host != nil {
-		fix = "" // 有沒有開，devdomain-host 看得到
+		fix = nil // 有沒有開，devdomain-host 看得到
 		if _, err := host.State(ctx); err != nil {
-			fix = "已經開了的話，執行 devdomain up。"
+			fix = lang.T("已經開了的話，執行 devdomain up。")
 		}
 	}
 	var out []string
@@ -369,15 +372,15 @@ func (a *App) explainReach(ctx context.Context, reach map[string]string) []strin
 		switch {
 		case reach[t] == hostaddr.Reachable:
 		case reach[t] == hostaddr.Gone:
-			out = append(out, fmt.Sprintf("找不到 %s 這個資料夾。", t))
+			out = append(out, a.t("找不到{what}這個資料夾。", t))
 		case reach[t] == hostaddr.Unresolved:
-			out = append(out, fmt.Sprintf("找不到 %s 這台主機，請檢查名稱。", target.Host))
+			out = append(out, a.t("找不到{host}這台主機，請檢查名稱。", target.Host))
 		case reach[t] == hostaddr.Hidden:
-			out = append(out, fmt.Sprintf("%s 有開，但是連不到。%s", t, listen))
+			out = append(out, a.t("{what}有開，但是連不到。{listen}", t, listen))
 		case target.Local:
-			out = append(out, fmt.Sprintf("%s 沒有回應。伺服器還沒開的話，開好就會通。%s", t, fix))
+			out = append(out, a.t("{what}沒有回應。伺服器還沒開的話，開好就會通。{fix}", t, fix))
 		default:
-			out = append(out, fmt.Sprintf("%s 沒有回應。", t))
+			out = append(out, a.t("{what}沒有回應。", t))
 		}
 	}
 	return out
@@ -385,14 +388,14 @@ func (a *App) explainReach(ctx context.Context, reach map[string]string) []strin
 
 func (a *App) check(ctx context.Context, args []string) error {
 	if len(args) > 0 {
-		return term.UsageError("")
+		return term.Usage(nil)
 	}
 	c, err := a.Engine.Store.Load()
 	if err != nil {
 		return err
 	}
 	if !a.Engine.Admin.Running(ctx) {
-		return errors.New(whyDown)
+		return whyDown
 	}
 	reach := a.Engine.Reach(ctx, c)
 	bad := a.explainReach(ctx, reach)
@@ -402,19 +405,19 @@ func (a *App) check(ctx context.Context, args []string) error {
 			continue
 		}
 		if projects.Projects == nil {
-			bad = append(bad, "背景程式沒有在跑，看不到專案的狀態。執行 devdomain up。")
+			bad = append(bad, a.t("背景程式沒有在跑，看不到專案的狀態。執行 devdomain up。"))
 			break
 		}
-		if state, _ := stateOf(s.Action, false, reach, projects); strings.HasSuffix(state, "沒有在跑") {
-			bad = append(bad, fmt.Sprintf("%s 的專案沒有在跑。用 devdomain server start 啟動。", s.Title()))
+		if state, _ := stateOf(s.Action, false, reach, projects); state == stopped {
+			bad = append(bad, a.t("{title} 的專案沒有在跑。用 devdomain server start 啟動。", s.Title()))
 		}
 	}
 	if len(bad) == 0 {
-		a.say("沒有問題。檢查了 %d 個網域、%d 個目標。", len(c.Sites), len(reach))
+		a.say("沒有問題。檢查了{sites}、{targets}。", lang.T("{n}個網域", len(c.Sites)), lang.T("{n}個目標", len(reach)))
 		return nil
 	}
 	for _, line := range bad {
-		a.say("%s", line)
+		fmt.Fprintln(a.Out, line)
 	}
-	return fmt.Errorf("有 %d 個目標連不到", len(bad))
+	return lang.T("有{n}個目標連不到", len(bad))
 }

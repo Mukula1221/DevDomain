@@ -1,4 +1,5 @@
 import * as labels from './labels'
+import { list, t } from './lang'
 import type { Action, Config, HeaderRule, Options, Rule, Settings, Site } from './types'
 
 /** 從一份設定變成另一份，某一筆網域或整體設定會怎樣。details 是改了哪些欄位。 */
@@ -9,28 +10,29 @@ export interface Change {
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
-const title = (s: Site) => s.name || s.domains[0] || '還沒取名的網域'
+const title = (s: Site) => s.name || s.domains[0] || t('還沒取名的網域')
 
-const choices: Record<string, readonly (readonly [string, string])[]> = {
-  type: labels.typeNames, scheme: labels.schemes, redirectCode: labels.redirectCodes, https: labels.httpsModes, minTLS: labels.tlsVersions, hostHeader: labels.hostModes,
-  verifyTarget: labels.verifyModes, balance: labels.balances, logLevel: labels.logLevels,
-}
+const choices = (): Record<string, readonly (readonly [string, string])[]> => ({
+  type: labels.typeNames(), scheme: labels.schemes(), redirectCode: labels.redirectCodes(), https: labels.httpsModes(), minTLS: labels.tlsVersions, hostHeader: labels.hostModes(),
+  verifyTarget: labels.verifyModes(), balance: labels.balances(), logLevel: labels.logLevels(),
+})
 // 內容很長，或不能給人看的，只說改過了
 const quiet = new Set(['body', 'custom', 'globalOptions', 'extraCaddyfile', 'passwordHash', 'project', 'server'])
 
 function show(key: string, value: unknown): string {
-  const found = choices[key]?.find(([v]) => v === `${value}`)
+  const found = choices()[key]?.find(([v]) => v === `${value}`)
   if (found) return found[1]
-  if (typeof value === 'boolean') return value ? '開' : '關'
-  if (Array.isArray(value)) return value.map((v) => (typeof v === 'string' ? v : (v as HeaderRule).name)).join('、') || '沒有'
-  return value === '' ? '沒有填' : `${value}`
+  if (typeof value === 'boolean') return value ? t('開') : t('關')
+  if (Array.isArray(value)) return value.map((v) => (typeof v === 'string' ? v : (v as HeaderRule).name)).join(t('、')) || t('沒有')
+  return value === '' ? t('沒有填') : `${value}`
 }
 
 function fields<T extends object>(names: Record<string, string>, from: T, to: T, prefix = ''): string[] {
   return (Object.keys(names) as (keyof T & string)[]).flatMap((key) => {
     if (same(from[key], to[key])) return []
     const [a, b] = [show(key, from[key]), show(key, to[key])]
-    return [`${prefix}${names[key]}${quiet.has(key) || a === b ? '：內容不一樣' : `：${a} → ${b}`}`]
+    const what = prefix ? t('{path}的{what}', prefix, names[key]!) : names[key]!
+    return [quiet.has(key) || a === b ? t('{what}：內容不一樣', what) : t('{what}：{before} → {after}', what, a, b)]
   })
 }
 
@@ -40,31 +42,31 @@ const inUse: Record<Action['type'], (keyof Action)[]> = {
 }
 function actionFields(from: Action, to: Action, prefix = ''): string[] {
   const keys = new Set<keyof Action>(['type', ...inUse[from.type], ...inUse[to.type]])
-  return fields(Object.fromEntries(Object.entries(labels.actionLabels).filter(([k]) => keys.has(k as keyof Action))), from, to, prefix)
+  return fields(Object.fromEntries(Object.entries(labels.actionLabels()).filter(([k]) => keys.has(k as keyof Action))), from, to, prefix)
 }
 
 function ruleFields(from: Rule[], to: Rule[]): string[] {
   const out: string[] = []
   for (const r of to) {
     const old = from.find((x) => x.path === r.path)
-    if (!old) out.push(`多了路徑規則 ${r.path}`)
+    if (!old) out.push(t('多了路徑規則{path}', r.path))
     else {
-      out.push(...actionFields(old, r, `${r.path} 的`))
-      if (old.stripPrefix !== r.stripPrefix) out.push(`${r.path} 的去掉這段路徑再送出：${show('', old.stripPrefix)} → ${show('', r.stripPrefix)}`)
+      out.push(...actionFields(old, r, r.path))
+      if (old.stripPrefix !== r.stripPrefix) out.push(t('{what}：{before} → {after}', t('{path}的{what}', r.path, t('去掉這段路徑再送出')), show('', old.stripPrefix), show('', r.stripPrefix)))
     }
   }
-  for (const r of from) if (!to.some((x) => x.path === r.path)) out.push(`少了路徑規則 ${r.path}`)
+  for (const r of from) if (!to.some((x) => x.path === r.path)) out.push(t('少了路徑規則{path}', r.path))
   return out
 }
 
 function siteFields(from: Site, to: Site): string[] {
   return [
-    ...(same(from.domains, to.domains) ? [] : [`網域：${from.domains.join('、')} → ${to.domains.join('、')}`]),
-    ...(from.name === to.name ? [] : [`名稱：${show('', from.name)} → ${show('', to.name)}`]),
-    ...(from.paused === to.paused ? [] : [to.paused ? '會暫停' : '會啟動']),
+    ...(same(from.domains, to.domains) ? [] : [t('網域：{before} → {after}', list(from.domains), list(to.domains))]),
+    ...(from.name === to.name ? [] : [t('名稱：{before} → {after}', show('', from.name), show('', to.name))]),
+    ...(from.paused === to.paused ? [] : [to.paused ? t('會暫停') : t('會啟動')]),
     ...actionFields(from, to),
     ...ruleFields(from.rules, to.rules),
-    ...fields<Options>(labels.optionLabels, from.options, to.options),
+    ...fields<Options>(labels.optionLabels(), from.options, to.options),
   ]
 }
 
@@ -80,9 +82,9 @@ export function changes(from: Config, to: Config): Change[] {
       if (details.length > 0) out.push({ kind: 'change', title: title(s), details })
     }
   }
-  const settings = [...(from.paused === to.paused ? [] : [to.paused ? '全部網域會暫停' : '全部網域會啟動']), ...fields<Settings>(labels.settingLabels, from.settings, to.settings)]
-  if (settings.length > 0) out.push({ kind: 'change', title: '設定', details: settings })
+  const settings = [...(from.paused === to.paused ? [] : [to.paused ? t('全部網域會暫停') : t('全部網域會啟動')]), ...fields<Settings>(labels.settingLabels(), from.settings, to.settings)]
+  if (settings.length > 0) out.push({ kind: 'change', title: t('設定'), details: settings })
   const order = (c: Config, other: Config) => c.sites.map((s) => s.id).filter((id) => other.sites.some((s) => s.id === id))
-  if (!same(order(from, to), order(to, from))) out.push({ kind: 'change', title: '順序', details: [] })
+  if (!same(order(from, to), order(to, from))) out.push({ kind: 'change', title: t('順序'), details: [] })
   return out
 }

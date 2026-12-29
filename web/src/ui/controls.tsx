@@ -79,7 +79,7 @@ export function Field({ label, tip, error, wide, children }: FieldProps) {
 type TextProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> & { value: string; onChange: (v: string) => void }
 
 export function Text({ value, onChange, className = '', ...rest }: TextProps) {
-  return <input className={`input ${className}`} value={value} onChange={(e) => onChange(e.target.value)} autoComplete="off" spellCheck={false} {...rest} />
+  return <input className={`input ${className}`} dir={value ? 'auto' : undefined} value={value} onChange={(e) => onChange(e.target.value)} autoComplete="off" spellCheck={false} {...rest} />
 }
 
 /** 數字欄位清空時先留著空白，不要馬上跳回 0，使用者才改得動。 */
@@ -89,7 +89,8 @@ export function NumberInput({ value, onChange, ...rest }: Omit<TextProps, 'value
 
 type SelectProps<T extends string> = Omit<SelectHTMLAttributes<HTMLSelectElement>, 'value' | 'onChange'> & {
   value: T
-  options: readonly (readonly [T, string])[]
+  /** 第三個是那幾個字的語言，跟畫面不一樣時才要寫。 */
+  options: readonly (readonly [value: T, text: string, lang?: string])[]
   /** 排在最下面、用線隔開的，例如新增一個。 */
   more?: readonly [T, string]
   onChange: (v: T) => void
@@ -98,8 +99,8 @@ type SelectProps<T extends string> = Omit<SelectHTMLAttributes<HTMLSelectElement
 export function Select<T extends string>({ value, options, more, onChange, className = '', ...rest }: SelectProps<T>) {
   return (
     <select className={`input select ${className}`} value={value} onChange={(e) => onChange(e.target.value as T)} {...rest}>
-      {options.map(([v, text]) => (
-        <option key={v} value={v}>
+      {options.map(([v, text, lang]) => (
+        <option key={v} value={v} lang={lang}>
           {text}
         </option>
       ))}

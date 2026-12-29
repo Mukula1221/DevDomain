@@ -3,7 +3,6 @@ package runner
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -131,17 +130,17 @@ func (l *logFile) shrink(coming int64) error {
 func wholeLine(b []byte) int { return bytes.IndexByte(b, '\n') + 1 }
 
 // note 加一行 DevDomain 自己的說明。
-func (l *logFile) note(format string, args ...any) error {
+func (l *logFile) note(text string) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.append([]byte("[" + time.Now().Format(lineLayout) + "] " + fmt.Sprintf(format, args...) + "\n"))
+	return l.append([]byte("[" + time.Now().Format(lineLayout) + "] " + text + "\n"))
 }
 
 // finish 寫完最後一行就關掉檔案。
 func (l *logFile) finish(last string) error {
 	var err error
 	if last != "" {
-		err = l.note("%s", last)
+		err = l.note(last)
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()

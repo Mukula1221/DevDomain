@@ -1,5 +1,7 @@
 # DevDomain
 
+繁體中文 | [English](docs/README.en.md) | [日本語](docs/README.ja.md)
+
 在自己的電腦上，用 `https://shop.localhost` 這種網址打開開發中的網站。
 
 照平常的方式把伺服器開起來，DevDomain 會認出是哪個專案，`https://專案名稱.localhost` 幾秒內就打得開。認得之後，也可以直接在網頁上啟動、停止、看 log。用 git worktree 同時做好幾個分支時，每個分支都有自己的網址，平常的網址要接到哪一個，在畫面上按一下就好。路徑規則、標頭和密碼也是在網頁上設定。
@@ -20,11 +22,13 @@ podman machine start
 
 ## 開始用
 
-**Windows**：雙擊 `install.cmd`。第一次要建立 image，大約幾分鐘。Windows 會問要不要安裝憑證，按「是」，不需要系統管理員權限。裝好會自己打開管理畫面。
+1. 到 [Releases](../../releases) 下載最新的 `DevDomain-版本號.zip`，解壓縮到一個不會搬走的資料夾。DevDomain 之後都從這個資料夾執行。
+2. 安裝。第一次要建立 image，大約幾分鐘。
+   - **Windows**：雙擊 `install.cmd`。Windows 會問要不要安裝憑證，按「是」，不需要系統管理員權限。裝好會自己打開管理畫面。
+   - **macOS 和 Linux**：在這個資料夾打開終端機，執行 `./devdomain.sh install`。
+3. 照平常的方式把專案的伺服器開起來，Visual Studio、`npm run dev` 都可以。專案會自己出現在管理畫面左邊，按「打開」就能用 https 看。
 
-**macOS 和 Linux**：在這個資料夾打開終端機，執行 `./devdomain.sh install`。
-
-接著照平常的方式把專案的伺服器開起來，Visual Studio、`npm run dev` 都可以。專案會自己出現在管理畫面左邊，按「打開」就能用 https 看。
+雙擊 `install.cmd` 時，Windows 可能會警告這個檔案來自網路。按「其他資訊」再按「仍要執行」，或直接按「執行」。
 
 之後要打開管理畫面：
 
@@ -86,7 +90,16 @@ macOS 和 Linux 沒有圖示，管理畫面的網址 <https://devdomain.localhos
 - **找專案或網域**：按 `/` 或 `Ctrl+K` 直接打字，用上下鍵選，按 Enter 打開。
 - **不用點進去就能啟動**：滑到左邊的專案，右邊會出現「啟動」或「停止」。
 - **停掉全部伺服器、暫停全部網域**：在「總覽」右上角，左下角的狀態裡也有。暫停網域時伺服器照跑，只是網址打不開。要重新啟動 Caddy 的話，也是按左下角的狀態。
-- **外觀**：按左下角的調色盤，可以選淺色、深色或跟著系統，還有六種色系。選了會記住，換個瀏覽器打開也一樣。
+- **外觀和語言**：按左下角的調色盤，可以選淺色、深色或跟著系統，六種色系，還有[語言](#語言)。選了會記住，換個瀏覽器打開也一樣。
+
+## 語言
+
+管理畫面、右下角的圖示和通知、提示頁、錯誤訊息有 18 種語言：繁體中文、台語、English、日本語、한국어、Deutsch、Español、Français、Bahasa Indonesia、Italiano、Polski、Português (Brasil)、Türkçe、Tiếng Việt、Русский、العربية、हिन्दी、ไทย。
+
+- **預設跟著瀏覽器**，沒有支援的語言用英文。要換的話，按左下角的調色盤。台語要自己選，瀏覽器沒有台語介面。
+- **指令、安裝程式和給 AI 工具的說明只有中文和英文**，跟著系統的語言。在畫面上選過語言的話，照選的。要另外指定，用環境變數 `DEVDOMAIN_LANG`，例如 `en`。
+
+除了中文，其他語言還沒有請母語的人看過。看到不通順的地方，歡迎[開 issue 告訴我](../../issues/new/choose)。
 
 ## 管理專案
 
@@ -312,6 +325,7 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 | `DEVDOMAIN_UI_PORT` | `8900` | 管理畫面的 port |
 | `DEVDOMAIN_HOST_PORT` | `8901` | `devdomain-host` 的 port。這個程式在你的電腦上跑，負責認出你開的伺服器 |
 | `DEVDOMAIN_HOST` | 自動偵測 | container 連回這台電腦的位址 |
+| `DEVDOMAIN_LANG` | 跟著系統 | 指令和安裝程式的語言，例如 `zh-TW`、`en`。管理畫面的語言在畫面上選 |
 | `DEVDOMAIN_PROXY` | 不使用 | 下載 Caddy 時走的 proxy |
 | `DEVDOMAIN_MCP_WAIT` | `90s` | AI 工具啟動伺服器時最多等多久，超過就先回答「還在啟動」 |
 | `DEVDOMAIN_MCP_MAX_TEXT` | `20000` | AI 工具看 log 和連線記錄時，一次最多給幾個字 |
@@ -392,10 +406,11 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 cmd/              程式進入點，devdomain 在 container 裡跑，devdomain-host 在你的電腦上跑
 internal/         設定、產生 Caddyfile、控制 Caddy、更新、網頁的 API、指令、給 AI 工具的功能
 internal/host/    devdomain-host：認出伺服器、切換分支、接手 port、啟動伺服器、右下角的小圖示
+lang/             翻譯，一種語言一個檔
 web/              網頁介面（React）
 pages/            「暫停中」「沒有回應」這類提示頁
 scripts/          Windows 指令的實際內容
-tools/            檢查版本號、打包、產生 Release 的說明
+tools/            檢查版本號和翻譯、打包、產生 Release 的說明
 test/             對真的 container 跑的整體測試，還有 Windows 和 Linux 的指令入口
 docs/superpowers/ 設計文件和實作計畫
 ```
