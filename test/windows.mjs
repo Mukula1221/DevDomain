@@ -129,6 +129,17 @@ try {
     fs.rmSync(chosen)
     assert.match(devdomain('help').stdout, /在本機執行的指令：/)
   })
+  test('沒有指定語言時跟著 Windows，不管終端機用哪種編碼', () => {
+    const windows = shells['Windows PowerShell'](String.raw`$k = Add-Type -PassThru -Name K -Namespace P -MemberDefinition '[DllImport("kernel32.dll")] public static extern ushort GetUserDefaultUILanguage();'
+[Globalization.CultureInfo]::GetCultureInfo([int]$k::GetUserDefaultUILanguage()).Name`).stdout.trim()
+    assert.match(windows, /^[a-z]{2,3}-/)
+    for (const page of [437, 65001]) {
+      fs.rmSync(log, { force: true })
+      // windowsHide 會另外開一個主控台，不會改到執行測試的那個終端機
+      spawnSync('cmd.exe', ['/d', '/s', '/c', `"chcp ${page} >nul & "${entry}" help"`], { env: { ...env, DEVDOMAIN_LANG: '' }, encoding: 'utf8', windowsVerbatimArguments: true, windowsHide: true })
+      assert.ok(calls('docker').at(-1).includes(`DEVDOMAIN_LANG=${windows}`), `編碼 ${page}：Windows 是 ${windows}，交給 container 的是 ${calls('docker').at(-1).find((x) => x.startsWith('DEVDOMAIN_LANG='))}`)
+    }
+  })
 
   test('沒有信任憑證，安裝還是會做完', () => {
     const got = devdomain('install')

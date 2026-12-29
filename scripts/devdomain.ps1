@@ -316,6 +316,13 @@ function Get-Planned([string]$key, [string]$fallback) {
     return $fallback
 }
 
+# Windows 的顯示語言。終端機的編碼顯示不了中文時（例如 UTF-8），Get-UICulture 一律回答英文，所以要問 .NET 自己查到的
+function Get-DisplayLanguage {
+    $property = [Globalization.CultureInfo].GetProperty('UserDefaultUICulture', [Reflection.BindingFlags]'NonPublic, Static')
+    if ($property) { return $property.GetValue($null).Name }
+    return (Get-UICulture).Name
+}
+
 # 變更紀錄和 log 的時間要跟這台電腦一樣。container 只認得 Asia/Taipei 這種名稱，Windows 自己的時區名稱不行
 function Get-TimeZoneName {
     try {
@@ -407,7 +414,7 @@ Commands that run on this computer:
 $code = 0
 try {
     # 環境變數和 .env 指定的，再來是 Windows 的顯示語言
-    $system = Get-Planned 'DEVDOMAIN_LANG' (Get-UICulture).Name
+    $system = Get-Planned 'DEVDOMAIN_LANG' (Get-DisplayLanguage)
     # 使用者在「外觀和語言」選的，devdomain-host 會記在這裡
     $file = Join-Path $hostDir 'language'
     $chosen = if ([IO.File]::Exists($file)) { [IO.File]::ReadAllText($file).Trim() }
