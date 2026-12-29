@@ -279,5 +279,8 @@ func Elevated() bool {
 	return err == nil && elevated != 0
 }
 
+// Born 跟 Started 一樣。macOS 上兩個才不同。
+func Born(pid int) (int64, bool) { return Started(pid) }
+
 // Started 是程式開始的時間，用來分辨 PID 是不是已經換了別的程式。
 func Started(pid int) (int64, bool) { return birthday(pid) }

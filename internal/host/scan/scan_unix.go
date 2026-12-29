@@ -9,6 +9,9 @@ import (
 	"time"
 )
 
+// Born 跟 Started 一樣，但是在 macOS 上也會真的去查。每查一次都要開一個 ps，只有很少查的地方才用。
+func Born(pid int) (int64, bool) { return birthday(pid) }
+
 // WaitExit 等到程式結束或 ctx 結束。
 func WaitExit(ctx context.Context, p Process) {
 	tick := time.NewTicker(100 * time.Millisecond)

@@ -56,7 +56,7 @@ func (j job) alive() bool {
 	if j.PID == 0 {
 		return time.Since(j.At) < 30*time.Second
 	}
-	at, ok := scan.Started(j.PID)
+	at, ok := scan.Born(j.PID)
 	return ok && (j.Started == 0 || at == j.Started)
 }
 
@@ -71,7 +71,7 @@ func Finish(file string, out io.Writer) error {
 		return err
 	}
 	j.PID = os.Getpid()
-	j.Started, _ = scan.Started(j.PID)
+	j.Started, _ = scan.Born(j.PID)
 	if err := j.write(file); err != nil { // devdomain-host 要看得出這個程式還在不在
 		return err
 	}
