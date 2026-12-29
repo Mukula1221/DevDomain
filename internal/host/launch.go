@@ -84,7 +84,7 @@ func (a *agent) freePort() (int, error) {
 	for _, j := range a.runner.Jobs() {
 		given[j.Port] = true
 	}
-	return findPort(func(port int) bool { return given[port] || a.registry.Usual(port) })
+	return findPort(func(port int) bool { return given[port] || a.registry.Usual(port) || a.edge.Uses(port) })
 }
 
 // ready 是啟動之前先查好的事。problem 是不能啟動的原因。

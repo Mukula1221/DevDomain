@@ -1,3 +1,4 @@
+import type { EdgeView, Forward } from './edge'
 import type { Action, AppState, Options, Project, ProjectCopy, ProjectServer, ReleaseStatus, Rule, Settings, Site, UpgradeState } from './types'
 
 // 測試用的假資料。網域用 shop 這種短的名稱，後面的 .localhost 會自己補上。
@@ -21,8 +22,16 @@ export const rule = (path: string, over: Partial<Rule> = {}): Rule => ({ ...acti
 export const settings: Settings = {
   protocols: ['h1', 'h2', 'h3'], readHeaderTimeout: '', readBodyTimeout: '', writeTimeout: '', idleTimeout: '', maxHeaderSize: '', gracePeriod: '', caName: '', certLifetime: '', intermediateLifetime: '',
   logLevel: 'INFO', logMaxSize: '5MB', logKeep: 3, historyKeep: 50, updateCheckHours: 24, autoDownload: true, statsDays: 30, statsPaths: 100, eventMaxSize: '1MB', eventKeep: 3, hostAddress: '', globalOptions: '', extraCaddyfile: '',
+  forwardRecent: 50, issuedLifetime: '30d', mailOn: false, mailPort: 1025, mailKeep: 200, mailMaxSize: '25MB', mailTLS: false, mailNotify: false,
   inspectFor: '1h', inspectKeep: 200, inspectBody: '512KB', inspectMemory: '64MB', cacheSize: '100MB', mockSize: '256KB', holdSize: '10MB',
 }
+
+export const forward = (over: Partial<Forward> = {}): Forward => ({
+  id: 'f', rev: 1, name: '', protocol: 'tcp', port: 5433, targets: ['db.internal:5432'], paused: false,
+  options: { balance: 'first', retryAfter: '10s', dialTimeout: '5s', idleTimeout: '', maxConns: 1000, delay: '', allow: [], proxyProtocol: 'off', tls: 'off', certDomain: '', targetTLS: 'off', verifyTarget: 'auto', ssh: '' }, ...over,
+})
+
+export const edge: EdgeView = { by: 'host', online: true, services: {}, state: { revision: '', forwards: {}, mail: { state: 'paused', why: '', unread: 0, total: 0 } } }
 
 export const release: ReleaseStatus = { current: '0.17.0', latest: '0.17.0', newer: false, skipped: false, notes: [], notesUrl: 'https://x.test', checkedAt: '2026-12-30T00:00:00Z', checkError: '' }
 export const upgrade: UpgradeState = { to: '', step: '', done: 0, total: 0, why: '', ready: '', cannot: '' }
@@ -51,4 +60,4 @@ export const project = (over: Partial<Project> = {}): Project => ({
 
 /** 畫面狀態只填有用到的部分。 */
 export const app = (sites: Site[], projects: Project[] = [], over: object = {}): AppState =>
-  ({ app: { version: '0.17.0', httpPort: 80, httpsPort: 443, uiPort: 8900 }, release, config: { schema: 1, paused: false, settings, sites }, reach: {}, targets: {}, host: { enabled: true, online: true, state: { version: '0.17.0', update: upgrade, projects, unknown: [] } }, watching: {}, ...over }) as unknown as AppState
+  ({ app: { version: '0.17.0', httpPort: 80, httpsPort: 443, uiPort: 8900 }, release, config: { schema: 1, paused: false, settings, sites, forwards: [] }, reach: {}, targets: {}, host: { enabled: true, online: true, state: { version: '0.17.0', update: upgrade, projects, unknown: [] } }, edge, watching: {}, ...over }) as unknown as AppState

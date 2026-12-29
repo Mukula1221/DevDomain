@@ -336,7 +336,7 @@
 .log tbody tr:hover td {
   background: var(--zone);
 }
-.log .url {
+.log :is(.url, .result) {
   width: 100%;
   min-width: 220px;
   overflow-wrap: anywhere;
@@ -349,7 +349,7 @@
 .log b {
   font-weight: 500;
 }
-.log td:not(.url, .code) {
+.log td:not(.url, .result, .code) {
   color: var(--ink-soft);
 }
 .log .num {

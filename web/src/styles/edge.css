@@ -1,0 +1,199 @@
+/* port 轉送和信件 */
+
+/* 原因可能很長，放不下時縮短，滑過去看得到完整的 */
+.row-text .state {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 說明自己佔一行時放得下比較多，換行就好，位址才看得到 */
+@media (max-width: 1200px) {
+  .ports .row-text {
+    flex-wrap: wrap;
+    gap: 0 10px;
+  }
+  .ports .row-text > * {
+    max-width: 100%;
+  }
+}
+.count[data-tone='new'] {
+  background: var(--brand-fill);
+  color: var(--on-fill);
+}
+
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 44px;
+}
+.figures dt {
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+.figures dd {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+.targets {
+  display: grid;
+  gap: 6px;
+}
+.targets li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+}
+.targets .dot {
+  align-self: center;
+}
+:is(.targets small, .log td)[data-tone='bad'] {
+  color: var(--bad);
+}
+
+/* 左邊是收到的信，右邊是內容 */
+.mailbox {
+  display: grid;
+  grid-template-columns: minmax(230px, 320px) minmax(0, 1fr);
+  align-items: start;
+  gap: 32px;
+}
+.letters {
+  position: sticky;
+  top: 62px;
+  display: grid;
+  gap: 10px;
+  max-height: calc(100dvh - 86px);
+  margin-inline: -10px;
+  padding: 3px 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule-strong) transparent;
+}
+.letters li + li {
+  margin-top: 1px;
+}
+.letter {
+  display: grid;
+  gap: 1px;
+  padding: 8px 11px;
+  border-radius: var(--radius);
+  color: var(--ink);
+  text-decoration: none;
+}
+.letter:hover {
+  background: var(--zone);
+}
+.letter[aria-current] {
+  background: var(--brand-soft);
+}
+.letter-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.letter-top time {
+  flex: none;
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.letter-subject {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.letter-subject svg {
+  width: 13px;
+  height: 13px;
+  color: var(--ink-soft);
+}
+.letter-subject .dot {
+  width: 8px;
+  height: 8px;
+  animation: none;
+}
+.letter b:not([data-new]) {
+  font-weight: 400;
+}
+.letter :is(b, small, .letter-subject > span:not(.dot)) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 信是別人寫的，從哪一邊寫起看內容。靠哪一邊跟著畫面 */
+:is(.letter, .reader) :is(b, small, h2, dd, .letter-subject > span) {
+  text-align: left;
+  unicode-bidi: plaintext;
+}
+:root:dir(rtl) :is(.letter, .reader) :is(b, small, h2, dd, .letter-subject > span) {
+  text-align: right;
+}
+
+.reader {
+  display: grid;
+  gap: 16px;
+}
+.reader > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.reader h2 {
+  flex: 1 1 260px;
+  font-size: 21px;
+  overflow-wrap: anywhere;
+}
+.reader .facts {
+  margin: 0;
+}
+.reader .facts > div {
+  display: contents;
+}
+/* 信通常照白底設計，深色的畫面也一樣 */
+.letter-page {
+  width: 100%;
+  height: max(420px, calc(100dvh - 330px));
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: #fff;
+  color-scheme: light;
+}
+.letter-text {
+  font: 14px/1.65 var(--mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.letter-text:not(.command) {
+  text-align: start;
+  unicode-bidi: plaintext;
+}
+
+@media (max-width: 1080px) {
+  .mailbox {
+    grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+    gap: 22px;
+  }
+}
+/* 分成兩頁，先看到清單，點了才是內容 */
+@media (max-width: 760px) {
+  .mailbox {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .letters {
+    position: static;
+    max-height: none;
+  }
+  .mailbox[data-open] > .letters,
+  .mailbox:not([data-open]) > .empty,
+  main:has(.mailbox[data-open]) > :is(.head, .tabs) {
+    display: none;
+  }
+  .figures {
+    gap: 14px 28px;
+  }
+}

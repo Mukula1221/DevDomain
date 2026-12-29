@@ -67,6 +67,8 @@ docker run -d --name devdomain --restart unless-stopped -p 127.0.0.1:80:80 -p 12
 
 Open <http://localhost:8900>. Domains you add yourself, https, path rules and logs all work. A container can't see the programs and files on your computer, so projects don't appear by themselves, and you can't start servers or open folders on your computer.
 
+Port forwarding and mail work too, but their ports have to be opened as well, such as `-p 127.0.0.1:1025:1025` for mail. The page shows what to add.
+
 If you want those later, run the line shown under “Help”. It installs the same version and keeps your settings and certificate.
 
 To update, `docker pull` the new image, remove the container and run the same command again.
@@ -80,7 +82,7 @@ On Windows, an icon appears near the clock after `.\devdomain up`. Click it to o
 | Open DevDomain | Opens the DevDomain page |
 | Running projects | Opens a project's domain. The copy in use is shown on the right |
 | Start a project | Starts the servers that aren't running yet and notifies you when they're ready |
-| Update to 0.18.0 | Only there when a new version is out. Asks first |
+| Update to 0.22.0 | Only there when a new version is out. Asks first |
 | Close DevDomain | Same as `.\devdomain down`. Asks first |
 
 Windows 11 puts new icons under `^` at first. Drag the icon out to keep it visible. If you don't want the icon, turn it off in Windows under Settings → Personalization → Taskbar.
@@ -281,13 +283,14 @@ claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
 Then start a new conversation and ask the AI to “list the DevDomain projects”. After that, just ask it to start the server when you're working in a project.
 
 - **The AI can't change domains or settings**, and it can't choose what command to run.
+- **The AI can read the mail your app sends.** For example, ask it to sign up for an account and check that the confirmation email was sent. Click “Start receiving mail” under “Mail” first. The AI can't delete mail.
 - **It can only stop servers started from DevDomain.** It doesn't touch the ones you run in Visual Studio.
 - **It can read the full content of requests**, but only after you turn on “Record full content”. The AI can't turn it on.
 - **It has to ask before switching.** Claude Code asks you every time before it changes which copy an address leads to. Other tools follow their own rules.
 - **Servers you asked it to start keep running** until you tell it to stop them.
 - **It can only start projects in the list.** For a new project, the AI starts it once with `devdomain run`, following the instructions from DevDomain. After that, the project is remembered.
 - **It can also look up what happened**, such as when a server crashed or who switched a branch, or only list slow requests.
-- **Sensitive data is masked first.** Passwords, tokens, email addresses, mobile numbers and Taiwanese ID numbers in logs and addresses are replaced with text such as `<redacted:secret>`. Things without a fixed format, such as names and postal addresses, can't be masked.
+- **Sensitive data is masked first.** Passwords, tokens, email addresses, mobile numbers and Taiwanese ID numbers in logs, mail and addresses are replaced with text such as `<redacted:secret>`. Things without a fixed format, such as names and postal addresses, can't be masked.
 - **Letting the AI start a project means letting it run that project's start command.** The AI can edit `package.json`, and starting the project then runs whatever it wrote.
 
 If you no longer use it, run `claude mcp remove --scope user devdomain`.
@@ -299,6 +302,8 @@ Scripts can read `devdomain server --json`, which lists the addresses and ports 
 If you don't want to run a service on your computer and would rather use your test environment, open “Advanced” in the project's “Settings”, enter “Address on another host” and turn it on. The server's usual port and domain then both lead there. `localhost:5200` in the config files of your other projects doesn't need to change, and CORS is handled.
 
 This doesn't suit services with a sign-in, because sign-in cookies usually only work on their own domain.
+
+For databases and other things that aren't websites, use [port forwarding](#port-forwarding).
 
 ## Adding a domain yourself
 
@@ -347,7 +352,7 @@ The path sent to the target can be replaced too. For example, `/api/users` can r
 |---|---|
 | “Requests” | Every request. Click a row for details: the target and branch it went to, how long until the first response, the browser, and why it failed |
 | “Statistics” | How many requests each domain and path gets, how many fail, and how fast they are normally and when slow, for the last hour up to 30 days |
-| “Events” | What happened and who did it, such as a server that crashed, an AI tool that switched branches, or a domain that was changed |
+| “Events” | What happened and who did it, such as a server that crashed, an AI tool that switched branches, or a domain or port forward that was changed |
 | “Caddy messages” | Messages from Caddy itself. Useful when a domain can't be opened |
 
 - **Only what you open through a domain is recorded.** Usual ports such as `http://localhost:3000` have no requests or statistics.
@@ -400,6 +405,46 @@ Change it under “Log files” in “Advanced” of “Settings”, or with a c
 
 Events of servers and projects are stored separately by `devdomain-host`. Their limits are `eventSize` and `eventKeep` in `host\projects.json`, also `1MB` and `3` by default. Run `.\devdomain down` before you change them.
 
+## Port forwarding
+
+Connect a port on this computer to somewhere else. It works for databases, Redis, MQTT and other things that aren't websites, over TCP and UDP.
+
+For example, the database of your test environment is at `db.internal:5432`. Click “Port forwarding” at the bottom left, then “Add”. Enter `5433` as “Port on this computer” and `db.internal:5432` as “Target”. Your tools and programs then just connect to `localhost:5433`.
+
+- **You can save several entries for the same port**, such as a test and a production database that both use `5433`. Only one can be open at a time. Click “Resume” on another one and you're asked whether to switch to it.
+- **With two or more targets**, the next one is used if one can't be reached. You can also choose how to share between them.
+- **Open an entry** to see whether its targets can be reached, how many connections there are, who connected recently and why the connections ended.
+- **If the port is taken**, you're told which program has it. It connects by itself once the port is free.
+
+“Advanced” has a few more options. You usually don't need to change these:
+
+| What you want | What to change |
+|---|---|
+| A cloud database only accepts encrypted connections | “Connect to the target with TLS”. For PostgreSQL, choose “The PostgreSQL way” |
+| Programs should connect with encryption, such as `rediss://` | “Accept TLS”. It uses DevDomain's certificate |
+| The target is inside a company network and you have to sign in to a host first | Enter `me@bastion.example.com` in “Through an SSH host”. It uses this computer's `ssh` and keys, and reconnects by itself |
+| Try out a slow network | “Simulated delay”, such as `200ms` |
+| Only let some sources connect | “Only accept these sources” |
+| The target needs to know the real source | “Tell the target the real source” (PROXY protocol) |
+
+Pausing all domains doesn't affect port forwarding.
+
+## Mail
+
+Mail your app sends during development, such as sign-up or password reset messages, stays on this computer and is never really sent.
+
+Click “Mail” at the bottom left, then “Start receiving mail”. Change your app's mail settings to this. No username or password is needed:
+
+```
+SMTP_HOST=localhost
+SMTP_PORT=1025
+```
+
+- **You can see the web page, the plain text and the source** of each message, download attachments and follow links. External images are only loaded when you click “Load images”.
+- **If the app runs in a container**, it can't use `localhost`. The address to use is shown in the “Settings” of “Mail”.
+- **If the app refuses to send without encryption**, or complains about the certificate, check “Allow encryption (STARTTLS)” in “Settings”. It's off by default.
+- By default the newest 200 messages are kept and there are no notifications. You can change both in “Settings”.
+
 ## Two versions
 
 | | With the web page | Command line only |
@@ -435,6 +480,14 @@ The command line version can't record the full content of requests, and [mock re
 .\devdomain logs export shop -o a.log  # Export requests. See “Activity” for formats and filters
 .\devdomain stats shop                 # Requests, errors and speed, or all domains without a name
 .\devdomain events -f                  # Keep watching what happens and who does it
+.\devdomain port                       # List port forwards
+.\devdomain port add 5433 db.internal:5432  # localhost:5433 now leads to db.internal:5432
+.\devdomain port show 5433             # Show whether the targets can be reached and recent connections
+.\devdomain port edit 5433             # List what can be changed for this port forward
+.\devdomain port pause 5433            # Pause it. start resumes it, rm removes it
+.\devdomain mail on                    # Start receiving mail. off stops
+.\devdomain mail                       # List received mail
+.\devdomain mail show 12               # Read message 12. --raw shows the source
 .\devdomain server                     # List automatically connected projects
 .\devdomain server start shop          # Start and wait until it's ready. Prints the reason if it fails
 .\devdomain server start shop fix-cart # Start the fix-cart branch. --use also switches to it
@@ -505,20 +558,20 @@ If both Docker and Podman are installed, choose one with the environment variabl
 |---|---|
 | Settings, change history, certificate, downloaded Caddy, requests, statistics, events of domains | A Docker or Podman volume called `devdomain_data` |
 | Folders to open without `devdomain-host` | `sites` in the DevDomain folder |
-| `devdomain-host`, project settings, server logs, events of servers | `host` in the DevDomain folder |
+| `devdomain-host`, project settings, server logs, events of servers, received mail | `host` in the DevDomain folder |
 | Backups and the log of an update | `host\update` in the DevDomain folder |
 
-**The volume contains the private key of the root certificate.** Anyone who has it can fake websites that your computer trusts, so never give the volume to anyone. Files from “Export settings” can be shared. They don't contain the private key, sign-in passwords, tokens in headers, folder locations or “Address for reaching this computer”. Caddyfile directives you wrote yourself are exported as they are, so remove any passwords from them first. Tokens in headers are recognized by their name and content, such as `X-Auth`. Ones that aren't recognized are exported as they are.
+**The volume contains the private key of the root certificate.** Anyone who has it can fake websites that your computer trusts, so never give the volume to anyone. Files from “Export settings” can be shared. They don't contain the private key, sign-in passwords, tokens in headers, folder locations or “Address for reaching this computer”. Caddyfile directives you wrote yourself are exported as they are, so remove any passwords from them first. Tokens in headers are recognized by their name and content, such as `X-Auth`. Ones that aren't recognized are exported as they are. Targets and SSH hosts of port forwards are exported too, so remove any that others shouldn't know about.
 
 To back up, or move to another computer:
 
 ```powershell
 .\devdomain export backup.json
 .\devdomain import backup.json        # Replace everything
-.\devdomain import --add backup.json  # Only add domains you don't have
+.\devdomain import --add backup.json  # Only add what you don't have
 ```
 
-On another computer, sign-in passwords and tokens in headers have to be entered again. Domains that are missing them are paused until you fill them in under “Settings” and resume them. Domains that lead to a project need the project to be chosen again. “Address for reaching this computer” is never changed by an imported file.
+On another computer, sign-in passwords and tokens in headers have to be entered again. Domains that are missing them are paused until you fill them in under “Settings” and resume them. Domains that lead to a project need the project to be chosen again. Port forwards are paused too. Check where they lead, then click “Resume”. “Address for reaching this computer” is never changed by an imported file.
 
 ## Uninstalling
 
@@ -565,6 +618,10 @@ It asks first, then removes the settings, the certificate, the image, the Start 
 **The server says it doesn't know this domain.** For a domain you added yourself, open “Settings”, then “Advanced”, and under “Connections” change “Host sent to the target” to “Use the target address”.
 
 **The target is another container.** Put both containers on the same network and enter `container-name:port` as the target.
+
+**My app can't send mail.** First check that “Mail” says “Receiving mail”. If the app complains about the certificate, turn off “Allow encryption (STARTTLS)” in the “Settings” of “Mail”.
+
+**Port forwarding says this computer doesn't know the SSH host yet.** The page shows an `ssh` command. Run it once in a terminal, make sure it's the right host, then click “Try again”. Only keys work for signing in, not passwords.
 
 **Can I connect from my phone?** Not at the moment. All ports are only open to this computer.
 

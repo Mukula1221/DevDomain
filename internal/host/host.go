@@ -55,6 +55,10 @@ func Serve(ctx context.Context, o control.Options) error {
 		return cmp.Or(o.Chosen(), lang.FromHeader(r.Header.Get("Accept-Language")), o.System)
 	}
 	a := newAgent(ctx, o, reg, g)
+	if err := a.openEdge(); err != nil {
+		return err
+	}
+	defer a.edge.Close()
 	// 開始回應之前就要寫好，不然別人連得到，卻不知道開在哪個 port
 	if err := o.WriteInfo(); err != nil {
 		return err
@@ -70,12 +74,14 @@ func Serve(ctx context.Context, o control.Options) error {
 	}
 	c := showIcon(ctx, o)
 	go c.watch(a.ended, a.upgraded)
+	go c.deliver(a.mail)
 	a.upgrade.Check()
 	go a.upgrade.Resume()
 	a.run()
 	a.runner.Close() // 這些 server 沒有視窗，留著會找不到地方關
 	a.diary.closed()
 	c.icon.Close()
+	a.edge.Close()
 	// 先放掉 port、把連線收乾淨，開發 server 才不會收到斷線錯誤
 	g.Close()
 	os.Remove(o.InfoFile()) // 要在放掉 port 之前。放掉之後新的可能已經開起來，會刪到它的

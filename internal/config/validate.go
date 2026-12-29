@@ -122,6 +122,7 @@ func Validate(c Config, ports Ports) Problems {
 		validateOptions(s.Options, s.Paused, option)
 		validateFilter(s.Options, c.Settings, ports, s.Paused, option)
 	}
+	validateForwards(c, ports, func(id, field string, msg *lang.Text) { ps = append(ps, NewProblem(id, field, msg)) })
 	return ps
 }
 
@@ -326,6 +327,20 @@ func validateSettings(s Settings, report func(field string, msg *lang.Text)) {
 		if _, err := netip.ParseAddr(s.HostAddress); err != nil && !hostRE.MatchString(strings.ToLower(s.HostAddress)) {
 			report("hostAddress", lang.T("位址要像 192.168.127.254 或 host.docker.internal 這樣"))
 		}
+	}
+
+	if s.ForwardRecent < 0 || s.ForwardRecent > 1000 {
+		report("forwardRecent", lang.T("保留筆數要在 0 到 1000 之間"))
+	}
+	within(report, "issuedLifetime", s.IssuedLifetime, "1h", "825d") // 再長的話，macOS 和 iOS 不收
+	if s.MailPort < 1 || s.MailPort > 65535 {
+		report("mailPort", lang.T("port 要在 1 到 65535 之間"))
+	}
+	if s.MailKeep < 1 || s.MailKeep > 5000 {
+		report("mailKeep", lang.T("保留封數要在 1 到 5000 之間"))
+	}
+	if n, err := ParseSize(s.MailMaxSize); err != nil || n < 1000 || n > 200_000_000 {
+		report("mailMaxSize", lang.T("要在{min}到{max}之間", "1KB", "200MB"))
 	}
 	validateFilterSettings(s, report)
 }

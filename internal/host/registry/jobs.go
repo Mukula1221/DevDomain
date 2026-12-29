@@ -264,12 +264,18 @@ func (r *Registry) Together(id string) []string {
 }
 
 // Usual 是不是某個專案平常的 port。這種 port 不能拿來當臨時的。
-func (r *Registry) Usual(port int) bool {
+func (r *Registry) Usual(port int) bool { return r.UsualOf(port) != "" }
+
+// UsualOf 是哪個專案平常用這個 port，沒有是空白。
+func (r *Registry) UsualOf(port int) string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	return slices.ContainsFunc(r.data.Projects, func(p Project) bool {
-		return slices.ContainsFunc(p.Servers, func(s Server) bool { return s.Port == port })
-	})
+	for _, p := range r.data.Projects {
+		if slices.ContainsFunc(p.Servers, func(s Server) bool { return s.Port == port }) {
+			return p.Name
+		}
+	}
+	return ""
 }
 
 // Locate 找出在 folder 執行的指令屬於哪個專案的哪個 server。

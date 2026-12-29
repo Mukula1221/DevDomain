@@ -6,8 +6,13 @@ import (
 	"strings"
 )
 
-func Sockets() ([]Socket, error) {
-	out, err := exec.Command("lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fptn").Output()
+func Sockets() ([]Socket, error) { return lsof("-iTCP", "-sTCP:LISTEN") }
+
+// Datagrams 是開著的 UDP port。
+func Datagrams() ([]Socket, error) { return lsof("-iUDP") }
+
+func lsof(which ...string) ([]Socket, error) {
+	out, err := exec.Command("lsof", append([]string{"-nP", "-Fptn"}, which...)...).Output()
 	if len(out) == 0 && err != nil {
 		if _, none := err.(*exec.ExitError); none {
 			return nil, nil // 沒有任何 port 開著時，lsof 會回傳 1

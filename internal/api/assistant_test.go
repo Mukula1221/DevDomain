@@ -604,7 +604,7 @@ func TestAssistantRules(t *testing.T) {
 			}
 		}
 	}
-	if fmt.Sprint(names) != "[list_projects start_server stop_server restart_server read_server_log read_requests read_captures read_events switch_copy]" || fmt.Sprint(asks) != "[switch_copy]" || fmt.Sprint(reads) != "[list_projects read_server_log read_requests read_captures read_events]" {
+	if fmt.Sprint(names) != "[list_projects start_server stop_server restart_server read_server_log read_requests read_captures read_events read_mail switch_copy]" || fmt.Sprint(asks) != "[switch_copy]" || fmt.Sprint(reads) != "[list_projects read_server_log read_requests read_captures read_events read_mail]" {
 		t.Errorf("得到 %v %v %v", names, asks, reads)
 	}
 	for _, word := range strings.FieldsFunc(rules, func(r rune) bool { return (r < 'a' || r > 'z') && r != '_' }) {

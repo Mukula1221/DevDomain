@@ -158,6 +158,9 @@ type assignment struct {
 }
 
 type Registry struct {
+	// Holder 是 DevDomain 自己還有誰拿著某個 port，例如轉送。沒有就是 nil
+	Holder func(port int) *lang.Text
+
 	file   string
 	shares bool // 別的程式開在所有位址時，還能不能再開 127.0.0.1 的同一個 port。只有 Windows 可以
 	now    func() time.Time

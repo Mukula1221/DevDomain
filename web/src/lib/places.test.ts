@@ -24,6 +24,13 @@ describe('現在在哪一頁', () => {
     ['/logs/nope', { page: 'logs', view: null }],
     ['/settings', { page: 'settings', section: 'look' }],
     ['/settings/cert', { page: 'settings', section: 'cert' }],
+    ['/ports', { page: 'ports', id: '', tab: 'status' }],
+    ['/ports/new', { page: 'ports', id: 'new', tab: 'status' }],
+    ['/ports/a1', { page: 'ports', id: 'a1', tab: 'status' }],
+    ['/ports/a1/settings', { page: 'ports', id: 'a1', tab: 'settings' }],
+    ['/mail', { page: 'mail', id: '' }],
+    ['/mail/12', { page: 'mail', id: '12' }],
+    ['/mail/settings', { page: 'mail', id: 'settings' }],
     ['/whatever', { page: 'home' }],
   ])('%s', (path, place) => expect(parsePlace(path)).toEqual(place))
 

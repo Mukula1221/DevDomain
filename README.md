@@ -67,6 +67,8 @@ docker run -d --name devdomain --restart unless-stopped -p 127.0.0.1:80:80 -p 12
 
 打開 <http://localhost:8900>，自己新增網域、https、路徑規則、記錄都能用。container 看不到電腦上的程式和檔案，所以專案不會自己出現，也不能啟動伺服器、打開電腦上的資料夾。
 
+Port 轉送和信件也能用，但是要另外開放 port，例如收信加上 `-p 127.0.0.1:1025:1025`。畫面上會寫要加哪一段。
+
 之後想要這些功能，執行「說明」頁給的那一行指令，就會裝上同一版，設定和憑證都留著。
 
 更新要自己換：`docker pull` 新的 image，移除 container，再用同樣的指令開一次。
@@ -80,7 +82,7 @@ docker run -d --name devdomain --restart unless-stopped -p 127.0.0.1:80:80 -p 12
 | 打開 DevDomain | 打開管理畫面 |
 | 在跑的專案 | 打開專案的網域。右邊寫目前使用哪一份 |
 | 啟動專案 | 把還沒開的伺服器開起來，好了會跳通知 |
-| 更新到 0.21.0 | 有新版時才有，會先問一次 |
+| 更新到 0.22.0 | 有新版時才有，會先問一次 |
 | 關掉 DevDomain | 跟 `.\devdomain down` 一樣，會先問一次 |
 
 Windows 11 會先把新的圖示收在 `^` 裡，拖出來就會一直顯示。不想看到圖示的話，在 Windows 的「設定 → 個人化 → 工作列」關掉。
@@ -281,13 +283,14 @@ claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
 接好之後開一個新的對話，請 AI「列出 DevDomain 的專案」。之後在專案裡說「幫我啟動伺服器」就好。
 
 - **AI 改不了網域和設定**，也不能指定要執行什麼指令。
+- **AI 看得到程式寄出的信**，例如請它註冊一個帳號，確認有寄出驗證信。要先在「信件」按「開始收信」。AI 不能刪信。
 - **只停得了從 DevDomain 啟動的伺服器。** 你從 Visual Studio 開的不會動到。
 - **可以看請求的完整內容**，但是要你先勾選「記下完整內容」，AI 不能自己打開。
 - **切換要先問你。** 要換掉網址接到哪一份時，Claude Code 每次都會問。別的工具照它自己的規則。
 - **請 AI 開的伺服器會留著**，等你說停才停。
 - **只能啟動清單上的專案。** 新專案第一次，AI 會照 DevDomain 給的指令，用 `devdomain run` 開。開過一次就會記住。
 - **也能查發生過什麼事**，例如伺服器什麼時候自己停掉、是誰切換的，或只看比較慢的連線。
-- **機敏資料先遮掉。** log 和網址裡的密碼、token、email、手機、身分證字號會換成 `<已遮蔽:密鑰>` 這種文字。姓名、地址這種沒有固定格式的遮不掉。
+- **機敏資料先遮掉。** log、信件和網址裡的密碼、token、email、手機、身分證字號會換成 `<已遮蔽:密鑰>` 這種文字。姓名、地址這種沒有固定格式的遮不掉。
 - **允許 AI 啟動，等於允許執行那個專案的啟動指令。** AI 能改 `package.json`，改完再啟動，就會執行改過的內容。
 
 不用了就執行 `claude mcp remove --scope user devdomain`。
@@ -299,6 +302,8 @@ claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
 本機不想開某個服務，要用測試環境的時候，在專案的「設定」打開「進階」，填「別台主機的網址」，再勾選「改用」。那個伺服器平常的 port 和網域都會轉過去，其他專案設定檔裡的 `localhost:5200` 不用改，CORS 也會處理。
 
 要登入的服務不適合這樣用，登入的 cookie 通常只認自己的網域。
+
+資料庫這種不是網站的，用 [Port 轉送](#port-轉送)。
 
 ## 自己新增網域
 
@@ -347,7 +352,7 @@ claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
 |---|---|
 | 連線 | 每一筆連線。點一列看詳細：接到哪個目標和分支、多久開始回應、瀏覽器、出錯的原因 |
 | 統計 | 每個網域和路徑的次數、出錯的比例、一般多快、慢的時候多久。可以看最近一小時到 30 天 |
-| 事件 | 發生過什麼事、是誰做的，例如伺服器自己停掉、AI 工具切換分支、改了哪個網域 |
+| 事件 | 發生過什麼事、是誰做的，例如伺服器自己停掉、AI 工具切換分支、改了哪個網域或 port 轉送 |
 | Caddy 訊息 | Caddy 自己的訊息，網域打不開時用 |
 
 - **從網域打開的才會記。** 從 `http://localhost:3000` 這種平常的 port 打開的沒有連線記錄，也沒有統計。
@@ -400,6 +405,46 @@ claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
 
 伺服器和專案的事件由 `devdomain-host` 另外存，大小在 `host\projects.json` 的 `eventSize` 和 `eventKeep`，預設也是 `1MB` 和 `3`。要先執行 `.\devdomain down` 再改。
 
+## Port 轉送
+
+把這台電腦的一個 port 接到別的地方。資料庫、Redis、MQTT 這些不是網站的也可以，TCP 和 UDP 都行。
+
+例如測試環境的資料庫在 `db.internal:5432`。按左下角的「Port 轉送」，再按「新增」，「這台電腦的 port」填 `5433`，「目標」填 `db.internal:5432`。之後工具和程式都連 `localhost:5433` 就好。
+
+- **同一個 port 可以存好幾筆**，例如測試和正式的資料庫都用 `5433`。同時只有一筆能開著，在另一筆按「恢復」，會問要不要「換過來」。
+- **填了兩個以上的目標**，連不到的會換下一個，也可以選怎麼分。
+- **點進去**看得到目標連不連得到、現在有幾條連線、最近的連線是誰連的、為什麼結束。
+- **port 被佔住時**會說是哪個程式，對方放掉之後會自己接上。
+
+「進階」裡還有這些，平常不用改：
+
+| 想做什麼 | 改哪裡 |
+|---|---|
+| 雲端的資料庫只收加密的連線 | 「用 TLS 連目標」。PostgreSQL 要選「PostgreSQL 的方式」 |
+| 讓程式用加密的方式連，例如 `rediss://` | 「收 TLS」。用的是 DevDomain 的憑證 |
+| 目標在公司裡，要先登入一台主機才連得到 | 「透過 SSH 主機」填 `me@bastion.example.com`。用這台電腦的 `ssh` 和金鑰，斷線會自己重連 |
+| 試網路很慢的時候 | 「模擬延遲」，例如 `200ms` |
+| 只讓某些來源連 | 「只收這些來源」 |
+| 目標要知道真正的來源 | 「告訴目標真正的來源」（PROXY protocol） |
+
+「暫停全部網域」不會動到轉送。
+
+## 信件
+
+開發中的程式寄出的信（註冊、忘記密碼）會留在這台電腦，不會真的寄出去。
+
+按左下角的「信件」，再按「開始收信」，程式寄信的設定改成這樣，帳號密碼不用填：
+
+```
+SMTP_HOST=localhost
+SMTP_PORT=1025
+```
+
+- **看得到網頁、純文字和原始內容**，附件可以下載，連結可以點。外面的圖片要按「載入圖片」才會載入。
+- **程式在 container 裡的話**，主機不能填 `localhost`，要填的位址寫在「信件」的「設定」。
+- **程式一定要加密才肯寄**，或寄信時說憑證不對，看「設定」的「可以加密（STARTTLS）」，預設是關的。
+- 預設保留最新的 200 封，收到時不跳通知，都可以在「設定」改。
+
 ## 兩種版本
 
 | | 有介面的版本 | cmd 版 |
@@ -435,6 +480,14 @@ cmd 版不能記下完整內容，[假回應、模擬網路和其他](#假回應
 .\devdomain logs export shop -o a.log  # 匯出連線記錄，格式和條件看「記錄」
 .\devdomain stats shop                 # 看次數、錯誤和速度，不寫網域就是全部
 .\devdomain events -f                  # 持續看發生了什麼事、是誰做的
+.\devdomain port                       # 列出 port 轉送
+.\devdomain port add 5433 db.internal:5432  # 連 localhost:5433 就會到 db.internal:5432
+.\devdomain port show 5433             # 看目標連不連得到、最近的連線
+.\devdomain port edit 5433             # 列出這一筆可以改的參數
+.\devdomain port pause 5433            # 暫停。start 是恢復，rm 是刪除
+.\devdomain mail on                    # 開始收信。off 是停止
+.\devdomain mail                       # 列出收到的信
+.\devdomain mail show 12               # 看第 12 封，加 --raw 看原始內容
 .\devdomain server                     # 列出自動接上的專案
 .\devdomain server start shop          # 啟動，等到打得開才結束。失敗會印出原因
 .\devdomain server start shop fix-cart # 啟動 fix-cart 這個分支，加 --use 會切換過去
@@ -505,20 +558,20 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 |---|---|
 | 設定、變更紀錄、憑證、下載的 Caddy、連線記錄、統計、網域的事件 | Docker 或 Podman 的 volume，名稱是 `devdomain_data` |
 | 沒有 `devdomain-host` 時要打開的資料夾 | 放進這個資料夾裡的 `sites` |
-| `devdomain-host`、專案的設定、伺服器 log、伺服器的事件 | 這個資料夾裡的 `host` |
+| `devdomain-host`、專案的設定、伺服器 log、伺服器的事件、收到的信 | 這個資料夾裡的 `host` |
 | 更新時的備份和過程 | 這個資料夾裡的 `host\update` |
 
-**volume 裡有根憑證的私鑰。** 拿到私鑰的人，可以偽造你的電腦會信任的網站，所以不要把 volume 給別人。「匯出設定」的檔案可以分享，裡面沒有私鑰、登入密碼、標頭裡的 token、資料夾的位置和「連回這台電腦的位址」。自己寫的 Caddyfile 指令會照原樣匯出，有寫密碼的話要先刪掉。標頭裡的 token 是看名稱和內容判斷的，例如 `X-Auth`，看不出來的會照原樣匯出。
+**volume 裡有根憑證的私鑰。** 拿到私鑰的人，可以偽造你的電腦會信任的網站，所以不要把 volume 給別人。「匯出設定」的檔案可以分享，裡面沒有私鑰、登入密碼、標頭裡的 token、資料夾的位置和「連回這台電腦的位址」。自己寫的 Caddyfile 指令會照原樣匯出，有寫密碼的話要先刪掉。標頭裡的 token 是看名稱和內容判斷的，例如 `X-Auth`，看不出來的會照原樣匯出。port 轉送的目標和 SSH 主機也會匯出，不想讓別人知道的話要先刪掉。
 
 備份或搬到另一台電腦：
 
 ```powershell
 .\devdomain export backup.json
 .\devdomain import backup.json        # 整份換掉
-.\devdomain import --add backup.json  # 只加進沒有的網域，原本的不動
+.\devdomain import --add backup.json  # 只加進沒有的，原本的不動
 ```
 
-搬到另一台電腦時，登入密碼和標頭裡的 token 要重新填。少了這些的網域會先暫停，在「設定」填好再啟動。接到專案的網域，專案要重新選一次。「連回這台電腦的位址」不會被匯入的檔案改掉。
+搬到另一台電腦時，登入密碼和標頭裡的 token 要重新填。少了這些的網域會先暫停，在「設定」填好再啟動。接到專案的網域，專案要重新選一次。port 轉送也會先暫停，看過接到哪裡再按「恢復」。「連回這台電腦的位址」不會被匯入的檔案改掉。
 
 ## 移除
 
@@ -566,6 +619,10 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 
 **目標是另一個 container。** 讓兩個 container 在同一個 network，目標填「container 名稱:port」。
 
+**程式寄不出信。** 先看「信件」有沒有寫「收信中」。程式說憑證不對的話，把「信件」的「設定」裡的「可以加密（STARTTLS）」關掉。
+
+**Port 轉送說這台電腦還不認得 SSH 主機。** 畫面上有一行 `ssh` 指令，在終端機執行一次，確認是對的主機，再按「再試一次」。只能用金鑰登入，不能打密碼。
+
 **手機可以連嗎？** 目前不行。所有 port 都只開給這台電腦。
 
 ## 開發
@@ -574,6 +631,7 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 cmd/              程式進入點，devdomain 在 container 裡跑，devdomain-host 在你的電腦上跑
 internal/         設定、更新、網頁的 API、指令、給 AI 工具的功能
 internal/caddy/   跟 Caddy 有關的都在這裡：產生設定檔、控制、下載新版、意外結束時重開。其他地方只透過這裡用 Caddy
+internal/edge/    port 轉送和收信
 internal/filter/  記下完整內容、假回應、模擬網路這些 Caddy 沒有的功能
 internal/host/    devdomain-host：認出伺服器、切換分支、接手 port、啟動伺服器、右下角的小圖示
 lang/             翻譯，一種語言一個檔
@@ -621,7 +679,7 @@ node test/linux.mjs
 只用 `docker run` 開 image 的測試。用的是別的 port，不會動到正在用的那一套：
 
 ```powershell
-node test/image.mjs ghcr.io/mukula1221/devdomain:0.21.0
+node test/image.mjs ghcr.io/mukula1221/devdomain:0.22.0
 ```
 
 推上 GitHub 之後，每次都會自動跑上面的測試。推 `v0.5.0` 這種標籤會自動建立 image、打包並建立 Release，步驟在 [CONTRIBUTING.md](CONTRIBUTING.md)。每一版改了什麼在 [CHANGELOG.md](CHANGELOG.md)。

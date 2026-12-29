@@ -87,6 +87,86 @@ restore web 全部重設`
 	}
 }
 
+// port 轉送和收信也要記，而且看得出是哪一種東西。
+func TestForwardAndMailChangesAreRecorded(t *testing.T) {
+	t.Parallel()
+	e := testkit.Open(t, nil)
+	if err := e.Caddy.Versions.EnsureFirst(t.Context(), nil); err != nil {
+		t.Fatal(err)
+	}
+	ctx := events.With(t.Context(), events.Web)
+	f := config.NewForward()
+	f.Name, f.Port, f.Targets = "測試資料庫", 5433, []string{"db.internal:5432"}
+	made, err := e.SaveForward(ctx, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	made.Port = 5434
+	_, err = e.SaveForward(events.With(ctx, events.Command), made)
+	mail := func(change func(*config.Settings)) error {
+		c, err := e.Store.Load()
+		if err != nil {
+			return err
+		}
+		change(&c.Settings)
+		return e.SaveSettings(ctx, c.Settings)
+	}
+	other := config.NewForward()
+	other.Port, other.Targets = 6380, []string{"localhost:6379"}
+	file := config.Default()
+	file.Forwards = []config.Forward{other}
+	_, merged := e.Merge(ctx, file)
+	if err := errors.Join(err, e.PauseForward(ctx, made.ID, true), e.PauseForward(ctx, made.ID, false), e.SetMail(ctx, true), e.SetMail(ctx, false),
+		mail(func(s *config.Settings) { s.MailKeep = 10 }), mail(func(s *config.Settings) { s.MailOn = true }), mail(func(s *config.Settings) { s.MailKeep, s.LogKeep = 20, 5 }),
+		e.DeleteForward(ctx, made.ID), merged); err != nil {
+		t.Fatal(err)
+	}
+	want := `add web 新增 port 轉送「測試資料庫」
+change command 修改 port 轉送「測試資料庫」
+add web 加進匯入的設定
+pause web 暫停 port 轉送「測試資料庫」
+resume web 恢復 port 轉送「測試資料庫」
+resume web 開始收信
+pause web 停止收信
+settings web 修改收信的設定
+resume web 開始收信
+settings web 修改設定
+remove web 刪除 port 轉送「測試資料庫」`
+	if got := happened(t, e); got != want {
+		t.Errorf("得到\n%s\n要的是\n%s", got, want)
+	}
+	list, _, _ := e.EventsAfter(t.Context(), engine.EventCursor{}, 100, lang.Source)
+	if list[0].Site != made.ID || list[5].Site != "" {
+		t.Errorf("要知道是哪一筆：%+v", list)
+	}
+}
+
+// 信在執行的那一邊，清掉之後要記在這邊。沒有清成功的不用記。
+func TestClearingMailIsRecorded(t *testing.T) {
+	t.Parallel()
+	e := testkit.Open(t, nil)
+	var asked []string
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/mail") {
+			asked = append(asked, r.Method)
+		}
+		w.Write([]byte("{}"))
+	}))
+	e.HostToken, e.HostPort = "tok", testkit.PortOf(t, s.URL)
+	ctx := events.With(t.Context(), events.Web)
+	if err := e.ClearMail(ctx); err != nil || strings.Join(asked, " ") != "DELETE" {
+		t.Errorf("得到 %v %v", asked, err)
+	}
+	s.Close()
+	if err := e.ClearMail(ctx); !errors.Is(err, control.ErrDown) {
+		t.Errorf("得到 %v", err)
+	}
+	e.HostToken = ""
+	if got := happened(t, e); got != "remove web 刪除全部的信" {
+		t.Errorf("得到 %q", got)
+	}
+}
+
 // computer 是假的 devdomain-host，at 是每一件事離 base 幾秒。
 func computer(t *testing.T, e *engine.Engine, base time.Time, at ...int) (asked *[]string) {
 	t.Helper()

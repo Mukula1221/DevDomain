@@ -24,6 +24,7 @@ export function errorsFrom(e: unknown, ids = ['']): FieldErrors | null {
 /** 後端只說發生什麼事，要按網頁上哪個按鈕在這裡說明。 */
 const guides: Record<string, () => string> = {
   stale: () => t('別的地方改過這個網域了。按「放棄修改」換成最新的內容，再改一次。'),
+  'stale-forward': () => t('別的地方改過這一筆了。按「放棄修改」換成最新的內容，再改一次。'),
 }
 
 /** 沒有欄位可以標的時候要說什麼，例如直接按開關啟動。 */

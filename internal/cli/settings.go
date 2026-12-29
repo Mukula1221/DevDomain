@@ -132,12 +132,20 @@ func (a *App) importConfig(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	a.say("已匯入{n}個網域。", got.Added)
+	if got.Added > 0 || got.Forwards == 0 {
+		a.say("已匯入{n}個網域。", got.Added)
+	}
+	if got.Forwards > 0 {
+		a.say("已匯入{n}筆 port 轉送。", got.Forwards)
+	}
 	if len(got.Skipped) > 0 {
 		a.say("已經有的沒有動：{names}。", lang.Join(got.Skipped))
 	}
 	if len(got.Waiting) > 0 {
 		a.say("{names}先暫停了。密碼和標頭裡的 token 不會匯出，用 devdomain edit 重新填好，再用 devdomain start 啟動。", lang.Join(got.Waiting))
+	}
+	if len(got.Held) > 0 {
+		a.say("{names}先暫停了。看過接到哪裡之後，用 devdomain port start 啟動。", lang.Join(got.Held))
 	}
 	return nil
 }

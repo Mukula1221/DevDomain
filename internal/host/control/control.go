@@ -89,9 +89,20 @@ func ByWho(r *http.Request) string {
 
 // Do 送出請求，回答照原樣交回來。
 func (c *Client) Do(ctx context.Context, method, action string, body []byte) (status int, answer []byte, err error) {
-	req, err := http.NewRequestWithContext(ctx, method, "http://"+c.Address+Path+action, bytes.NewReader(body))
+	res, err := c.Open(ctx, method, action, body)
 	if err != nil {
 		return 0, nil, err
+	}
+	defer res.Body.Close()
+	answer, err = io.ReadAll(io.LimitReader(res.Body, maxAnswer))
+	return res.StatusCode, answer, err
+}
+
+// Open 送出請求，回答邊收邊讀，用完要關掉。檔案這種很大的才用。
+func (c *Client) Open(ctx context.Context, method, action string, body []byte) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, "http://"+c.Address+Path+action, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
 	}
 	req.Header.Set(TokenHeader, c.Token)
 	if c.Lang != "" {
@@ -109,13 +120,11 @@ func (c *Client) Do(ctx context.Context, method, action string, body []byte) (st
 	res, err := c.HTTP.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
-			return 0, nil, ctx.Err()
+			return nil, ctx.Err()
 		}
-		return 0, nil, ErrDown
+		return nil, ErrDown
 	}
-	defer res.Body.Close()
-	answer, err = io.ReadAll(io.LimitReader(res.Body, maxAnswer))
-	return res.StatusCode, answer, err
+	return res, nil
 }
 
 // Call 送出 body，再把回答讀進 into。對方說做不到時，錯誤就是原因。

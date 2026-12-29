@@ -340,6 +340,11 @@ func (r *Registry) conflicts(p Project) []Conflict {
 			continue
 		}
 		c := Conflict{Port: port.Number, by: lang.T("別的程式")}
+		if r.Holder != nil {
+			if by := r.Holder(port.Number); by != nil {
+				c.by = by
+			}
+		}
 		for _, x := range r.running() {
 			if x.Port != port.Number {
 				continue

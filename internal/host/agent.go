@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"devdomain/internal/edge"
+	"devdomain/internal/edge/mailbox"
 	"devdomain/internal/host/control"
 	"devdomain/internal/host/gate"
 	"devdomain/internal/host/project"
@@ -68,10 +70,12 @@ type agent struct {
 	o        control.Options
 	registry *registry.Registry
 	gate     *gate.Gate
+	edge     *edge.Edge
 	runner   *runner.Runner
 	diary    *diary
 	wake     chan struct{}
-	ended    chan struct{} // 有 server 結束了
+	ended    chan struct{}         // 有 server 結束了
+	mail     chan []mailbox.Letter // 剛收到、要通知的信
 	started  int64
 	show     func(folder string) error // 用檔案總管打開
 	choose   func() (string, error)    // 請使用者選一個資料夾

@@ -246,8 +246,8 @@ func (a *App) show(ps []param) {
 			value = strings.ReplaceAll(value, "\n", "\\n")
 		}
 		note := ""
-		if allowed, ok := choices[p.name]; ok {
-			note = a.t("可以填{choices}", options(allowed))
+		if p.choices != nil {
+			note = a.t("可以填{choices}", options(p.choices))
 		}
 		rows = append(rows, []string{p.name, value, note})
 	}

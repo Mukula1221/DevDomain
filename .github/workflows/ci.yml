@@ -69,8 +69,8 @@ jobs:
           go-version-file: go.mod
           check-latest: true
           cache: false
-      - run: go vet ./cmd/devdomain-host ./internal/host/... ./internal/fsutil ./lang
-      - run: go test -timeout 5m ./internal/host/... ./internal/fsutil ./lang
+      - run: go vet ./cmd/devdomain-host ./internal/host/... ./internal/edge/... ./internal/fsutil ./lang
+      - run: go test -timeout 5m ./internal/host/... ./internal/edge/... ./internal/fsutil ./lang
       - name: devdomain.cmd
         run: node test/windows.mjs
 

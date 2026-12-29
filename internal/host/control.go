@@ -218,6 +218,7 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 	})
 	handle("DELETE "+control.Path+"update", func(*http.Request) error { a.upgrade.Clear(); return nil })
 	handle("POST "+control.Path+"quit", func(*http.Request) error { quit(); return nil })
+	a.serveEdge(api)
 
 	allowed := func(r *http.Request) bool {
 		return subtle.ConstantTimeCompare([]byte(r.Header.Get(control.TokenHeader)), []byte(token)) == 1

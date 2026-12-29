@@ -8,6 +8,9 @@ export type Tab = (typeof tabs)[number]
 export const domainTabs = ['settings', 'targets', 'requests'] as const
 export type DomainTab = (typeof domainTabs)[number]
 
+export const portTabs = ['status', 'settings'] as const
+export type PortTab = (typeof portTabs)[number]
+
 export const sections = ['look', 'auto', 'cert', 'version', 'history', 'backup', 'advanced'] as const
 export type Section = (typeof sections)[number]
 
@@ -25,6 +28,10 @@ export type Place =
   | { page: 'project'; id: string; tab: Tab }
   | { page: 'server'; port: number }
   | { page: 'settings'; section: Section }
+  /** id 是哪一筆轉送，空白是清單，new 是新增。 */
+  | { page: 'ports'; id: string; tab: PortTab }
+  /** id 是哪一封信，空白是清單，settings 是收信的設定。 */
+  | { page: 'mail'; id: string }
 
 const oneOf = <T extends string>(all: readonly T[], value: string | undefined): T => all.find((x) => x === value) ?? all[0]!
 
@@ -40,6 +47,10 @@ export function parsePlace(path: string): Place {
       return { page, port: Number(id) }
     case 'settings':
       return { page, section: oneOf(sections, id) }
+    case 'ports':
+      return { page, id, tab: oneOf(portTabs, rest) }
+    case 'mail':
+      return { page, id }
     case 'logs':
       return { page, view: logViews.find((v) => v === id) ?? null }
     case 'overview':

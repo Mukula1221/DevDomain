@@ -15,6 +15,12 @@ func Normalize(c *Config) {
 	for i := range c.Sites {
 		c.Sites[i].normalize()
 	}
+	if c.Forwards == nil {
+		c.Forwards = []Forward{}
+	}
+	for i := range c.Forwards {
+		c.Forwards[i].normalize()
+	}
 }
 
 func (s *Site) normalize() {
@@ -134,11 +140,12 @@ func (o *Options) normalize() {
 }
 
 func (s *Settings) normalize() {
-	for _, d := range []*string{&s.ReadHeaderTimeout, &s.ReadBodyTimeout, &s.WriteTimeout, &s.IdleTimeout, &s.GracePeriod, &s.CertLifetime, &s.IntermediateLifetime} {
+	for _, d := range []*string{&s.ReadHeaderTimeout, &s.ReadBodyTimeout, &s.WriteTimeout, &s.IdleTimeout, &s.GracePeriod, &s.CertLifetime, &s.IntermediateLifetime, &s.IssuedLifetime} {
 		*d = tidyDuration(*d)
 	}
 	s.MaxHeaderSize = tidySize(s.MaxHeaderSize)
 	s.LogMaxSize = tidySize(s.LogMaxSize)
+	s.MailMaxSize = tidySize(s.MailMaxSize)
 	s.EventMaxSize = tidySize(s.EventMaxSize)
 	s.LogLevel = strings.ToUpper(strings.TrimSpace(s.LogLevel))
 	s.CAName = strings.TrimSpace(s.CAName)

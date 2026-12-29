@@ -2,8 +2,6 @@ import { ArrowRightLeft, CircleCheck, Eraser, GitBranch, type LucideIcon, Pause,
 import { type ReactNode, useEffect, useState } from 'react'
 import { useLive } from '../hooks'
 import { api } from '../lib/api'
-import type { Group } from '../lib/groups'
-import type { Item } from '../lib/items'
 import { current, t } from '../lib/lang'
 import { events, type Row } from '../lib/live'
 import { ownsEvent, type Scope } from '../lib/scope'
@@ -30,12 +28,14 @@ export function whoOf(by = ''): string {
 }
 
 /** 點了要去哪裡。已經刪掉的沒有地方可以去。 */
-export function pathOfEvent({ project, site }: EventEntry, { own, groups }: { own: Item[]; groups: Group[] }): string | undefined {
+export function pathOfEvent({ project, site }: EventEntry, { own, groups, state }: Pick<ReturnType<typeof useApp>, 'own' | 'groups' | 'state'>): string | undefined {
+  const forward = site && state?.config?.forwards.find((f) => f.id === site)
+  if (forward) return `/ports/${forward.id}`
   return own.find((i) => i.site?.id === site)?.path ?? groups.find((g) => g.item.project!.id === project)?.item.path
 }
 
 export function EventTable({ rows }: { rows: Row<EventEntry>[] }) {
-  const { own, groups } = useApp()
+  const app = useApp()
   return (
     <div className="scroll">
       <table className="log events">
@@ -49,7 +49,7 @@ export function EventTable({ rows }: { rows: Row<EventEntry>[] }) {
         <tbody>
           {rows.map((e) => {
             const Icon = icons[e.kind] ?? ArrowRightLeft
-            const to = pathOfEvent(e, { own, groups })
+            const to = pathOfEvent(e, app)
             const who = whoOf(e.by)
             return (
               <tr key={e.id} data-tone={e.bad ? 'bad' : e.kind === 'ready' ? 'ok' : undefined}>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { activeFilters, homeOf, indent, jwtOf, keysOf, look, merge, mockFrom, spoken, unreadable } from './captures'
-import { api, app, options, project, settings, site } from './fixtures'
+import { api, app, forward, options, project, settings, site } from './fixtures'
 import { itemsOf } from './items'
 import type { Capture, CaptureDetail, LogEntry } from './types'
 
@@ -42,7 +42,7 @@ it('在專案打開就記整個專案，只看一個網域時不會多記別的'
 })
 
 describe('假回應存在哪個網域', () => {
-  const state = (sites: ReturnType<typeof site>[]) => ({ ...app(sites, [project({ servers: [{ ...api, label: '', front: true, path: 'web' }, api] })]), defaults: { site: { ...site(''), id: '' }, settings } })
+  const state = (sites: ReturnType<typeof site>[]) => ({ ...app(sites, [project({ servers: [{ ...api, label: '', front: true, path: 'web' }, api] })]), defaults: { site: { ...site(''), id: '' }, settings, forward: forward() } })
   it('存過的網域就是它自己', () => expect(homeOf('mine.localhost', state([site('mine')]))?.id).toBe('s-mine'))
   it('專案自動的會存成一個新的，接到原本那個伺服器', () => {
     expect(homeOf('api.shop.localhost', state([]))).toMatchObject({ id: '', domains: ['api.shop.localhost'], type: 'project', project: 'x', server: 'api' })

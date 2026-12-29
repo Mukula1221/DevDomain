@@ -4,15 +4,18 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import { App } from './app'
 import { Banners } from './banners'
-import { api, app, copy, options, project, release, rule, settings, site, started, upgrade, web } from './lib/fixtures'
+import type { EdgeView, ForwardStatus } from './lib/edge'
+import { api, app, copy, edge, forward, options, project, release, rule, settings, site, started, upgrade, web } from './lib/fixtures'
 import { groupsOf } from './lib/groups'
 import { itemsOf } from './lib/items'
 import { rowOf } from './lib/captures'
 import { hold } from './lib/route'
 import type { AppState, CaptureDetail, Project, Site, UpgradeState } from './lib/types'
-import { Backup } from './pages/backup'
+import { Backup, Import } from './pages/backup'
+import { MailPage } from './pages/mail'
 import { NewPage, StrayPage } from './pages/new'
 import { OverviewPage } from './pages/overview'
+import { PortForm, PortsPage, SwapDialog } from './pages/ports'
 import { SettingsPage } from './pages/settings'
 import { Sidebar } from './sidebar'
 import { ActionFields } from './site/action-fields'
@@ -56,7 +59,7 @@ vi.mock('./router', async (load) => ({ ...(await load<typeof import('./router')>
 function given(sites: Parameters<typeof app>[0], over: Partial<AppState> = {}, projects: Parameters<typeof app>[1] = []): string[] {
   const told: string[] = []
   const state = app(sites, projects, {
-    service: { state: 'running', message: '', notice: '', done: 0, total: 0 }, caddy: { current: 'v2.11.9', newer: false }, update: null, error: null, defaults: { site: site(''), settings }, ...over,
+    service: { state: 'running', message: '', notice: '', done: 0, total: 0 }, caddy: { current: 'v2.11.9', newer: false }, update: null, error: null, defaults: { site: site(''), settings, forward: forward({ id: '', targets: [], port: 0 }) }, ...over,
   })
   const items = itemsOf(state)
   fake.shared = {
@@ -992,6 +995,130 @@ it('左邊照專案分組，平常收起來，展開過的會記住，找的時�
   expect(titles()).toEqual(['專案', '沒有專案的網域'])
   given([site('hello')])
   expect(titles()).toEqual(['網域']) // 沒有專案時不用分
+})
+
+const listening: ForwardStatus = { state: 'listening', why: '', conns: 0, targets: [], ssh: null }
+/** 有這幾筆 port 轉送。now 是各自現在怎樣，沒寫的是正常。 */
+function forwarding(forwards: ReturnType<typeof forward>[], now: Record<string, Partial<ForwardStatus>> = {}, over: Partial<EdgeView> = {}, mail: Partial<NonNullable<EdgeView['state']>['mail']> = {}) {
+  const state = { ...edge.state!, forwards: Object.fromEntries(forwards.map((f) => [f.id, { ...listening, ...now[f.id] }])), mail: { ...edge.state!.mail, ...mail } }
+  given([], { config: { schema: 1, paused: false, settings: { ...settings, mailOn: mail.state === 'listening' || mail.state === 'busy' }, sites: [], forwards }, edge: { ...edge, services: { db: 'PostgreSQL' }, state, ...over } })
+  return record()
+}
+
+it('port 轉送一筆一列，寫從哪裡接到哪裡。開不起來的寫原因，左邊的數字只算要處理的', async () => {
+  const all = [forward({ id: 'db', name: '測試資料庫' }), forward({ id: 'mq', port: 1883, targets: ['broker:1883'] }), forward({ id: 'old', name: '正式資料庫', paused: true, port: 5440 })]
+  const sent = forwarding(all, { db: { conns: 3 }, mq: { state: 'busy', why: '1883 被 mosquitto 佔住' } })
+  const page = () => open(<PortsPage id="" tab="status" />)
+  for (const word of ['localhost:5433 → db.internal:5432', 'PostgreSQL', '3 條連線', '→ broker:1883', '1883 被 mosquitto 佔住', '暫停中']) expect(page().text).toContain(word)
+  expect(open(<Sidebar currentPath="/ports" page="ports" problems={0} />).find('aria-label', '1 項要處理').children).toBe(1)
+  await page().find('aria-label', '暫停測試資料庫').onClick()
+  await page().find('aria-label', '恢復正式資料庫').onClick()
+  expect(sent).toEqual(['POST forwards/db/pause {}', 'POST forwards/old/start {}'])
+
+  forwarding([])
+  expect(page().text).toContain('例如程式連 localhost:5433')
+  expect(page().count('href', '/ports/new')).toBe(1)
+})
+
+it('同一個 port 換給另一筆用，換不過來時原本的要留著', async () => {
+  const [test, live] = [forward({ id: 'test', name: '測試' }), forward({ id: 'live', name: '正式', paused: true })]
+  const sent = forwarding([test, live])
+  await open(<PortsPage id="" tab="status" />).find('aria-label', '恢復正式').onClick()
+  expect(sent).toEqual([]) // 先問
+  const dialog = () => open(<SwapDialog forward={live} other={test} onClose={() => {}} />)
+  expect(dialog().text).toContain('5433 現在給測試用，會先暫停。')
+  await dialog().find('className', 'btn btn-fill ').onClick()
+  expect(sent.splice(0)).toEqual(['POST forwards/test/pause {}', 'POST forwards/live/start {}'])
+  const unnamed = open(<SwapDialog forward={forward({ id: 'x', targets: ['prod.internal:5432'] })} other={forward({ id: 'y' })} onClose={() => {}} />).text
+  expect(unnamed).toContain('要換成 prod.internal:5432 嗎？')
+  expect(unnamed).toContain('5433 現在給 db.internal:5432 用') // port 一樣，寫 localhost:5433 分不出是哪一筆
+
+  vi.stubGlobal('fetch', async (url: string) => (sent.push(url), url.includes('live') ? new Response('{"message":"5433 開不起來"}', { status: 422 }) : new Response('{}')))
+  await expect(dialog().find('className', 'btn btn-fill ').onClick()).rejects.toThrow('5433 開不起來')
+  expect(sent).toEqual(['/api/forwards/test/pause', '/api/forwards/live/start', '/api/forwards/test/start'])
+})
+
+it('SSH 要使用者處理時，寫原因、給一行可以自己試的指令', async () => {
+  const f = forward({ id: 'erp', options: { ...forward().options, ssh: 'me@bastion:2222' } })
+  const sent = forwarding([f], { erp: { ssh: { state: 'stopped', why: '這台電腦還不認得 me@bastion:2222' } } })
+  const page = open(<PortsPage id="erp" tab="status" />)
+  for (const word of ['SSH 沒有接上', '這台電腦還不認得 me@bastion:2222', 'ssh -p 2222 me@bastion']) expect(page.text).toContain(word)
+  await page.parts.find((p) => p.type === 'button' && open(p).text === '再試一次')!.props.onClick()
+  expect(sent).toEqual(['POST forwards/erp/check {}'])
+  expect(open(<PortsPage id="gone" tab="status" />).text).toContain('找不到這筆轉送')
+})
+
+it('port 轉送的表單只列這時候能用的：UDP 沒有 TLS 和 SSH，只有 container 時沒有 SSH、要寫怎麼開放 port', async () => {
+  const folds = (f: ReturnType<typeof forward>, over: Partial<EdgeView> = {}) => {
+    forwarding([f], {}, over)
+    const page = open(<PortForm forward={f} />)
+    return { titles: page.parts.filter((p) => p.type === 'summary').map((p) => open(p).text.slice(0, 3)), text: page.text }
+  }
+  expect(folds(forward()).titles).toEqual(['連線連', 'TLS', 'SSH'])
+  expect(folds(forward({ protocol: 'udp' })).titles).toEqual(['連線連'])
+  const alone = folds(forward({ protocol: 'udp', port: 5353 }), { by: 'container' })
+  expect(alone.text).toContain('-p 127.0.0.1:5353:5353/udp')
+  expect(folds(forward(), { by: 'container' }).titles).toEqual(['連線連', 'TLS'])
+  expect(folds(forward()).text).not.toContain('-p 127.0.0.1')
+
+  // cookie、標頭、網址參數是網站才有的，port 轉送看不懂內容
+  forwarding([])
+  const shared = open(<PortForm forward={forward({ targets: ['a:1', 'b:1'] })} />)
+  const choices = shared.parts.find((p) => p.type === 'select')!
+  expect(open(choices).parts.filter((p) => p.type === 'option').map((p) => p.props.value)).toEqual(['first', 'round_robin', 'random', 'least_conn', 'ip_hash'])
+
+  const made = forward({ id: '', port: 6380, targets: ['localhost:6379'] })
+  const sent = forwarding([])
+  await open(<PortForm forward={made} />).find('className', 'form').onSubmit({ preventDefault: () => {} })
+  expect(sent[0]).toMatch(/^POST forwards \{"id":"","rev":1,"name":"","protocol":"tcp","port":6380,"targets":\["localhost:6379"\]/)
+})
+
+it('新增的 port 已經給別筆用時，先存成暫停，不會跳錯誤要使用者自己去關另一筆', async () => {
+  const added = async (other: ReturnType<typeof forward>) => {
+    const sent = forwarding([other])
+    vi.stubGlobal('fetch', async (_: string, { body }: RequestInit) => (sent.push(JSON.parse(`${body}`).paused), new Response(`${body}`)))
+    await open(<PortForm forward={forward({ id: '', name: '正式', targets: ['prod.internal:5432'] })} />).find('className', 'form').onSubmit({ preventDefault: () => {} })
+    return sent
+  }
+  expect(await added(forward({ id: 'db' }))).toEqual([true])
+  expect(await added(forward({ id: 'db', paused: true }))).toEqual([false])
+  expect(await added(forward({ id: 'db', protocol: 'udp' }))).toEqual([false])
+})
+
+it('信件還沒打開時說明做什麼，打開之後說程式要怎麼填，開不起來時寫原因', async () => {
+  const page = (mail: Parameters<typeof forwarding>[3], over: Partial<EdgeView> = {}, id = '') => {
+    const sent = forwarding([], {}, over, mail)
+    Object.assign((fake.shared as Shared).state!.app, { hostDetected: true, hostAddress: '192.168.127.254' })
+    return { ...open(<MailPage id={id} />), sent }
+  }
+  const off = page({ state: 'paused' })
+  expect(off.text).toContain('不會真的寄出去')
+  await off.parts.find((p) => p.type === 'button' && open(p).text === '開始收信')!.props.onClick()
+  expect(off.sent).toEqual(['POST mail/start {}'])
+
+  const on = page({ state: 'listening' })
+  for (const word of ['收信中', 'SMTP_HOST=localhost\nSMTP_PORT=1025', '主機改填 192.168.127.254']) expect(on.text).toContain(word)
+  expect(on.text).not.toContain('-p 127.0.0.1')
+  await on.parts.find((p) => p.type === 'button' && open(p).text === '停止收信')!.props.onClick()
+  expect(on.sent).toEqual(['POST mail/stop {}'])
+
+  expect(page({ state: 'listening' }, { by: 'container' }).text).toContain('-p 127.0.0.1:1025:1025')
+  expect(page({ state: 'busy', why: '1025 被 mailpit 佔住' }).text).toContain('1025 被 mailpit 佔住')
+  expect(page({}, { online: false, state: null }).text).toContain('背景程式沒有在跑')
+  expect(open(<Sidebar currentPath="/" page="home" problems={0} />).count('data-tone', 'new')).toBe(0)
+  page({ state: 'listening', unread: 2, total: 5 })
+  expect(open(<Sidebar currentPath="/" page="home" problems={0} />).find('aria-label', '2 封還沒看過').children).toBe(2)
+})
+
+it('匯入的檔案有 port 轉送時一起列出來，舊版匯出的檔案沒有這一項也讀得到', () => {
+  forwarding([forward({ id: 'db', name: '測試資料庫' })])
+  const now = (fake.shared as Shared).state!.config!
+  const dialog = (file: object) => open(<Import file={{ schema: 1, paused: false, settings, sites: [site('shop')], ...file } as typeof now} config={now} onClose={() => {}} />).text
+  expect(dialog({ forwards: [forward({ name: '別人的', port: 5433 }), forward({ name: '佇列', port: 5672 })] })).toMatch(/會新增shop\.localhost、佇列已經有，不會動別人的/)
+  // 同一個 port 接到別的地方、名稱也不一樣，是還沒有的
+  expect(dialog({ forwards: [forward({ name: '正式資料庫', targets: ['prod.internal:5432'] }), forward({ name: '測試資料庫', targets: ['old.internal:5432'] })] })).toMatch(/會新增shop\.localhost、正式資料庫已經有，不會動測試資料庫/)
+  expect(dialog({})).toContain('會新增shop.localhost')
+  expect(dialog({ sites: [], forwards: [forward({ port: 5433 })] })).toContain('裡面有 1 筆 port 轉送，會取代目前的 1 筆 port 轉送')
 })
 
 it('刪除之前先說會刪掉什麼，還在跑的先停掉', async () => {

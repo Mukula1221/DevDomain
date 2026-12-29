@@ -170,6 +170,14 @@ func ServeUI(o engine.Options, version string, ui fs.FS) error {
 	go func() { sup.Run(ctx); close(caddyDone) }()
 	go detectAtStart(ctx, e, sup, server, token)
 	go checkUpdates(ctx, e)
+	if o.HostToken == "" {
+		closeEdge, err := serveEdge(e)
+		if err != nil {
+			return err
+		}
+		defer closeEdge()
+	}
+	go e.KeepEdge(ctx, func(why error) { logf("轉送和收信的設定送不過去：{why}", why) })
 	go middle.Tend(ctx, 2*time.Second, func(err error) { logf("改不了要記哪些網域：{why}", err) })
 	counted := make(chan struct{})
 	go func() {

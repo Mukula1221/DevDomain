@@ -15,8 +15,9 @@ import (
 
 // param 是一個可以用「參數=值」修改的欄位，名稱跟匯出檔裡的一樣。
 type param struct {
-	name  string
-	value reflect.Value
+	name    string
+	value   reflect.Value
+	choices []string // 只能從這幾個裡面選，不限就是 nil
 }
 
 // 這些欄位由程式自己管理，或有專用的指令。
@@ -36,7 +37,7 @@ func params(v any) []param {
 			case f.Type.Kind() == reflect.Struct:
 				walk(v.Field(i))
 			default:
-				out = append(out, param{name, v.Field(i)})
+				out = append(out, param{name, v.Field(i), choices[name]})
 			}
 		}
 	}
@@ -55,6 +56,11 @@ var choices = map[string][]string{
 	"balance":      config.Balances,
 	"limitBy":      config.Limits,
 	"logLevel":     config.LogLevels,
+
+	"protocol":      config.Protocols,
+	"tls":           config.TLSModes,
+	"targetTLS":     config.TLSModes,
+	"proxyProtocol": config.ProxyVersions,
 }
 
 // options 是可以填的值，空白的不用列。
@@ -116,8 +122,8 @@ func (p param) Short() string {
 func (p param) set(raw string) error {
 	switch p.value.Interface().(type) {
 	case string:
-		if allowed, ok := choices[p.name]; ok && !slices.Contains(allowed, raw) {
-			return lang.T("{name}只能填{choices}", p.name, options(allowed))
+		if p.choices != nil && !slices.Contains(p.choices, raw) {
+			return lang.T("{name}只能填{choices}", p.name, options(p.choices))
 		}
 		p.value.SetString(raw)
 	case bool:

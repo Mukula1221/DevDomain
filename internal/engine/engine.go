@@ -300,7 +300,7 @@ func (e *Engine) commit(ctx context.Context, old, next config.Config, label *lan
 	defer cancel()
 
 	config.Normalize(&next)
-	if ps := config.Validate(next, e.ports()); len(ps) > 0 {
+	if ps := append(config.Validate(next, e.ports()), e.ownPort(next)...); len(ps) > 0 {
 		return ps
 	}
 	if e.BeforeApply != nil {
@@ -323,6 +323,9 @@ func (e *Engine) commit(ctx context.Context, old, next config.Config, label *lan
 			err = errors.Join(err, back)
 		}
 		return err
+	}
+	if usesEdge(old) || usesEdge(next) {
+		e.tellEdge(ctx, next) // 送不到也算存好了：KeepEdge 會再送，畫面和指令會說還沒生效
 	}
 	if running {
 		if dir := e.env(next.Settings).RelayDir; dir != "" && e.BeforeApply == nil {
@@ -529,7 +532,16 @@ func pick(paused bool, yes, no *lang.Text) *lang.Text {
 }
 
 func (e *Engine) SaveSettings(ctx context.Context, s config.Settings) error {
-	return e.Change(ctx, lang.T("修改設定"), func(c *config.Config) error {
+	label := lang.T("修改設定")
+	if c, err := e.Store.Load(); err == nil { // 讀不出來的話，下面會說明
+		if err := e.checkMail(ctx, c.Settings, s); err != nil {
+			return err
+		}
+		next := config.Config{Settings: s}.Clone()
+		config.Normalize(&next) // 寫法不一樣、意思一樣的不算改
+		label = labelOf(c.Settings, next.Settings)
+	}
+	return e.Change(ctx, label, func(c *config.Config) error {
 		c.Settings = s
 		return nil
 	})
@@ -538,7 +550,7 @@ func (e *Engine) SaveSettings(ctx context.Context, s config.Settings) error {
 // ResetSettings 把整體設定換回預設值，網域留著。
 func (e *Engine) ResetSettings(ctx context.Context) error {
 	return e.Change(ctx, lang.T("重設設定"), func(c *config.Config) error {
-		c.Settings = config.DefaultSettings()
+		c.Settings = config.DefaultSettings().KeepMail(c.Settings) // 收信的在「信件」頁設定，不在「設定」頁
 		return nil
 	})
 }
@@ -569,13 +581,16 @@ type Imported struct {
 	Added   int      `json:"added"`
 	Skipped []string `json:"skipped"` // 已經有的網域，沒有動
 	Waiting []string `json:"waiting"` // 匯出檔不含密碼和 token，先暫停等使用者重新填
+
+	Forwards int      `json:"forwards"` // 加了幾筆轉送
+	Held     []string `json:"held"`     // 先暫停的轉送，要使用者看過才開
 }
 
 // Merge 只加進現在沒有的網域，已經有的和整體設定都不動。
 func (e *Engine) Merge(ctx context.Context, c config.Config) (got Imported, err error) {
-	err = e.Change(ctx, lang.T("加進匯入的網域"), func(current *config.Config) error {
-		waiting := c.Refill(*current)
-		got = Imported{Skipped: []string{}, Waiting: []string{}}
+	err = e.Change(ctx, lang.T("加進匯入的設定"), func(current *config.Config) error {
+		waiting, held := c.Refill(*current), c.HoldForwards(*current)
+		got = Imported{Skipped: []string{}, Waiting: []string{}, Held: []string{}}
 		for _, s := range c.Sites {
 			if slices.ContainsFunc(s.Domains, func(d string) bool { return current.SiteIndex(d) >= 0 }) {
 				got.Skipped = append(got.Skipped, s.Title())
@@ -591,7 +606,19 @@ func (e *Engine) Merge(ctx context.Context, c config.Config) (got Imported, err 
 				got.Waiting = append(got.Waiting, s.Title())
 			}
 		}
-		if got.Added == 0 {
+		for _, f := range c.Forwards {
+			if slices.ContainsFunc(current.Forwards, f.Same) {
+				got.Skipped = append(got.Skipped, f.Title())
+				continue
+			}
+			f.ID, f.Rev = config.NewID(), 1
+			current.Forwards = append(current.Forwards, f)
+			got.Forwards++
+			if slices.Contains(held, f.Title()) {
+				got.Held = append(got.Held, f.Title())
+			}
+		}
+		if got.Added+got.Forwards == 0 {
 			return errNothingNew
 		}
 		return nil
@@ -599,7 +626,7 @@ func (e *Engine) Merge(ctx context.Context, c config.Config) (got Imported, err 
 	return got, err
 }
 
-var errNothingNew = lang.T("裡面的網域都已經有了，沒有可以加進來的")
+var errNothingNew = lang.T("裡面的都已經有了，沒有可以加進來的")
 
 // Import 整份換成匯出檔的內容。
 func (e *Engine) Import(ctx context.Context, c config.Config) (got Imported, err error) {
@@ -610,9 +637,15 @@ func (e *Engine) Import(ctx context.Context, c config.Config) (got Imported, err
 		}
 		seen[c.Sites[i].ID] = true
 	}
-	got = Imported{Added: len(c.Sites), Skipped: []string{}}
+	for i := range c.Forwards {
+		if id := c.Forwards[i].ID; id == "" || seen[id] {
+			c.Forwards[i].ID = config.NewID()
+		}
+		seen[c.Forwards[i].ID] = true
+	}
+	got = Imported{Added: len(c.Sites), Skipped: []string{}, Forwards: len(c.Forwards)}
 	err = e.replace(ctx, lang.T("匯入設定"), func(current config.Config) config.Config {
-		got.Waiting = c.Refill(current)
+		got.Waiting, got.Held = c.Refill(current), c.HoldForwards(current)
 		return c
 	})
 	return got, err
@@ -637,6 +670,12 @@ func (e *Engine) replace(ctx context.Context, label *lang.Text, change func(curr
 	for i := range next.Sites {
 		if j := old.SiteIndex(next.Sites[i].ID); j >= 0 {
 			next.Sites[i].Rev = max(next.Sites[i].Rev, old.Sites[j].Rev) + 1
+		}
+	}
+	for i := range next.Forwards {
+		f := &next.Forwards[i]
+		if j := slices.IndexFunc(old.Forwards, func(x config.Forward) bool { return x.ID == f.ID }); j >= 0 {
+			f.Rev = max(f.Rev, old.Forwards[j].Rev) + 1
 		}
 	}
 	if err := e.commit(ctx, old, next, label); err != nil {

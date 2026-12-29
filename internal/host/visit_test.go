@@ -123,6 +123,10 @@ func TestRest(t *testing.T) {
 	defer g.Close()
 	a := newAgent(t.Context(), o, r, g)
 	defer a.runner.Close()
+	if err := a.openEdge(); err != nil {
+		t.Fatal(err)
+	}
+	defer a.edge.Close()
 	list, err := r.Plan(p.ID, "main", nil)
 	if err != nil {
 		t.Fatal(err)

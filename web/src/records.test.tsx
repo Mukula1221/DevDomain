@@ -15,7 +15,7 @@ vi.hoisted(() => {
   vi.stubGlobal('history', { state: null, replaceState: () => {} })
 })
 vi.mock('./state', () => ({
-  useApp: () => ({ notify: () => {}, isBusy: () => false, own: [{ path: '/site/s-nas', site: { id: 's-nas', domains: [] } }], auto: [], groups: [{ item: { path: '/project/x', project: { id: 'x' } } }] }),
+  useApp: () => ({ notify: () => {}, isBusy: () => false, own: [{ path: '/site/s-nas', site: { id: 's-nas', domains: [] } }], auto: [], groups: [{ item: { path: '/project/x', project: { id: 'x' } } }], state: { config: { forwards: [{ id: 'db' }] } } }),
 }))
 
 /** 畫面上看得到的字，一段一行。 */
@@ -97,8 +97,8 @@ describe('事件', () => {
   })
 
   it('點了到那個專案或網域，已經刪掉的不能點。有問題的不是只有顏色不一樣', () => {
-    const html = renderToStaticMarkup(<EventTable rows={[event({ project: 'x', kind: 'crash', bad: true }), event({ id: 2, site: 's-nas', text: '修改 nas.localhost' }), event({ id: 3, project: 'gone', kind: '以後才有的', text: '移除專案 old' })]} />)
-    expect([...html.matchAll(/<a href="([^"]+)">([^<]+)/g)].map((m) => [m[1], m[2]])).toEqual([['/project/x', '啟動 shop 的 web'], ['/site/s-nas', '修改 nas.localhost']])
+    const html = renderToStaticMarkup(<EventTable rows={[event({ project: 'x', kind: 'crash', bad: true }), event({ id: 2, site: 's-nas', text: '修改 nas.localhost' }), event({ id: 3, project: 'gone', kind: '以後才有的', text: '移除專案 old' }), event({ id: 4, site: 'db', text: '修改 port 轉送' })]} />)
+    expect([...html.matchAll(/<a href="([^"]+)">([^<]+)/g)].map((m) => [m[1], m[2]])).toEqual([['/project/x', '啟動 shop 的 web'], ['/site/s-nas', '修改 nas.localhost'], ['/ports/db', '修改 port 轉送']])
     expect(html).toContain('移除專案 old')
     expect(html.match(/有問題/g)).toHaveLength(1)
     expect(html).toContain('12/29 14:03:05')

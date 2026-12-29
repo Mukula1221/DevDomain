@@ -52,10 +52,29 @@ func Sockets() ([]Socket, error) {
 	return out, nil
 }
 
+// Datagrams 是開著的 UDP port。很少問，不用記住上次的結果。
+func Datagrams() ([]Socket, error) {
+	open, err := readProc("07", "/proc/net/udp", "/proc/net/udp6")
+	if err != nil {
+		return nil, err
+	}
+	var out []Socket
+	for inode, list := range findOwners(open) {
+		for _, o := range list {
+			out = append(out, Socket{o.pid, open[inode]})
+		}
+	}
+	return out, nil
+}
+
 // listeners 是正在聽的 port，用 inode 找。
 func listeners() (map[string]netip.AddrPort, error) {
+	return readProc("0A", "/proc/net/tcp", "/proc/net/tcp6")
+}
+
+func readProc(state string, files ...string) (map[string]netip.AddrPort, error) {
 	out := map[string]netip.AddrPort{}
-	for _, file := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
+	for _, file := range files {
 		b, err := os.ReadFile(file)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue // 沒有開 IPv6
@@ -65,7 +84,7 @@ func listeners() (map[string]netip.AddrPort, error) {
 		}
 		for line := range strings.Lines(string(b)) {
 			f := strings.Fields(line)
-			if len(f) < 10 || f[3] != "0A" {
+			if len(f) < 10 || f[3] != state {
 				continue
 			}
 			if addr, ok := parseProcAddr(f[1]); ok {

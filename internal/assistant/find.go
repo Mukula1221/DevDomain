@@ -28,9 +28,13 @@ func (s *assistant) tell(ctx context.Context, method, action string, body, into 
 		return lang.T("DevDomain 這樣啟動沒有自動接上專案的功能。請使用者在 DevDomain 的資料夾改用{command}啟動", s.engine.Command("up"))
 	}
 	if err = host.In(s.lang).Call(ctx, method, action, body, into); errors.Is(err, control.ErrDown) {
-		return lang.T("DevDomain 的背景程式沒有在跑。請使用者在 DevDomain 的資料夾執行{command}", s.engine.Command("up"))
+		return s.hostDown()
 	}
 	return err
+}
+
+func (s *assistant) hostDown() error {
+	return lang.T("DevDomain 的背景程式沒有在跑。請使用者在 DevDomain 的資料夾執行{command}", s.engine.Command("up"))
 }
 
 func (s *assistant) look(ctx context.Context) (state view.State, err error) {

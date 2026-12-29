@@ -44,6 +44,8 @@ const uses = (): [string, ReactNode][] => [
   [t('自己新增網域'), t('按搜尋上面的 +，選「網域」。可以接到別台電腦或 container 裡的伺服器，也可以直接看電腦上的一個資料夾。')],
   [t('查哪裡出錯或變慢'), t('在「記錄」看每一筆連線、每個網域的速度，還有發生過什麼事、是誰做的。點一筆連線，看得到接到哪個目標和錯誤原因。')],
   [t('把記錄交給別的工具'), t('在「記錄」按「匯出」。可以用 Excel 打開，也有 Apache、瀏覽器和 OpenTelemetry 的格式。密碼和 token 會先遮掉。')],
+  [t('連到別台主機的資料庫'), t('在「Port 轉送」把這台電腦的一個 port 接過去，工具連 localhost 就好。Redis、MQTT 這些也可以，也能透過 SSH 主機。')],
+  [t('看程式寄出的信'), t('在「信件」按「開始收信」，程式寄信的主機填 localhost、port 填 1025。信會留在這裡，不會真的寄出去。')],
 ]
 
 const troubles = (): [string, ReactNode][] => [
@@ -57,6 +59,7 @@ const troubles = (): [string, ReactNode][] => [
   [t('Visual Studio 說 port 被佔用'), t('專案已經從 DevDomain 啟動了。先按「停止」，再從 Visual Studio 開。')],
   [t('分支的網址不能登入'), t('登入服務通常只認登記過的網址。先按那個分支的「改用這個分支」，再從平常的網址登入。')],
   [t('電腦重開機之後打不開'), t('先開 Docker 或 Podman，再啟動 DevDomain。設定和憑證都還在。')],
+  [t('程式寄不出信'), t('先看「信件」有沒有寫「收信中」。程式在 container 裡的話不能填 localhost，要填的位址寫在「信件」的「設定」。程式說憑證不對的話，把那裡的「可以加密（STARTTLS）」關掉。')],
   [t('AI 工具說連不上 DevDomain'), t('通常是 AI 工具比 DevDomain 早開。這個畫面打得開的話，開一個新的對話就好。')],
 ]
 
@@ -69,6 +72,8 @@ const commands = (): [string, string][] => [
   ['save shop', t('把 shop 的網域存起來，才能改路徑規則、標頭和密碼')],
   ['events -f', t('持續看發生了什麼事，和是誰做的')],
   ['logs export -o requests.log', t('把連線記錄存成檔案')],
+  ['port add 5433 db.internal:5432', t('程式連 localhost:5433 就會到 db.internal:5432')],
+  ['mail', t('列出收到的信')],
   ['doctor', t('檢查環境。這個畫面打不開時用')],
   ['help', t('全部的指令')],
 ]
@@ -115,7 +120,7 @@ export function HelpPage() {
         </section>
         <section>
           <h2>{t('接到 AI 工具')}</h2>
-          <p>{t('接好之後，AI 可以查專案、看 log、啟動和停止伺服器，但是不能改設定。')}</p>
+          <p>{t('接好之後，AI 可以查專案、看 log 和信件、啟動和停止伺服器，但是不能改設定。')}</p>
           <dl className="connect">
             {connections(state!.app.uiPort).map(({ tool, text, link, note }) => (
               <div key={tool}>

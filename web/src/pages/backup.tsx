@@ -1,6 +1,7 @@
 import { Download, Upload } from 'lucide-react'
 import { type ChangeEvent, useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api'
+import { type Forward, forwardTitle, sameForward } from '../lib/edge'
 import { list, t } from '../lib/lang'
 import { messageOf } from '../lib/problems'
 import type { Config, Site } from '../lib/types'
@@ -10,18 +11,28 @@ import { Confirm, Copyable, Dialog } from '../ui/overlay'
 
 const title = (s: Site) => s.name || s.domains[0] || t('還沒取名的網域')
 
-function Import({ file, config, onClose }: { file: Config; config: Config; onClose: () => void }) {
+/** 裡面有幾個網域、幾筆 port 轉送。沒有的那一種不寫。 */
+function amount(sites: Site[], forwards: Forward[]): string {
+  const all = [...(sites.length > 0 || forwards.length === 0 ? [t('{n}個網域', sites.length)] : []), ...(forwards.length > 0 ? [t('{n}筆 port 轉送', forwards.length)] : [])]
+  return list(all)
+}
+
+export function Import({ file, config, onClose }: { file: Config; config: Config; onClose: () => void }) {
   const { run, notify } = useApp()
   const taken = new Set(config.sites.flatMap((s) => s.domains))
   const has = (s: Site) => s.domains.some((d) => taken.has(d))
-  const [fresh, old] = [file.sites.filter((s) => !has(s)), file.sites.filter(has)]
+  const hasPort = (f: Forward) => config.forwards.some((x) => sameForward(x, f))
+  const forwards = file.forwards ?? [] // 舊版匯出的檔案沒有
+  const [sites, ports] = [file.sites.filter((s) => !has(s)), forwards.filter((f) => !hasPort(f))]
+  const [fresh, old] = [[...sites.map(title), ...ports.map(forwardTitle)], [...file.sites.filter(has).map(title), ...forwards.filter(hasPort).map(forwardTitle)]]
   const [mode, setMode] = useState<'add' | 'all'>(fresh.length > 0 ? 'add' : 'all')
   const load = async () => {
-    const { waiting } = await api.importConfig(file, mode === 'add')
+    const { waiting, held } = await api.importConfig(file, mode === 'add')
     if (waiting.length > 0) notify(t('{names}先暫停了。匯出的檔案不含密碼、標頭裡的 token 和資料夾的位置，到這些網域的「設定」填好，再按「恢復」。', list(waiting)), 'bad')
+    if (held.length > 0) notify(t('{names}先暫停了。到「Port 轉送」看過接到哪裡，再按「恢復」。', list(held)), 'bad')
   }
   return (
-    <Confirm title={t('匯入設定')} confirm={t('匯入')} safe={mode === 'add'} busyKey="import" onClose={onClose} onConfirm={() => run('import', load, { done: mode === 'add' ? t('已加進{n}個網域', fresh.length) : t('已匯入設定') })}>
+    <Confirm title={t('匯入設定')} confirm={t('匯入')} safe={mode === 'add'} busyKey="import" onClose={onClose} onConfirm={() => run('import', load, { done: mode === 'add' ? t('已加進{what}', amount(sites, ports)) : t('已匯入設定') })}>
       {fresh.length > 0 && (
         <Segmented
           label={t('怎麼匯入')}
@@ -36,17 +47,17 @@ function Import({ file, config, onClose }: { file: Config; config: Config; onClo
       {mode === 'add' ? (
         <dl className="changes">
           <dt data-kind="add">{t('會新增')}</dt>
-          <dd>{list(fresh.map(title))}</dd>
+          <dd>{list(fresh)}</dd>
           {old.length > 0 && (
             <>
               <dt>{t('已經有，不會動')}</dt>
-              <dd>{list(old.map(title))}</dd>
+              <dd>{list(old)}</dd>
             </>
           )}
         </dl>
       ) : (
         <p>
-          {t('裡面有{sites}，會取代目前的{current}和所有設定。之後可以從變更紀錄還原。', t('{n}個網域', file.sites.length), t('{n}個網域', config.sites.length))}
+          {t('裡面有{sites}，會取代目前的{current}和所有設定。之後可以從變更紀錄還原。', amount(file.sites, forwards), amount(config.sites, config.forwards))}
         </p>
       )}
     </Confirm>
@@ -124,7 +135,7 @@ export function Backup({ config }: { config: Config }) {
       )}
       {asking === 'all' && (
         <Confirm title={t('要全部重設嗎？')} confirm={t('全部重設')} busyKey="reset" onClose={() => setAsking(null)} onConfirm={() => reset(true, t('已全部重設'))}>
-          <p>{t('會清掉存過的{n}個網域和所有設定。專案和憑證會留著，之後也可以從變更紀錄還原。', count)}</p>
+          <p>{t('會清掉存過的{what}和所有設定。專案和憑證會留著，之後也可以從變更紀錄還原。', amount(config.sites, config.forwards))}</p>
         </Confirm>
       )}
       {incoming && <Import file={incoming} config={config} onClose={() => setIncoming(null)} />}

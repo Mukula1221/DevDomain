@@ -1,3 +1,4 @@
+import type { Forward, ForwardDetail, MailDetail, MailList } from './edge'
 import { t } from './lang'
 import type { Added, Capture, CaptureDetail, CapturedMessage, Config, ErrorBody, EventEntry, HistoryEntry, HostSettings, Imported, LogEntry, MessageEntry, Preferences, Project, Proposal, Replayed, ServerLogPart, Settings, Site, StatsRange, StatsReport } from './types'
 
@@ -111,6 +112,24 @@ export const api = {
   checkRelease: () => post('/api/release/check'),
   skipRelease: (version: string) => post('/api/release/skip', { version }),
   savePreferences: (part: object) => json<Preferences>('PATCH', '/api/preferences', part),
+  forwards: {
+    add: (f: Forward) => json<Forward>('POST', '/api/forwards', f),
+    save: (f: Forward) => json<Forward>('PUT', `/api/forwards/${f.id}`, f),
+    remove: (id: string) => json<unknown>('DELETE', `/api/forwards/${id}`),
+    detail: (id: string) => json<ForwardDetail>('GET', `/api/forwards/${id}`),
+    /** check 是馬上再試一次。 */
+    act: (id: string, action: 'start' | 'pause' | 'check') => post(`/api/forwards/${id}/${action}`),
+  },
+  mail: {
+    switch: (on: boolean) => post(`/api/mail/${on ? 'start' : 'stop'}`),
+    list: (q: string, limit: number) => json<MailList>('GET', `/api/mail?${new URLSearchParams({ q, limit: `${limit}` })}`),
+    get: (id: number) => json<MailDetail>('GET', `/api/mail/${id}`),
+    /** 可能很大，邊收邊讀。 */
+    raw: async (id: number) => (await send('GET', `/api/mail/${id}/raw`)).body!,
+    read: (id: number) => post(`/api/mail/${id}/read`),
+    remove: (id: number) => json<unknown>('DELETE', `/api/mail/${id}`),
+    clear: () => json<unknown>('DELETE', '/api/mail'),
+  },
   /** 自動接上的專案，會轉達給 devdomain-host。 */
   host: {
     use: (project: string, copy: string) => post('/api/host/use', { project, copy }),

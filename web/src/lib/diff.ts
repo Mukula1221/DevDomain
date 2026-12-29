@@ -1,3 +1,4 @@
+import { type Forward, type ForwardOptions, forwardTitle } from './edge'
 import * as labels from './labels'
 import { list, t } from './lang'
 import { ruleName } from './targets'
@@ -16,6 +17,7 @@ const title = (s: Site) => s.name || s.domains[0] || t('還沒取名的網域')
 const choices = (): Record<string, readonly (readonly [string, string])[]> => ({
   type: labels.typeNames(), scheme: labels.schemes(), redirectCode: labels.redirectCodes(), https: labels.httpsModes(), minTLS: labels.tlsVersions, hostHeader: labels.hostModes(),
   verifyTarget: labels.verifyModes(), balance: labels.balances(), logLevel: labels.logLevels(), limitBy: labels.limitKeys(), networkFailStatus: labels.failures(),
+  protocol: labels.forwardProtocols, tls: labels.tlsModes(), targetTLS: labels.tlsModes(), proxyProtocol: labels.proxyVersions(),
 })
 // 內容很長，或不能給人看的，只說改過了
 const quiet = new Set(['body', 'custom', 'globalOptions', 'extraCaddyfile', 'passwordHash', 'project', 'server'])
@@ -77,29 +79,40 @@ function ruleFields(from: Rule[], to: Rule[]): string[] {
   return out
 }
 
+const pausing = (from: { paused: boolean }, to: { paused: boolean }) => (from.paused === to.paused ? [] : [to.paused ? t('會暫停') : t('會啟動')])
+
+function forwardFields(from: Forward, to: Forward): string[] {
+  const names = labels.forwardLabels()
+  const own = { name: names.name, protocol: names.protocol, port: names.port, targets: names.targets }
+  return [...pausing(from, to), ...fields<Forward>(own, from, to), ...fields<ForwardOptions>(Object.fromEntries(Object.entries(names).filter(([k]) => !(k in own))), from.options, to.options)]
+}
+
 function siteFields(from: Site, to: Site): string[] {
   return [
     ...(same(from.domains, to.domains) ? [] : [t('網域：{before} → {after}', list(from.domains), list(to.domains))]),
     ...(from.name === to.name ? [] : [t('名稱：{before} → {after}', show('', from.name), show('', to.name))]),
-    ...(from.paused === to.paused ? [] : [to.paused ? t('會暫停') : t('會啟動')]),
+    ...pausing(from, to),
     ...actionFields(from, to),
     ...ruleFields(from.rules, to.rules),
     ...fields<Options>(labels.optionLabels(), from.options, to.options),
   ]
 }
 
+/** 用編號對應，找出多的、少的和改過的。舊版匯出的檔案可能沒有這一種。 */
+function compare<T extends { id: string }>(from: T[] = [], to: T[] = [], title: (x: T) => string, detailsOf: (from: T, to: T) => string[]): Change[] {
+  const out: Change[] = to.filter((x) => !from.some((y) => y.id === x.id)).map((x) => ({ kind: 'add', title: title(x), details: [] }))
+  for (const x of from) {
+    const next = to.find((y) => y.id === x.id)
+    const details = next ? detailsOf(x, next) : []
+    if (!next) out.push({ kind: 'remove', title: title(x), details })
+    else if (details.length > 0) out.push({ kind: 'change', title: title(x), details })
+  }
+  return out
+}
+
 /** 從 from 換成 to 會有哪些不一樣。都一樣時是空的。 */
 export function changes(from: Config, to: Config): Change[] {
-  const out: Change[] = []
-  for (const s of to.sites) if (!from.sites.some((x) => x.id === s.id)) out.push({ kind: 'add', title: title(s), details: [] })
-  for (const s of from.sites) {
-    const next = to.sites.find((x) => x.id === s.id)
-    if (!next) out.push({ kind: 'remove', title: title(s), details: [] })
-    else {
-      const details = siteFields(s, next)
-      if (details.length > 0) out.push({ kind: 'change', title: title(s), details })
-    }
-  }
+  const out = [...compare(from.sites, to.sites, title, siteFields), ...compare(from.forwards, to.forwards, forwardTitle, forwardFields)]
   const settings = [...(from.paused === to.paused ? [] : [to.paused ? t('全部網域會暫停') : t('全部網域會啟動')]), ...fields<Settings>(labels.settingLabels(), from.settings, to.settings)]
   if (settings.length > 0) out.push({ kind: 'change', title: t('設定'), details: settings })
   const order = (c: Config, other: Config) => c.sites.map((s) => s.id).filter((id) => other.sites.some((s) => s.id === id))

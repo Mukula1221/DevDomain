@@ -55,20 +55,32 @@
 - 「快取」預設不存帶 cookie 或登入資訊的請求。打開「登入後的內容也存」時，每個人分開存。
 - 「假回應」標頭裡的 token，匯出設定時會拿掉。
 
+## Port 轉送和信件
+
+- 兩個都預設沒有。自己新增轉送、按「開始收信」之後，才會開 port，一樣只開在 `127.0.0.1` 和 `::1`。
+- 轉送開著的時候，這台電腦上的任何程式都連得到目標，跟目標開在這台電腦上一樣。要不要登入由目標決定。
+- DevDomain 不看也不記轉送的內容，只記時間、來源、目標、資料量和為什麼結束，而且只放在記憶體。
+- 透過 SSH 時用這台電腦的 `ssh`，照你自己的設定和金鑰登入。DevDomain 不會讀金鑰，也不會問密碼。不認得的主機會停下來，不會自動信任。那一格只收使用者、主機和 port，不能夾帶 `ssh` 的其他選項。
+- 收 TLS 用的憑證和它的私鑰會交給 `devdomain-host`，存在 `host/edge.json`。根憑證的私鑰不會離開 volume。
+- 匯入設定檔時，轉送會先暫停，你看過接到哪裡才會打開。不然別人給的檔案可以讓你的程式把帳密送到他的主機。
+- 收到的信存在 `host/mail`，沒有加密，也不會寄到任何地方。寄信的程式填的帳號密碼看過就丟掉，不會記下來。
+- 網頁格式的信放在隔離的框框裡，不執行程式、不送表單，也碰不到管理畫面。外面的圖片要按了才會載入，寄件人不會知道你看過。
+- 別的網站叫瀏覽器送請求到收信的 port 時會被擋掉，不能塞假的信進來。
+
 ## AI 工具看得到什麼、能做什麼
 
 - 網址是管理畫面加上 `/mcp`。跟管理畫面一樣不用登入，也一樣擋掉別的網站送來的請求。沒有接到 AI 工具，就不會有人用。
-- 看得到專案的名稱、資料夾、網址、port、伺服器 log、連線記錄和事件。這些內容會送到你用的 AI 服務。
+- 看得到專案的名稱、資料夾、網址、port、伺服器 log、連線記錄、事件，還有開發中的程式寄出的信。附件只看得到名稱和大小。這些內容會送到你用的 AI 服務。
 - 你勾選「記下完整內容」之後，也看得到請求和回應的標頭和內容。AI 不能自己打開。
 - 有固定格式的密碼、token 和個資會先遮掉。姓名、地址這種沒有固定格式的遮不掉。
 - 能啟動清單上的專案，停止和重新啟動從 DevDomain 啟動的伺服器，還有切換網址接到哪一份。
-- 不能改網域和設定，也不能指定要執行什麼指令。
+- 不能改網域、port 轉送和設定，不能刪信，也不能指定要執行什麼指令。
 - 允許 AI 啟動伺服器，等於允許執行那個專案自己的啟動指令。AI 能改 `package.json`，改完再啟動，就會執行改過的內容。
 
 ## 憑證
 
 - 第一次啟動時會產生一張根憑證，私鑰只存在 volume `devdomain_data` 裡。拿到私鑰的人可以偽造你的電腦會信任的網站，不要把 volume 給別人。
-- 自動接上的專案只會簽 `localhost`、`*.localhost` 和 `*.*.localhost`。自己新增的網域，簽的是你填的那一個。
+- 自動接上的專案只會簽 `localhost`、`*.localhost` 和 `*.*.localhost`。自己新增的網域，簽的是你填的那一個。port 轉送收 TLS 時，簽的是 `localhost`、`127.0.0.1`、`::1` 和你填的網域。
 - `devdomain untrust` 或 `devdomain uninstall` 會取消信任。
 
 ## 會連到哪些網站
@@ -76,6 +88,7 @@
 - `github.com`：檢查和下載 DevDomain 和 Caddy 的新版。Caddy 下載後會核對官方的 SHA-512 檢查碼。在「設定」把檢查的時間填 0 就不會自己檢查。
 - `ghcr.io`：下載建好的 image。
 - 下載不到 image 時會在這台電腦建立，那時候會連到 Docker Hub、npm 和 Alpine 的套件庫。npm 套件的安裝腳本不會執行。
+- 你自己填的目標和 SSH 主機。
 - 除此之外不會連到外面，也不會送出任何使用資料。
 
 ## 用到的套件
@@ -139,20 +152,32 @@ Only the latest version is fixed. Please update first and check whether the prob
 - “Cache” doesn't keep requests with cookies or sign-in information by default. With “Cache signed-in content too”, each person's content is kept separately.
 - Tokens in the headers of “Mock responses” are removed when you export the settings.
 
+## Port forwarding and mail
+
+- Neither is there by default. A port is only opened after you add a port forward or click “Start receiving mail”, and it only listens on `127.0.0.1` and `::1` too.
+- While a port forward is open, any program on this computer can reach its target, as if the target ran on this computer. Whether a sign-in is needed is up to the target.
+- DevDomain doesn't look at or record what is forwarded. It only keeps the time, source, target, amount of data and why a connection ended, and only in memory.
+- SSH connections use this computer's `ssh` with your own settings and keys. DevDomain never reads the keys and never asks for a password. It stops at hosts it doesn't know instead of trusting them. The field only accepts a user, a host and a port, not other `ssh` options.
+- Certificates for accepting TLS and their private keys are passed to `devdomain-host` and stored in `host/edge.json`. The private key of the root certificate never leaves the volume.
+- When you import a settings file, port forwards are paused until you check where they lead. Otherwise a file from someone else could make your programs send passwords to their host.
+- Received mail is stored in `host/mail`. It isn't encrypted and is never sent anywhere. The username and password your app enters are thrown away right after they are read.
+- Mail in web page format is shown in an isolated frame. It can't run programs, send forms or reach the DevDomain page. External images are only loaded when you ask for them, so the sender doesn't learn that you read it.
+- Requests that other websites make your browser send to the mail port are refused, so they can't plant fake mail.
+
 ## What AI tools can see and do
 
 - The address is that of the DevDomain page plus `/mcp`. Like the page, it has no sign-in and blocks requests sent by other websites. If you don't connect an AI tool, nobody uses it.
-- AI tools can see project names, folders, addresses, ports, server logs, requests and events. This is sent to the AI service you use.
+- AI tools can see project names, folders, addresses, ports, server logs, requests, events and the mail your app sends. For attachments they only see the name and size. This is sent to the AI service you use.
 - After you turn on “Record full content”, they can also see the headers and bodies of requests and responses. They can't turn it on themselves.
 - Passwords, tokens and personal data with a fixed format are masked first. Things without a fixed format, such as names and postal addresses, can't be masked.
 - AI tools can start projects in the list, stop and restart servers started from DevDomain, and switch which copy an address leads to.
-- They can't change domains or settings, and they can't choose what command to run.
+- They can't change domains, port forwards or settings, can't delete mail, and can't choose what command to run.
 - Letting an AI start a server means letting it run that project's own start command. The AI can edit `package.json`, and starting the project then runs whatever it wrote.
 
 ## Certificates
 
 - A root certificate is created on the first start. Its private key is only stored in the volume `devdomain_data`. Anyone who has the key can fake websites that your computer trusts, so never give the volume to anyone.
-- For automatically connected projects, only `localhost`, `*.localhost` and `*.*.localhost` are signed. For domains you added yourself, the domain you entered is signed.
+- For automatically connected projects, only `localhost`, `*.localhost` and `*.*.localhost` are signed. For domains you added yourself, the domain you entered is signed. For port forwards that accept TLS, `localhost`, `127.0.0.1`, `::1` and the domain you entered are signed.
 - `devdomain untrust` and `devdomain uninstall` remove the trust.
 
 ## Which websites it connects to
@@ -160,6 +185,7 @@ Only the latest version is fixed. Please update first and check whether the prob
 - `github.com`: to check for and download new versions of DevDomain and Caddy. Caddy downloads are checked against the official SHA-512 checksums. Set the hours between update checks to 0 in the settings to turn the checks off.
 - `ghcr.io`: to download the image.
 - Docker Hub, npm and the Alpine package repository, only if the image can't be downloaded and is built on your computer instead. Install scripts of npm packages are not run.
+- The targets and SSH hosts you entered yourself.
 - Nothing else. No usage data is sent.
 
 ## Dependencies

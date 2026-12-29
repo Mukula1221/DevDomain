@@ -9,6 +9,7 @@ import https from 'node:https'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
+import tls from 'node:tls'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import zlib from 'node:zlib'
@@ -207,6 +208,64 @@ function socketTo(url) {
     req.on('upgrade', (_res, socket) => (socket.on('error', () => {}), resolve(socket))).on('error', reject).end()
   })
 }
+
+/** 收到什麼就送回什麼的 TCP 伺服器，代替資料庫。前面加上名稱，才知道接到哪一個。 */
+async function echo(label) {
+  const sockets = new Set()
+  const server = net.createServer({ allowHalfOpen: true }, (s) => {
+    sockets.add(s)
+    s.on('data', (d) => s.write(`${label}:${d}`)).on('end', () => s.end()).on('error', () => {}).on('close', () => sockets.delete(s))
+  })
+  await new Promise((r) => server.listen(0, listen, r))
+  return { port: server.address().port, close: () => (server.close(), sockets.forEach((s) => s.destroy())) }
+}
+
+/** 開一條 TCP 連線。say 送一段文字，等到下一段回答。 */
+async function dial(port, secure) {
+  const socket = secure ? tls.connect({ port, host: '127.0.0.1', ca, ...secure }) : net.connect(port, '127.0.0.1')
+  let ended = false
+  socket.on('close', () => (ended = true))
+  await new Promise((resolve, reject) => socket.once(secure ? 'secureConnect' : 'connect', resolve).once('error', reject))
+  socket.on('error', () => {})
+  const say = (text) =>
+    new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('沒有回答')), 5000)
+      socket.once('data', (d) => (clearTimeout(timer), resolve(`${d}`)))
+      if (text) socket.write(text)
+    })
+  return { say, socket, ended: () => ended }
+}
+const answers = async (port, text = 'hi') => {
+  const { say, socket } = await dial(port)
+  try {
+    return await say(text)
+  } finally {
+    socket.destroy()
+  }
+}
+
+/** 寄一封信，一行一行跟伺服器說話。 */
+async function sendMail(port, to, raw) {
+  const { say, socket } = await dial(port)
+  const steps = [['', 220], ['HELO e2e', 250], ['MAIL FROM:<no-reply@shop.test>', 250], ...to.map((x) => [`RCPT TO:<${x}>`, 250]), ['DATA', 354], [`${raw.replaceAll('\n', '\r\n')}\r\n.`, 250], ['QUIT', 221]]
+  for (const [text, code] of steps) assert.match(await say(text && `${text}\r\n`), new RegExp(`^${code}`))
+  socket.destroy()
+}
+const letter = `From: =?UTF-8?B?6LO854mp57ay56uZ?= <no-reply@shop.test>
+To: amy@shop.test
+Subject: =?UTF-8?B?5q2h6L+O5Yqg5YWl?= shop
+Content-Type: multipart/mixed; boundary="x"
+
+--x
+Content-Type: text/html; charset=utf-8
+
+<p>Your code is 4721. <a href="https://shop.localhost/verify?token=e2e-secret-1">verify</a></p>
+--x
+Content-Type: text/plain; name="terms.txt"
+Content-Disposition: attachment
+
+the terms
+--x--`
 
 async function freePort() {
   const s = net.createServer().listen(0, '127.0.0.1')
@@ -1019,7 +1078,7 @@ try {
         return r.text
       }
       await host('server', 'use', 'desk', 'main') // 前面切換過，停掉 30 秒內重開會接回去
-      assert.equal((await ask('tools/list')).tools.length, 9)
+      assert.equal((await ask('tools/list')).tools.length, 10)
       const before = await states()
       const list = JSON.parse(await good('list_projects', { folder: path.join(desk.branch, 'web') }))
       assert.deepEqual([list.projects.map((p) => p.name), list.projects[0].startable.map((c) => c.name)], [['desk'], ['main', 'fix-cart']])
@@ -1078,6 +1137,148 @@ try {
       assert.equal((await api('POST', '/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, { Origin: 'https://evil.test' })).status, 403)
     })
   }
+
+  const forwarding = async (method, url, body, status = 200) => {
+    const r = await api(method, `/api/forwards${url}`, body)
+    assert.equal(r.status, status, JSON.stringify(r.body))
+    return r.body
+  }
+  const forward = (port, ...targets) => ({ port, targets: targets.map((t) => `localhost:${t}`) })
+
+  await step('port 轉送：存好就連得到，改設定不斷線，背景程式重開會自己恢復，暫停就斷', async () => {
+    const [one, two] = [await echo('one'), await echo('two')]
+    const port = await freePort()
+    try {
+      let f = await forwarding('POST', '', { ...forward(port, one.port), name: '測試資料庫' })
+      assert.equal(await answers(port), 'one:hi')
+      const held = await dial(port)
+      assert.equal(await held.say('a'), 'one:a')
+      f = await forwarding('PUT', `/${f.id}`, { ...f, targets: [`localhost:${two.port}`] })
+      assert.deepEqual([await answers(port), await held.say('b')], ['two:hi', 'one:b'], '新的連線照新的設定，舊的不能斷')
+
+      const { edge } = await state()
+      assert.deepEqual([edge.by, edge.online, edge.state.forwards[f.id].state, edge.state.forwards[f.id].conns], ['host', true, 'listening', 1])
+      const { total, recent } = await forwarding('GET', `/${f.id}`)
+      assert.deepEqual([total, recent.length, recent.at(-1).to], [3, 3, `localhost:${one.port}`])
+      assert.match(await cli('port'), new RegExp(`● 正常.*localhost:${port}.*測試資料庫`))
+      const twice = await forwarding('POST', '', forward(port, two.port), 422)
+      assert.match(twice.problems[0].message, /已經用在「測試資料庫」/)
+      const own = await forwarding('POST', '', forward(ports.host, two.port), 422)
+      assert.equal(own.problems[0].field, 'port', 'DevDomain 自己的 port 不能用')
+
+      await host('stop')
+      assert.equal(held.ended(), true)
+      await assert.rejects(answers(port))
+      await host('start')
+      await until('自己恢復', async () => (await answers(port)) === 'two:hi', 5000)
+      await until('連上', async () => (await state()).host.online)
+      await act('start', { copy: 'main' }) // 從這裡啟動的也跟著停了，後面還要用
+      await until('都開好', async () => (await states()) === 'main/web=running main/api=running', 10_000)
+      await forwarding('POST', `/${f.id}/pause`)
+      await assert.rejects(answers(port))
+      await forwarding('DELETE', `/${f.id}`)
+      const { entries } = (await api('GET', '/api/events?limit=2000')).body
+      assert.deepEqual(entries.filter((e) => e.site === f.id).map((e) => [e.kind, e.text, e.by]), [['add', '新增'], ['change', '修改'], ['pause', '暫停'], ['remove', '刪除']].map(([kind, what]) => [kind, `${what} port 轉送「測試資料庫」`, 'web']))
+    } finally {
+      one.close()
+      two.close()
+    }
+  })
+
+  await step('port 轉送收 TLS：用 DevDomain 的憑證，localhost 和填的網域都通過檢查', async () => {
+    const plain = await echo('plain')
+    const [port, busy] = [await freePort(), await echo('busy')]
+    try {
+      const f = await forwarding('POST', '', { ...forward(port, plain.port), options: { tls: 'on', certDomain: 'cache' } })
+      for (const servername of ['localhost', 'cache.localhost']) {
+        const { say, socket } = await dial(port, { servername })
+        assert.equal(await say('x'), 'plain:x')
+        socket.destroy()
+      }
+      await assert.rejects(dial(port, { servername: 'bank.example.com' }), /altnames|Hostname/i)
+      const taken = await forwarding('POST', '', forward(busy.port, plain.port))
+      const { state: is, why } = (await state()).edge.state.forwards[taken.id]
+      assert.equal(is, 'busy')
+      assert.match(why, new RegExp(`${busy.port} 被 node 佔住`), '要說是哪個程式')
+      busy.close()
+      await until('對方放掉就接上', async () => (await state()).edge.state.forwards[taken.id].state === 'listening', 6000)
+      for (const { id } of [f, taken]) await forwarding('DELETE', `/${id}`)
+    } finally {
+      plain.close()
+      busy.close()
+    }
+  })
+
+  await step('信件：程式寄出的信留在這台電腦，看得到內容和附件，AI 也查得到', async () => {
+    const port = await freePort()
+    const { settings } = (await state()).config
+    assert.equal((await api('PUT', '/api/settings', { ...settings, mailPort: port })).status, 200)
+    await assert.rejects(sendMail(port, ['amy@shop.test'], letter), '預設不收信')
+    assert.equal((await api('POST', '/api/mail/start')).status, 200)
+    await sendMail(port, ['amy@shop.test', 'audit@shop.test'], letter)
+    if (!native) assert.match(await inside(`(sleep 0.3; printf 'QUIT\\r\\n'; sleep 0.3) | nc ${(await state()).app.hostAddress} ${port}`), /^220 [^]*221 /, 'container 裡的程式也要寄得出來')
+
+    const { letters, unread } = (await api('GET', '/api/mail')).body
+    const [{ id, subject, to, files }] = letters
+    assert.deepEqual([letters.length, unread, subject, to, files], [1, 1, '歡迎加入 shop', ['amy@shop.test', 'audit@shop.test'], 1])
+    const page = await fetch(`${ui}/api/mail/${id}/html`)
+    assert.match(await page.text(), /Your code is 4721/)
+    assert.match(page.headers.get('content-security-policy'), /^sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'/)
+    const { parts } = (await api('GET', `/api/mail/${id}`)).body
+    const file = await fetch(`${ui}/api/mail/${id}/part/${parts[0].n}`)
+    assert.deepEqual([await file.text(), file.headers.get('content-disposition')], ['the terms', 'attachment; filename=terms.txt'])
+    assert.equal(fs.readFileSync(path.join(path.dirname(program), 'mail', `${id}.eml`), 'utf8'), `${letter}\n`.replaceAll('\n', '\r\n'), '要跟寄出來的一模一樣')
+
+    assert.match(await cli('mail', 'show', `${id}`), /歡迎加入 shop[^]*audit@shop\.test[^]*Your code is 4721/)
+    const { use } = assistant('2026-07-28')
+    const listed = await use('read_mail', { to: 'amy@shop.test' })
+    assert.ok(!listed.failed && listed.text.includes('歡迎加入 shop'), listed.text)
+    const said = (await use('read_mail', { id })).text
+    assert.ok(said.includes('4721') && said.includes('token=<已遮蔽:密鑰>') && !/e2e-secret|@shop\.test/.test(said), said)
+
+    assert.equal((await api('DELETE', '/api/mail')).status, 200)
+    assert.equal((await api('POST', '/api/mail/stop')).status, 200)
+    await assert.rejects(sendMail(port, ['amy@shop.test'], letter))
+    const happened = (await api('GET', '/api/events?limit=2000')).body.entries.map((e) => e.text)
+    assert.deepEqual(happened.slice(happened.indexOf('修改收信的設定')), ['修改收信的設定', '開始收信', '刪除全部的信', '停止收信'])
+  })
+
+  await step('只有 container 的時候，由它自己轉送和收信，說得出不能用 SSH', async () => {
+    const other = `${name}-alone`
+    const [page, open1, mail] = [await freePort(), await freePort(), await freePort()]
+    const { stdout: image } = await run(engine, ['inspect', name, '--format', '{{.Config.Image}}'])
+    const back = await echo('back')
+    const there = `http://localhost:${page}`
+    const ask = async (method, url, body) => {
+      const r = await fetch(there + url, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) })
+      return { status: r.status, body: await r.json() }
+    }
+    try {
+      await run(engine, ['run', '-d', '--name', other, '--add-host', 'host.docker.internal:host-gateway', '-e', `DEVDOMAIN_UI_PORT=${page}`, '-e', 'DEVDOMAIN_HTTP_PORT=8080', '-e', 'DEVDOMAIN_HTTPS_PORT=8443', '-e', 'DEVDOMAIN_LANG=zh-TW',
+        ...[page, open1, mail].flatMap((p) => ['-p', `127.0.0.1:${p}:${p}`]), image.trim()])
+      const now = await until('啟動', async () => {
+        const { body } = await ask('GET', '/api/state')
+        return body.service?.state === 'running' && (body.app.hostDetected || native) && body
+      })
+      assert.deepEqual([now.edge.by, now.edge.online], ['container', true])
+      const made = await ask('POST', '/api/forwards', native ? { port: open1, targets: [`${listen}:${back.port}`] } : forward(open1, back.port))
+      assert.equal(made.status, 200, JSON.stringify(made.body))
+      await until('接得到這台電腦', async () => (await answers(open1)) === 'back:hi', 5000)
+      const ssh = await ask('POST', '/api/forwards', { ...forward(await freePort(), back.port), options: { ssh: 'me@bastion' } })
+      assert.deepEqual([ssh.status, ssh.body.problems[0].field], [422, 'options.ssh'])
+      assert.equal((await ask('PUT', '/api/settings', { ...now.config.settings, mailPort: mail, mailOn: true })).status, 200)
+      await until('收信', async () => (await sendMail(mail, ['amy@shop.test'], letter), true), 5000)
+      const { stdout } = await run(engine, ['exec', other, 'devdomain', 'mail'])
+      assert.match(stdout, /● 1 .*歡迎加入 shop/)
+
+      await run(engine, ['restart', '-t', '3', other]) // 重開之後照著恢復
+      await until('轉送恢復', async () => (await answers(open1)) === 'back:hi')
+      await until('信還在', async () => (await ask('GET', '/api/mail')).body.total === 1)
+    } finally {
+      back.close()
+      if (!process.env.KEEP) await run(engine, ['rm', '-f', '-v', other]).catch((e) => console.log(e.message))
+    }
+  })
 
   await step('強制結束 devdomain-host：從它啟動的 server 跟著收掉，重開之後可以再啟動', async () => {
     const pids = await Promise.all(['desk.localhost', 'api.desk.localhost'].map(async (d) => Number(await text(at(d, '/pid')))))
@@ -1142,6 +1343,15 @@ try {
     assert.match(await cli('save', 'cart', 'my-cart'), /已把 cart 的網域存起來/)
     assert.equal(await text(at('my-cart.localhost')), 'main-web')
     await cli('rm', 'my-cart')
+
+    const [db, port] = [await echo('db'), `${await freePort()}`]
+    try {
+      assert.match(await cli('port', 'add', port, `localhost:${db.port}`), /已新增/)
+      assert.equal(await answers(Number(port)), 'db:hi', '沒有常駐的管理程式，指令也要馬上送過去')
+      await cli('port', 'rm', port)
+    } finally {
+      db.close()
+    }
   })
 
   await step('cmd 版的指令：新增、暫停、啟動、重新啟動', async () => {

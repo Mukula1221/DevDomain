@@ -106,6 +106,7 @@ func newServer(e *engine.Engine, f *filter.Filter, version string, c lang.Code) 
 				field{"errors_only", "boolean", s.t("只看有問題的，例如伺服器自己停掉。")},
 				field{"lines", "integer", s.t("看最後幾筆，不寫是 50。")}, search),
 		},
+		s.mailTool(),
 		{
 			Name: "switch_copy", Title: s.t("切換"), Repeatable: true, AlwaysAsk: true, Run: s.use,
 			Description: s.t("把專案的網址（例如 https://shop.localhost）換成接到另一份。會換掉使用者正在看的畫面，使用者要求時才用。測試自己的 worktree 不用切換，用那一份自己的網址。") + "Use when the user explicitly asks to switch which branch or worktree the project's main URL points to.",

@@ -87,6 +87,8 @@ func (s *Server) Handler() http.Handler {
 	handle("DELETE /api/notice", s.clearNotice)
 	handle("PATCH /api/preferences", s.changePreferences)
 	handle("/api/host/{action...}", s.hostAction)
+	s.edgeRoutes(handle)
+	s.mailRoutes(handle)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, reply.Because(http.StatusNotFound, lang.T("沒有這個功能")))
 	})
@@ -108,7 +110,9 @@ func (s *Server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 		switch {
 		case errors.Is(err, engine.ErrStale):
 			status, body.Code = http.StatusConflict, "stale"
-		case errors.Is(err, engine.ErrGone), errors.Is(err, config.ErrNoEntry):
+		case errors.Is(err, engine.ErrForwardStale):
+			status, body.Code = http.StatusConflict, "stale-forward"
+		case errors.Is(err, engine.ErrGone), errors.Is(err, engine.ErrNoForward), errors.Is(err, config.ErrNoEntry):
 			status, body.Code = http.StatusNotFound, "gone"
 		case errors.Is(err, config.ErrBroken):
 			body.Code = "broken"

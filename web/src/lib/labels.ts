@@ -1,4 +1,5 @@
 import { t } from './lang'
+import type { Forward, ForwardOptions, TLSMode } from './edge'
 import type { Action, ActionType, HeaderRule, Options, Settings } from './types'
 
 // 欄位和選項的稱呼。設定的表單和還原前列出的差異用同一份，兩邊的說法才會一樣。
@@ -82,6 +83,25 @@ export const protocolNames = [
   ['h2', 'HTTP/2'],
   ['h3', 'HTTP/3'],
 ] as const
+/** port 轉送看不懂內容，不能照 cookie、標頭這些分。 */
+export const forwardBalances = (): Choices<string> => {
+  const usable = ['first', 'round_robin', 'random', 'least_conn', 'ip_hash']
+  return balances().filter(([value]) => usable.includes(value))
+}
+export const forwardProtocols = [
+  ['tcp', 'TCP'],
+  ['udp', 'UDP'],
+] as const
+export const tlsModes = (): Choices<TLSMode> => [
+  ['off', t('關')],
+  ['on', t('開')],
+  ['postgres', t('PostgreSQL 的方式')],
+]
+export const proxyVersions = (): Choices<ForwardOptions['proxyProtocol']> => [
+  ['off', t('關')],
+  ['v1', 'v1'],
+  ['v2', 'v2'],
+]
 export const logLevels = () => [
   ['ERROR', t('只記錯誤')],
   ['WARN', t('錯誤和注意')],
@@ -163,6 +183,26 @@ export const optionLabels = (): Record<keyof Options, string> => ({
   replace: t('取代文字'),
 })
 
+export const forwardLabels = (): Record<'name' | 'protocol' | 'port' | 'targets' | keyof ForwardOptions, string> & Partial<Record<keyof Forward, string>> => ({
+  name: t('名稱'),
+  protocol: t('協定'),
+  port: t('這台電腦的 port'),
+  targets: t('目標'),
+  balance: t('多個目標怎麼分'),
+  retryAfter: t('連不到的目標多久後再試'),
+  dialTimeout: t('連線逾時'),
+  idleTimeout: t('閒置連線多久關掉'),
+  maxConns: t('最多幾條連線'),
+  delay: t('模擬延遲'),
+  allow: t('只收這些來源'),
+  proxyProtocol: t('告訴目標真正的來源'),
+  tls: t('收 TLS'),
+  certDomain: t('憑證的網域'),
+  targetTLS: t('用 TLS 連目標'),
+  verifyTarget: t('檢查目標的憑證'),
+  ssh: t('透過 SSH 主機'),
+})
+
 export const settingLabels = (): Record<keyof Settings, string> => ({
   protocols: t('通訊協定'),
   readHeaderTimeout: t('讀標頭逾時'),
@@ -187,6 +227,14 @@ export const settingLabels = (): Record<keyof Settings, string> => ({
   hostAddress: t('連回這台電腦的位址'),
   globalOptions: t('全域選項'),
   extraCaddyfile: t('其他網域'),
+  forwardRecent: t('port 轉送保留幾條最近的連線'),
+  issuedLifetime: t('port 轉送的憑證多久換一次'),
+  mailOn: t('收信'),
+  mailPort: t('收信的 port'),
+  mailKeep: t('保留幾封信'),
+  mailMaxSize: t('一封信最大'),
+  mailTLS: t('可以加密（STARTTLS）'),
+  mailNotify: t('收到信時跳通知'),
   inspectFor: t('記下完整內容多久後關掉'),
   inspectKeep: t('最多記幾個請求'),
   inspectBody: t('每個內容最多記多大'),

@@ -37,31 +37,69 @@ func (e *Engine) Closed() {
 	e.Note(context.Background(), events.Event{Kind: events.App, Say: lang.T("DevDomain 停止")})
 }
 
-// difference 看改設定是做了哪一種事，跟哪一筆網域有關。只調整順序的是空白，不用記。
-func difference(old, next config.Config) (kind, site string) {
-	added := slices.DeleteFunc(slices.Clone(next.Sites), func(s config.Site) bool { return old.SiteIndex(s.ID) >= 0 })
-	removed := slices.DeleteFunc(slices.Clone(old.Sites), func(s config.Site) bool { return next.SiteIndex(s.ID) >= 0 })
-	one := func(sites []config.Site) string {
-		if len(sites) == 1 {
-			return sites[0].ID
+// entry 是網域或轉送裡，看得出改了什麼的那幾項。
+type entry struct {
+	id     string
+	rev    int
+	paused bool
+}
+
+// among 比較同一種東西的前後，看是新增、刪除、開關還是修改，跟哪一筆有關。都一樣是空白。
+func among(old, next []entry) (kind, id string) {
+	find := func(list []entry, id string) int {
+		return slices.IndexFunc(list, func(x entry) bool { return x.id == id })
+	}
+	only := func(list, other []entry) []entry {
+		return slices.DeleteFunc(slices.Clone(list), func(x entry) bool { return find(other, x.id) >= 0 })
+	}
+	one := func(list []entry) string {
+		if len(list) == 1 {
+			return list[0].id
 		}
 		return ""
 	}
-	switch {
-	case len(added) > 0:
+	if added := only(next, old); len(added) > 0 {
 		return events.Added, one(added)
-	case len(removed) > 0:
+	}
+	if removed := only(old, next); len(removed) > 0 {
 		return events.Removed, one(removed)
-	case old.Paused != next.Paused:
+	}
+	for _, x := range next {
+		switch before := old[find(old, x.id)]; {
+		case before.paused != x.paused:
+			return pausing(x.paused), x.id
+		case before.rev != x.rev:
+			return events.Changed, x.id
+		}
+	}
+	return "", ""
+}
+
+func entries(c config.Config) (sites, forwards []entry) {
+	for _, s := range c.Sites {
+		sites = append(sites, entry{s.ID, s.Rev, s.Paused})
+	}
+	for _, f := range c.Forwards {
+		forwards = append(forwards, entry{f.ID, f.Rev, f.Paused})
+	}
+	return sites, forwards
+}
+
+// difference 看改設定是做了哪一種事，跟哪一個網域或哪一筆轉送有關。只調整順序的是空白，不用記。
+func difference(old, next config.Config) (kind, id string) {
+	if old.Paused != next.Paused {
 		return pausing(next.Paused), ""
 	}
-	for _, s := range next.Sites {
-		switch before := old.Sites[old.SiteIndex(s.ID)]; {
-		case before.Paused != s.Paused:
-			return pausing(s.Paused), s.ID
-		case before.Rev != s.Rev:
-			return events.Changed, s.ID
-		}
+	sites, forwards := entries(old)
+	newSites, newForwards := entries(next)
+	if kind, id := among(sites, newSites); kind != "" {
+		return kind, id
+	}
+	if kind, id := among(forwards, newForwards); kind != "" {
+		return kind, id
+	}
+	if old.Settings.MailOn != next.Settings.MailOn {
+		return pausing(!next.Settings.MailOn), ""
 	}
 	if !reflect.DeepEqual(old.Settings, next.Settings) {
 		return events.Settings, ""

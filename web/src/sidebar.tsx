@@ -1,6 +1,7 @@
-import { Activity, ChevronRight, CircleHelp, LayoutDashboard, Palette, Play, Plus, Power as PowerIcon, RotateCw, Search, Settings, Stethoscope } from 'lucide-react'
+import { Activity, Cable, ChevronRight, CircleHelp, LayoutDashboard, Mail, Palette, Play, Plus, Power as PowerIcon, RotateCw, Search, Settings, Stethoscope } from 'lucide-react'
 import { type CSSProperties, type DragEvent, type HTMLAttributes, type KeyboardEvent, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { api } from './lib/api'
+import { troubled } from './lib/edge'
 import { type Group, looseTitle, moved, orderOf } from './lib/groups'
 import { type Item, matches, shortName, type Stray } from './lib/items'
 import { t } from './lib/lang'
@@ -179,6 +180,8 @@ function useSearchKey(focus: () => void) {
 }
 
 const pages = () => [
+  { to: '/ports', title: t('Port 轉送'), icon: <Cable /> },
+  { to: '/mail', title: t('信件'), icon: <Mail /> },
   { to: '/logs', title: t('記錄'), icon: <Activity /> },
   { to: '/settings', title: t('設定'), icon: <Settings /> },
   { to: '/help', title: t('說明'), icon: <CircleHelp /> },
@@ -213,6 +216,8 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
   const unfold = (id: string, on: boolean) => remember(groups.map((g) => g.item.project!.id).filter((x) => (x === id ? on : unfolded.includes(x))).join())
   const order = orderOf({ groups, loose })
   const sort = useSort(order, order.length - loose.length, words === '')
+  const closed = state ? troubled(state.config?.forwards, state.edge) : 0
+  const unread = state?.edge.state?.mail.unread ?? 0
   const placeOf = (items: Item[]) => order.findIndex((ids) => items.some((i) => i.site && ids.includes(i.site.id)))
 
   // 在搜尋和清單裡用上下鍵移動，Enter 打開
@@ -311,6 +316,8 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
             <Link key={p.to} to={p.to} aria-current={p.to === `/${page}` ? 'page' : undefined}>
               {p.icon}
               {p.title}
+              {p.to === '/ports' && closed > 0 && <span className="count" aria-label={t('{n}項要處理', closed)}>{closed}</span>}
+              {p.to === '/mail' && unread > 0 && <span className="count" data-tone="new" aria-label={t('{n}封還沒看過', unread)}>{unread}</span>}
               {p.to === '/help' && problems > 0 && <span className="count" aria-label={t('{n}項要處理', problems)}>{problems}</span>}
               {p.to === '/settings' && state && [state.caddy, state.release].some((v) => v.newer && !v.skipped) && <span className="count" aria-label={t('有新版')} />}
             </Link>

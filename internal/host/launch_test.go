@@ -492,6 +492,10 @@ func TestStartRightAfterItStopped(t *testing.T) {
 	defer g.Close()
 	a := newAgent(t.Context(), o, r, g)
 	defer a.runner.Close()
+	if err := a.openEdge(); err != nil { // 找空的 port 時要避開轉送用的
+		t.Fatal(err)
+	}
+	defer a.edge.Close()
 	list, err := a.plan(added.Project, "main", nil)
 	if err != nil {
 		t.Fatal(err)

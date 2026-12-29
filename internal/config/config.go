@@ -54,6 +54,8 @@ type Config struct {
 	Paused   bool     `json:"paused"`
 	Settings Settings `json:"settings"`
 	Sites    []Site   `json:"sites"`
+
+	Forwards []Forward `json:"forwards"`
 }
 
 // Site 是一筆網域設定。Rev 每次儲存加一，用來發現「別的地方同時改了同一筆」。
@@ -241,10 +243,20 @@ type Settings struct {
 
 	GlobalOptions  string `json:"globalOptions"`
 	ExtraCaddyfile string `json:"extraCaddyfile"`
+
+	ForwardRecent  int    `json:"forwardRecent"`  // 每筆轉送留幾條最近的連線
+	IssuedLifetime string `json:"issuedLifetime"` // 收 TLS 用的憑證有效多久
+
+	MailOn      bool   `json:"mailOn"`
+	MailPort    int    `json:"mailPort"`
+	MailKeep    int    `json:"mailKeep"` // 留幾封
+	MailMaxSize string `json:"mailMaxSize"`
+	MailTLS     bool   `json:"mailTLS"`    // 告訴寄信的程式可以加密
+	MailNotify  bool   `json:"mailNotify"` // 收到新信時，右下角跳通知
 }
 
 func Default() Config {
-	return Config{Schema: SchemaVersion, Settings: DefaultSettings(), Sites: []Site{}}
+	return Config{Schema: SchemaVersion, Settings: DefaultSettings(), Sites: []Site{}, Forwards: []Forward{}}
 }
 
 func DefaultSettings() Settings {
@@ -261,6 +273,11 @@ func DefaultSettings() Settings {
 		LogKeep:              3,
 		HistoryKeep:          50,
 		UpdateCheckHours:     24,
+		ForwardRecent:        50,
+		IssuedLifetime:       "30d",
+		MailPort:             1025,
+		MailKeep:             200,
+		MailMaxSize:          "25MB",
 		AutoDownload:         true,
 		StatsDays:            30,
 		StatsPaths:           100,

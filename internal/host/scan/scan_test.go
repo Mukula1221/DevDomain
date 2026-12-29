@@ -80,6 +80,24 @@ func TestSocketsFindsOwnListener(t *testing.T) {
 	}
 }
 
+func TestDatagramsFindsOwnPort(t *testing.T) {
+	for _, host := range []string{"127.0.0.1", "::1"} {
+		c, err := net.ListenPacket("udp", net.JoinHostPort(host, "0"))
+		if err != nil {
+			t.Skipf("這個環境開不了 %s：%v", host, err)
+		}
+		defer c.Close()
+		want := Socket{PID: os.Getpid(), Addr: netip.AddrPortFrom(netip.MustParseAddr(host), uint16(c.LocalAddr().(*net.UDPAddr).Port))}
+		all, err := Datagrams()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Contains(all, want) {
+			t.Errorf("找不到自己開的 %v", want)
+		}
+	}
+}
+
 func TestInspectChild(t *testing.T) {
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {

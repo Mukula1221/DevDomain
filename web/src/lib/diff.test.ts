@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { changes } from './diff'
-import { rule as anyRule, settings, site } from './fixtures'
+import { rule as anyRule, forward, settings, site } from './fixtures'
 import type { Config, Site } from './types'
 
-const config = (sites: Site[], over: Partial<Config> = {}): Config => ({ schema: 1, paused: false, settings, sites, ...over })
+const config = (sites: Site[], over: Partial<Config> = {}): Config => ({ schema: 1, paused: false, settings, sites, forwards: [], ...over })
 const rule = (path: string, target: string) => anyRule(path, { targets: [target] })
 
 describe('還原會變什麼', () => {
@@ -45,6 +45,19 @@ describe('還原會變什麼', () => {
     const header = (value: string) => [{ op: 'set' as const, name: 'Authorization', value }]
     const [found] = changes(config([site('a', {}, { requestHeaders: header('Bearer 1') })]), config([site('a', {}, { requestHeaders: header('Bearer 2') })]))
     expect(found!.details).toEqual(['送給目標的標頭：內容不一樣'])
+  })
+
+  it('port 轉送', () => {
+    const [db, cache] = [forward({ id: 'db', name: '測試資料庫' }), forward({ id: 'cache', port: 6380 })]
+    const next = { ...db, rev: 2, paused: true, port: 5434, options: { ...db.options, tls: 'on' as const, maxConns: 5 } }
+    expect(changes(config([], { forwards: [db, cache] }), config([], { forwards: [next, forward({ id: 'new', name: '佇列' })] }))).toEqual([
+      { kind: 'add', title: '佇列', details: [] },
+      { kind: 'change', title: '測試資料庫', details: ['會暫停', '這台電腦的 port：5433 → 5434', '最多幾條連線：1000 → 5', '收 TLS：關 → 開'] },
+      { kind: 'remove', title: 'localhost:6380', details: [] },
+    ])
+    const old = config([])
+    delete (old as Partial<Config>).forwards // 舊版匯出的檔案沒有這一項
+    expect(changes(old, config([], { forwards: [db] }))).toEqual([{ kind: 'add', title: '測試資料庫', details: [] }])
   })
 
   it('假回應用方法和路徑稱呼，取代文字用要換掉的字', () => {

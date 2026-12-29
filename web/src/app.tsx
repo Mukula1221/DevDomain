@@ -9,8 +9,10 @@ import { itemAt, movedTo, parsePlace, type Place, tabPath } from './lib/places'
 import { onAsk } from './lib/route'
 import { HelpPage } from './pages/help'
 import { LogsPage } from './pages/logs'
+import { MailPage } from './pages/mail'
 import { NewPage, StrayPage } from './pages/new'
 import { OverviewPage } from './pages/overview'
+import { PortsPage } from './pages/ports'
 import { SettingsPage } from './pages/settings'
 import { Welcome } from './pages/welcome'
 import { Link, navigate, usePath, useSearch } from './router'
@@ -48,6 +50,10 @@ function Page({ place, item, group, empty }: { place: Place; item: Item | undefi
       return <SettingsPage section={place.section} />
     case 'help':
       return <HelpPage />
+    case 'ports':
+      return <PortsPage id={place.id} tab={place.tab} />
+    case 'mail':
+      return <MailPage id={place.id} />
     case 'home':
     case 'overview':
       return empty ? <Welcome /> : <OverviewPage />
@@ -90,7 +96,7 @@ export function App() {
   const place = useMemo(() => parsePlace(path), [path])
   const item = useOpenItem(place, items)
   const group = place.page === 'project' ? groups.find((g) => g.item.path === `/project/${place.id}`) : undefined
-  const here = item && 'tab' in place ? tabPath(item, place.tab) : path
+  const here = item && 'tab' in place && place.page !== 'ports' ? tabPath(item, place.tab) : path
   const moved = state && (movedTo(path, search, items) ?? (here === path ? null : here + search))
   useEffect(() => {
     if (moved) navigate(moved, { replace: true, same: true })

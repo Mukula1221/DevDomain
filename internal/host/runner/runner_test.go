@@ -24,6 +24,9 @@ func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == "hold" {
 		os.Exit(Hold(os.Args[2:]))
 	}
+	if len(os.Args) > 1 && os.Args[1] == "leash" {
+		os.Exit(Leash(os.Args[2:]))
+	}
 	stop := make(chan os.Signal, 1)
 	switch os.Getenv("RUNNER_HELPER") {
 	case "":
@@ -51,6 +54,19 @@ func TestMain(m *testing.M) {
 		fmt.Println("讀到結尾")
 	case "environment":
 		fmt.Println("PATH", len(os.Getenv("PATH")) > 0, "SECRET", os.Getenv("RUNNER_SECRET"), "ADDED", os.Getenv("RUNNER_ADDED"))
+	case "leasher": // 模擬 devdomain-host 開了 ssh，之後會被強制結束
+		cmd := exec.Command(os.Args[0], "leash", os.Args[0])
+		cmd.Env, cmd.Stdout = append(os.Environ(), "RUNNER_HELPER=polite"), os.Stdout
+		if _, err := cmd.StdinPipe(); err != nil {
+			panic(err)
+		}
+		if err := cmd.Start(); err != nil {
+			panic(err)
+		}
+		time.Sleep(time.Minute)
+	case "exit3":
+		fmt.Fprintln(os.Stderr, "原因")
+		os.Exit(3)
 	case "host": // 模擬 devdomain-host，之後會被強制結束
 		dir := os.Getenv("RUNNER_DIR")
 		if _, err := New(func() {}).Start(Spec{Server: "web", Folder: dir, Command: helper("polite"), Log: filepath.Join(dir, "log")}, limits); err != nil {
@@ -299,6 +315,51 @@ func TestHoldFollowsHost(t *testing.T) {
 	server := pids(log())[0]
 	host.Process.Kill()
 	until(t, "server 跟著收掉", 5*time.Second, func() bool { return !alive(server) })
+}
+
+// devdomain-host 被強制結束時，ssh 不能留在背景。
+func TestLeashFollowsHost(t *testing.T) {
+	host := exec.Command(os.Args[0])
+	host.Env = append(os.Environ(), "RUNNER_HELPER=leasher")
+	out, err := host.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := host.Start(); err != nil {
+		t.Fatal(err)
+	}
+	line := make([]byte, 64)
+	n, err := out.Read(line)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inside := pids(string(line[:n]) + "\n")
+	if len(inside) != 1 || !alive(inside[0]) {
+		t.Fatalf("沒有開起來：%q", line[:n])
+	}
+	host.Process.Kill()
+	host.Wait()
+	until(t, "跟著結束", 3*time.Second, func() bool { return !alive(inside[0]) })
+}
+
+func TestLeashPassesResult(t *testing.T) {
+	cmd := exec.Command(os.Args[0], "leash", os.Args[0])
+	cmd.Env = append(os.Environ(), "RUNNER_HELPER=exit3")
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stdin.Close()
+	var said strings.Builder
+	cmd.Stderr = &said
+	cmd.Run()
+	if code := cmd.ProcessState.ExitCode(); code != 3 || !strings.Contains(said.String(), "原因") {
+		t.Errorf("得到 %d %q", code, said.String())
+	}
+	missing := exec.Command(os.Args[0], "leash", "devdomain-no-such-program")
+	if missing.Run(); missing.ProcessState.ExitCode() != 1 {
+		t.Errorf("得到 %d", missing.ProcessState.ExitCode())
+	}
 }
 
 func TestCleanEnvironment(t *testing.T) {

@@ -101,7 +101,7 @@ func (a *App) reset(ctx context.Context, args []string) error {
 	}
 	question, act := a.t("要把整體設定換回預設值嗎？網域會留著。"), a.Engine.ResetSettings
 	if all {
-		question, act = a.t("要清掉所有網域和設定嗎？憑證會留著。"), a.Engine.ResetAll
+		question, act = a.t("要清掉所有網域、port 轉送和設定嗎？憑證會留著。"), a.Engine.ResetAll
 	}
 	if !yes && !term.Confirm(a.In, a.Out, question) {
 		return lang.T("沒有重設")

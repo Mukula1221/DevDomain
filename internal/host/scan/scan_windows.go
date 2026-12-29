@@ -18,6 +18,7 @@ const (
 	processReadMemory       = 0x0010
 	processQueryLimited     = 0x1000
 	tcpTableOwnerPIDListen  = 3
+	udpTableOwnerPID        = 1
 	processBasicInformation = 0
 	processCommandLine      = 60
 	stillActive             = 259
@@ -30,7 +31,9 @@ var (
 	imageName        = kernel32.NewProc("QueryFullProcessImageNameW")
 	systemDirectory  = kernel32.NewProc("GetSystemDirectoryW")
 	queryInformation = ntdll.NewProc("NtQueryInformationProcess")
-	tcpTable         = syscall.NewLazyDLL(SystemFile("iphlpapi.dll")).NewProc("GetExtendedTcpTable")
+	iphelper         = syscall.NewLazyDLL(SystemFile("iphlpapi.dll"))
+	tcpTable         = iphelper.NewProc("GetExtendedTcpTable")
+	udpTable         = iphelper.NewProc("GetExtendedUdpTable")
 )
 
 // SystemFile 是 Windows 自己的檔案的完整路徑。
@@ -41,32 +44,44 @@ func SystemFile(name string) string {
 	return filepath.Join(syscall.UTF16ToString(buf[:n]), name)
 }
 
+// layout 是系統給的表格長什麼樣子：一列多長，位址、port 和 PID 從第幾個 byte 開始。
+type layout struct{ size, addr, port, pid int }
+
 func Sockets() ([]Socket, error) {
-	v4, err := readTable(syscall.AF_INET)
+	return readSockets(tcpTable, tcpTableOwnerPIDListen, layout{24, 4, 8, 20}, layout{56, 0, 20, 52})
+}
+
+// Datagrams 是開著的 UDP port。
+func Datagrams() ([]Socket, error) {
+	return readSockets(udpTable, udpTableOwnerPID, layout{12, 0, 4, 8}, layout{28, 0, 20, 24})
+}
+
+func readSockets(from *syscall.LazyProc, class uintptr, four, six layout) (out []Socket, err error) {
+	add := func(row []byte, l layout, ip netip.Addr) {
+		out = append(out, Socket{int(binary.LittleEndian.Uint32(row[l.pid:])), netip.AddrPortFrom(ip, binary.BigEndian.Uint16(row[l.port:]))})
+	}
+	v4, err := readTable(from, syscall.AF_INET, class)
 	if err != nil {
 		return nil, err
 	}
-	v6, err := readTable(syscall.AF_INET6)
+	for row := range rows(v4, four.size) {
+		add(row, four, netip.AddrFrom4([4]byte(row[four.addr:])))
+	}
+	v6, err := readTable(from, syscall.AF_INET6, class)
 	if err != nil {
 		return nil, err
 	}
-	var out []Socket
-	port := func(b []byte) uint16 { return binary.BigEndian.Uint16(b) }
-	pid := func(b []byte) int { return int(binary.LittleEndian.Uint32(b)) }
-	for row := range rows(v4, 24) {
-		out = append(out, Socket{pid(row[20:]), netip.AddrPortFrom(netip.AddrFrom4([4]byte(row[4:8])), port(row[8:]))})
-	}
-	for row := range rows(v6, 56) {
-		out = append(out, Socket{pid(row[52:]), netip.AddrPortFrom(netip.AddrFrom16([16]byte(row[:16])), port(row[20:]))})
+	for row := range rows(v6, six.size) {
+		add(row, six, netip.AddrFrom16([16]byte(row[six.addr:])))
 	}
 	return out, nil
 }
 
-func readTable(family uintptr) ([]byte, error) {
+func readTable(from *syscall.LazyProc, family, class uintptr) ([]byte, error) {
 	size := uint32(16 << 10)
 	for range 5 { // 查大小和真的讀之間，可能又多了新的連線
 		buf := make([]byte, size)
-		code, _, _ := tcpTable.Call(uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&size)), 0, family, tcpTableOwnerPIDListen, 0)
+		code, _, _ := from.Call(uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&size)), 0, family, class, 0)
 		switch syscall.Errno(code) {
 		case 0:
 			return buf, nil

@@ -84,7 +84,7 @@ func By(ctx context.Context) string {
 	return by
 }
 
-// Event 是一件事。Project 和 Site 是跟哪個專案、哪個網域有關，畫面點了會打開。
+// Event 是一件事。Project 和 Site 是跟哪個專案、哪個網域或哪一筆 port 轉送有關，畫面點了會打開。
 type Event struct {
 	N       int64
 	At      time.Time

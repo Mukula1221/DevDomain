@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect } from 'react'
 import { useDraft, useSubmit } from '../hooks'
 import { api } from '../lib/api'
+import { mailFields } from '../lib/edge'
 import { logLevels, protocolNames, settingLabels } from '../lib/labels'
 import { t } from '../lib/lang'
 import { type Section, sections } from '../lib/places'
@@ -32,7 +33,7 @@ function TextSetting({ name, placeholder, tip, draft, errors, set }: GroupProps 
   )
 }
 
-function NumberSetting({ name, tip, draft, errors, set }: GroupProps & { name: 'logKeep' | 'historyKeep' | 'updateCheckHours' | 'statsDays' | 'statsPaths' | 'eventKeep' | 'inspectKeep'; tip?: string }) {
+function NumberSetting({ name, tip, draft, errors, set }: GroupProps & { name: 'logKeep' | 'historyKeep' | 'updateCheckHours' | 'statsDays' | 'statsPaths' | 'eventKeep' | 'inspectKeep' | 'forwardRecent'; tip?: string }) {
   return (
     <Field label={settingLabels()[name]} tip={tip} error={errors[`settings.${name}`]}>
       {(p) => <NumberInput {...p} min={0} value={draft[name]} onChange={(v) => set({ [name]: v })} />}
@@ -80,6 +81,7 @@ function Advanced({ app, ...group }: GroupProps & { app: AppState['app'] }) {
           <TextSetting {...group} name="caName" placeholder="DevDomain Local CA" tip={t('只有下次重新產生根憑證時才會用到。')} />
           <TextSetting {...group} name="certLifetime" placeholder="12h" />
           <TextSetting {...group} name="intermediateLifetime" placeholder="7d" tip={t('要比網站憑證長。')} />
+          <TextSetting {...group} name="issuedLifetime" placeholder="30d" />
         </div>
       </section>
       <section>
@@ -95,6 +97,7 @@ function Advanced({ app, ...group }: GroupProps & { app: AppState['app'] }) {
           <NumberSetting {...group} name="statsPaths" />
           <TextSetting {...group} name="eventMaxSize" placeholder="1MB" />
           <NumberSetting {...group} name="eventKeep" />
+          <NumberSetting {...group} name="forwardRecent" />
         </div>
       </section>
       <section>
@@ -159,7 +162,8 @@ function SettingsForm({ section, settings, host, app }: { section: Section; sett
 
   const save = () =>
     submit(async () => {
-      if (JSON.stringify(draft.settings) !== JSON.stringify(settings)) await api.saveSettings(draft.settings)
+      const next = { ...draft.settings, ...mailFields(settings) } // 收信的在「信件」頁改，這裡的可能是舊的
+      if (JSON.stringify(next) !== JSON.stringify(settings)) await api.saveSettings(next)
       if (draft.host && JSON.stringify(draft.host) !== JSON.stringify(host)) await api.host.saveSettings({ ...draft.host, logRuns: Number.isNaN(draft.host.logRuns) ? 0 : draft.host.logRuns }) // 清空就換回預設值
       await stored(refresh)
       notify(t('已儲存設定'))

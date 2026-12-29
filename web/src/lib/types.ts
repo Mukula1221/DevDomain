@@ -1,3 +1,5 @@
+import type { EdgeView, Forward, MailSettings } from './edge'
+
 export type ActionType = 'proxy' | 'project' | 'files' | 'redirect' | 'respond'
 
 /** 一個目標分到多少。off 是先不用，留在清單上但是不送請求過去。 */
@@ -146,7 +148,7 @@ export interface Site extends Action {
   options: Options
 }
 
-export interface Settings {
+export interface Settings extends MailSettings {
   protocols: string[]
   readHeaderTimeout: string
   readBodyTimeout: string
@@ -171,6 +173,8 @@ export interface Settings {
   hostAddress: string
   globalOptions: string
   extraCaddyfile: string
+  forwardRecent: number
+  issuedLifetime: string
   inspectFor: string
   inspectKeep: number
   inspectBody: string
@@ -185,6 +189,7 @@ export interface Config {
   paused: boolean
   settings: Settings
   sites: Site[]
+  forwards: Forward[]
 }
 
 /** hidden 是有開，但是開在 container 連不到的位址。gone 是資料夾不見了。 */
@@ -448,9 +453,10 @@ export interface AppState {
   targets: Record<string, Record<string, TargetState>>
   preferences: Preferences
   error: ErrorBody | null
-  defaults: { site: Site; settings: Settings }
+  defaults: { site: Site; settings: Settings; forward: Forward }
   /** 自動接上的專案，由使用者電腦上的 devdomain-host 提供。 */
   host: { enabled: boolean; online: boolean; state: HostState | null }
+  edge: EdgeView
   /** 正在記下完整內容的，記到什麼時候。key 是 site: 或 project: 加編號。 */
   watching: Record<string, string>
 }
@@ -469,11 +475,13 @@ export interface ErrorBody {
   project?: string
 }
 
-/** 匯入的結果。skipped 是已經有、沒有動的，waiting 是少了密碼或 token、先暫停的。 */
+/** 匯入的結果。skipped 是已經有、沒有動的，waiting 是少了密碼或 token、先暫停的。held 是先暫停的轉送。 */
 export interface Imported {
   added: number
   skipped: string[]
   waiting: string[]
+  forwards: number
+  held: string[]
 }
 
 export interface HistoryEntry {

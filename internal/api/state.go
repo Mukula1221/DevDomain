@@ -29,6 +29,7 @@ type stateBody struct {
 	Error    *reply.Error         `json:"error"` // 設定檔讀不出來時才有
 	Defaults defaults             `json:"defaults"`
 	Host     hostView             `json:"host"`
+	Edge     edgeView             `json:"edge"`
 	Prefs    Preferences          `json:"preferences"`
 	Watching map[string]time.Time `json:"watching"` // 正在記下完整內容的網域和專案，記到什麼時候
 }
@@ -51,6 +52,7 @@ type appInfo struct {
 type defaults struct {
 	Site     config.Site     `json:"site"`
 	Settings config.Settings `json:"settings"`
+	Forward  config.Forward  `json:"forward"`
 }
 
 func (s *Server) getState(w http.ResponseWriter, r *http.Request) error {
@@ -58,7 +60,7 @@ func (s *Server) getState(w http.ResponseWriter, r *http.Request) error {
 	body := stateBody{
 		Service: s.Supervisor.Status().Said(c), Caddy: s.Engine.Caddy.Versions.Status().Said(c), Update: s.update.get().said(c), Release: s.Engine.Release.Status().Said(c),
 		App:      appInfo{Version: s.Version, HTTPPort: s.Engine.HTTPPort, HTTPSPort: s.Engine.HTTPSPort, UIPort: s.Engine.UIPort, TrustURL: s.trustURL()},
-		Defaults: defaults{config.NewSite(), config.DefaultSettings()},
+		Defaults: defaults{config.NewSite(), config.DefaultSettings(), config.NewForward()},
 		Reach:    map[string]string{}, Targets: targetStates{}, Prefs: s.preferences(), Watching: s.watching(),
 	}
 	if info, err := s.Engine.CertInfo(); err == nil {
@@ -78,6 +80,7 @@ func (s *Server) getState(w http.ResponseWriter, r *http.Request) error {
 		body.App.ListenHint = hostaddr.ListenHint(body.App.HostDetected)
 		body.Reach, body.Targets = s.reach.get(s.Engine, saved)
 		body.Host = s.hostState(r, saved.Settings)
+		body.Edge = s.edgeState(r, saved, body.Host.Online)
 	}
 	reply.JSON(w, http.StatusOK, body)
 	return nil

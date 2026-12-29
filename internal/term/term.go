@@ -5,7 +5,9 @@ import (
 	"bufio"
 	"io"
 	"os"
+	"strconv"
 	"strings"
+	"unicode"
 
 	"devdomain/lang"
 )
@@ -77,6 +79,29 @@ func Painter(w io.Writer) func(code, s string) string {
 		return plain
 	}
 	return func(code, s string) string { return "\x1b[" + code + "m" + s + "\x1b[0m" }
+}
+
+// Clean 拿掉控制字元，只留換行和 tab。別人寫的內容可能會改掉終端機的標題或顏色。
+func Clean(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && r != '\n' && r != '\t' {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+// Size 是人看的大小，跟網頁上寫的一樣。
+func Size(n int64) string {
+	size, units := float64(n), []string{"B", "KB", "MB", "GB"}
+	for size >= 1000 && len(units) > 1 {
+		size, units = size/1000, units[1:]
+	}
+	digits := 1
+	if units[0] == "B" || size >= 10 {
+		digits = 0
+	}
+	return strconv.FormatFloat(size, 'f', digits, 64) + " " + units[0]
 }
 
 // UsageError 是指令的寫法不對，說明之後還要印用法。沒有要另外說明的，Why 是 nil。
