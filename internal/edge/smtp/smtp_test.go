@@ -69,8 +69,11 @@ func (b *inbox) connect() net.Conn {
 		b.t.Fatal(err)
 	}
 	defer l.Close()
+	taken := make(chan struct{})
 	go func() {
-		if c, err := l.Accept(); err == nil {
+		c, err := l.Accept()
+		close(taken)
+		if err == nil {
 			Talk(b.ctx, c, b.s)
 		}
 	}()
@@ -78,6 +81,7 @@ func (b *inbox) connect() net.Conn {
 	if err != nil {
 		b.t.Fatal(err)
 	}
+	<-taken // 還沒接起來就關掉 l 的話，macOS 會把等著的連線切斷
 	b.t.Cleanup(func() { c.Close() })
 	c.SetDeadline(time.Now().Add(5 * time.Second))
 	return c

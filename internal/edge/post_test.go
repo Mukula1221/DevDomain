@@ -190,7 +190,7 @@ func TestMailNotifications(t *testing.T) {
 	var mu sync.Mutex
 	var told [][]string
 	k := open(t, func(o *Options) {
-		o.gather = 200 * time.Millisecond
+		o.gather = time.Second // 太短的話，慢的電腦來不及在這段時間寄完三封
 		o.Arrived = func(list []mailbox.Letter) {
 			mu.Lock()
 			defer mu.Unlock()
@@ -206,7 +206,7 @@ func TestMailNotifications(t *testing.T) {
 	if err := mailTo(t, at, letter, "a@b.c"); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(300 * time.Millisecond)
+	time.Sleep(1200 * time.Millisecond)
 	if len(got()) != 0 {
 		t.Error("沒有打開就不能跳")
 	}
