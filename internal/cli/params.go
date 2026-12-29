@@ -78,6 +78,8 @@ func (p param) String() string {
 			}
 		}
 		return strings.Join(parts, "; ")
+	case map[string]config.Share:
+		return sharesText(v)
 	default:
 		return fmt.Sprint(v)
 	}
@@ -119,6 +121,12 @@ func (p param) set(raw string) error {
 			return err
 		}
 		p.value.Set(reflect.ValueOf(rules))
+	case map[string]config.Share:
+		shares, err := parseShares(raw)
+		if err != nil {
+			return err
+		}
+		p.value.Set(reflect.ValueOf(shares))
 	default:
 		return lang.T("{name}不能用指令修改", p.name)
 	}

@@ -54,11 +54,13 @@ type Ports struct{ HTTP, HTTPS, UI int }
 
 var (
 	pathRE   = regexp.MustCompile(`^/[A-Za-z0-9\-._~!$&'()+,;=:@%/]+$`)
+	statusRE = regexp.MustCompile(`^[1-5]([0-9][0-9]|xx)$`)
+	failRE   = regexp.MustCompile(`^(429|5([0-9][0-9]|xx))$`) // 4xx 大多是請求自己的問題，換一個目標也一樣
 	headerRE = regexp.MustCompile("^[A-Za-z0-9!#$%&'*+.^_`|~-]+$")
 )
 
 var (
-	Balances  = []string{"first", "round_robin", "random", "least_conn", "ip_hash", "cookie"}
+	Balances  = []string{"first", "round_robin", "random", "least_conn", "ip_hash", "cookie", "header", "query"}
 	LogLevels = []string{"DEBUG", "INFO", "WARN", "ERROR"}
 	protocols = []string{"h1", "h2", "h3"}
 )
@@ -100,14 +102,20 @@ func Validate(c Config, ports Ports) Problems {
 		for i, r := range s.Rules {
 			prefix := fmt.Sprintf("rules[%d].", i)
 			switch {
-			case r.Path == "/":
+			case r.Whole() && len(r.When) == 0:
 				report(prefix+"path", lang.T("還沒填路徑，例如 /api"))
-			case !pathRE.MatchString(r.Path):
+			case r.Path != "/" && !pathRE.MatchString(r.Path):
 				report(prefix+"path", lang.T("路徑「{path}」不能用，要像 /api 這樣", r.Path))
-			case seen[r.Path]:
+			case seen[r.Key()] && len(r.When) == 0:
 				report(prefix+"path", lang.T("路徑{path}重複了", r.Path))
+			case seen[r.Key()]:
+				report(prefix+"path", lang.T("有兩條規則的路徑和條件一樣"))
 			}
-			seen[r.Path] = true
+			if r.Rewrite != "" && r.Rewrite != "/" && !pathRE.MatchString(r.Rewrite) {
+				report(prefix+"rewrite", lang.T("路徑「{path}」不能用，要像 /api 這樣", r.Rewrite))
+			}
+			seen[r.Key()] = true
+			validateWhen(r.When, func(msg *lang.Text) { report(prefix+"when", msg) })
 			validateAction(r.Action, ports, func(field string, msg *lang.Text) { report(prefix+field, msg) })
 		}
 		validateOptions(s.Options, s.Paused, func(field string, msg *lang.Text) { report("options."+field, msg) })
@@ -140,6 +148,7 @@ func validateAction(a Action, ports Ports, report func(field string, msg *lang.T
 		if !slices.Contains([]string{"http", "https", "h2c"}, a.Scheme) {
 			report("scheme", lang.T("協定要選 http 或 https"))
 		}
+		validateShares(a, report)
 	case TypeProject:
 		if a.Project == "" || a.Server == "" {
 			report("project", lang.T("還沒選專案"))
@@ -190,6 +199,7 @@ func validateOptions(o Options, paused bool, report func(field string, msg *lang
 	checkDuration(report, "dialTimeout", o.DialTimeout)
 	checkDuration(report, "responseTimeout", o.ResponseTimeout)
 	checkDuration(report, "streamCloseDelay", o.StreamCloseDelay)
+	validateFailure(o, report)
 	checkSize(report, "maxBody", o.MaxBody)
 	if o.CORS {
 		for _, v := range o.CORSOrigins {
@@ -209,6 +219,39 @@ func validateOptions(o Options, paused bool, report func(field string, msg *lang
 		if o.PasswordHash == "" && !paused {
 			report("password", lang.T("還沒設定密碼"))
 		}
+	}
+}
+
+// validateFailure 檢查固定連到哪個目標，和目標壞掉時怎麼辦。
+func validateFailure(o Options, report func(field string, msg *lang.Text)) {
+	switch {
+	case o.Balance == "header" && o.BalanceKey == "":
+		report("balanceKey", lang.T("還沒填要看哪個標頭，例如 X-User"))
+	case o.Balance == "header" && !headerRE.MatchString(o.BalanceKey):
+		report("balanceKey", lang.T("標頭名稱「{name}」不能用，要像 X-Debug 這樣", o.BalanceKey))
+	case o.Balance == "query" && o.BalanceKey == "":
+		report("balanceKey", lang.T("還沒填要看哪個網址參數，例如 user"))
+	case o.BalanceKey != "" && !nameRE.MatchString(o.BalanceKey):
+		report("balanceKey", lang.T("「{what}」不能用。只能用英文、數字、- 和 _", o.BalanceKey))
+	}
+	checkDuration(report, "waitFor", o.WaitFor)
+	requireDuration(report, "retryAfter", o.RetryAfter)
+	if o.MaxFails < 1 || o.MaxFails > 100 {
+		report("maxFails", lang.T("次數要在 1 到 100 之間"))
+	}
+	if slices.ContainsFunc(strings.Fields(o.FailStatus), func(s string) bool { return !failRE.MatchString(s) }) {
+		report("failStatus", lang.T("狀態碼要像 503 或 5xx 這樣，可以寫好幾個，只能是 5 開頭的和 429"))
+	}
+	if o.HealthPath == "" {
+		return
+	}
+	if strings.ContainsAny(o.HealthPath, " \t\r\n{}\"") {
+		report("healthPath", lang.T("路徑「{path}」不能用，要像 /api 這樣", o.HealthPath))
+	}
+	requireDuration(report, "healthEvery", o.HealthEvery)
+	requireDuration(report, "healthTimeout", o.HealthTimeout)
+	if !statusRE.MatchString(o.HealthStatus) {
+		report("healthStatus", lang.T("狀態碼要像 200 或 2xx 這樣"))
 	}
 }
 

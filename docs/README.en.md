@@ -281,10 +281,29 @@ Click `+` above the search box, choose “Domain”, then choose “Where it lea
 For example, choose “Server”, enter `shop` as the domain and `5173` as the target. `https://shop.localhost` then shows the website running on `localhost:5173`. If an automatic project has the same name, the domain you added is used.
 
 - **Change the order**: drag it, or use “Move up” and “Move down” under “More actions”.
-- **With two or more targets**, choose “How to share between targets” below them. By default they're used in order, and the next one is only used if the previous one is down. Don't put two different services together. Use “Path rules” to send a path such as `/api` to the other one.
+
 - **“Folder”** needs a full path on this computer. Folders shared by other computers can't be used. If there's no `index.html`, the files are listed. Files and folders starting with a dot, such as `.env` and `.git`, are never shown.
 - **It doesn't matter which address of this computer the server listens on.** You don't need to change its start command. Only when `devdomain-host` isn't running does the server have to listen on `127.0.0.1`, or on `172.17.0.1` if Docker is installed directly on Linux.
-- **https targets, and domains with two or more targets**, are reached directly from the container and have to listen on `127.0.0.1`. If a target can't be reached because it listens on another address, the domain's “Settings” explains it.
+- **https targets** are reached directly from the container and have to listen on `127.0.0.1`. If a target can't be reached because it listens on another address, the domain's “Settings” explains it.
+
+### Several targets
+
+A domain can have several targets, such as two copies of the same backend, or a new and an old version:
+
+- **How requests are shared**: by default the targets in “How to share between targets” are used in order, and the next one is only used if the previous one is down. They can also take turns, be picked at random, or go to the least busy one. The same person can always get the same target, based on a cookie, the source address, a header or a URL parameter. When they take turns, each target can have a weight, such as 3 to 1.
+- **Turning one off**: check “Don’t use for now” and requests go to the others. There's no need to delete it and enter it again.
+- **Failing targets are skipped**: if a target can't be reached, the next one is used right away, and the failing one is tried again after 2 seconds. Under “Advanced”, “When a target fails” can also count status codes such as `502` as failing, or check a path such as `/healthz` regularly.
+- **How they're doing**: the domain gets a “Target” tab. It shows whether each target is healthy, how many requests it's handling, and how many it got, how many failed and how fast they were in the last hour.
+
+Don't put two different services together. Use “Path rules” to send a path such as `/api` to the other one.
+
+If your server restarts whenever you save a file, fill in “Wait while the server restarts” under “When a target fails”, for example `10s`. Requests then wait for the server instead of failing. This also works with a single target.
+
+### Conditions
+
+“Path rules” can have conditions: the method, a header, a URL parameter or a cookie. For example, requests to `/api` with `X-Version: 2` can go to the new version and the rest to the old one. A rule without a path applies to the whole domain.
+
+The path sent to the target can be replaced too. For example, `/api/users` can reach the backend as `/v2/users`.
 
 ## Activity
 
@@ -367,6 +386,9 @@ Memory was measured with Podman on Windows, with no connections. `devdomain-host
 .\devdomain trust                      # Make this computer trust the certificate
 .\devdomain add shop 5173              # Add a domain
 .\devdomain rule shop /api 5000        # Send /api to another server
+.\devdomain rule shop /api 5001 --when "header X-Version is 2" # With a condition. Add --rewrite /v2 to change the path
+.\devdomain target shop                # Show how each target is doing
+.\devdomain target shop 5174 off       # Stop using one for now. on uses it again, a number sets its weight
 .\devdomain list                       # List domains and whether their targets can be reached
 .\devdomain pause shop                 # Pause a domain, or all of them without a name
 .\devdomain start shop                 # Resume it

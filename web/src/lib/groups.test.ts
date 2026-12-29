@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { api, app, copy, project, site, started, web } from './fixtures'
+import { api, app, copy, project, rule as anyRule, site, started, web } from './fixtures'
 import { type Group, groupsOf, moved, orderOf, removalOf } from './groups'
 import { itemsOf, nameOf } from './items'
 import type { AppState, Project, Site } from './types'
 
 const own = (name: string, over: Partial<Site> = {}) => site(name, { type: 'project', project: 'x', server: 'web', ...over })
-const rule = (path: string, server: string) => ({ ...own('r'), path, server, stripPrefix: false })
+const rule = (path: string, server: string) => anyRule(path, { type: 'project', project: 'x', server })
 const lists = (state: AppState) => {
   const items = itemsOf(state)
   return { ...items, ...groupsOf(items, state) }

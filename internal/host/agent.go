@@ -89,6 +89,8 @@ type agent struct {
 	mu       sync.Mutex
 	known    map[int]*entry
 	launched map[int]launched // 用最上層程式的 PID 找
+
+	listening listening
 }
 
 func newAgent(ctx context.Context, o control.Options, r *registry.Registry, g *gate.Gate) *agent {
@@ -187,6 +189,7 @@ func (a *agent) poke() {
 func (a *agent) refresh() error {
 	a.round.Lock()
 	defer a.round.Unlock()
+	at := time.Now()
 	sockets, err := scan.Sockets()
 	if err != nil {
 		return err
@@ -271,6 +274,7 @@ func (a *agent) refresh() error {
 		return err
 	}
 	a.apply()
+	a.listening.set(sockets, at)
 	a.diary.look(time.Now())
 	return nil
 }

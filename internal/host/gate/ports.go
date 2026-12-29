@@ -182,7 +182,7 @@ func (d *door) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		d.gate.page(w, r, r.Host, registry.Stopped)
 		return
 	}
-	d.gate.forward(w, r, plan.Target, "http://"+r.Host, false)
+	d.gate.forward(w, r, plan.Target, "http://"+r.Host, false, time.Time{})
 }
 
 // buffered 是已經偷看過第一個 byte 的連線。

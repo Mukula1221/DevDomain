@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { changes } from './diff'
-import { action, settings, site } from './fixtures'
+import { rule as anyRule, settings, site } from './fixtures'
 import type { Config, Site } from './types'
 
 const config = (sites: Site[], over: Partial<Config> = {}): Config => ({ schema: 1, paused: false, settings, sites, ...over })
-const rule = (path: string, target: string) => ({ ...action({ targets: [target] }), path, stripPrefix: false })
+const rule = (path: string, target: string) => anyRule(path, { targets: [target] })
 
 describe('還原會變什麼', () => {
   it('都一樣時是空的', () => expect(changes(config([site('a')]), config([site('a')]))).toEqual([]))
@@ -26,6 +26,14 @@ describe('還原會變什麼', () => {
   it('路徑規則用路徑對應', () => {
     const [found] = changes(config([site('a', { rules: [rule('/api', '1'), rule('/old', '2')] })]), config([site('a', { rules: [rule('/api', '3'), rule('/new', '4')] })]))
     expect(found!.details).toEqual(['/api 的目標：1 → 3', '多了路徑規則 /new', '少了路徑規則 /old'])
+  })
+
+  it('同一段路徑有好幾條時用條件分，比重和送出的路徑也說得出來', () => {
+    const when = [{ kind: 'header', name: 'X-A', op: 'is', value: '2' }] as const
+    const before = site('a', { shares: { '1': { weight: 3, off: false } }, rules: [rule('/api', '1'), anyRule('/api', { targets: ['2'], when: [...when], stripPrefix: true })] })
+    const after = site('a', { shares: { '1': { weight: 1, off: true } }, rules: [rule('/api', '1'), anyRule('/api', { targets: ['2'], when: [...when], rewrite: '/v2' })] })
+    const [found] = changes(config([before]), config([after]))
+    expect(found!.details).toEqual(['比重和先不用：1 3 → 1 先不用', '/api（標頭 X-A 等於 2）的送出的路徑：去掉 /api → 換成 /v2'])
   })
 
   it('密碼和自訂指令只說不一樣，不顯示內容', () => {

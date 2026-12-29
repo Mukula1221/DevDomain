@@ -32,5 +32,8 @@
   "看目前有哪些專案：{command}": "Ver seus projetos: {command}",
   "在 DevDomain 打開": "Abrir no DevDomain",
   "、": ", ",
-  "{detail}。": "{detail}."
+  "{detail}。": "{detail}.",
+  "每個目標都壞了": "Todos os destinos estão com falha",
+  "沒有回應，或回了 {detail}。恢復之後，這一頁會自己打開。": "Não há resposta ou foi retornado {detail}. Esta página abre sozinha quando voltar a funcionar.",
+  "直接打開其中一個，看它說什麼：": "Abra um deles diretamente para ver o que diz:"
 }

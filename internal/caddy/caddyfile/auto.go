@@ -34,11 +34,11 @@ func renderAuto(w *writer, c config.Config, env Env) {
 		w.p("reverse_proxy %s {", env.hostProgram())
 		w.p("header_up Host {hostport}")
 		o := config.DefaultOptions()
-		renderTransport(w, config.Options{DialTimeout: o.DialTimeout, StreamCloseDelay: o.StreamCloseDelay}, false, false) // 跟自己新增的網域一樣，改設定時不要中斷熱更新
+		renderTransport(w, config.Options{DialTimeout: o.DialTimeout, StreamCloseDelay: o.StreamCloseDelay}, transport{}) // 跟自己新增的網域一樣，改設定時不要中斷熱更新
 		w.p("import dd_from_host")
 		w.p("}")
 		w.p("}")
-		w.p("import dd_errors")
+		w.p("import dd_errors %s", errorCodes(config.Site{}))
 	}
 	w.p("}")
 

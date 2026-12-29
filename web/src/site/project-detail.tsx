@@ -1,6 +1,6 @@
 import type { Group } from '../lib/groups'
 import { t } from '../lib/lang'
-import { type Tab, tabPath, tabs } from '../lib/places'
+import { type DomainTab, type Tab, tabPath, tabs } from '../lib/places'
 import { Dot, Head, Tabs } from '../ui/page'
 import { Branches } from './branches'
 import { ItemMenu } from './item-menu'
@@ -11,7 +11,7 @@ import { Recent } from './recent'
 import { Requests } from './requests'
 import { FailureNote, Notes } from './status'
 
-export const titles = (): Record<Tab, string> => ({ status: t('狀態'), log: t('log｜分頁的名稱'), requests: t('連線'), settings: t('設定') })
+export const titles = (): Record<Tab | DomainTab, string> => ({ status: t('狀態'), log: t('log｜分頁的名稱'), targets: t('目標'), requests: t('連線'), settings: t('設定') })
 
 /** 整個專案：每個分支在不在跑、哪些網址會打開它、log 和設定。 */
 export function ProjectDetail({ group, tab: open }: { group: Group; tab: Tab }) {

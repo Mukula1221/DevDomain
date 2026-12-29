@@ -36,7 +36,7 @@ func renderNotices(w *writer, env Env) {
 	w.p("")
 	w.p("(dd_errors) {")
 	renderQuietCheck(w)
-	w.p("handle_errors 502 503 504 {")
+	w.p("handle_errors {args[:]} {")
 	w.p("import dd_why")
 	if env.HostPort == 0 {
 		w.p("vars dd_listen %s", quote(env.ListenHint)) // 沒有 devdomain-host 幫忙連，server 要開在這個位址

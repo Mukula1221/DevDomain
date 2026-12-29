@@ -25,11 +25,15 @@ type stateBody struct {
 	Cert     *engine.CertInfo    `json:"cert"`
 	Config   *config.Config      `json:"config"`
 	Reach    map[string]string   `json:"reach"`
+	Targets  targetStates        `json:"targets"`
 	Error    *reply.Error        `json:"error"` // 設定檔讀不出來時才有
 	Defaults defaults            `json:"defaults"`
 	Host     hostView            `json:"host"`
 	Prefs    Preferences         `json:"preferences"`
 }
+
+// targetStates 是每個目標現在怎樣，用網域的編號和目標找。只有好幾個目標的才有。
+type targetStates map[string]map[string]caddy.Target
 
 type appInfo struct {
 	Version      string `json:"version"`
@@ -54,7 +58,7 @@ func (s *Server) getState(w http.ResponseWriter, r *http.Request) error {
 		Service: s.Supervisor.Status().Said(c), Caddy: s.Engine.Caddy.Versions.Status().Said(c), Update: s.update.get().said(c), Release: s.Engine.Release.Status().Said(c),
 		App:      appInfo{Version: s.Version, HTTPPort: s.Engine.HTTPPort, HTTPSPort: s.Engine.HTTPSPort, UIPort: s.Engine.UIPort, TrustURL: s.trustURL()},
 		Defaults: defaults{config.NewSite(), config.DefaultSettings()},
-		Reach:    map[string]string{}, Prefs: s.preferences(),
+		Reach:    map[string]string{}, Targets: targetStates{}, Prefs: s.preferences(),
 	}
 	if info, err := s.Engine.CertInfo(); err == nil {
 		body.Cert = &info
@@ -71,7 +75,7 @@ func (s *Server) getState(w http.ResponseWriter, r *http.Request) error {
 		body.Config = &saved
 		body.App.HostAddress, body.App.HostDetected = s.Engine.HostAddress(saved.Settings)
 		body.App.ListenHint = hostaddr.ListenHint(body.App.HostDetected)
-		body.Reach = s.reach.get(s.Engine, saved)
+		body.Reach, body.Targets = s.reach.get(s.Engine, saved)
 		body.Host = s.hostState(r, saved.Settings)
 	}
 	reply.JSON(w, http.StatusOK, body)
@@ -88,26 +92,33 @@ type reachCache struct {
 	at      time.Time
 	busy    bool
 	results map[string]string
+	targets targetStates
 }
 
 const reachTTL = 4 * time.Second
 
-func (r *reachCache) get(e *engine.Engine, c config.Config) map[string]string {
+func (r *reachCache) get(e *engine.Engine, c config.Config) (map[string]string, targetStates) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if !r.busy && time.Since(r.at) > reachTTL {
 		r.busy = true
 		go func() {
-			found := e.Reach(context.Background(), c)
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			found := e.Reach(ctx, c)
+			targets, err := e.Targets(ctx, c)
+			if err != nil { // Caddy 正在重新啟動，畫面上方會說
+				targets = targetStates{}
+			}
 			r.mu.Lock()
 			defer r.mu.Unlock()
-			r.results, r.at, r.busy = found, time.Now(), false
+			r.results, r.targets, r.at, r.busy = found, targets, time.Now(), false
 		}()
 	}
 	if r.results == nil {
-		return map[string]string{}
+		return map[string]string{}, targetStates{}
 	}
-	return r.results
+	return r.results, r.targets
 }
 
 // expire 讓下一次查詢重新檢查，用在改了網域之後。

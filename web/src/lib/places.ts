@@ -4,8 +4,8 @@ import { localPorts } from './sites'
 /** 專案裡面的分頁，第一個是打開就看到的。 */
 export const tabs = ['status', 'log', 'requests', 'settings'] as const
 export type Tab = (typeof tabs)[number]
-/** 網域頁的分頁。啟動、停止和 log 都在專案裡面。 */
-export const domainTabs = ['settings', 'requests'] as const
+/** 網域頁的分頁。啟動、停止和 log 都在專案裡面。targets 只有好幾個目標的才有。 */
+export const domainTabs = ['settings', 'targets', 'requests'] as const
 export type DomainTab = (typeof domainTabs)[number]
 
 export const sections = ['look', 'auto', 'cert', 'version', 'history', 'backup', 'advanced'] as const
@@ -51,7 +51,7 @@ export function parsePlace(path: string): Place {
 }
 
 /** 打開就看到的那個分頁，用最短的網址。 */
-export const tabPath = ({ path }: Pick<Item, 'path'>, tab: Tab) => (tab === (path.startsWith('/project/') ? tabs : domainTabs)[0] ? path : `${path}/${tab}`)
+export const tabPath = ({ path }: Pick<Item, 'path'>, tab: Tab | DomainTab) => (tab === (path.startsWith('/project/') ? tabs : domainTabs)[0] ? path : `${path}/${tab}`)
 
 /** 打開的是哪一個網域。before 是剛才打開的：自動的網域存起來之後網址會變，還是同一個。 */
 export function itemAt(place: Place, items: Item[], before: string | null): Item | undefined {

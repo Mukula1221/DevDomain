@@ -37,9 +37,17 @@ func renderHost(w *writer, to control.To, o config.Options, env Env) {
 	}
 	w.p("header_up %s %s", control.ToHeader, quote(to.String()))
 	w.p("header_up %s %s", control.TokenHeader, hostToken)
-	renderTransport(w, o, false, false)
+	renderHostWait(w, o)
+	renderTransport(w, o, transport{})
 	w.p("import dd_from_host")
 	w.p("}")
+}
+
+// renderHostWait 伺服器重開時先等，由 devdomain-host 等。它知道伺服器什麼時候開好。
+func renderHostWait(w *writer, o config.Options) {
+	if o.WaitFor != "" {
+		w.p("header_up %s %s", control.WaitHeader, o.WaitFor)
+	}
 }
 
 // renderNoHost 先寫好連不到 devdomain-host 時要說什麼。
@@ -52,28 +60,28 @@ func renderNoHost(w *writer, env Env) {
 
 func renderProxy(w *writer, a config.Action, o config.Options, env Env) {
 	upstreams, labels := []string{}, []string{}
-	allLocal, public := true, false
-	for _, raw := range a.Targets {
-		t, err := config.ParseTarget(raw)
-		if err != nil {
-			continue // Validate 已經擋掉了，走不到這裡
+	targets, allLocal, public, viaSocket := env.targets(a, o)
+	for _, t := range targets {
+		labels = append(labels, t.host)
+		if !viaSocket { // socket 不能寫協定，全部都改寫在 transport
+			t.addr = a.Scheme + "://" + t.addr
 		}
-		labels = append(labels, t.String())
-		if t.Local {
-			t.Host = env.HostAddr
-		} else {
-			allLocal = false
-			public = public || isPublicName(t.Host)
-		}
-		upstreams = append(upstreams, a.Scheme+"://"+net.JoinHostPort(t.Host, strconv.Itoa(t.Port)))
+		upstreams = append(upstreams, t.addr)
 	}
 	label := strings.Join(labels, "、") // i18n-ignore 提示頁會換成那個語言的
 	silent := lang.T("{targets}沒有回應", lang.Join(labels))
 	if len(labels) > 1 {
 		silent = lang.T("{targets}都沒有回應", lang.Join(labels)) // 少了「都」，看起來像只有最後一個
 	}
+	page := "unreachable"
+	if broken(a, o) {
+		page, silent = "broken", lang.T("{targets}都沒有回應，或回了錯誤的狀態碼", lang.Join(labels))
+	}
 	w.p("vars {")
-	w.p("dd_page unreachable")
+	w.p("dd_page %s", page)
+	if page == "broken" {
+		w.p("dd_detail %s", quote(o.FailStatus))
+	}
 	w.p("dd_target %s", quote(label))
 	w.p("dd_text %s", quote(silent.In(env.Lang)))
 	w.p("}")
@@ -88,19 +96,28 @@ func renderProxy(w *writer, a config.Action, o config.Options, env Env) {
 		w.p("}")
 		upstreams = append([]string{env.hostProgram()}, upstreams...)
 	}
-	w.p("reverse_proxy %s {", strings.Join(upstreams, " "))
-
 	host := o.HostHeader
 	if host == config.HostAuto {
 		if host = config.HostKeep; public {
 			host = config.HostTarget
 		}
 	}
+	if viaSocket && host == config.HostTarget { // 看 socket 的位置，看不出是哪個目標
+		w.p("map {http.reverse_proxy.upstream.address} {dd_host} {")
+		for _, t := range targets {
+			w.p("%s %s", t.addr, t.host)
+		}
+		w.p("}")
+	}
+	w.p("reverse_proxy %s {", strings.Join(upstreams, " "))
+
 	switch {
 	case host == config.HostCustom:
 		w.p("header_up Host %s", quote(o.HostHeaderValue))
 	case host == config.HostTarget && through:
 		w.p("header_up Host %s", label)
+	case host == config.HostTarget && viaSocket:
+		w.p("header_up Host {dd_host}")
 	case host == config.HostTarget && allLocal:
 		// 開發 server 認得的是 localhost，不是 container 看到的位址。
 		w.p("header_up Host localhost:{http.reverse_proxy.upstream.port}")
@@ -115,29 +132,33 @@ func renderProxy(w *writer, a config.Action, o config.Options, env Env) {
 	case through:
 		w.p("header_up %s %s", control.ToHeader, control.To{Port: port})
 		w.p("header_up %s {dd_token}", control.TokenHeader)
+		renderHostWait(w, o)
 		// 連不到 devdomain-host 就馬上換成直接連，之後 1 秒內都不再試。
 		// 開發 server 沒開時也會被記著 1 秒，太久的話開好之後還要等
 		w.p("lb_policy first")
 		w.p("lb_retries 1")
 		w.p("fail_duration 1s")
 	case len(upstreams) > 1:
-		w.p("lb_policy %s", o.Balance)
-		w.p("lb_try_duration 2s")
-		w.p("fail_duration 5s")
+		renderBalance(w, a, o)
+	case o.WaitFor != "":
+		renderWait(w, o)
 	}
-	verify := o.VerifyTarget == config.VerifyOn || (o.VerifyTarget == config.VerifyAuto && public)
-	renderTransport(w, o, a.Scheme == "https" && !verify, allLocal)
+	secure := a.Scheme == "https"
+	renderTransport(w, o, transport{tls: viaSocket && secure, h2c: viaSocket && a.Scheme == "h2c", anyCert: secure && !o.Verifies(public), local: allLocal})
 	if through {
 		w.p("import dd_from_host")
 	}
 	w.p("}")
 }
 
-func renderTransport(w *writer, o config.Options, skipVerify, local bool) {
+// transport 是怎麼連到目標。tls 和 h2c 只有目標沒有寫協定時才要填。
+type transport struct{ tls, h2c, anyCert, local bool }
+
+func renderTransport(w *writer, o config.Options, t transport) {
 	if o.StreamCloseDelay != "" {
 		w.p("stream_close_delay %s", o.StreamCloseDelay)
 	}
-	if o.DialTimeout == "" && o.ResponseTimeout == "" && !skipVerify {
+	if o.DialTimeout == "" && o.ResponseTimeout == "" && t == (transport{local: t.local}) {
 		return
 	}
 	w.p("transport http {")
@@ -147,11 +168,17 @@ func renderTransport(w *writer, o config.Options, skipVerify, local bool) {
 	if o.ResponseTimeout != "" {
 		w.p("response_header_timeout %s", o.ResponseTimeout)
 	}
-	if skipVerify {
+	if t.h2c {
+		w.p("versions h2c")
+	}
+	if t.tls && !t.anyCert {
+		w.p("tls")
+	}
+	if t.anyCert {
 		w.p("tls_insecure_skip_verify")
-		if local {
-			w.p("tls_server_name localhost")
-		}
+	}
+	if t.local && (t.anyCert || t.tls) {
+		w.p("tls_server_name localhost")
 	}
 	w.p("}")
 }

@@ -80,13 +80,13 @@ func (c Config) twin(s Site) int {
 func (s *Site) refillFolders(mine Site) (known bool) {
 	before := map[string]Action{"": mine.Action}
 	for _, r := range mine.Rules {
-		before[r.Path] = r.Action
+		before[r.Key()] = r.Action
 	}
 	known = true
 	for i, a := range s.Actions() {
 		at := ""
 		if i > 0 {
-			at = s.Rules[i-1].Path
+			at = s.Rules[i-1].Key()
 		}
 		old := before[at]
 		if a.Folder == "" && isAbsolute(old.Folder) {

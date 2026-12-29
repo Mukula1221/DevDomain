@@ -105,6 +105,9 @@ func OpenStore(dir string) (*Store, error) {
 	return &Store{dir: dir, now: time.Now}, nil
 }
 
+// Path 是目前的設定檔。
+func (s *Store) Path() string { return s.configPath() }
+
 func (s *Store) configPath() string    { return filepath.Join(s.dir, "config.json") }
 func (s *Store) historyDir() string    { return filepath.Join(s.dir, "history") }
 func (s *Store) Lock() (func(), error) { return fsutil.Lock(filepath.Join(s.dir, ".lock")) }

@@ -4,6 +4,7 @@ import { type Item, serverStatus, shortName } from '../lib/items'
 import { t } from '../lib/lang'
 import { type DomainTab, domainTabs, tabPath } from '../lib/places'
 import { mainServer } from '../lib/projects'
+import { splits } from '../lib/targets'
 import { Link } from '../router'
 import { IconButton } from '../ui/controls'
 import { Dot, Head, Tabs } from '../ui/page'
@@ -14,11 +15,14 @@ import { Recent } from './recent'
 import { Requests } from './requests'
 import { DomainForm } from './site-form'
 import { DomainNotes } from './status'
+import { Targets } from './targets'
 
 /** 一個網域：接到哪裡，和誰打開過。伺服器怎麼啟動、每個分支在不在跑，都在專案裡面。 */
-export function Detail({ item, tab: open }: { item: Item; tab: DomainTab }) {
+export function Detail({ item, tab }: { item: Item; tab: DomainTab }) {
   const copy = useCopy()
   const { site, project } = item
+  const several = site !== undefined && splits(site).length > 0
+  const open = tab === 'targets' && !several ? 'settings' : tab
   const short = shortName(item.domain)
   const main = project && mainServer(project)
   return (
@@ -52,7 +56,7 @@ export function Detail({ item, tab: open }: { item: Item; tab: DomainTab }) {
         <OpenItem item={item} name={short} up={main ? serverStatus(project, main).tone === 'on' : undefined} />
         <ItemMenu item={item} />
       </Head>
-      <Tabs label={item.domain} items={domainTabs.map((tab) => ({ to: tabPath(item, tab), title: titles()[tab], current: tab === open }))} />
+      <Tabs label={item.domain} items={domainTabs.filter((tab) => tab !== 'targets' || several).map((tab) => ({ to: tabPath(item, tab), title: titles()[tab], current: tab === open }))} />
       <div className="body" key={`${item.key}/${open}`}>
         {open === 'settings' && (
           <>
@@ -60,6 +64,7 @@ export function Detail({ item, tab: open }: { item: Item; tab: DomainTab }) {
             <DomainForm item={item} />
           </>
         )}
+        {open === 'targets' && <Targets site={site!} />}
         {open === 'requests' && (
           <>
             <Recent scope={{ items: [item] }} of={item.key} />

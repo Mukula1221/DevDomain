@@ -1,5 +1,6 @@
 import * as labels from './labels'
 import { list, t } from './lang'
+import { ruleName } from './targets'
 import type { Action, Config, HeaderRule, Options, Rule, Settings, Site } from './types'
 
 /** 從一份設定變成另一份，某一筆網域或整體設定會怎樣。details 是改了哪些欄位。 */
@@ -19,7 +20,13 @@ const choices = (): Record<string, readonly (readonly [string, string])[]> => ({
 // 內容很長，或不能給人看的，只說改過了
 const quiet = new Set(['body', 'custom', 'globalOptions', 'extraCaddyfile', 'passwordHash', 'project', 'server'])
 
+const showShares = (shares: Action['shares']) =>
+  Object.entries(shares)
+    .map(([target, s]) => [target, s.weight === 1 ? '' : s.weight, s.off ? t('先不用') : ''].filter(Boolean).join(' '))
+    .join(t('、')) || t('沒有')
+
 function show(key: string, value: unknown): string {
+  if (key === 'shares') return showShares(value as Action['shares'])
   const found = choices()[key]?.find(([v]) => v === `${value}`)
   if (found) return found[1]
   if (typeof value === 'boolean') return value ? t('開') : t('關')
@@ -38,24 +45,28 @@ function fields<T extends object>(names: Record<string, string>, from: T, to: T,
 
 /** 只比有在用的欄位。切換類型時留著的舊內容，使用者看不到。 */
 const inUse: Record<Action['type'], (keyof Action)[]> = {
-  proxy: ['targets', 'scheme'], project: ['project', 'server'], files: ['folder', 'spa', 'browse'], redirect: ['redirectTo', 'redirectCode', 'keepPath'], respond: ['status', 'contentType', 'body'],
+  proxy: ['targets', 'shares', 'scheme'], project: ['project', 'server'], files: ['folder', 'spa', 'browse'], redirect: ['redirectTo', 'redirectCode', 'keepPath'], respond: ['status', 'contentType', 'body'],
 }
 function actionFields(from: Action, to: Action, prefix = ''): string[] {
   const keys = new Set<keyof Action>(['type', ...inUse[from.type], ...inUse[to.type]])
   return fields(Object.fromEntries(Object.entries(labels.actionLabels()).filter(([k]) => keys.has(k as keyof Action))), from, to, prefix)
 }
 
+/** 路徑和條件都一樣，才是同一條規則。 */
+const sameRule = (a: Rule, b: Rule) => same([a.path, a.exact, a.when], [b.path, b.exact, b.when])
+const sentPath = (r: Rule) => (r.rewrite ? t('換成{path}', r.rewrite) : r.stripPrefix ? t('去掉{path}', r.path) : t('照原樣'))
+
 function ruleFields(from: Rule[], to: Rule[]): string[] {
   const out: string[] = []
   for (const r of to) {
-    const old = from.find((x) => x.path === r.path)
-    if (!old) out.push(t('多了路徑規則{path}', r.path))
+    const [old, name] = [from.find((x) => sameRule(x, r)), ruleName(r)]
+    if (!old) out.push(t('多了路徑規則{path}', name))
     else {
-      out.push(...actionFields(old, r, r.path))
-      if (old.stripPrefix !== r.stripPrefix) out.push(t('{what}：{before} → {after}', t('{path}的{what}', r.path, t('去掉這段路徑再送出')), show('', old.stripPrefix), show('', r.stripPrefix)))
+      out.push(...actionFields(old, r, name))
+      if (sentPath(old) !== sentPath(r)) out.push(t('{what}：{before} → {after}', t('{path}的{what}', name, t('送出的路徑')), sentPath(old), sentPath(r)))
     }
   }
-  for (const r of from) if (!to.some((x) => x.path === r.path)) out.push(t('少了路徑規則{path}', r.path))
+  for (const r of from) if (!to.some((x) => sameRule(x, r))) out.push(t('少了路徑規則{path}', ruleName(r)))
   return out
 }
 

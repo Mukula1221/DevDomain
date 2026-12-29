@@ -96,10 +96,11 @@ type Target struct {
 // Through 是要先請 devdomain-host 連的 port：只有一個目標、在這台電腦上、用 http。
 // server 只開在 ::1 時，container 自己連不到。
 func (a Action) Through() (port int, ok bool) {
-	if a.Type != TypeProxy || a.Scheme != "http" || len(a.Targets) != 1 {
+	active := a.Active()
+	if a.Type != TypeProxy || a.Scheme != "http" || len(active) != 1 {
 		return 0, false
 	}
-	t, err := ParseTarget(a.Targets[0])
+	t, err := ParseTarget(active[0])
 	return t.Port, err == nil && t.Local
 }
 

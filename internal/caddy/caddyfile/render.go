@@ -2,7 +2,6 @@
 package caddyfile
 
 import (
-	"cmp"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -27,6 +26,8 @@ type Env struct {
 	SitesDir    string
 	AdminSocket string
 	HostPort    int       // devdomain-host 開在哪個 port，0 代表沒有自動接上的功能
+	RelayDir    string    // 替每個目標開的 socket 放在哪裡。空白是沒有人開，例如 cmd 版
+	site        string    // 正在寫哪一筆網域
 	Lang        lang.Code // 註解和給程式看的一行文字用哪一種語言
 	Chosen      lang.Code // 使用者選的，提示頁一律用這一種。空白是跟著瀏覽器
 }
@@ -319,18 +320,12 @@ func renderBlock(w *writer, s config.Site, scheme string, allPaused bool, env En
 	// route 裡面照寫的順序處理：自訂指令先，再來是路徑規則，最後是整個網域。
 	w.p("route {")
 	w.custom(inRoute, s.ID, "options.custom")
-	rules := slices.Clone(s.Rules)
-	slices.SortStableFunc(rules, func(a, b config.Rule) int { return cmp.Compare(len(b.Path), len(a.Path)) })
-	for i, r := range rules {
-		w.p("@dd_rule%d path %s %s", i+1, quote(r.Path), quote(r.Path+"/*"))
-		w.p("handle @dd_rule%d {", i+1)
-		if r.StripPrefix {
-			if r.Type == config.TypeFiles { // 結尾沒有 / 的話，頁面裡的相對位置會少一層
-				w.p("@dd_bare%d path %s", i+1, quote(r.Path))
-				w.p("redir @dd_bare%d %s 307", i+1, quote(r.Path+"/{?query}"))
-			}
-			w.p("uri strip_prefix %s", quote(r.Path))
-		}
+	env.site = s.ID
+	for i, r := range ordered(s.Rules) {
+		name := fmt.Sprintf("dd_rule%d", i+1)
+		renderMatch(w, name, r)
+		w.p("handle @%s {", name)
+		renderPath(w, name, r)
 		renderAction(w, r.Action, s.Options, env, true)
 		w.p("}")
 	}
@@ -340,7 +335,7 @@ func renderBlock(w *writer, s config.Site, scheme string, allPaused bool, env En
 	w.p("}")
 
 	if s.Forwards() || slices.ContainsFunc(s.Rules, func(r config.Rule) bool { return r.Forwards() }) {
-		w.p("import dd_errors")
+		w.p("import dd_errors %s", errorCodes(s))
 	}
 }
 

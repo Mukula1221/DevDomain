@@ -1,27 +1,31 @@
-import { Plus, Trash2 } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useDraft, useEditFocus, useSubmit } from '../hooks'
 import { api } from '../lib/api'
 import { currentOS } from '../lib/browser'
 import { type Item, launchPort } from '../lib/items'
-import { actionLabels, balances, hostModes, httpsModes, optionLabels, tlsVersions, typeNames, verifyModes } from '../lib/labels'
+import { actionLabels, balances, hostModes, httpsModes, optionLabels, tlsVersions, verifyModes } from '../lib/labels'
 import { list, sentences, t } from '../lib/lang'
 import { noLaunch } from '../lib/launch'
 import { type FieldErrors, messageOf } from '../lib/problems'
 import { mainServer } from '../lib/projects'
 import { domainsNeedingHosts, keepUp } from '../lib/sites'
-import type { Action, Options, Rule, Site } from '../lib/types'
+import { isSplit, splits } from '../lib/targets'
+import type { Options, Site } from '../lib/types'
 import { navigate } from '../router'
 import { useApp } from '../state'
-import { Button, Check, CheckField, CodeInput, Field, IconButton, Segmented, Select, Text } from '../ui/controls'
+import { Button, CheckField, CodeInput, Field, Segmented, Select, Text } from '../ui/controls'
 import { HeaderList, TextList } from '../ui/lists'
 import { Copyable, Dialog } from '../ui/overlay'
 import { Fold, Form } from '../ui/page'
 import { ActionFields } from './action-fields'
+import { FailureFields } from './failure-fields'
 import { LaunchFields, useLook } from './launch-fields'
+import { Rules } from './rules'
+import { turnInto, useTypes } from './types'
 
 const sections = {
-  connection: ['https', 'minTLS', 'hostHeader', 'hostHeaderValue', 'verifyTarget', 'balance', 'dialTimeout', 'responseTimeout', 'streamCloseDelay', 'maxBody'],
+  connection: ['https', 'minTLS', 'hostHeader', 'hostHeaderValue', 'verifyTarget', 'balance', 'balanceKey', 'dialTimeout', 'responseTimeout', 'streamCloseDelay', 'maxBody'],
+  failure: ['waitFor', 'retryAfter', 'maxFails', 'failStatus', 'healthPath', 'healthEvery', 'healthTimeout', 'healthStatus'],
   headers: ['cors', 'corsOrigins', 'requestHeaders', 'responseHeaders'],
   access: ['username', 'passwordHash'],
   other: ['compress', 'accessLog'],
@@ -29,7 +33,7 @@ const sections = {
 } satisfies Record<string, (keyof Options)[]>
 
 /** 改了別的才會出現的欄位。 */
-const later: (keyof Options)[] = ['hostHeaderValue', 'verifyTarget', 'balance', 'corsOrigins', 'passwordHash']
+const later: (keyof Options)[] = ['hostHeaderValue', 'verifyTarget', 'balance', 'balanceKey', 'healthEvery', 'healthTimeout', 'healthStatus', 'corsOrigins', 'passwordHash']
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
@@ -71,71 +75,29 @@ export function HostsHelp({ domains }: { domains: string[] }) {
   )
 }
 
-/** 可以選的類型。背景程式沒有在跑時看不到專案，不用列。 */
-function useTypes(current: Site['type']) {
-  const { state } = useApp()
-  return typeNames().filter(([type]) => type !== 'project' || current === 'project' || state?.host.online)
-}
-
-/** 換成另一種。第一次換成資料夾時先打開「列出檔案」，不然沒有 index.html 就什麼都看不到。 */
-const turnInto = (a: Action, type: Action['type']): Partial<Action> => (type === 'files' && !a.folder ? { type, browse: true } : { type })
 
 export function TypePicker({ value, onChange }: { value: Site; onChange: (part: Partial<Site>) => void }) {
   return <Segmented label={actionLabels().type} value={value.type} options={useTypes(value.type)} onChange={(type) => onChange(turnInto(value, type))} />
 }
 
-/** 填了兩個以上的目標，要決定怎麼分。 */
-const isSplit = (a: Action) => a.type === 'proxy' && a.targets.filter((t) => t.trim()).length > 1
-
-function BalanceField({ value, onChange }: { value: string; onChange: (part: Partial<Options>) => void }) {
-  return <Field label={optionLabels().balance}>{(p) => <Select {...p} value={value as ReturnType<typeof balances>[number][0]} options={balances()} onChange={(balance) => onChange({ balance })} />}</Field>
+/** 固定連到同一個目標時，要看哪個名稱。 */
+const balanceKeys = (balance: string): [label: string, placeholder: string] | undefined => {
+  if (balance === 'header') return [t('看哪個標頭'), 'X-User']
+  if (balance === 'query') return [t('看哪個網址參數'), 'user']
+  return balance === 'cookie' ? [t('cookie 的名稱'), t('自動取名')] : undefined
 }
 
-interface RulesProps {
-  site: Site
-  errors: FieldErrors
-  onChange: (rules: Rule[]) => void
-  make: () => Rule
-}
-
-function Rules({ site, errors, onChange, make }: RulesProps) {
-  const types = useTypes(site.rules.find((r) => r.type === 'project')?.type ?? site.type)
-  const set = (i: number, part: Partial<Rule>) => onChange(site.rules.map((r, j) => (j === i ? { ...r, ...part } : r)))
+function BalanceField({ value, error, onChange }: { value: Pick<Options, 'balance' | 'balanceKey'>; error?: string; onChange: (part: Partial<Options>) => void }) {
+  const [label, placeholder] = balanceKeys(value.balance) ?? []
   return (
-    <section>
-      <h2>{t('路徑規則')}</h2>
-      <p className="fine">{t('某一段路徑要接到別的地方時才加，例如 /api 接到後端。')}</p>
-      {site.rules.map((r, i) => {
-        const prefix = `rules[${i}].`
-        return (
-          <div className="fields" key={i}>
-            <Field label={t('路徑')} error={errors[`${prefix}path`]}>
-              {(p) => (
-                <>
-                  <div className="row row-tight">
-                    <Text {...p} value={r.path} placeholder={'\u200e/api'} autoCapitalize="none" onChange={(path) => set(i, { path })} />
-                    <IconButton label={t('移除路徑規則{path}', r.path || i + 1)} onClick={() => onChange(site.rules.filter((_, j) => j !== i))}>
-                      <Trash2 />
-                    </IconButton>
-                  </div>
-                  {['proxy', 'project', 'files'].includes(r.type) && (
-                    <Check checked={r.stripPrefix} label={t('去掉這段路徑再送出')} tip={t('{before}會變成{after}。', `${r.path || '/api'}/users`, '/users')} onChange={(stripPrefix) => set(i, { stripPrefix })} />
-                  )}
-                </>
-              )}
-            </Field>
-            <Field label={t('轉到')} error={errors[`${prefix}type`]}>
-              {(p) => <Select {...p} value={r.type} options={types} onChange={(type) => set(i, turnInto(r, type))} />}
-            </Field>
-            <ActionFields value={r} prefix={prefix} errors={errors} onChange={(part) => set(i, part)} />
-          </div>
-        )
-      })}
-      <Button tone="quiet" className="add" onClick={() => onChange([...site.rules, make()])}>
-        <Plus />
-        {t('加路徑規則')}
-      </Button>
-    </section>
+    <>
+      <Field label={optionLabels().balance}>{(p) => <Select {...p} value={value.balance as ReturnType<typeof balances>[number][0]} options={balances()} onChange={(balance) => onChange({ balance, balanceKey: '' })} />}</Field>
+      {label && (
+        <Field label={label} error={error}>
+          {(p) => <Text {...p} value={value.balanceKey} placeholder={placeholder} autoCapitalize="none" onChange={(balanceKey) => onChange({ balanceKey })} />}
+        </Field>
+      )}
+    </>
   )
 }
 
@@ -166,9 +128,11 @@ function Advanced({ site, password, errors, onOptions, onPassword, onPreview }: 
   const o = site.options
   const preset = state!.defaults.site.options
   // 怎麼分寫在目標下面的話，不算在這裡
-  const defaults = isSplit(site) ? { ...preset, balance: o.balance } : preset
+  const defaults = isSplit(site) ? { ...preset, balance: o.balance, balanceKey: o.balanceKey } : preset
   const err = (name: string) => errors[`options.${name}`]
   const all = [site, ...site.rules].filter((a) => a.type === 'proxy')
+  const split = splits(site).length > 0
+  const forwards = [site, ...site.rules].some((a) => a.type === 'proxy' || a.type === 'project')
   const section = { options: o, defaults, errors }
   const text = (name: 'dialTimeout' | 'responseTimeout' | 'streamCloseDelay' | 'maxBody', placeholder: string, tip?: string) => (
     <Field label={optionLabels()[name]} tip={tip} error={err(name)}>
@@ -196,12 +160,17 @@ function Advanced({ site, password, errors, onOptions, onPassword, onPreview }: 
               {(p) => <Select {...p} value={o.verifyTarget} options={verifyModes()} onChange={(verifyTarget) => onOptions({ verifyTarget })} />}
             </Field>
           )}
-          {!isSplit(site) && site.rules.some(isSplit) && <BalanceField value={o.balance} onChange={onOptions} />}
+          {!isSplit(site) && split && <BalanceField value={o} error={err('balanceKey')} onChange={onOptions} />}
           {text('dialTimeout', '3s')}
           {text('responseTimeout', t('不限'))}
           {text('streamCloseDelay', t('馬上中斷'), t('改設定時，熱更新用的連線多久之後才斷。太短的話，正在開發的頁面會重新載入。'))}
           {text('maxBody', t('不限'))}
         </Section>
+        {forwards && (
+          <Section title={t('目標壞掉時')} note={split ? undefined : optionLabels().waitFor} keys={sections.failure} {...section}>
+            <FailureFields options={o} split={split} error={err} onChange={onOptions} />
+          </Section>
+        )}
         <Section title={t('CORS 和標頭')} keys={sections.headers} {...section}>
           <CheckField checked={o.cors} label={optionLabels().cors} onChange={(cors) => onOptions({ cors })} />
           {o.cors && (
@@ -307,7 +276,7 @@ export function SiteForm({ site: saved, adding = false, onCreated, onCancel, sug
 
   const rest = (
     <>
-      <Rules site={site} errors={errors} onChange={(rules) => change({ rules })} make={() => ({ ...structuredClone(defaults), path: '', stripPrefix: false })} />
+      <Rules site={site} errors={errors} onChange={(rules) => change({ rules })} make={() => ({ ...structuredClone(defaults), path: '', exact: false, when: [], stripPrefix: false, rewrite: '' })} />
       <Advanced site={site} password={password} errors={errors} onOptions={(part) => change({ options: { ...site.options, ...part } })} onPassword={(text) => set({ password: text })} onPreview={() => setPreviewing(true)} />
     </>
   )
@@ -335,8 +304,8 @@ export function SiteForm({ site: saved, adding = false, onCreated, onCancel, sug
           <Field label={actionLabels().type}>
             <TypePicker value={site} onChange={change} />
           </Field>
-          <ActionFields value={site} errors={errors} onChange={change} />
-          {isSplit(site) && <BalanceField value={site.options.balance} onChange={(part) => change({ options: { ...site.options, ...part } })} />}
+          <ActionFields value={site} site={site} errors={errors} onChange={change} />
+          {isSplit(site) && <BalanceField value={site.options} error={errors['options.balanceKey']} onChange={(part) => change({ options: { ...site.options, ...part } })} />}
           {port > 0 && <LaunchFields value={launch} look={look} errors={errors} onChange={(part) => set({ launch: { ...launch, ...part } })} optional />}
         </div>
         {suggestions?.(change)}

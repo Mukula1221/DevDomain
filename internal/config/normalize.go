@@ -37,9 +37,7 @@ func (s *Site) normalize() {
 		s.Rules = []Rule{}
 	}
 	for i := range s.Rules {
-		r := &s.Rules[i]
-		r.Path = normalizePath(r.Path)
-		r.Action.normalize()
+		s.Rules[i].normalize()
 	}
 	s.Options.normalize()
 }
@@ -76,6 +74,7 @@ func (a *Action) normalize() {
 		}
 	}
 	a.Targets = targets
+	a.tidyShares()
 	if scheme != "" {
 		a.Scheme = scheme
 	}
@@ -104,8 +103,16 @@ func (a *Action) normalize() {
 }
 
 func (o *Options) normalize() {
-	for _, d := range []*string{&o.DialTimeout, &o.ResponseTimeout, &o.StreamCloseDelay} {
+	for _, d := range []*string{&o.DialTimeout, &o.ResponseTimeout, &o.StreamCloseDelay, &o.WaitFor, &o.RetryAfter, &o.HealthEvery, &o.HealthTimeout} {
 		*d = tidyDuration(*d)
+	}
+	if o.RetryAfter == "" {
+		o.RetryAfter = DefaultOptions().RetryAfter
+	}
+	o.BalanceKey = strings.TrimSpace(o.BalanceKey)
+	o.FailStatus, o.HealthStatus = tidyStatus(o.FailStatus), tidyStatus(o.HealthStatus)
+	if o.HealthPath = strings.TrimSpace(o.HealthPath); o.HealthPath != "" && !strings.HasPrefix(o.HealthPath, "/") {
+		o.HealthPath = "/" + o.HealthPath
 	}
 	o.MaxBody = tidySize(o.MaxBody)
 	o.HostHeaderValue = strings.TrimSpace(o.HostHeaderValue)
@@ -144,6 +151,11 @@ func (s *Settings) normalize() {
 		}
 	}
 	s.Protocols = picked
+}
+
+// tidyStatus 整理好幾個狀態碼，用空白隔開。
+func tidyStatus(s string) string {
+	return strings.ToLower(strings.Join(strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' || r == '、' }), " ")) // i18n-ignore
 }
 
 func tidyBlock(s string) string {

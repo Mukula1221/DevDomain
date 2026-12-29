@@ -32,5 +32,8 @@
   "看目前有哪些專案：{command}": "Projelerinizi görün: {command}",
   "在 DevDomain 打開": "DevDomain’de aç",
   "、": ", ",
-  "{detail}。": "{detail}."
+  "{detail}。": "{detail}.",
+  "每個目標都壞了": "Bütün hedefler arızalı",
+  "沒有回應，或回了 {detail}。恢復之後，這一頁會自己打開。": "Yanıt yok ya da {detail} döndü. Düzelince bu sayfa kendiliğinden açılır.",
+  "直接打開其中一個，看它說什麼：": "Ne dediğini görmek için birini doğrudan açın:"
 }

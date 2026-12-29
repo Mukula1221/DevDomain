@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { action, app, copy, project, site, started } from './fixtures'
+import { app, copy, project, rule, site, started } from './fixtures'
 import { isSettling, itemOfHost, itemsOf, itemStarted, launchUrl, matches, powerOf, projectStatus, steady } from './items'
 import type { Project, Site } from './types'
 
@@ -95,7 +95,7 @@ describe('左邊的清單', () => {
     const left = (...sites: Site[]) => itemsOf(app(sites, [], { host: { enabled: true, online: true, state: { projects: [], unknown } } })).stray.map((s) => s.port)
     expect(left()).toEqual([5816, 5817, 5818])
     expect(left(site('iam', { targets: ['localhost:5816'] }))).toEqual([5817, 5818])
-    expect(left(site('iam', { targets: ['localhost:5816'], paused: true, rules: [{ ...action({ targets: ['localhost:5818'] }), path: '/api', stripPrefix: false }] }))).toEqual([5817])
+    expect(left(site('iam', { targets: ['localhost:5816'], paused: true, rules: [rule('/api', { targets: ['localhost:5818'] })] }))).toEqual([5817])
     expect(left(site('nas', { targets: ['nas:5816'] }))).toEqual([5816, 5817, 5818])
   })
 

@@ -20,8 +20,10 @@ import (
 	"devdomain/internal/caddy/supervisor"
 	"devdomain/internal/config"
 	"devdomain/internal/engine"
+	"devdomain/internal/host/control"
 	"devdomain/internal/hostaddr"
 	"devdomain/internal/lowport"
+	"devdomain/internal/relay"
 	"devdomain/internal/release"
 	"devdomain/lang"
 )
@@ -153,6 +155,9 @@ func ServeUI(o engine.Options, version string, ui fs.FS) error {
 	go func() { failed <- httpServer.Serve(listener) }()
 	logf("管理畫面在 http://localhost:{port}", o.UIPort)
 
+	if o.HostToken != "" {
+		startRelay(ctx, e)
+	}
 	caddyDone := make(chan struct{})
 	go func() { sup.Run(ctx); close(caddyDone) }()
 	go detectAtStart(ctx, e, sup, server, token)
@@ -175,6 +180,29 @@ func ServeUI(o engine.Options, version string, ui fs.FS) error {
 	defer cancel()
 	httpServer.Shutdown(shutdown)
 	return err
+}
+
+// startRelay 替好幾個目標的網域開 socket。先開好，Caddy 起來之後才連得到。
+func startRelay(ctx context.Context, e *engine.Engine) {
+	r := &relay.Relay{
+		Dir: e.RelayDir(), File: e.Store.Path(), Load: e.Store.Load,
+		Host: func(s config.Settings) *control.Client {
+			addr, _ := e.HostAddress(s)
+			return &control.Client{Address: net.JoinHostPort(addr, strconv.Itoa(e.HostPort)), Token: e.HostToken, HTTP: http.DefaultClient}
+		},
+		Direct: func(s config.Settings) string { addr, _ := e.HostAddress(s); return addr },
+	}
+	e.BeforeApply = r.Prepare
+	if c, err := e.Store.Load(); err == nil {
+		if err := r.Prepare(ctx, c); err != nil {
+			logf("{why}", err)
+		}
+	}
+	go func() {
+		if err := r.Run(ctx); err != nil {
+			logf("{why}", err)
+		}
+	}()
 }
 
 // detectAtStart 在啟動後試幾次。container 對外的 port 要過一下才會通。

@@ -1,8 +1,16 @@
 export type ActionType = 'proxy' | 'project' | 'files' | 'redirect' | 'respond'
 
+/** 一個目標分到多少。off 是先不用，留在清單上但是不送請求過去。 */
+export interface Share {
+  weight: number
+  off: boolean
+}
+
 export interface Action {
   type: ActionType
   targets: string[]
+  /** 目標 → 怎麼分，沒有寫的照平常的。 */
+  shares: Record<string, Share>
   scheme: string
   /** 自動接上的專案：編號，和裡面哪一個 server 的 path。 */
   project: string
@@ -18,9 +26,22 @@ export interface Action {
   contentType: string
 }
 
+/** 路徑規則的一個條件。方法沒有名稱。 */
+export interface Condition {
+  kind: 'method' | 'header' | 'query' | 'cookie'
+  name: string
+  op: 'is' | 'not' | 'has' | 'match' | 'exists' | 'missing'
+  value: string
+}
+
 export interface Rule extends Action {
   path: string
+  /** 只有這個路徑，下面的不算。 */
+  exact: boolean
+  when: Condition[]
   stripPrefix: boolean
+  /** 把這段路徑換成別的再送出，空白是不換。 */
+  rewrite: string
 }
 
 export interface HeaderRule {
@@ -36,9 +57,19 @@ export interface Options {
   hostHeaderValue: string
   verifyTarget: 'auto' | 'on' | 'off'
   balance: string
+  /** 照哪個標頭、網址參數或 cookie 固定。 */
+  balanceKey: string
   dialTimeout: string
   responseTimeout: string
   streamCloseDelay: string
+  waitFor: string
+  retryAfter: string
+  maxFails: number
+  failStatus: string
+  healthPath: string
+  healthEvery: string
+  healthTimeout: string
+  healthStatus: string
   compress: boolean
   cors: boolean
   corsOrigins: string[]
@@ -97,6 +128,14 @@ export interface Config {
 
 /** hidden 是有開，但是開在 container 連不到的位址。gone 是資料夾不見了。 */
 export type Reach = 'ok' | 'refused' | 'timeout' | 'unresolved' | 'hidden' | 'gone'
+
+export interface TargetState {
+  /** 正在處理幾個請求。 */
+  active: number
+  fails: number
+  /** 壞掉了，先不送請求過去。 */
+  skipped: boolean
+}
 
 export interface CaddyStatus {
   current: string
@@ -336,6 +375,8 @@ export interface AppState {
   cert: CertInfo | null
   config: Config | null
   reach: Record<string, Reach>
+  /** 網域的編號 → 目標 → Caddy 看到的狀況。只有好幾個目標的才有。 */
+  targets: Record<string, Record<string, TargetState>>
   preferences: Preferences
   error: ErrorBody | null
   defaults: { site: Site; settings: Settings }

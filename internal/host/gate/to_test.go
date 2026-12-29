@@ -2,14 +2,17 @@ package gate
 
 import (
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"devdomain/internal/host/control"
+	"devdomain/internal/host/registry"
 	"devdomain/internal/testkit/freeport"
 )
 
@@ -62,6 +65,54 @@ func TestToPort(t *testing.T) {
 	}
 	if got := k.g.Open(t.Context(), []int{closed, portOf(v6.URL), portOf(k.data.URL)}); len(got) != 2 || got[0] != portOf(v6.URL) {
 		t.Errorf("連得到的是 %v", got)
+	}
+}
+
+// 伺服器重開時先等它，不要直接出錯。
+func TestWaitForRestart(t *testing.T) {
+	k := open(t, 443)
+	port := freeport.Pick(t)
+	at := time.Now()
+	if res, _ := send(t, "GET", k.data.URL, "shop.test", control.ToHeader, toPort(port), control.WaitHeader, "300ms"); res.StatusCode != 502 || time.Since(at) < 300*time.Millisecond {
+		t.Errorf("等到時間還沒開才算失敗，得到 %d，等了 %v", res.StatusCode, time.Since(at))
+	}
+	seen := make(chan string, 1)
+	go func() {
+		time.Sleep(400 * time.Millisecond)
+		l, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(port))
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		http.Serve(l, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			b, _ := io.ReadAll(r.Body)
+			seen <- r.Header.Get(control.WaitHeader)
+			fmt.Fprint(w, "back ", len(b))
+		}))
+	}()
+	res, body := send(t, "POST", k.data.URL, "shop.test", control.ToHeader, toPort(port), control.WaitHeader, "10s")
+	if res.StatusCode != 200 || body != "back 0" || <-seen != "" {
+		t.Errorf("要等到伺服器開好，得到 %d %q", res.StatusCode, body)
+	}
+
+	// 接到專案的，等的是專案的伺服器
+	web := app(t, "127.0.0.1", nil)
+	server := running("", "web", portOf(web.URL), 1, "127.0.0.1", 3000)
+	k = open(t, 443, server)
+	k.redirect(false)
+	to := control.To{Project: k.id(), Server: "web"}.String()
+	if err := k.r.Set(nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if res, _ := send(t, "GET", k.data.URL, "shop.test", control.ToHeader, to); res.Header.Get(PageHeader) != "stopped" {
+		t.Errorf("沒有說要等就不等，得到 %d %v", res.StatusCode, res.Header)
+	}
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		k.r.Set([]registry.Running{server}, nil)
+	}()
+	if res, _ := send(t, "GET", k.data.URL, "shop.test", control.ToHeader, to, control.WaitHeader, "10s"); res.StatusCode != 200 {
+		t.Errorf("要等到專案的伺服器開好，得到 %d %v", res.StatusCode, res.Header)
 	}
 }
 

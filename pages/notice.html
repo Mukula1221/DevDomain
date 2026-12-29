@@ -48,8 +48,8 @@
       .route span { flex: 1 0 60px; height: 4px; border-radius: 2px; background: repeating-linear-gradient(90deg, var(--line) 0 9px, transparent 9px 16px); }
       [data-page='starting'] .route { --line: var(--link); }
       [data-page='starting'] .route span { animation: flow 0.6s linear infinite; }
-      :is([data-page='unreachable'], [data-page='away'], [data-page='untrusted'], [data-page='nohost'], [data-page='nofolder']) .route span { background: linear-gradient(var(--line), var(--line)) 0 / calc(100% - 44px) 100% no-repeat, repeating-linear-gradient(90deg, transparent 0 6px, var(--bad) 6px 12px) 100% / 40px 100% no-repeat; }
-      :is([data-page='unreachable'], [data-page='away'], [data-page='untrusted'], [data-page='nohost'], [data-page='nofolder']) .route i:last-of-type { border-color: var(--bad); }
+      :is([data-page='unreachable'], [data-page='broken'], [data-page='away'], [data-page='untrusted'], [data-page='nohost'], [data-page='nofolder']) .route span { background: linear-gradient(var(--line), var(--line)) 0 / calc(100% - 44px) 100% no-repeat, repeating-linear-gradient(90deg, transparent 0 6px, var(--bad) 6px 12px) 100% / 40px 100% no-repeat; }
+      :is([data-page='unreachable'], [data-page='broken'], [data-page='away'], [data-page='untrusted'], [data-page='nohost'], [data-page='nofolder']) .route i:last-of-type { border-color: var(--bad); }
       [dir='rtl'] .route span { transform: scaleX(-1); }
       @keyframes flow { to { background-position: 16px 0; } }
       h1 { margin: 0 0 12px; font-size: clamp(24px, 5vw, 32px); line-height: 1.3; overflow-wrap: anywhere; }
@@ -66,7 +66,7 @@
   </head>
   <body>
     <main>
-      <div class="route" aria-hidden="true"><i></i><b>{{$host}}</b><span></span><i></i>{{if $target}}<b>{{$target}}</b>{{end}}</div>
+      <div class="route" aria-hidden="true"><i></i><b>{{$host}}</b><span></span><i></i>{{if and $target (ne $page "broken")}}<b>{{$target}}</b>{{end}}</div>
       {{if eq $page "paused"}}
       <h1>{{template "t" (list $words "{host} 暫停中" "{host}" $host)}}</h1>
       <p>{{if $all}}{{template "t" (list $words "所有網域都暫停了。")}}{{else}}{{template "t" (list $words "這個網域暫停了。")}}{{end}}
@@ -76,6 +76,11 @@
       <h1>{{if contains "、" $target}}{{template "t" (list $words "{target} 都沒有回應" "{target}" $targets)}}{{else}}{{template "t" (list $words "{target} 沒有回應" "{target}" $targets)}}{{end}}</h1>
       <p id="closed">{{template "t" (list $words "網域是通的，但是伺服器還沒開。開好之後，這一頁會自己打開。")}}</p>
       <p id="unreached" hidden>{{template "t" (list $words "伺服器有開，但是 DevDomain 連不到。")}} {{if $listen}}{{template "t" (list $words "重新啟動伺服器，加上 {option} 就會通，例如 {example}。" "{option}" (printf "<code>--host %s</code>" $listen) "{example}" (printf "<code>npm run dev -- --host %s</code>" $listen))}}{{else}}{{template "t" (list $words "在 DevDomain 的資料夾執行 {command} 就會通。" "{command}" $up)}}{{end}}</p>
+      {{else if eq $page "broken"}}
+      <h1>{{template "t" (list $words "每個目標都壞了")}}</h1>
+      <p>{{template "t" (list $words "沒有回應，或回了 {detail}。恢復之後，這一頁會自己打開。" "{detail}" $detail)}}</p>
+      <p>{{template "t" (list $words "直接打開其中一個，看它說什麼：")}}</p>
+      <ul>{{range splitList "、" $target}}<li><a href="http://{{.}}/">{{.}}</a></li>{{end}}</ul>
       {{else if eq $page "stopped"}}
       <h1>{{template "t" (list $words "{host} 沒有在跑" "{host}" $host)}}</h1>
       <p>{{if $cmd}}{{template "t" (list $words "把伺服器開起來，或執行 {command}，這一頁會自己打開。" "{command}" (printf "<code>%s server start</code>" ($run | html)))}}{{else}}{{template "t" (list $words "把伺服器開起來，或在 DevDomain 按「啟動」，這一頁會自己打開。")}}{{end}}</p>

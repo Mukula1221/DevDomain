@@ -77,6 +77,11 @@ func (g *Gate) say(r *http.Request, text *lang.Text) string {
 	return text.In(g.Speaks(r))
 }
 
+// Dial 連到這台電腦上的某個 port。
+func (g *Gate) Dial(ctx context.Context, port int) (net.Conn, error) {
+	return g.dial(context.WithValue(ctx, tripKey{}, &trip{target: g.local(port)}), "tcp", "")
+}
+
 // local 是這台電腦上的某個 port。
 func (g *Gate) local(port int) (t registry.Target) {
 	for _, h := range g.hosts {
@@ -91,7 +96,8 @@ type trip struct {
 	origin string // 跨網域時，頁面真正的來源
 	usual  string // 頁面平常的網址，後端認得的是這個
 	inject bool
-	port   int // 自己新增的網域直接接到這台電腦的 port，只負責轉送
+	port   int       // 自己新增的網域直接接到這台電腦的 port，只負責轉送
+	until  time.Time // 伺服器沒有回應時，最多等到什麼時候
 }
 
 type tripKey struct{}
@@ -127,11 +133,12 @@ func (g *Gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.page(w, r, r.Host, route.Kind)
 		return
 	}
-	g.forward(w, r, route.Target, "https://"+r.Host, true)
+	g.forward(w, r, route.Target, "https://"+r.Host, true, time.Time{})
 }
 
 // serveTo 處理自己新增的網域。要接到哪裡是 Caddy 說的，不是照網域找。
 func (g *Gate) serveTo(w http.ResponseWriter, r *http.Request, text string) {
+	until := patience(r)
 	to, ok := control.ParseTo(text)
 	if !ok {
 		g.page(w, r, r.Host, registry.Missing)
@@ -142,7 +149,7 @@ func (g *Gate) serveTo(w http.ResponseWriter, r *http.Request, text string) {
 		return
 	}
 	if to.Project == "" { // 這種網域的 CORS 是使用者自己設定的，內容不能動
-		g.send(w, r, &trip{target: g.local(to.Port), port: to.Port})
+		g.send(w, r, &trip{target: g.local(to.Port), port: to.Port, until: until})
 		return
 	}
 	// Host 可能改成目標位址了，使用者打開的是哪個網域要看這裡
@@ -151,6 +158,9 @@ func (g *Gate) serveTo(w http.ResponseWriter, r *http.Request, text string) {
 		g.registry.Link(host, to.Project, to.Server)
 	}
 	route := g.registry.RouteTo(to.Project, to.Server)
+	for (route.Kind == registry.Stopped || route.Kind == registry.Starting) && pause(r.Context(), until) {
+		route = g.registry.RouteTo(to.Project, to.Server)
+	}
 	switch {
 	case r.URL.Path == ConnectPath:
 		g.serveConnect(w, host)
@@ -161,13 +171,36 @@ func (g *Gate) serveTo(w http.ResponseWriter, r *http.Request, text string) {
 			_, port, _ := net.SplitHostPort(route.Target.Addrs[0])
 			r.Host = "localhost:" + port
 		}
-		g.forward(w, r, route.Target, scheme+"://"+host, scheme == "https")
+		g.forward(w, r, route.Target, scheme+"://"+host, scheme == "https", until)
+	}
+}
+
+// patience 讀出最多等到什麼時候。沒有說就是不等。
+func patience(r *http.Request) (until time.Time) {
+	text := r.Header.Get(control.WaitHeader)
+	r.Header.Del(control.WaitHeader)
+	if d, err := config.ParseDuration(text); err == nil && d > 0 {
+		until = time.Now().Add(d)
+	}
+	return until
+}
+
+// pause 等一下再試。時間到了，或瀏覽器已經離開，就回傳 false。
+func pause(ctx context.Context, until time.Time) bool {
+	if !time.Now().Before(until) {
+		return false
+	}
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(100 * time.Millisecond):
+		return true
 	}
 }
 
 // forward 轉給 target。self 是這個請求自己的來源，用來分辨是不是跨網域。
-func (g *Gate) forward(w http.ResponseWriter, r *http.Request, target registry.Target, self string, secure bool) {
-	t := &trip{target: target, inject: secure && isPage(r)}
+func (g *Gate) forward(w http.ResponseWriter, r *http.Request, target registry.Target, self string, secure bool, until time.Time) {
+	t := &trip{target: target, inject: secure && isPage(r), until: until}
 	if origin := r.Header.Get("Origin"); !strings.EqualFold(origin, self) && g.isLocalOrigin(origin) {
 		if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
 			preflight(w, r, origin)
@@ -238,15 +271,20 @@ func modify(res *http.Response) error {
 
 func (g *Gate) dial(ctx context.Context, network, _ string) (net.Conn, error) {
 	d := net.Dialer{Timeout: 3 * time.Second}
-	var failed error
-	for _, addr := range tripOf(ctx).target.Addrs {
-		c, err := d.DialContext(ctx, network, addr)
-		if err == nil {
-			return g.upstream.add(c), nil
+	t := tripOf(ctx)
+	for {
+		var failed error
+		for _, addr := range t.target.Addrs {
+			c, err := d.DialContext(ctx, network, addr)
+			if err == nil {
+				return g.upstream.add(c), nil
+			}
+			failed = errors.Join(failed, err)
 		}
-		failed = errors.Join(failed, err)
+		if !pause(ctx, t.until) {
+			return nil, failed
+		}
 	}
-	return nil, failed
 }
 
 func (g *Gate) fail(w http.ResponseWriter, r *http.Request, err error) {

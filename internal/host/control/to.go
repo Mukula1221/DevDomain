@@ -10,6 +10,9 @@ import (
 // 要跟 token 一起送才算數，不然惡意網站可以借 devdomain-host 連到這台電腦的任何 port。
 const ToHeader = "X-DevDomain-To"
 
+// WaitHeader 是沒有回應時先等多久，跟 ToHeader 一起送才算數。
+const WaitHeader = "X-DevDomain-Wait"
+
 // To 是要接到哪裡：這台電腦的某個 port、某個專案的某個 server，或電腦上的某個資料夾。
 type To struct {
 	Port    int

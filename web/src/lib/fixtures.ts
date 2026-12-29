@@ -1,16 +1,19 @@
-import type { Action, AppState, Options, Project, ProjectCopy, ProjectServer, ReleaseStatus, Settings, Site, UpgradeState } from './types'
+import type { Action, AppState, Options, Project, ProjectCopy, ProjectServer, ReleaseStatus, Rule, Settings, Site, UpgradeState } from './types'
 
 // 測試用的假資料。網域用 shop 這種短的名稱，後面的 .localhost 會自己補上。
 
 export const action = (over: Partial<Action> = {}): Action => ({
-  type: 'proxy', targets: ['localhost:5173'], scheme: 'http', project: '', server: '', folder: '', spa: false, browse: false,
+  type: 'proxy', targets: ['localhost:5173'], shares: {}, scheme: 'http', project: '', server: '', folder: '', spa: false, browse: false,
   redirectTo: '', redirectCode: 302, keepPath: true, body: '', status: 200, contentType: '', ...over,
 })
 
 export const options: Options = {
-  https: 'redirect', minTLS: '', hostHeader: 'auto', hostHeaderValue: '', verifyTarget: 'auto', balance: 'random', dialTimeout: '', responseTimeout: '', streamCloseDelay: '',
+  https: 'redirect', minTLS: '', hostHeader: 'auto', hostHeaderValue: '', verifyTarget: 'auto', balance: 'random', balanceKey: '', dialTimeout: '', responseTimeout: '', streamCloseDelay: '',
+  waitFor: '', retryAfter: '2s', maxFails: 1, failStatus: '', healthPath: '', healthEvery: '10s', healthTimeout: '5s', healthStatus: '2xx',
   compress: false, cors: false, corsOrigins: [], maxBody: '', requestHeaders: [], responseHeaders: [], username: '', passwordHash: '', accessLog: true, custom: '',
 }
+
+export const rule = (path: string, over: Partial<Rule> = {}): Rule => ({ ...action(), path, exact: false, when: [], stripPrefix: false, rewrite: '', ...over })
 
 export const settings: Settings = {
   protocols: ['h1', 'h2', 'h3'], readHeaderTimeout: '', readBodyTimeout: '', writeTimeout: '', idleTimeout: '', maxHeaderSize: '', gracePeriod: '', caName: '', certLifetime: '', intermediateLifetime: '',
@@ -44,4 +47,4 @@ export const project = (over: Partial<Project> = {}): Project => ({
 
 /** 畫面狀態只填有用到的部分。 */
 export const app = (sites: Site[], projects: Project[] = [], over: object = {}): AppState =>
-  ({ app: { version: '0.17.0', httpPort: 80, httpsPort: 443, uiPort: 8900 }, release, config: { schema: 1, paused: false, settings, sites }, reach: {}, host: { enabled: true, online: true, state: { version: '0.17.0', update: upgrade, projects, unknown: [] } }, ...over }) as unknown as AppState
+  ({ app: { version: '0.17.0', httpPort: 80, httpsPort: 443, uiPort: 8900 }, release, config: { schema: 1, paused: false, settings, sites }, reach: {}, targets: {}, host: { enabled: true, online: true, state: { version: '0.17.0', update: upgrade, projects, unknown: [] } }, ...over }) as unknown as AppState

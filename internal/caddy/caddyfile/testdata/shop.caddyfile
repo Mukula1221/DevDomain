@@ -96,7 +96,7 @@
 (dd_errors) {
 	@dd_check header X-DevDomain-Check *
 	log_skip @dd_check
-	handle_errors 502 503 504 {
+	handle_errors {args[:]} {
 		import dd_why
 		vars dd_listen 127.0.0.1
 		import dd_notice {err.status_code}
@@ -162,5 +162,5 @@ https://shop.localhost {
 			}
 		}
 	}
-	import dd_errors
+	import dd_errors 502 503 504
 }

@@ -117,7 +117,7 @@ func stateOf(x config.Action, paused bool, reach map[string]string, s view.State
 	if x.Type != config.TypeProxy {
 		return lang.T("● 正常"), term.Green
 	}
-	for _, t := range x.Targets {
+	for _, t := range x.Active() {
 		if reach[t] == hostaddr.Reachable {
 			return lang.T("● 正常"), term.Green
 		}
@@ -149,7 +149,7 @@ func (a *App) list(ctx context.Context, args []string) error {
 		}
 		for _, r := range s.Rules {
 			state, color := stateOf(r.Action, paused, reach, projects)
-			rows, colors = append(rows, []string{state.In(a.Lang), "  " + r.Path, describe(r.Action, projects).In(a.Lang), ""}), append(colors, color)
+			rows, colors = append(rows, []string{state.In(a.Lang), "  " + ruleText(r), describe(r.Action, projects).In(a.Lang), ""}), append(colors, color)
 		}
 	}
 	paint := term.Painter(a.Out)
@@ -285,6 +285,10 @@ func (a *App) edit(ctx context.Context, args []string) error {
 }
 
 func (a *App) rule(ctx context.Context, args []string) error {
+	next, args, err := ruleOptions(args)
+	if err != nil {
+		return err
+	}
 	if len(args) != 3 {
 		return term.Usage(nil)
 	}
@@ -292,20 +296,32 @@ func (a *App) rule(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	next := config.Rule{Path: args[1], Action: config.NewAction()}
-	next.Targets = strings.Split(args[2], ",")
+	next.Path, next.Targets = args[1], strings.Split(args[2], ",")
 	shape := config.Config{Sites: []config.Site{{Rules: []config.Rule{next}}}}
 	config.Normalize(&shape)
 	next = shape.Sites[0].Rules[0]
 
-	i := slices.IndexFunc(s.Rules, func(r config.Rule) bool { return r.Path == next.Path })
+	i := slices.IndexFunc(s.Rules, func(r config.Rule) bool { return r.Key() == next.Key() })
+	if args[2] == "off" && i < 0 && !next.Exact && len(next.When) == 0 { // 只有一條時，不用寫條件也知道是哪一條
+		same := []string{}
+		for j, r := range s.Rules {
+			if r.Path == next.Path {
+				i, same = j, append(same, ruleText(r))
+			}
+		}
+		if len(same) > 1 {
+			return lang.T("{path}有好幾條規則，要加上 --when 說是哪一條：{rules}", next.Path, lang.Join(same))
+		}
+	}
 	switch {
 	case args[2] == "off" && i < 0:
-		return lang.T("{title} 沒有{path}這條路徑規則", s.Title(), next.Path)
+		return lang.T("{title} 沒有{path}這條路徑規則", s.Title(), ruleText(next))
 	case args[2] == "off":
 		s.Rules = slices.Delete(s.Rules, i, i+1)
 	case i >= 0:
-		next.StripPrefix = s.Rules[i].StripPrefix
+		if !next.StripPrefix && next.Rewrite == "" { // 沒有說要改，就跟原本一樣
+			next.StripPrefix, next.Rewrite = s.Rules[i].StripPrefix, s.Rules[i].Rewrite
+		}
 		s.Rules[i] = next
 	default:
 		s.Rules = append(s.Rules, next)
@@ -321,6 +337,39 @@ func (a *App) rule(ctx context.Context, args []string) error {
 	a.say("{url}現在會轉到{target}。", a.url(saved)+next.Path, describe(next.Action, view.State{}))
 	a.hint(ctx, saved)
 	return nil
+}
+
+// ruleOptions 讀 rule 的選項，回傳剩下的參數。
+func ruleOptions(args []string) (r config.Rule, rest []string, err error) {
+	r.Action = config.NewAction()
+	for i := 0; i < len(args); i++ {
+		value := ""
+		if args[i] == "--when" || args[i] == "--rewrite" {
+			if i+1 == len(args) {
+				return r, nil, term.Usage(lang.T("{option}後面要寫內容。", args[i]))
+			}
+			value = args[i+1]
+		}
+		switch args[i] {
+		case "--exact":
+			r.Exact = true
+		case "--strip":
+			r.StripPrefix = true
+		case "--rewrite":
+			r.Rewrite = value
+			i++
+		case "--when":
+			c, err := parseWhen(value)
+			if err != nil {
+				return r, nil, err
+			}
+			r.When = append(r.When, c)
+			i++
+		default:
+			rest = append(rest, args[i])
+		}
+	}
+	return r, rest, nil
 }
 
 func (a *App) remove(ctx context.Context, args []string) error {

@@ -148,6 +148,8 @@ func TestEveryParameterCanBeSet(t *testing.T) {
 		"body": "hi", "status": "201", "contentType": "text/html",
 		"https": "both", "minTLS": "tls1.3", "hostHeader": "custom", "hostHeaderValue": "example.com", "verifyTarget": "off", "balance": "first",
 		"dialTimeout": "9s", "responseTimeout": "30s", "streamCloseDelay": "1m", "compress": "false", "cors": "true", "corsOrigins": "https://a.localhost",
+		"shares": "localhost:5173=3,localhost:5174=2,localhost:5174=off", "balanceKey": "who", "waitFor": "10s", "retryAfter": "3s", "maxFails": "2", "failStatus": "502 5xx",
+		"healthPath": "/healthz", "healthEvery": "20s", "healthTimeout": "2s", "healthStatus": "200",
 		"maxBody": "10MB", "requestHeaders": "X-A: 1; +X-B: 2; -X-C", "responseHeaders": "X-D: 4", "username": "dev", "accessLog": "false", "custom": "header X-E 5",
 	}
 	x := s.site("shop")
@@ -172,6 +174,55 @@ func TestEveryParameterCanBeSet(t *testing.T) {
 	s.ok("settings", "logKeep=5", "protocols=h1,h2", "updateCheckHours=0")
 	contains(t, s.ok("settings"), "logKeep", "h1,h2")
 	s.fails(1, "logKeep 要填數字", "settings", "logKeep=很多")
+}
+
+func TestTargets(t *testing.T) {
+	s := open(t, nil)
+	s.ok("add", "shop", "5173,5174", "balance=round_robin")
+	contains(t, s.ok("target", "shop", "5174", "3"), "localhost:5174 的比重改成 3")
+	contains(t, s.ok("target", "shop", "localhost:5173", "off"), "localhost:5173 先不用")
+	if got := s.site("shop").Shares; got["localhost:5174"].Weight != 3 || !got["localhost:5173"].Off {
+		t.Errorf("得到 %+v", got)
+	}
+	contains(t, s.ok("target", "shop"), "先不用", "localhost:5173", "沒有回應", "3")
+	s.fails(1, "至少要留一個目標", "target", "shop", "5174", "off")
+	contains(t, s.ok("target", "shop", "5173", "on"), "恢復使用")
+	s.fails(1, "目前有：localhost:5173、localhost:5174", "target", "shop", "9999", "off")
+	s.fails(1, "比重、on 或 off", "target", "shop", "5173", "maybe")
+	s.fails(1, "要寫成 目標=比重", "edit", "shop", "shares=5173")
+	s.ok("add", "hello", "type=respond", "body=hi")
+	s.fails(1, "沒有目標可以看", "target", "hello")
+}
+
+func TestRulesWithConditions(t *testing.T) {
+	s := open(t, nil)
+	s.ok("add", "shop", "5173")
+	s.ok("rule", "shop", "/api", "5000")
+	s.ok("rule", "shop", "/api", "5001", "--when", "header X-Version is 2", "--when", "method GET POST", "--rewrite", "/v2")
+	rules := s.site("shop").Rules
+	if len(rules) != 2 || rules[1].Rewrite != "/v2" || len(rules[1].When) != 2 || rules[1].When[1].Value != "GET POST" {
+		t.Fatalf("同一段路徑，條件不一樣要是兩條，得到 %+v", rules)
+	}
+	contains(t, s.ok("list"), "/api [header X-Version is 2] [method is GET POST]")
+	s.ok("rule", "shop", "/api", "5002", "--when", "header X-Version is 2", "--when", "method GET POST")
+	if rules = s.site("shop").Rules; len(rules) != 2 || rules[1].Targets[0] != "localhost:5002" || rules[1].Rewrite != "/v2" {
+		t.Errorf("條件一樣就是改原本那條，沒有說要改的照舊，得到 %+v", rules)
+	}
+	s.ok("rule", "shop", "/api", "off")
+	if rules = s.site("shop").Rules; len(rules) != 1 || len(rules[0].When) != 2 {
+		t.Errorf("要移除沒有條件的那條，得到 %+v", rules)
+	}
+	s.ok("rule", "shop", "/api", "5003", "--exact")
+	s.fails(1, "有好幾條規則", "rule", "shop", "/api", "off")
+	s.ok("rule", "shop", "/api", "off", "--exact")
+	s.ok("rule", "shop", "/api", "off")
+	if rules = s.site("shop").Rules; len(rules) != 0 {
+		t.Errorf("只剩一條時不用寫條件，得到 %+v", rules)
+	}
+	for _, bad := range []string{"header", "header X-A", "header X-A like 1", "ip 1 is 2"} {
+		s.fails(1, "要寫成 header X-Version is 2", "rule", "shop", "/api", "5000", "--when", bad)
+	}
+	s.fails(2, "--when 後面要寫內容", "rule", "shop", "/api", "5000", "--when")
 }
 
 func TestStdinResetAndTransfer(t *testing.T) {

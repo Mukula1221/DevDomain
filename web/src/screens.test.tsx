@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import { App } from './app'
 import { Banners } from './banners'
-import { api, app, copy, options, project, release, settings, site, started, upgrade, web } from './lib/fixtures'
+import { api, app, copy, options, project, release, rule, settings, site, started, upgrade, web } from './lib/fixtures'
 import { groupsOf } from './lib/groups'
 import { itemsOf } from './lib/items'
 import { hold } from './lib/route'
@@ -400,18 +400,73 @@ it('填了兩個以上的目標，下面就問怎麼分，只有一個時不問'
     return [text.split('多個目標怎麼分').length - 1, details.some((t) => t.includes('多個目標怎麼分')), details.some((t) => t.includes('改了'))]
   }
   const two = ['localhost:1', 'localhost:2']
-  const rule = { ...site('r', { targets: two }), path: '/api', stripPrefix: false }
+  const api = rule('/api', { targets: two })
   expect(asks({ targets: ['localhost:1'] })).toEqual([0, false, false])
   expect(asks({ targets: ['localhost:1', ' '] })).toEqual([0, false, false])
   expect(asks({ targets: two }, { balance: 'round_robin' })).toEqual([1, false, false]) // 在外面就看得到，「進階」不用再說改過
-  expect(asks({ targets: ['localhost:1'], rules: [rule] })).toEqual([1, true, false]) // 只有路徑規則用得到的留在「進階」
+  expect(asks({ targets: ['localhost:1'], rules: [api] })).toEqual([1, true, false]) // 只有路徑規則用得到的留在「進階」
+})
+
+it('好幾個目標時，比重只有輪流才能填，照順序時才能調順序，先不用每一種都有', () => {
+  const list = (balance: string, targets = ['localhost:1', 'localhost:2'], shares = {}) => {
+    given([], { reach: { 'localhost:1': 'ok', 'localhost:2': 'refused' } })
+    const got: object[] = []
+    const { parts, text } = open(<ActionFields value={site('a', { targets, shares })} site={site('a', {}, { balance })} errors={{}} onChange={(part) => got.push(part)} />)
+    const named = (words: string) => parts.filter((p) => String(p.props['aria-label'] ?? '').includes(words))
+    return { got, text, named, checks: parts.filter((p) => p.props.type === 'checkbox') }
+  }
+  const turns = list('round_robin')
+  expect([turns.named('的比重').length, turns.named('往上移').length, turns.checks.length]).toEqual([2, 0, 2])
+  expect(turns.text).toContain('正常')
+  expect(turns.text).toContain('沒有在跑')
+  turns.named('localhost:2 的比重')[0]!.props.onChange({ target: { valueAsNumber: 3 } })
+  turns.checks[0]!.props.onChange({ target: { checked: true } })
+  expect(turns.got).toEqual([{ shares: { 'localhost:2': { weight: 3, off: false } } }, { shares: { 'localhost:1': { weight: 1, off: true } } }])
+
+  const ordered = list('first')
+  expect([ordered.named('的比重').length, ordered.named('往上移').length]).toEqual([0, 2])
+  expect(ordered.named('往上移')[0]!.props.disabled).toBe(true)
+  ordered.named('往上移')[1]!.props.onClick()
+  expect(ordered.got).toEqual([{ targets: ['localhost:2', 'localhost:1'] }])
+
+  const one = list('first', ['localhost:1'])
+  expect([one.named('移').length, one.checks.length]).toEqual([0, 0]) // 只有一個時跟以前一樣
+})
+
+it('「目標」分頁只有好幾個目標的網域才有，可以先不用其中一個，最後一個不能關', async () => {
+  fake.search = ''
+  const two = site('portal', { targets: ['localhost:1', 'localhost:2'], shares: { 'localhost:1': { weight: 3, off: false } }, rules: [rule('/api', { targets: ['localhost:3', 'localhost:4'], shares: { 'localhost:3': { weight: 1, off: true } } })] }, { balance: 'round_robin' })
+  given([two, site('one')], { reach: { 'localhost:1': 'ok', 'localhost:2': 'ok', 'localhost:4': 'refused' }, targets: { [two.id]: { 'localhost:1': { active: 2, fails: 0, skipped: false }, 'localhost:2': { active: 0, fails: 3, skipped: true } } } })
+  const sent = record()
+  const [several, single] = (fake.shared as Shared).own
+  const page = open(<Detail item={several!} tab="targets" />)
+  expect(open(page.parts.find((p) => p.props.className === 'tabs')!).text).toBe('設定目標連線')
+  const rows = page.parts.filter((p) => p.type === 'tr').map((p) => [open(p).text, ...open(p).parts.filter((x) => x.type === 'td' && x.props.className === 'num').slice(0, 2).map((x) => x.props.children)])
+  const head = ['目標狀態比重處理中最近一小時出錯一般動作']
+  expect(rows).toEqual([head, ['localhost:1正常00—先不用', 3, 2], ['localhost:2壞掉，先跳過00—先不用', 1, 0], head, ['localhost:3先不用00—恢復使用', 1, 0], ['localhost:4沒有在跑00—先不用', 1, 0]])
+  const buttons = page.parts.filter((p) => p.type === 'button' && ['先不用', '恢復使用'].includes(open(p).text))
+  expect(buttons.map((b) => b.props.disabled)).toEqual([false, false, false, true])
+  await buttons[1]!.props.onClick()
+  await buttons[2]!.props.onClick()
+  expect(sent.map((x) => JSON.parse(x.slice(x.indexOf('{'))).site)).toMatchObject([{ shares: { 'localhost:1': { weight: 3 }, 'localhost:2': { off: true } } }, { rules: [{ path: '/api', shares: {} }] }])
+  expect(open(open(<Detail item={single!} tab="targets" />).parts.find((p) => p.props.className === 'tabs')!).text).toBe('設定連線')
+})
+
+it('規則可以加條件，有條件的可以不填路徑，送出的路徑有三種', () => {
+  given([])
+  const { find, parts, text } = open(<SiteForm site={site('a', { rules: [rule('/', { when: [{ kind: 'method', name: '', op: 'is', value: 'POST' }, { kind: 'header', name: 'X-A', op: 'exists', value: '' }], rewrite: '/v2' })] })} />)
+  expect(text).toContain('空白是整個網域。')
+  expect(parts.filter((p) => p.props['aria-label'] === '條件的名稱')).toHaveLength(1) // 方法沒有名稱
+  expect(parts.filter((p) => p.props['aria-label'] === '條件的內容')).toHaveLength(1) // 「有」不用填內容
+  expect(parts.filter((p) => p.props['aria-label'] === '怎麼比').map((p) => p.props.value)).toEqual(['is', 'exists'])
+  expect([find('aria-label', '送出的路徑').value, find('aria-label', '換成哪個路徑').value]).toEqual(['replace', '/v2'])
 })
 
 it('選專案的清單可以直接新增專案，取消的話原本選的不會變', () => {
   const fields = (over: Partial<AppState> = {}, projects = [shop()]) => {
     given([], over, projects)
     const got: object[] = []
-    const { find, parts } = open(<ActionFields value={site('a', { type: 'project', project: 'x', server: 'web' })} errors={{}} onChange={(part) => got.push(part)} />)
+    const { find, parts } = open(<ActionFields value={site('a', { type: 'project', project: 'x', server: 'web' })} site={site('a')} errors={{}} onChange={(part) => got.push(part)} />)
     const choices = parts.filter((p) => p.type === 'option').map((p) => p.props.children)
     return { got, choices, pick: (value: string) => find('className', 'input select ').onChange({ target: { value } }) }
   }
@@ -429,7 +484,7 @@ it('固定回應的內容類型用選的，不是常用的那三種才自己填'
   const field = (contentType: string) => {
     given([])
     const got: object[] = []
-    const { find, count, parts } = open(<ActionFields value={site('a', { type: 'respond', contentType })} errors={{}} onChange={(part) => got.push(part)} />)
+    const { find, count, parts } = open(<ActionFields value={site('a', { type: 'respond', contentType })} site={site('a')} errors={{}} onChange={(part) => got.push(part)} />)
     const own = count('aria-label', '其他的內容類型') === 1 ? find('aria-label', '其他的內容類型') : undefined
     return { got, own, select: find('className', 'input select '), choices: parts.filter((p) => p.type === 'option').map((p) => p.props.children) }
   }
@@ -449,7 +504,7 @@ it('固定回應的內容類型用選的，不是常用的那三種才自己填'
 it('資料夾可以直接填電腦上的位置，沒有背景程式時只能選 sites 裡面的', () => {
   const fields = (over: Partial<AppState> = {}, folder = '') => {
     given([], over)
-    return open(<ActionFields value={site('a', { type: 'files', folder })} errors={{}} onChange={() => {}} />)
+    return open(<ActionFields value={site('a', { type: 'files', folder })} site={site('a')} errors={{}} onChange={() => {}} />)
   }
   const offline = { host: { enabled: true, online: false, state: null } }
   expect([fields().count('className', 'input mono'), fields().count('className', 'input select ')]).toEqual([1, 0])
@@ -557,8 +612,8 @@ it('網域的進階設定不用打開，就看得到每一項裡面有哪些設�
     const names = parts.filter((x) => x.props.className === 'field-name').map((x) => open(x.props.children[0]).text)
     return { title: open(parts.find((x) => x.type === 'summary')!).text, names }
   })
-  expect(folds).toHaveLength(5)
-  expect(folds.map(({ title, names }) => names.filter((name) => !title.includes(name)))).toEqual([[], [], [], [], []])
+  expect(folds).toHaveLength(6)
+  expect(folds.map(({ title, names }) => names.filter((name) => !title.includes(name)))).toEqual([[], [], [], [], [], []])
   expect(folds.some(({ title }) => title.includes('自訂的 Host'))).toBe(false) // 選了「自訂」才會出現的不用列
 })
 
@@ -708,7 +763,7 @@ it('每一格都有名稱，說明和錯誤也連得到，用聽的也知道在�
     expect(boxes.length).toBeGreaterThan(0)
     return [...boxes.filter((p) => !named.has(p.props.id) && !p.props['aria-label']), ...parts.filter((p) => about(p).some((id) => !ids.has(id)))]
   }
-  const full = site('iam', { rules: [{ ...site('iam'), path: '/api', stripPrefix: true }] }, { cors: true, username: 'dev', hostHeader: 'custom', requestHeaders: [{ op: 'set', name: 'X-Debug', value: '1' }] })
+  const full = site('iam', { targets: ['localhost:1', 'localhost:2'], rules: [rule('/api', { stripPrefix: true, when: [{ kind: 'header', name: 'X-A', op: 'is', value: '1' }] }), rule('/b', { rewrite: '/c' })] }, { cors: true, username: 'dev', hostHeader: 'custom', requestHeaders: [{ op: 'set', name: 'X-Debug', value: '1' }] })
   given([full], {}, [shop({ servers: [{ ...web, remote: 'https://test.example.com' }, api] }), project({ id: 'y', name: 'blog' })])
   expect(lost(<ProjectDetail group={(fake.shared as Shared).groups[0]!} tab="settings" />)).toEqual([])
   expect(lost(<SiteForm site={full} />)).toEqual([])
@@ -750,7 +805,7 @@ it('左邊照專案分組，平常收起來，展開過的會記住，找的時�
 it('刪除之前先說會刪掉什麼，還在跑的先停掉', async () => {
   fake.path = '/'
   const running = shop({ copies: [started(copy('main', { api: [5000] }), 'web')] })
-  given([linked('my-shop'), linked('shop-api', 'api'), site('portal', { rules: [{ ...linked('r'), path: '/shop', stripPrefix: false }] })], {}, [running])
+  given([linked('my-shop'), linked('shop-api', 'api'), site('portal', { rules: [rule('/shop', { type: 'project', project: 'x', server: 'web' })] })], {}, [running])
   const sent = record()
   const { groups, own } = fake.shared as Shared
   const project = open(<RemoveDialog item={groups[0]!.item} onClose={() => {}} />)

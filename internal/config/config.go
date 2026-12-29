@@ -68,10 +68,13 @@ type Site struct {
 	Options Options `json:"options"`
 }
 
-// Rule 讓某個路徑底下的請求做不一樣的事。
+// Rule 讓某個路徑底下、符合條件的請求做不一樣的事。
 type Rule struct {
-	Path        string `json:"path"`
-	StripPrefix bool   `json:"stripPrefix"`
+	Path        string      `json:"path"`
+	Exact       bool        `json:"exact"` // 只有這個路徑，底下的不算
+	When        []Condition `json:"when"`
+	StripPrefix bool        `json:"stripPrefix"`
+	Rewrite     string      `json:"rewrite"` // 把這段路徑換成別的再送出，空白是不換
 	Action
 }
 
@@ -80,8 +83,9 @@ type Rule struct {
 type Action struct {
 	Type string `json:"type"`
 
-	Targets []string `json:"targets"`
-	Scheme  string   `json:"scheme"`
+	Targets []string         `json:"targets"`
+	Shares  map[string]Share `json:"shares"` // 目標 → 怎麼分，沒有寫的照平常的
+	Scheme  string           `json:"scheme"`
 
 	Project string `json:"project"` // 專案的編號，從這台電腦的資料夾位置算的
 	Server  string `json:"server"`  // 專案裡的哪一個 server
@@ -130,9 +134,20 @@ type Options struct {
 	HostHeaderValue  string `json:"hostHeaderValue"`
 	VerifyTarget     string `json:"verifyTarget"`
 	Balance          string `json:"balance"`
+	BalanceKey       string `json:"balanceKey"` // 照哪個標頭、網址參數或 cookie 固定
 	DialTimeout      string `json:"dialTimeout"`
 	ResponseTimeout  string `json:"responseTimeout"`
 	StreamCloseDelay string `json:"streamCloseDelay"`
+
+	WaitFor    string `json:"waitFor"`    // 沒有目標可以用時先等多久，例如伺服器正在重開。空白是不等
+	RetryAfter string `json:"retryAfter"` // 壞掉的目標多久之後再試
+	MaxFails   int    `json:"maxFails"`   // 幾次才算壞掉
+	FailStatus string `json:"failStatus"` // 哪些狀態碼也算壞掉，例如 502 503。空白是只看有沒有回應
+
+	HealthPath    string `json:"healthPath"` // 定時去問的路徑，空白是不問
+	HealthEvery   string `json:"healthEvery"`
+	HealthTimeout string `json:"healthTimeout"`
+	HealthStatus  string `json:"healthStatus"` // 哪一種狀態碼算正常，例如 2xx 或 200
 
 	Compress    bool     `json:"compress"`
 	CORS        bool     `json:"cors"`
@@ -221,6 +236,7 @@ func NewAction() Action {
 	return Action{
 		Type:         TypeProxy,
 		Targets:      []string{},
+		Shares:       map[string]Share{},
 		Scheme:       "http",
 		RedirectCode: 302,
 		KeepPath:     true,
@@ -239,6 +255,11 @@ func DefaultOptions() Options {
 		DialTimeout:  "3s",
 		// 熱更新用的連線一斷，正在開發的頁面就會整頁重新載入，所以改設定時先留著舊連線。
 		StreamCloseDelay: "24h",
+		RetryAfter:       "2s",
+		MaxFails:         1,
+		HealthEvery:      "10s",
+		HealthTimeout:    "5s",
+		HealthStatus:     "2xx",
 		Compress:         true,
 		CORSOrigins:      []string{},
 		RequestHeaders:   []HeaderRule{},
@@ -265,7 +286,7 @@ func (s *Site) UnmarshalJSON(b []byte) error {
 
 func (r *Rule) UnmarshalJSON(b []byte) error {
 	type plain Rule
-	v := plain(Rule{Action: NewAction()})
+	v := plain(Rule{When: []Condition{}, Action: NewAction()})
 	if err := json.Unmarshal(b, &v); err != nil {
 		return err
 	}

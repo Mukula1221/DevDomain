@@ -18,6 +18,7 @@ import (
 // Reach 檢查所有目標連不連得到，回傳「目標 → 結果」。暫停的不檢查，專案的狀態 devdomain-host 另外會說。
 func (e *Engine) Reach(ctx context.Context, c config.Config) map[string]string {
 	through, direct, folders := map[int]bool{}, map[string]config.Target{}, map[string]bool{}
+	relayed := e.env(c.Settings).RelayDir != ""
 	add := func(a *config.Action) {
 		if port, ok := a.Through(); ok {
 			through[port] = true
@@ -30,7 +31,12 @@ func (e *Engine) Reach(ctx context.Context, c config.Config) map[string]string {
 			return
 		}
 		for _, raw := range a.Targets {
-			if t, err := config.ParseTarget(raw); err == nil {
+			t, err := config.ParseTarget(raw)
+			switch {
+			case err != nil:
+			case t.Local && relayed && a.Splits(): // 好幾個目標時，每一個都由 devdomain-host 接過去
+				through[t.Port] = true
+			default:
 				direct[t.String()] = t
 			}
 		}
@@ -115,7 +121,7 @@ func (e *Engine) checkFolders(ctx context.Context, c config.Config, site config.
 	if i := c.SiteIndex(site.ID); i >= 0 {
 		before[""] = c.Sites[i].Action
 		for _, r := range c.Sites[i].Rules {
-			before[r.Path] = r.Action
+			before[r.Key()] = r.Action
 		}
 	}
 	var ps config.Problems
@@ -126,7 +132,7 @@ func (e *Engine) checkFolders(ctx context.Context, c config.Config, site config.
 	for i, a := range site.Actions() {
 		field, at := "folder", ""
 		if i > 0 {
-			field, at = fmt.Sprintf("rules[%d].folder", i-1), site.Rules[i-1].Path
+			field, at = fmt.Sprintf("rules[%d].folder", i-1), site.Rules[i-1].Key()
 		}
 		old, known := before[at]
 		switch {

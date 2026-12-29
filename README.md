@@ -80,7 +80,7 @@ docker run -d --name devdomain --restart unless-stopped -p 127.0.0.1:80:80 -p 12
 | 打開 DevDomain | 打開管理畫面 |
 | 在跑的專案 | 打開專案的網域。右邊寫目前使用哪一份 |
 | 啟動專案 | 把還沒開的伺服器開起來，好了會跳通知 |
-| 更新到 0.18.0 | 有新版時才有，會先問一次 |
+| 更新到 0.19.0 | 有新版時才有，會先問一次 |
 | 關掉 DevDomain | 跟 `.\devdomain down` 一樣，會先問一次 |
 
 Windows 11 會先把新的圖示收在 `^` 裡，拖出來就會一直顯示。不想看到圖示的話，在 Windows 的「設定 → 個人化 → 工作列」關掉。
@@ -281,10 +281,29 @@ claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
 例如選「伺服器」，網域填 `shop`、目標填 `5173`，之後打開 `https://shop.localhost`，看到的就是跑在 `localhost:5173` 的網站。跟自動接上的專案同名時，用自己新增的。
 
 - **調整順序**：直接拖拉，或在「更多操作」按「往上移」「往下移」。
-- **填了兩個以上的目標**，下面可以選「多個目標怎麼分」。預設照順序，前面的沒開才用下一個。兩個不同的服務不要填在一起，用「路徑規則」讓 `/api` 這種路徑接到另一個。
+
 - **資料夾**要填這台電腦上的完整位置，不能選別台電腦分享的。沒有 `index.html` 時會列出檔案。點開頭的不給看，例如 `.env`、`.git`。
 - **伺服器開在這台電腦的哪個位址都連得到**，不用改啟動指令。`devdomain-host` 沒有在跑時才需要開在 `127.0.0.1`，在 Linux 上直接安裝 Docker 的話是 `172.17.0.1`。
-- **目標用 https，或填了兩個以上的**，由 container 直接連，要開在 `127.0.0.1`。開在別的位址連不到時，網域的「設定」會說明。
+- **目標用 https 的**，由 container 直接連，要開在 `127.0.0.1`。開在別的位址連不到時，網域的「設定」會說明。
+
+### 好幾個目標
+
+一個網域可以填好幾個目標，例如同一個後端開兩份，或新版和舊版各一份：
+
+- **怎麼分**：「多個目標怎麼分」預設照順序，前面的沒開才用下一個。也可以輪流、隨機、給最閒的，或讓同一個人固定連到同一個，看 cookie、來源位址、標頭或網址的參數。選「輪流」時可以填比重，例如 3 比 1。
+- **先不用**：要關掉其中一個時勾「先不用」，請求就會送到其他的，不用刪掉再重填。
+- **壞掉的自動跳過**：連不到的馬上換下一個，2 秒後再試。「進階」的「目標壞掉時」可以改成回 `502` 這種狀態碼也算壞掉，或定時去問 `/healthz` 這種路徑。
+- **現在怎樣**：網域多了「目標」分頁，看得到每一個好不好、正在處理幾個請求，和最近一小時分到幾次、出錯幾次、多快。
+
+兩個不同的服務不要填在一起，用「路徑規則」讓 `/api` 這種路徑接到另一個。
+
+存檔就會重開的伺服器，在「目標壞掉時」填「伺服器重開時先等」，例如 `10s`。重開的那一兩秒，請求會等到伺服器好，不會出錯。只有一個目標時也能用。
+
+### 照條件接到不同的地方
+
+「路徑規則」可以加條件：方法、標頭、網址的參數、cookie。例如 `/api` 帶 `X-Version: 2` 的接到新版，其他的接到舊版。沒有填路徑就是整個網域。
+
+送出的路徑也能換掉，例如 `/api/users` 送到後端時變成 `/v2/users`。
 
 ## 記錄
 
@@ -367,6 +386,9 @@ claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
 .\devdomain trust                      # 讓這台電腦信任憑證
 .\devdomain add shop 5173              # 新增網域
 .\devdomain rule shop /api 5000        # /api 轉到另一個伺服器
+.\devdomain rule shop /api 5001 --when "header X-Version is 2" # 有條件的，可以加 --rewrite /v2
+.\devdomain target shop                # 看每個目標現在怎樣
+.\devdomain target shop 5174 off       # 先不用其中一個。on 是恢復，寫數字是改比重
 .\devdomain list                       # 列出網域，看目標連不連得到
 .\devdomain pause shop                 # 暫停一個網域，不寫網域就是全部
 .\devdomain start shop                 # 啟動
@@ -561,7 +583,7 @@ node test/linux.mjs
 只用 `docker run` 開 image 的測試。用的是別的 port，不會動到正在用的那一套：
 
 ```powershell
-node test/image.mjs ghcr.io/mukula1221/devdomain:0.18.0
+node test/image.mjs ghcr.io/mukula1221/devdomain:0.19.0
 ```
 
 推上 GitHub 之後，每次都會自動跑上面的測試。推 `v0.5.0` 這種標籤會自動建立 image、打包並建立 Release，步驟在 [CONTRIBUTING.md](CONTRIBUTING.md)。每一版改了什麼在 [CHANGELOG.md](CHANGELOG.md)。

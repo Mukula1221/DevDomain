@@ -80,6 +80,9 @@ type Engine struct {
 	Caddy   *caddy.Server
 	Stats   *stats.Stats
 	Events  *events.Log // container 這邊的。使用者電腦的由 devdomain-host 記
+
+	// BeforeApply 在 Caddy 換上新設定之前執行。指令沒有
+	BeforeApply func(ctx context.Context, next config.Config) error
 }
 
 func Open(o Options) (*Engine, error) {
@@ -176,6 +179,9 @@ func (e *Engine) HostAddress(s config.Settings) (addr string, detected bool) {
 	return hostaddr.Fallback, false
 }
 
+// RelayDir 是替每個目標開的 socket 放在哪裡。
+func (e *Engine) RelayDir() string { return filepath.Join(e.RunDir, "to") }
+
 // Host 是使用者電腦上的 devdomain-host。沒有自動接上的功能時是 nil。
 func (e *Engine) Host(s config.Settings) *control.Client {
 	if e.HostToken == "" {
@@ -213,11 +219,20 @@ func (e *Engine) hostPort() int {
 
 func (e *Engine) env(s config.Settings) caddy.Env {
 	addr, detected := e.HostAddress(s)
+	relayed := ""
+	if e.UI && e.hostPort() > 0 { // cmd 版沒有常駐的管理程式，沒有人可以開 socket
+		relayed = e.RelayDir()
+	}
 	return caddy.Env{
-		HostPort: e.hostPort(), Lang: e.Speaks(), Chosen: e.Chosen(),
+		RelayDir: relayed, HostPort: e.hostPort(), Lang: e.Speaks(), Chosen: e.Chosen(),
 		HostAddr: addr, ListenHint: hostaddr.ListenHint(detected), HTTPPort: e.HTTPPort, HTTPSPort: e.HTTPSPort, UIPort: e.UIPort, UI: e.UI,
 		LogDir: e.LogDir(), PagesDir: e.PagesDir, SitesDir: e.SitesDir,
 	}
+}
+
+// Targets 是每個目標現在怎樣，用網域的編號和目標找。
+func (e *Engine) Targets(ctx context.Context, c config.Config) (map[string]map[string]caddy.Target, error) {
+	return e.Caddy.Targets(ctx, c, e.env(c.Settings))
 }
 
 func (e *Engine) Render(c config.Config) caddy.Output {
@@ -278,6 +293,11 @@ func (e *Engine) commit(ctx context.Context, old, next config.Config, label *lan
 	config.Normalize(&next)
 	if ps := config.Validate(next, e.ports()); len(ps) > 0 {
 		return ps
+	}
+	if e.BeforeApply != nil {
+		if err := e.BeforeApply(ctx, next); err != nil {
+			return err
+		}
 	}
 	out := e.Render(next)
 	running, err := e.Caddy.Apply(ctx, out)

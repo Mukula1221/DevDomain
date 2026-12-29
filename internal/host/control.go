@@ -202,6 +202,7 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 		}
 		return control.Reach{Ports: a.gate.Open(r.Context(), b.Ports), Folders: a.gate.Folders(b.Folders)}, nil
 	})
+	answer("POST "+control.Path+"ports", a.watchPorts)
 	handle("POST "+control.Path+"update", func(r *http.Request) error {
 		var b struct {
 			Version string
@@ -230,13 +231,23 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 		api.ServeHTTP(w, r)
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if !allowed(r) {
-			r.Header.Del(control.ToHeader) // 只有 Caddy 能說要接到哪裡，不然惡意網站可以借這裡連到任何 port
+		if !allowed(r) { // 只有 Caddy 能說要接到哪裡，不然惡意網站可以借這裡連到任何 port
+			r.Header.Del(control.ToHeader)
+			r.Header.Del(control.WaitHeader)
 		}
 		r.Header.Del(control.TokenHeader) // 不能交給開發 server
 		a.gate.ServeHTTP(w, r)
 	})
-	return mux
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method != http.MethodConnect: // CONNECT 沒有路徑，mux 分不出來
+			mux.ServeHTTP(w, r)
+		case allowed(r):
+			a.tunnel(w, r)
+		default:
+			http.Error(w, "DevDomain: token", http.StatusForbidden)
+		}
+	})
 }
 
 func (a *agent) state() view.State {

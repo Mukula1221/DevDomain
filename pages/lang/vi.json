@@ -32,5 +32,8 @@
   "看目前有哪些專案：{command}": "Xem các dự án hiện có: {command}",
   "在 DevDomain 打開": "Mở trong DevDomain",
   "、": ", ",
-  "{detail}。": "{detail}."
+  "{detail}。": "{detail}.",
+  "每個目標都壞了": "Mọi đích đều gặp lỗi",
+  "沒有回應，或回了 {detail}。恢復之後，這一頁會自己打開。": "Không phản hồi hoặc trả về {detail}. Khi khôi phục, trang này sẽ tự mở.",
+  "直接打開其中一個，看它說什麼：": "Mở trực tiếp một đích để xem nội dung:"
 }

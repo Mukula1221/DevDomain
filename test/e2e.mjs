@@ -547,6 +547,61 @@ try {
     }
   })
 
+  await step('好幾個目標：照比重分，停掉的馬上跳過，可以先不用、照條件接、等伺服器重開', async () => {
+    let a = await devServer('a', '::1') // 只開在 ::1 的也要分得到
+    const b = await devServer('b', '127.0.0.1')
+    const [one, two] = [`localhost:${a.port}`, `localhost:${b.port}`]
+    const label = async (options) => {
+      const got = await text(at('pair.localhost', '/x'), options)
+      return /^{.*"label":"(\w+)"/.exec(got)?.[1] ?? got.trim() // 提示頁也照實寫出來，失敗時才知道回了什麼
+    }
+    const tally = async (n, options) => {
+      const seen = {}
+      for (let i = 0; i < n; i++) {
+        const who = await label(options)
+        seen[who] = (seen[who] ?? 0) + 1
+      }
+      return seen
+    }
+    const always = (who, options) => until(`都由 ${who} 回答`, async () => (await tally(4, options))[who] === 4)
+    try {
+      const made = await create(site('pair', 0, { targets: [one, two], shares: { [one]: { weight: 3, off: false } }, options: { ...structuredClone(defaults.options), balance: 'round_robin' } }))
+      assert.deepEqual(await tally(8), { a: 6, b: 2 })
+      await until('畫面看得到每個目標', async () => {
+        const now = await state()
+        return now.reach[one] === 'ok' && now.reach[two] === 'ok' && now.targets[made.id]?.[one]?.skipped === false
+      })
+      assert.match(await cli('target', 'pair'), new RegExp(`● .*${one} +3`))
+
+      a.close()
+      await always('b', { method: 'POST' })
+      assert.deepEqual(await tally(12, { method: 'POST' }), { b: 12 }, '停掉的那一個不能再收到請求')
+      a = await devServer('a', '::1', a.port)
+      await until('重開之後又分得到', async () => (await tally(8)).a > 0)
+
+      await cli('target', 'pair', `${b.port}`, 'off')
+      await always('a')
+      await cli('rule', 'pair', '/', `${b.port}`, '--when', 'header X-To is b', '--rewrite', '/v2')
+      const sent = await until('照條件接到另一個', async () => {
+        const r = JSON.parse(await text(at('pair.localhost', '/x'), { headers: { 'X-To': 'b' } }))
+        return r.label === 'b' && r
+      })
+      assert.equal(sent.url, '/v2/x')
+      assert.equal(await label(), 'a')
+
+      await cli('edit', 'pair', 'waitFor=15s')
+      a.close()
+      await until('發現停掉了', async () => (await state()).reach[one] === 'refused')
+      const waiting = label()
+      setTimeout(async () => (a = await devServer('back', '::1', a.port)), 1500)
+      assert.equal(await waiting, 'back', '要等伺服器重開，不能直接出錯')
+    } finally {
+      a.close()
+      b.close()
+      await cli('rm', 'pair').catch(() => {})
+    }
+  })
+
   await step('接到電腦上的資料夾：列出檔案，點開頭的不給看，移走會說找不到，放回來就好', async () => {
     const docs = path.join(work, '我的 文件')
     fs.mkdirSync(path.join(docs, 'guide'), { recursive: true })

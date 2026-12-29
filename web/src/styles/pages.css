@@ -355,6 +355,69 @@
 .log .num {
   text-align: end;
 }
+.log .act {
+  width: 100%;
+  text-align: end;
+}
+/* 每一列都有按鈕，比記錄高 */
+.targets td {
+  padding-block: 8px;
+  vertical-align: middle;
+}
+.targets td:first-child {
+  color: var(--ink);
+  font-weight: 500;
+}
+.targets td[data-tone='bad'] {
+  color: var(--bad);
+}
+.target-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+/* 一個目標：位址一行，下面是現在好不好、分多少 */
+.target {
+  display: grid;
+  gap: 4px;
+}
+.target:has(.target-more) + .target {
+  margin-top: 6px;
+}
+.target-more {
+  gap: 4px 20px;
+  min-height: 32px;
+  font-size: 14px;
+}
+.target-more .targets td[data-tone='bad'] {
+  color: var(--bad);
+}
+.target-state {
+  min-width: 112px;
+  color: var(--ink-soft);
+}
+/* 寬度不夠時，要填的那兩格換到下一行，不會擠到看不見 */
+.condition {
+  gap: 8px;
+}
+.condition > .select {
+  flex: none;
+  width: auto;
+}
+.condition > .input:not(.select) {
+  flex: 1 1 110px;
+  width: 110px;
+}
+.target-more label:has(.input) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.target-more .input {
+  width: 68px;
+  min-height: 30px;
+  padding-block: 3px;
+}
 .code {
   font-weight: 600;
 }
@@ -751,6 +814,10 @@
 }
 
 @media (max-width: 760px) {
+  /* 按鈕要看得到，數字在寬一點的畫面看 */
+  .targets .num {
+    display: none;
+  }
   /* 按鈕移到最下面，不然名稱只剩一個字 */
   .rows {
     grid-template-columns: auto minmax(0, 1fr);

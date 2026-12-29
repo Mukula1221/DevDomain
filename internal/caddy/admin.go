@@ -27,9 +27,18 @@ func newAdmin(socket string) *admin {
 }
 
 func (a *admin) send(ctx context.Context, method, path, contentType, body string) error {
+	_, err := a.ask(ctx, method, path, contentType, body)
+	return err
+}
+
+func (a *admin) get(ctx context.Context, path string) (string, error) {
+	return a.ask(ctx, http.MethodGet, path, "", "")
+}
+
+func (a *admin) ask(ctx context.Context, method, path, contentType, body string) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, method, "http://localhost"+path, strings.NewReader(body))
 	if err != nil {
-		return err
+		return "", err
 	}
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
@@ -37,23 +46,23 @@ func (a *admin) send(ctx context.Context, method, path, contentType, body string
 	res, err := a.http.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return "", ctx.Err()
 		}
-		return lang.T("{what}（{why}）", ErrDown, err)
+		return "", lang.T("{what}（{why}）", ErrDown, err)
 	}
 	defer res.Body.Close()
-	b, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	b, err := io.ReadAll(io.LimitReader(res.Body, 4<<20))
 	if err != nil {
-		return err
+		return "", err
 	}
 	if res.StatusCode < 300 {
-		return nil
+		return string(b), nil
 	}
 	var reply struct{ Error string }
 	if json.Unmarshal(b, &reply) != nil || reply.Error == "" {
 		reply.Error = strings.TrimSpace(string(b))
 	}
-	return &command.ConfigError{Message: reply.Error}
+	return "", &command.ConfigError{Message: reply.Error}
 }
 
 // load 套用新的設定。Caddy 不接受時會繼續用原本的，不會中斷。

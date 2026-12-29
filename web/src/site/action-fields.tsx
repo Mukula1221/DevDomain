@@ -6,12 +6,12 @@ import { t } from '../lib/lang'
 import type { FieldErrors } from '../lib/problems'
 import { decodeServer, encodeServer, serverOptions } from '../lib/projects'
 import { isOnComputer } from '../lib/sites'
-import type { Action } from '../lib/types'
+import type { Action, Site } from '../lib/types'
 import { useApp } from '../state'
 import { CheckField, CodeInput, Field, NumberInput, Select, Text } from '../ui/controls'
-import { TextList } from '../ui/lists'
 import { exampleFolder, FolderField } from './folder-field'
 import { NewProjectDialog } from './new-project'
+import { TargetList } from './target-list'
 
 function useFolders(needed: boolean): string[] | null {
   const [folders, setFolders] = useState<string[] | null>(null)
@@ -54,13 +54,15 @@ function ContentType({ value, onChange, ...rest }: ContentTypeProps) {
 
 interface Props {
   value: Action
+  /** 是哪一筆網域的。 */
+  site: Pick<Site, 'id' | 'options'>
   prefix?: string
   errors: FieldErrors
   onChange: (part: Partial<Action>) => void
 }
 
 /** 收到請求之後要做什麼。整個網域和路徑規則用同一組欄位。 */
-export function ActionFields({ value, prefix = '', errors, onChange }: Props) {
+export function ActionFields({ value, site, prefix = '', errors, onChange }: Props) {
   const { state } = useApp()
   const folders = useFolders(value.type === 'files' && !state?.host.online)
   const [adding, setAdding] = useState(false)
@@ -143,7 +145,7 @@ export function ActionFields({ value, prefix = '', errors, onChange }: Props) {
   return (
     <>
       <Field label={actionLabels().targets} tip={t('伺服器的 port，或別台電腦的位址。')} error={err('targets')}>
-        {(p) => <TextList {...p} label={actionLabels().targets} placeholder="5173" add={t('再加一個目標')} values={value.targets} onChange={(targets) => onChange({ targets })} />}
+        {(p) => <TargetList {...p} value={value} site={site.id} balance={site.options.balance} onChange={onChange} />}
       </Field>
       <Field label={actionLabels().scheme} tip={t('伺服器本身用 https 時才要改。')} error={err('scheme')}>
         {(p) => <Select {...p} value={value.scheme} options={schemes()} onChange={(scheme) => onChange({ scheme })} />}
