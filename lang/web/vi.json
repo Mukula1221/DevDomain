@@ -895,5 +895,15 @@
   "複製成 curl": "Sao chép thành curl",
   "{time}，看詳細": "{time}, xem chi tiết",
   "匯出 Caddy 訊息": "Xuất thông báo của Caddy",
+  "打開網址": "Mở địa chỉ",
+  "開發時": "Khi phát triển",
+  "啟動和停止": "Khởi động và dừng",
+  "打開網址時自動啟動": "Tự khởi động khi mở địa chỉ",
+  "多久沒有人用就停掉": "Dừng khi không dùng trong",
+  "例如 30m。有網頁開著就不會停。": "Ví dụ 30m. Không dừng khi còn trang đang mở.",
+  "不停": "Không dừng",
+  "打開的網頁": "Trang được mở",
+  "把瀏覽器的錯誤寫進 log": "Ghi lỗi trình duyệt vào nhật ký",
+  "角落標示分支": "Hiện nhánh ở góc",
   "這台電腦": "Máy tính này"
 }

@@ -718,15 +718,15 @@ it('不是每天會按的，在專案的「更多操作」和「設定」', () =
   expect(inside('settings').count('aria-label', '刪除伺服器')).toBe(0) // 只有一個時，刪除整個專案就好
 })
 
-it('專案的設定分成基本、伺服器、網域三塊', () => {
+it('專案的設定分成基本、開發時、伺服器、網域四塊', () => {
   const page = (servers: Project['servers']) => {
     given([linked('my-shop', servers[0]!.path)], {}, [shop({ servers })])
     const { parts, text } = inside('settings')
     const titles = (type: string) => parts.filter((p) => p.type === type).map((p) => open(p).text.trim())
     return { blocks: titles('h2'), servers: titles('h3'), folders: text.split('C:\\work\\shop').length - 1 }
   }
-  expect(page([web, api])).toEqual({ blocks: ['基本', '伺服器', '網域'], servers: ['web', 'api'], folders: 1 }) // 資料夾寫在標題下面，設定裡不用再寫一次
-  expect(page([{ ...api, path: 'src/Shop.Api' }])).toEqual({ blocks: ['基本', '伺服器 src/Shop.Api', '網域'], servers: [], folders: 1 })
+  expect(page([web, api])).toEqual({ blocks: ['基本', '開發時', '伺服器', '網域'], servers: ['web', 'api'], folders: 1 }) // 資料夾寫在標題下面，設定裡不用再寫一次
+  expect(page([{ ...api, path: 'src/Shop.Api' }])).toEqual({ blocks: ['基本', '開發時', '伺服器 src/Shop.Api', '網域'], servers: [], folders: 1 })
 })
 
 it('專案的環境變數和別台主機收在每個伺服器的「進階」裡，旁邊寫裡面有什麼、填過幾項', () => {

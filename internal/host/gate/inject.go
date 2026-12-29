@@ -4,11 +4,15 @@ import (
 	"bytes"
 	_ "embed"
 	"encoding/json"
+	"fmt"
+	"hash/fnv"
 	"io"
 	"net/http"
 	"regexp"
 	"slices"
 	"strings"
+
+	"devdomain/lang"
 )
 
 // ConnectPath 是加進頁面的程式。頁面打到 localhost:5000 的請求，會改送到對應的網域。
@@ -16,11 +20,17 @@ const ConnectPath = "/.devdomain/connect.js"
 
 const connectTag = `<script src="` + ConnectPath + `"></script>`
 
-//go:embed connect.js
-var connectScript string
+var (
+	//go:embed connect.js
+	connectScript string
+	//go:embed report.js
+	reportScript string
+	//go:embed badge.js
+	badgeScript string
+)
 
 // serveConnect 送出加進頁面的程式。host 是頁面的網域。
-func (g *Gate) serveConnect(w http.ResponseWriter, host string) {
+func (g *Gate) serveConnect(w http.ResponseWriter, r *http.Request, host string) {
 	rewrites := g.registry.Rewrites(host)
 	if _, port, ok := strings.Cut(host, ":"); ok { // https 不是開在 443 時，網址要帶 port
 		for from, to := range rewrites {
@@ -35,11 +45,30 @@ func (g *Gate) serveConnect(w http.ResponseWriter, host string) {
 	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	io.WriteString(w, strings.Replace(connectScript, "__TABLE__", string(table), 1))
+	at := g.registry.PageOf(host)
+	x := g.registry.Extras(at)
+	if x.Console {
+		io.WriteString(w, strings.Replace(reportScript, "__PATH__", ConsolePath, 1))
+	}
+	if x.Branch != "" {
+		text := func(s string) string { b, _ := json.Marshal(s); return string(b) } // 一般的文字不會失敗
+		io.WriteString(w, strings.NewReplacer("__COLOR__", colorOf(at.Copy), "__BRANCH__", text(x.Branch), "__HIDE__", text(g.say(r, lang.T("點一下藏起來")))).Replace(badgeScript))
+	}
 }
 
-// isPage 是不是瀏覽器在打開網頁，不是頁面裡的程式在抓資料。
+// colorOf 每個分支固定一種顏色，主資料夾是灰的。白字放在上面都看得清楚。
+func colorOf(copy string) string {
+	if copy == "" {
+		return "#3d4457"
+	}
+	sum := fnv.New32a()
+	sum.Write([]byte(copy))
+	return fmt.Sprintf("oklch(0.45 0.13 %d)", sum.Sum32()%360)
+}
+
+// isPage 是不是瀏覽器在打開網頁，不是頁面裡的程式在抓資料。還沒打開、先載入起來等的不算，打字打到一半就會有。
 func isPage(r *http.Request) bool {
-	return r.Method == http.MethodGet && slices.Contains([]string{"document", "iframe", "frame"}, r.Header.Get("Sec-Fetch-Dest"))
+	return r.Method == http.MethodGet && slices.Contains([]string{"document", "iframe", "frame"}, r.Header.Get("Sec-Fetch-Dest")) && r.Header.Get("Sec-Purpose") == ""
 }
 
 func inject(res *http.Response) {

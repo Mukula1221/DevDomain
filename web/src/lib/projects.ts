@@ -3,7 +3,7 @@ import { list, t } from './lang'
 import type { Project, ProjectCopy, ProjectServer, RunningServer } from './types'
 
 /** 專案的設定可以改的欄位。狀態一直在變，不能混在草稿裡。 */
-export const editable = ({ name, redirect, with: together, servers }: Project) => ({ name, redirect, with: together, servers })
+export const editable = ({ name, redirect, with: together, wake, idle, console, badge, servers }: Project) => ({ name, redirect, with: together, wake, idle, console, badge, servers })
 type Editable = ReturnType<typeof editable>
 
 /** 改到一半時，從「更多操作」改用別台主機，或別的地方改過這個專案，草稿要跟著換。伺服器用路徑對應，各自合併。 */

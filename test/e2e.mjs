@@ -90,6 +90,12 @@ function open(url, { headers = {}, method = 'GET', onResponse } = {}) {
   })
 }
 const at = (domain, rest = '/') => `https://${domain}:${ports.https}${rest}`
+/** 送一份 JSON，回傳狀態碼。 */
+const post = (url, body, headers) =>
+  new Promise((resolve, reject) => {
+    const req = https.request(url, { ca, lookup, method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, agent: false, timeout: 10_000 }, (res) => (res.resume(), resolve(res.statusCode)))
+    req.on('error', reject).end(JSON.stringify(body))
+  })
 
 // 模擬的開發 server：回報收到什麼，也支援 WebSocket 和持續推送。
 function devServer(label, host = listen, port = 0) {
@@ -798,6 +804,26 @@ try {
     await post('stop', { project: first.project, copy: 'main' })
     for (const { id } of [own, jobs]) assert.equal((await api('DELETE', `/api/sites/${id}`)).status, 200)
     await until('都停掉', async () => (await api('DELETE', `/api/host/project/${first.project}`)).status === 200, 10_000)
+  })
+
+  await step('打開網址就自動啟動，網頁的錯誤寫進 log，角落標示分支', async () => {
+    const page = { headers: { Accept: 'text/html', 'Sec-Fetch-Dest': 'document' } }
+    await host('server', 'edit', 'desk', 'wake=on', 'idle=30m', 'console=on', 'badge=on')
+    await host('server', 'stop', 'desk').catch(() => {})
+    await until('都停了', async () => (await open(at('desk.localhost'), { headers: { Accept: 'text/html' } })).status === 502)
+    assert.match((await open(at('desk.localhost'), page)).text, /正在啟動/)
+    await until('自己開好', async () => (await text(at('desk.localhost'))) === 'desk-web')
+    const script = await text(at('desk.localhost', '/.devdomain/connect.js'))
+    assert.match(script, /devdomain-badge/)
+    assert.match(script, /\/\.devdomain\/console/)
+    const said = await post(at('desk.localhost', '/.devdomain/console'), [{ kind: 'error', text: 'TypeError: 測試的錯誤', times: 1 }], { 'Sec-Fetch-Site': 'same-origin' })
+    assert.equal(said, 204)
+    assert.equal(await post(at('desk.localhost', '/.devdomain/console'), [{ kind: 'error', text: '別的網站', times: 1 }], { 'Sec-Fetch-Site': 'cross-site' }), 403)
+    const log = await host('server', 'logs', 'desk', '--only', 'web')
+    assert.match(log, /\[瀏覽器\] TypeError: 測試的錯誤/)
+    assert.doesNotMatch(log, /別的網站/)
+    await host('server', 'stop', 'desk')
+    await host('server', 'edit', 'desk', 'wake=off', 'idle=', 'console=off', 'badge=off')
   })
 
   await step('用指令啟動分支：不會自己切換，加 --use 才會；失敗時說明原因', async () => {

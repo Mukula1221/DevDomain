@@ -189,6 +189,20 @@ func (r *Runner) watch(j *job, cmd *exec.Cmd, out *os.File) {
 	close(j.done)
 }
 
+// Print 把別的地方來的內容寫進某個 server 的 log，跟它自己印的放在一起。沒有在跑就不寫。
+func (r *Runner) Print(project, copy, server, text string) {
+	r.mu.Lock()
+	i := slices.IndexFunc(r.jobs, func(j *job) bool { return !j.Failed && j.same(Spec{Project: project, Copy: copy, Server: server}) })
+	var log *logFile
+	if i >= 0 {
+		log = r.jobs[i].log
+	}
+	r.mu.Unlock()
+	if log != nil {
+		log.print(text)
+	}
+}
+
 func (r *Runner) forgetFailed(s Spec) {
 	r.jobs = slices.DeleteFunc(r.jobs, func(j *job) bool { return j.Failed && j.same(s) })
 }

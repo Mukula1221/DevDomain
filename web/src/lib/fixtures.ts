@@ -40,7 +40,7 @@ export const started = (c: ProjectCopy, path: string, state: 'running' | 'starti
 })
 
 export const project = (over: Partial<Project> = {}): Project => ({
-  id: 'x', folder: '', name: 'shop', title: '', redirect: false, off: false, with: [], servers: [web, api], now: 'main', picked: false, copies: [], conflicts: [], failures: [],
+  id: 'x', folder: '', name: 'shop', title: '', redirect: false, off: false, with: [], wake: false, idle: '', console: false, badge: false, servers: [web, api], now: 'main', picked: false, copies: [], conflicts: [], failures: [],
   folders: [{ key: 'main', title: '主資料夾', branch: 'develop' }, { key: 'fix-cart', title: 'fix-cart', branch: 'fix/cart' }],
   guesses: { web: 'npm run dev', api: 'dotnet run' }, missing: [], gone: false, ...over,
 })

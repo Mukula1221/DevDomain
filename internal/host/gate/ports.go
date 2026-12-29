@@ -179,7 +179,7 @@ func (d *door) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(plan.Target.Addrs) == 0 && plan.Target.Remote == nil {
-		d.gate.page(w, r, r.Host, registry.Stopped)
+		d.gate.page(w, r, r.Host, registry.Route{Kind: registry.Stopped})
 		return
 	}
 	d.gate.forward(w, r, plan.Target, "http://"+r.Host, false, time.Time{})

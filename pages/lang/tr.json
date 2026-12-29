@@ -35,5 +35,8 @@
   "{detail}。": "{detail}.",
   "每個目標都壞了": "Bütün hedefler arızalı",
   "沒有回應，或回了 {detail}。恢復之後，這一頁會自己打開。": "Yanıt yok ya da {detail} döndü. Düzelince bu sayfa kendiliğinden açılır.",
-  "直接打開其中一個，看它說什麼：": "Ne dediğini görmek için birini doğrudan açın:"
+  "直接打開其中一個，看它說什麼：": "Ne dediğini görmek için birini doğrudan açın:",
+  "{host} 沒有啟動成功": "{host} başlamadı",
+  "用 {command} 看 log，修好之後再啟動一次。": "{command} ile günlüğe bakın, sorunu düzeltip yeniden başlatın.",
+  "在 DevDomain 看 log，修好之後再啟動一次。": "DevDomain’de günlüğe bakın, sorunu düzeltip yeniden başlatın."
 }

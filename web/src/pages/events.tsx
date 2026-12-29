@@ -24,7 +24,7 @@ const icons: Record<string, LucideIcon> = {
 
 /** 誰做的。DevDomain 自己做的是空白。 */
 export function whoOf(by = ''): string {
-  const known: Record<string, string> = { web: t('網頁'), command: t('指令'), tray: t('右下角的圖示'), outside: t('別的地方') }
+  const known: Record<string, string> = { web: t('網頁'), command: t('指令'), tray: t('右下角的圖示'), visit: t('打開網址'), outside: t('別的地方') }
   return known[by] ?? by.replace(/^ai:/, '')
 }
 

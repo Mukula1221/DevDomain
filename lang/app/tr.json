@@ -399,5 +399,16 @@
   "停掉{server}": "{server} durduruldu",
   "統計的檔案壞了，從還留著的記錄重新算：{why}": "İstatistik dosyası bozuk. Kalan günlüklerden yeniden sayılıyor: {why}",
   "Caddy 自己停掉了：{why}": "Caddy kendiliğinden durdu: {why}",
-  "Caddy 起不來：{why}": "Caddy başlatılamıyor: {why}"
+  "Caddy 起不來：{why}": "Caddy başlatılamıyor: {why}",
+  "打開網址": "URL açılınca",
+  "{name}沒有啟動成功": "{name} başlamadı",
+  "點一下藏起來": "Gizlemek için tıklayın",
+  "要在 1m 到 24h 之間，例如 30m。空白是不停": "1m ile 24h arasında olmalı, örneğin 30m. Boş bırakılırsa hiç durmaz",
+  "最多 5m，例如 30s": "En fazla 5m, örneğin 30s",
+  "{time}沒有人用，先停掉了": "{time} kullanılmayınca durduruldu",
+  "停掉{server}，{time}沒有人用": "{server} {time} kullanılmayınca durduruldu",
+  "載入失敗：{what}": "Yüklenemedi: {what}",
+  "沒有處理的 Promise：{what}": "İşlenmeyen Promise: {what}",
+  "{what}（重複{n}次）": { "one": "{what} ({n} kez yinelendi)", "other": "{what} ({n} kez yinelendi)" },
+  "[瀏覽器]": "[tarayıcı]"
 }

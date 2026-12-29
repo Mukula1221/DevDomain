@@ -895,5 +895,15 @@
   "複製成 curl": "Copy as curl",
   "{time}，看詳細": "{time}, show details",
   "匯出 Caddy 訊息": "Export Caddy messages",
+  "打開網址": "Opening the URL",
+  "開發時": "While developing",
+  "啟動和停止": "Starting and stopping",
+  "打開網址時自動啟動": "Start automatically when the URL is opened",
+  "多久沒有人用就停掉": "Stop when unused for",
+  "例如 30m。有網頁開著就不會停。": "For example 30m. It won’t stop while a page is open.",
+  "不停": "Never",
+  "打開的網頁": "Pages you open",
+  "把瀏覽器的錯誤寫進 log": "Write browser errors to the log",
+  "角落標示分支": "Show the branch in the corner",
   "這台電腦": "This computer"
 }

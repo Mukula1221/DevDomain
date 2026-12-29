@@ -30,6 +30,10 @@ const PageHeader = "X-DevDomain-Page"
 type Gate struct {
 	// Speaks 是打開網址的人用的語言。沒有給就是原文
 	Speaks func(r *http.Request) lang.Code
+	// Wake 在有人要看沒在跑的專案時呼叫，回傳是不是正在啟動。page 是用瀏覽器打開網頁，不是網頁裡的程式在抓資料
+	Wake func(at registry.At, page bool) bool
+	// Console 在收到網頁裡的錯誤時呼叫
+	Console func(at registry.At, said []Said)
 
 	registry  *registry.Registry
 	httpsPort int
@@ -39,6 +43,7 @@ type Gate struct {
 	distant   *http.Transport // 連到別台主機
 	trusting  *http.Transport // 連到別台主機，不檢查憑證
 	upstream  connSet         // 連到開發 server 的
+	uses      uses
 	hasV6     bool
 
 	mu     sync.Mutex
@@ -117,11 +122,15 @@ func (g *Gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.serveTo(w, r, to)
 		return
 	}
-	if r.URL.Path == ConnectPath {
-		g.serveConnect(w, r.Host)
+	switch r.URL.Path {
+	case ConnectPath:
+		g.serveConnect(w, r, r.Host)
+		return
+	case ConsolePath:
+		g.serveConsole(w, r, g.registry.PageOf(r.Host))
 		return
 	}
-	route := g.registry.Route(r.Host)
+	route := g.hold(r, time.Time{}, func() registry.Route { return g.registry.Route(r.Host) })
 	if route.Kind == registry.Missing {
 		var list []string
 		for _, domain := range g.registry.Domains() {
@@ -130,10 +139,34 @@ func (g *Gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set(DetailHeader, strings.Join(list, " "))
 	}
 	if route.Kind != registry.Found {
-		g.page(w, r, r.Host, route.Kind)
+		g.page(w, r, r.Host, route)
 		return
 	}
 	g.forward(w, r, route.Target, "https://"+r.Host, true, time.Time{})
+}
+
+// CheckHeader 是提示頁在看好了沒有，要馬上回答。
+const CheckHeader = "X-DevDomain-Check"
+
+// hold 找出要接到哪裡。伺服器還沒好的話等一下，最多等到 until。
+// 打開網址會自動啟動的專案，網頁裡的程式在抓資料時也等，不然前端好了、後端還沒好的那段時間會出錯。
+func (g *Gate) hold(r *http.Request, until time.Time, find func() registry.Route) registry.Route {
+	look := func(page bool) registry.Route {
+		route := find()
+		if route.Kind == registry.Stopped && g.Wake != nil && g.Wake(route.Target.At, page) {
+			route.Kind = registry.Starting
+		}
+		return route
+	}
+	route := look(isPage(r))
+	waits := !until.IsZero() // 使用者設定了「伺服器重開時先等」，沒在跑也要等
+	if !waits && !isPage(r) && r.Header.Get(CheckHeader) == "" && route.Kind == registry.Starting {
+		until = time.Now().Add(g.registry.WakeWait(route.Target.At))
+	}
+	for (route.Kind == registry.Starting || (waits && route.Kind == registry.Stopped)) && pause(r.Context(), until) {
+		route = look(false)
+	}
+	return route
 }
 
 // serveTo 處理自己新增的網域。要接到哪裡是 Caddy 說的，不是照網域找。
@@ -141,7 +174,7 @@ func (g *Gate) serveTo(w http.ResponseWriter, r *http.Request, text string) {
 	until := patience(r)
 	to, ok := control.ParseTo(text)
 	if !ok {
-		g.page(w, r, r.Host, registry.Missing)
+		g.page(w, r, r.Host, registry.Route{Kind: registry.Missing})
 		return
 	}
 	if to.Folder != "" {
@@ -149,6 +182,7 @@ func (g *Gate) serveTo(w http.ResponseWriter, r *http.Request, text string) {
 		return
 	}
 	if to.Project == "" { // 這種網域的 CORS 是使用者自己設定的，內容不能動
+		defer g.Using(to.Port)()
 		g.send(w, r, &trip{target: g.local(to.Port), port: to.Port, until: until})
 		return
 	}
@@ -157,15 +191,14 @@ func (g *Gate) serveTo(w http.ResponseWriter, r *http.Request, text string) {
 	if !to.Rule { // 路徑規則接到後端時，頁面還是前端的
 		g.registry.Link(host, to.Project, to.Server)
 	}
-	route := g.registry.RouteTo(to.Project, to.Server)
-	for (route.Kind == registry.Stopped || route.Kind == registry.Starting) && pause(r.Context(), until) {
-		route = g.registry.RouteTo(to.Project, to.Server)
-	}
+	route := g.hold(r, until, func() registry.Route { return g.registry.RouteTo(to.Project, to.Server) })
 	switch {
 	case r.URL.Path == ConnectPath:
-		g.serveConnect(w, host)
+		g.serveConnect(w, r, host)
+	case r.URL.Path == ConsolePath:
+		g.serveConsole(w, r, route.Target.At)
 	case route.Kind != registry.Found:
-		g.page(w, r, host, route.Kind)
+		g.page(w, r, host, route)
 	default:
 		if r.Host == "localhost" && len(route.Target.Addrs) > 0 { // 使用者選了「改成目標位址」，Caddy 不知道現在開在哪個 port
 			_, port, _ := net.SplitHostPort(route.Target.Addrs[0])
@@ -208,6 +241,7 @@ func (g *Gate) forward(w http.ResponseWriter, r *http.Request, target registry.T
 		}
 		t.origin, t.usual = origin, g.registry.Origin(origin)
 	}
+	defer g.uses.begin(target.At)()
 	g.send(w, r, t)
 }
 
@@ -304,15 +338,19 @@ func (g *Gate) fail(w http.ResponseWriter, r *http.Request, err error) {
 		notice(w, page, http.StatusBadGateway, reason)
 		return
 	}
-	g.page(w, r, cmp.Or(r.Header.Get("X-Forwarded-Host"), r.Host), registry.Stopped)
+	g.page(w, r, cmp.Or(r.Header.Get("X-Forwarded-Host"), r.Host), registry.Route{Kind: registry.Stopped, Target: registry.Target{At: t.target.At}})
 }
 
 // page 說明為什麼沒有內容。host 是使用者打開的網域。用瀏覽器看的時候，Caddy 會換成好看的提示頁。
-func (g *Gate) page(w http.ResponseWriter, r *http.Request, host string, kind registry.Kind) {
+func (g *Gate) page(w http.ResponseWriter, r *http.Request, host string, route registry.Route) {
 	name, status, text := "missing", http.StatusNotFound, lang.T("沒有{host}這個網域", host)
-	switch kind {
+	switch route.Kind {
 	case registry.Stopped:
 		name, status, text = "stopped", http.StatusBadGateway, lang.T("{name}沒有在跑", host)
+		if lines, failed := g.registry.Failed(route.Target.At); failed {
+			name, text = "failed", lang.T("{name}沒有啟動成功", host)
+			w.Header().Set(DetailHeader, registry.OneLine(lines))
+		}
 	case registry.Off:
 		name, status, text = "off", http.StatusServiceUnavailable, lang.T("{name}暫停中", host)
 	case registry.Starting:

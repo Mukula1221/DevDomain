@@ -129,6 +129,16 @@ func (l *logFile) shrink(coming int64) error {
 // wholeLine 是第一個完整的一行從哪裡開始。
 func wholeLine(b []byte) int { return bytes.IndexByte(b, '\n') + 1 }
 
+// print 寫一段不是 server 自己印的內容。控制碼要另外清，才不會跟 server 印到一半的混在一起。
+func (l *logFile) print(text string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.file == nil {
+		return os.ErrClosed
+	}
+	return l.append((&cleaner{}).clean([]byte(text)))
+}
+
 // note 加一行 DevDomain 自己的說明。
 func (l *logFile) note(text string) error {
 	l.mu.Lock()

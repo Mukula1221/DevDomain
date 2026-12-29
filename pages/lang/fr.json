@@ -35,5 +35,8 @@
   "{detail}。": "{detail}.",
   "每個目標都壞了": "Toutes les cibles sont en échec",
   "沒有回應，或回了 {detail}。恢復之後，這一頁會自己打開。": "Aucune réponse, ou {detail} renvoyé. Cette page s’ouvrira d’elle-même une fois le service rétabli.",
-  "直接打開其中一個，看它說什麼：": "Ouvrez-en une directement pour voir ce qu’elle renvoie :"
+  "直接打開其中一個，看它說什麼：": "Ouvrez-en une directement pour voir ce qu’elle renvoie :",
+  "{host} 沒有啟動成功": "{host} n’a pas démarré",
+  "用 {command} 看 log，修好之後再啟動一次。": "Consultez le journal avec {command}, corrigez le problème, puis redémarrez.",
+  "在 DevDomain 看 log，修好之後再啟動一次。": "Consultez le journal dans DevDomain, corrigez le problème, puis redémarrez."
 }

@@ -378,5 +378,9 @@
   "每個網域": "By domain",
   "最常打開的路徑": "Most opened paths",
   "最慢的路徑": "Slowest paths",
-  "最常出錯的路徑": "Paths with the most failures"
+  "最常出錯的路徑": "Paths with the most failures",
+  "打開網址時自動啟動": "Start automatically when the URL is opened",
+  "多久沒有人用就停掉，例如 30m。空白是不停": "Stop after this long without use, for example 30m. Empty means never",
+  "把瀏覽器的錯誤寫進 log": "Write browser errors to the log",
+  "網頁角落標示分支": "Show the branch in the corner of the page"
 }

@@ -80,7 +80,7 @@ docker run -d --name devdomain --restart unless-stopped -p 127.0.0.1:80:80 -p 12
 | 打開 DevDomain | 打開管理畫面 |
 | 在跑的專案 | 打開專案的網域。右邊寫目前使用哪一份 |
 | 啟動專案 | 把還沒開的伺服器開起來，好了會跳通知 |
-| 更新到 0.19.0 | 有新版時才有，會先問一次 |
+| 更新到 0.20.0 | 有新版時才有，會先問一次 |
 | 關掉 DevDomain | 跟 `.\devdomain down` 一樣，會先問一次 |
 
 Windows 11 會先把新的圖示收在 `^` 裡，拖出來就會一直顯示。不想看到圖示的話，在 Windows 的「設定 → 個人化 → 工作列」關掉。
@@ -217,7 +217,13 @@ macOS 和 Linux 沒有圖示，管理畫面的網址 <https://devdomain.localhos
 - **環境變數**：在「設定」的「進階」填，一行一個，例如 `JAVA_HOME=C:\jdk-21`。Java、PHP、Ruby 可以這樣指定版本。要加資料夾到 PATH 的話，寫 `PATH=C:\jdk-21\bin;%PATH%`，自己填了 PATH 就不會再自動挑版本。會用文字檔存在這台電腦，不要放密碼。
 - **其中一個固定用 Visual Studio 開**：在專案的「設定」把那個伺服器的「啟動專案時一起啟動」關掉。
 - **常常要一起開的專案**：在「設定」勾選「一起啟動的專案」，按一次「啟動」就全部開好。要一次停掉的話，按左下角的狀態，再按「停掉全部伺服器」。
+- **打開網址就自動啟動**：在「設定」的「開發時」勾「打開網址時自動啟動」。伺服器沒在跑的時候打開 `https://shop.localhost`，會自己開起來，好了就顯示。啟動失敗時，網頁會寫最後幾行 log，不會一直重試。
+- **沒有人用就停掉**：在「多久沒有人用就停掉」填 `30m` 這種時間，省記憶體。還有網頁開著就不會停。停掉時，log 的最後一行會寫原因。
+- **瀏覽器的錯誤也看得到**：勾「把瀏覽器的錯誤寫進 log」之後，網頁裡的錯誤會跟伺服器印的東西放在一起，前面寫 `[瀏覽器]`。AI 工具看 log 時也看得到。
+- **分得出是哪個分支**：勾「角落標示分支」，網頁的右下角會寫現在是哪個分支，點一下就藏起來。
 - 關掉 DevDomain 時，從這裡啟動的伺服器會一起停。
+
+這四項要從 `https://shop.localhost` 這種網域打開才有作用，直接打開 `http://localhost:3000` 沒有。
 
 也可以在自己的終端機啟動。`devdomain run` 會給伺服器一個空的 port，並接上專案，其他跟直接執行一樣：
 
@@ -409,6 +415,7 @@ claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
 .\devdomain server use shop fix-cart   # 切換到 fix-cart，不寫分支就是主資料夾
 .\devdomain server add C:\work\shop    # 把資料夾加進清單，就能從 DevDomain 啟動
 .\devdomain server edit shop           # 列出這個專案可以改的參數
+.\devdomain server edit shop wake=on idle=30m # 打開網址時自動啟動，30 分鐘沒有人用就停掉
 .\devdomain server rm shop             # 從清單移除沒有在跑的專案
 .\devdomain run npm run dev            # 在目前的終端機啟動，並接上專案
 .\devdomain check                      # 檢查每個目標，說明怎麼修
@@ -583,7 +590,7 @@ node test/linux.mjs
 只用 `docker run` 開 image 的測試。用的是別的 port，不會動到正在用的那一套：
 
 ```powershell
-node test/image.mjs ghcr.io/mukula1221/devdomain:0.19.0
+node test/image.mjs ghcr.io/mukula1221/devdomain:0.20.0
 ```
 
 推上 GitHub 之後，每次都會自動跑上面的測試。推 `v0.5.0` 這種標籤會自動建立 image、打包並建立 Release，步驟在 [CONTRIBUTING.md](CONTRIBUTING.md)。每一版改了什麼在 [CHANGELOG.md](CHANGELOG.md)。

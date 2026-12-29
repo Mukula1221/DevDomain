@@ -303,6 +303,10 @@ func (c *command) edit(state registry.ProjectState, args []string) error {
 		{"redirect", word(p.Redirect), onOff(&p.Redirect), c.t("從瀏覽器打開平常的 port 時，自動轉到 https 網域")},
 		{"auto", word(auto), onOff(&auto), c.t("自動接上，off 是暫停")},
 		{"with", view.Join(p.With, c.nameOf).In(c.lang), c.setWith(&p.With), c.t("啟動時要一起啟動的專案，用逗號隔開")},
+		{"wake", word(p.Wake), onOff(&p.Wake), c.t("打開網址時自動啟動")},
+		{"idle", p.Idle, setText(&p.Idle), c.t("多久沒有人用就停掉，例如 30m。空白是不停")},
+		{"console", word(p.Console), onOff(&p.Console), c.t("把瀏覽器的錯誤寫進 log")},
+		{"badge", word(p.Badge), onOff(&p.Badge), c.t("網頁角落標示分支")},
 	}
 	for i := range p.Servers {
 		s := &p.Servers[i]

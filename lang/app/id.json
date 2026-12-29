@@ -399,5 +399,16 @@
   "停掉{server}": "{server} dihentikan",
   "統計的檔案壞了，從還留著的記錄重新算：{why}": "File statistik rusak. Dihitung ulang dari log yang masih ada: {why}",
   "Caddy 自己停掉了：{why}": "Caddy berhenti sendiri: {why}",
-  "Caddy 起不來：{why}": "Caddy gagal dijalankan: {why}"
+  "Caddy 起不來：{why}": "Caddy gagal dijalankan: {why}",
+  "打開網址": "Membuka URL",
+  "{name}沒有啟動成功": "{name} gagal dimulai",
+  "點一下藏起來": "Klik untuk menyembunyikan",
+  "要在 1m 到 24h 之間，例如 30m。空白是不停": "Harus antara 1m dan 24h, misalnya 30m. Kosong berarti tidak pernah",
+  "最多 5m，例如 30s": "Paling lama 5m, misalnya 30s",
+  "{time}沒有人用，先停掉了": "Dihentikan setelah {time} tidak dipakai",
+  "停掉{server}，{time}沒有人用": "{server} dihentikan setelah {time} tidak dipakai",
+  "載入失敗：{what}": "Gagal memuat: {what}",
+  "沒有處理的 Promise：{what}": "Promise tidak ditangani: {what}",
+  "{what}（重複{n}次）": "{what} (berulang {n} kali)",
+  "[瀏覽器]": "[browser]"
 }

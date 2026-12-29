@@ -35,5 +35,8 @@
   "{detail}。": "{detail}.",
   "每個目標都壞了": "Semua target bermasalah",
   "沒有回應，或回了 {detail}。恢復之後，這一頁會自己打開。": "Tidak ada respons, atau mengembalikan {detail}. Halaman ini terbuka sendiri setelah pulih.",
-  "直接打開其中一個，看它說什麼：": "Buka salah satunya langsung untuk melihat isinya:"
+  "直接打開其中一個，看它說什麼：": "Buka salah satunya langsung untuk melihat isinya:",
+  "{host} 沒有啟動成功": "{host} gagal dimulai",
+  "用 {command} 看 log，修好之後再啟動一次。": "Lihat log dengan {command}, perbaiki masalahnya, lalu mulai lagi.",
+  "在 DevDomain 看 log，修好之後再啟動一次。": "Lihat log di DevDomain, perbaiki masalahnya, lalu mulai lagi."
 }

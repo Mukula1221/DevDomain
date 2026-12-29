@@ -895,5 +895,15 @@
   "複製成 curl": "Salin sebagai curl",
   "{time}，看詳細": "{time}, lihat detail",
   "匯出 Caddy 訊息": "Ekspor pesan Caddy",
+  "打開網址": "Membuka URL",
+  "開發時": "Saat mengembangkan",
+  "啟動和停止": "Mulai dan berhenti",
+  "打開網址時自動啟動": "Mulai otomatis saat URL dibuka",
+  "多久沒有人用就停掉": "Hentikan jika tidak dipakai selama",
+  "例如 30m。有網頁開著就不會停。": "Misalnya 30m. Tidak berhenti selama ada halaman yang terbuka.",
+  "不停": "Tidak pernah",
+  "打開的網頁": "Halaman yang dibuka",
+  "把瀏覽器的錯誤寫進 log": "Tulis kesalahan browser ke log",
+  "角落標示分支": "Tampilkan branch di sudut",
   "這台電腦": "Komputer ini"
 }

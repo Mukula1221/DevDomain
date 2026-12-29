@@ -81,6 +81,7 @@ type agent struct {
 	upgraded chan view.Upgrade // 換上新版之後的結果
 	newer    atomic.Pointer[string]
 
+	visits   visits
 	restarts sync.Mutex // 一次只重新啟動一個，不然別人會剛好看到停掉、還沒重開的空檔
 	power    sync.Mutex // 決定要啟動哪些，到真的啟動之前，不能有別人也在做。要同時拿 round 的話，先拿這個
 	round    sync.Mutex // 一次只檢查一輪
@@ -111,6 +112,7 @@ func newAgent(ctx context.Context, o control.Options, r *registry.Registry, g *g
 		}
 	})
 	a.runner.Lang = a.own
+	g.Wake, g.Console = a.visit, a.console
 	source, err := release.From(o.Proxy, o.Releases)
 	if err != nil {
 		logf("{why}", err) // 只有更新自己用不到，其他照常
@@ -276,6 +278,7 @@ func (a *agent) refresh() error {
 	a.apply()
 	a.listening.set(sockets, at)
 	a.diary.look(time.Now())
+	a.rest(time.Now())
 	return nil
 }
 

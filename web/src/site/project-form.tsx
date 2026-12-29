@@ -70,6 +70,23 @@ export function ProjectForm({ group: { item, domains } }: { group: Group }) {
         </div>
       </section>
       <section>
+        <h2>{t('開發時')}</h2>
+        <div className="fields">
+          <Field label={t('啟動和停止')}>
+            <Check checked={draft.wake} label={t('打開網址時自動啟動')} onChange={(wake) => set({ wake })} />
+          </Field>
+          <Field label={t('多久沒有人用就停掉')} tip={t('例如 30m。有網頁開著就不會停。')} error={errors.idle}>
+            {(p) => <Text {...p} value={draft.idle} placeholder={t('不停')} autoCapitalize="none" onChange={(idle) => set({ idle })} />}
+          </Field>
+          <Field label={t('打開的網頁')}>
+            <div className="checks">
+              <Check checked={draft.console} label={t('把瀏覽器的錯誤寫進 log')} onChange={(console) => set({ console })} />
+              <Check checked={draft.badge} label={t('角落標示分支')} onChange={(badge) => set({ badge })} />
+            </div>
+          </Field>
+        </div>
+      </section>
+      <section>
         <h2>
           <span>
             {t('伺服器｜標題，好幾個')} {!many && project.servers[0] && pathOf(project.servers[0])}

@@ -895,5 +895,15 @@
   "複製成 curl": "Copiar como curl",
   "{time}，看詳細": "{time}, ver detalles",
   "匯出 Caddy 訊息": "Exportar mensajes de Caddy",
+  "打開網址": "Al abrir la URL",
+  "開發時": "Al desarrollar",
+  "啟動和停止": "Iniciar y detener",
+  "打開網址時自動啟動": "Iniciar automáticamente al abrir la URL",
+  "多久沒有人用就停掉": "Detener si no se usa durante",
+  "例如 30m。有網頁開著就不會停。": "Por ejemplo, 30m. No se detiene mientras haya una página abierta.",
+  "不停": "Nunca",
+  "打開的網頁": "Páginas abiertas",
+  "把瀏覽器的錯誤寫進 log": "Escribir los errores del navegador en el registro",
+  "角落標示分支": "Mostrar la rama en la esquina",
   "這台電腦": "Este ordenador"
 }

@@ -37,6 +37,7 @@ const (
 	reserved = "devdomain"
 
 	askAfterMax = 10 * time.Minute
+	wakeWaitMax = 5 * time.Minute
 )
 
 // Server 是專案裡一個會開 port 的程式。
@@ -63,7 +64,11 @@ type Project struct {
 	Name     string   `json:"name"` // 網域名稱，不含 .localhost
 	Redirect bool     `json:"redirect"`
 	Off      bool     `json:"off"`
-	With     []string `json:"with"` // 啟動時要一起啟動的專案，用編號記
+	With     []string `json:"with"`    // 啟動時要一起啟動的專案，用編號記
+	Wake     bool     `json:"wake"`    // 打開網址時自動啟動
+	Idle     string   `json:"idle"`    // 多久沒有人用就停掉，空白是不停
+	Console  bool     `json:"console"` // 把瀏覽器的錯誤寫進 log
+	Badge    bool     `json:"badge"`   // 網頁角落標示分支
 	Servers  []Server `json:"servers"`
 }
 
@@ -93,6 +98,7 @@ type Settings struct {
 	// RememberAfter 是第一次看到的 server 要跑多久才記住。跑測試時短暫開的不用留在清單上。
 	RememberAfter string `json:"rememberAfter"`
 
+	WakeWait string `json:"wakeWait"` // 打開網址自動啟動時，網頁裡的程式抓資料最多等多久
 	StopWait string `json:"stopWait"` // 停止時最多等多久，再來就強制關掉
 	LogRuns  int    `json:"logRuns"`  // 每個 server 的 log 保留幾次
 	LogSize  string `json:"logSize"`  // 每次最多多大
@@ -102,13 +108,13 @@ type Settings struct {
 }
 
 func DefaultSettings() Settings {
-	return Settings{CheckEvery: "1s", KeepChoice: "30s", AskAfter: "3s", RememberAfter: "10s", StopWait: "10s", LogRuns: 5, LogSize: "5MB", EventSize: "1MB", EventKeep: 3}
+	return Settings{CheckEvery: "1s", KeepChoice: "30s", AskAfter: "3s", RememberAfter: "10s", WakeWait: "30s", StopWait: "10s", LogRuns: 5, LogSize: "5MB", EventSize: "1MB", EventKeep: 3}
 }
 
 // filled 把沒填的補上預設值。
 func (s Settings) filled() Settings {
 	d := DefaultSettings()
-	s.AskAfter = cmp.Or(s.AskAfter, d.AskAfter)
+	s.AskAfter, s.WakeWait = cmp.Or(s.AskAfter, d.AskAfter), cmp.Or(s.WakeWait, d.WakeWait)
 	s.StopWait, s.LogRuns, s.LogSize = cmp.Or(s.StopWait, d.StopWait), cmp.Or(s.LogRuns, d.LogRuns), cmp.Or(s.LogSize, d.LogSize)
 	s.EventSize, s.EventKeep = cmp.Or(s.EventSize, d.EventSize), cmp.Or(s.EventKeep, d.EventKeep)
 	return s
@@ -199,6 +205,9 @@ func Open(file string) (*Registry, error) {
 	// 只能手動改檔案，寫錯時換回預設值。不然「設定」頁會一直存不進去，又看不出是哪裡錯
 	if d, err := config.ParseDuration(data.Settings.AskAfter); err != nil || d > askAfterMax {
 		data.Settings.AskAfter = DefaultSettings().AskAfter
+	}
+	if d, err := config.ParseDuration(data.Settings.WakeWait); err != nil || d > wakeWaitMax {
+		data.Settings.WakeWait = DefaultSettings().WakeWait
 	}
 	if _, ok := eventSize(data.Settings.EventSize); !ok {
 		data.Settings.EventSize = DefaultSettings().EventSize
@@ -453,6 +462,7 @@ func (r *Registry) Save(next Project) error {
 	p.Servers = slices.Clone(p.Servers)
 	p.Name = domainName(next.Name)
 	p.Redirect, p.Off = next.Redirect, next.Off
+	p.Wake, p.Idle, p.Console, p.Badge = next.Wake, strings.TrimSpace(next.Idle), next.Console, next.Badge
 	p.With = []string{}
 	for _, id := range next.With {
 		if id != p.ID && r.index(id) >= 0 && !slices.Contains(p.With, id) {
@@ -466,6 +476,9 @@ func (r *Registry) Save(next Project) error {
 	}
 	if message := r.nameProblem(p.ID, p.Name); message != nil {
 		report("name", message)
+	}
+	if message := idleProblem(p.Idle); message != nil {
+		report("idle", message)
 	}
 	used := map[string]bool{}
 	for j := range p.Servers {
@@ -550,6 +563,7 @@ func (r *Registry) SaveSettings(s Settings) error {
 		{"keepChoice", s.KeepChoice, 0, time.Hour, lang.T("最多 1h，例如 30s")},
 		{"askAfter", s.AskAfter, 0, askAfterMax, lang.T("最多 10m，例如 3s")},
 		{"rememberAfter", s.RememberAfter, 0, 10 * time.Minute, lang.T("最多 10m，例如 10s")},
+		{"wakeWait", s.WakeWait, 0, wakeWaitMax, lang.T("最多 5m，例如 30s")},
 		{"stopWait", s.StopWait, 0, 5 * time.Minute, lang.T("最多 5m，例如 10s")},
 	} {
 		if d, err := config.ParseDuration(x.value); err != nil || d < x.min || d > x.max {

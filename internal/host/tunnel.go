@@ -118,6 +118,7 @@ func (a *agent) tunnel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer c.Close()
+	defer a.gate.Using(port)()
 	if _, err := io.WriteString(c, "HTTP/1.1 200 OK\r\n\r\n"); err != nil {
 		return
 	}

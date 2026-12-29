@@ -48,6 +48,7 @@ const (
 	Web     = "web"
 	Command = "command"
 	Tray    = "tray"
+	Visit   = "visit"   // 有人打開網址
 	Outside = "outside" // 不是從 DevDomain 做的，例如 Visual Studio
 
 	tool = "ai:"
@@ -65,6 +66,8 @@ func Who(by string) *lang.Text {
 		return lang.T("指令")
 	case Tray:
 		return lang.T("右下角的圖示")
+	case Visit:
+		return lang.T("打開網址")
 	case Outside:
 		return lang.T("別的地方")
 	}

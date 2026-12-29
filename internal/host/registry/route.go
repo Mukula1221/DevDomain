@@ -22,9 +22,9 @@ const (
 
 // Target 是真正的 server。Addrs 依序試。
 type Target struct {
+	At    // 是誰的。沒在跑的也知道
 	Addrs []string
 	TLS   bool
-	Copy  string // 哪個分支的，主資料夾是空白
 
 	Remote  *url.URL // 別台主機，有值時不看 Addrs
 	AnyCert bool     // 不檢查別台主機的憑證
@@ -58,11 +58,11 @@ func (r *Registry) Target(x Running) Target {
 		if r.shares {
 			host = "127.0.0.2"
 		}
-		return Target{Addrs: []string{net.JoinHostPort(host, port)}, TLS: x.TLS, Copy: x.Place.Copy}
+		return Target{At: x.at(), Addrs: []string{net.JoinHostPort(host, port)}, TLS: x.TLS}
 	}
 	addrs := slices.Clone(x.Addrs)
 	slices.SortStableFunc(addrs, func(a, b netip.Addr) int { return rank(a) - rank(b) })
-	out := Target{TLS: x.TLS, Copy: x.Place.Copy}
+	out := Target{At: x.at(), TLS: x.TLS}
 	for _, a := range addrs {
 		out.Addrs = append(out.Addrs, net.JoinHostPort(a.String(), port))
 	}
@@ -200,6 +200,18 @@ func (r *Registry) Route(host string) Route {
 	return r.reach(p, copy, fixed, p.Servers[i])
 }
 
+// PageOf 是這個網域的網頁現在是誰回答的。
+func (r *Registry) PageOf(host string) At {
+	host, _ = hostPort(host)
+	r.mu.RLock()
+	to, linked := r.links[host]
+	r.mu.RUnlock()
+	if linked {
+		return r.RouteTo(to.project, to.server).Target.At
+	}
+	return r.Route(host).Target.At
+}
+
 // link 是自己新增的網域接到哪個專案的哪個 server。
 type link struct{ project, server string }
 
@@ -273,8 +285,9 @@ func (r *Registry) page(host string) (p Project, name string, s Server, ok bool)
 
 // reach 是某個 server 現在接到哪裡。fixed 代表網址指定了哪一份，不會跟著切換。
 func (r *Registry) reach(p Project, copy string, fixed bool, s Server) Route {
+	at := Target{At: At{p.ID, copy, s.Path}}
 	if p.Off {
-		return Route{Kind: Off}
+		return Route{Off, at}
 	}
 	own := slices.ContainsFunc(r.of(p.ID), func(x Running) bool { return x.Place.Copy == copy && x.Place.Server == s.Path })
 	if s.Away && !(fixed && copy != "" && own) { // 分支自己有開的話，分支的網址用自己的
@@ -283,17 +296,17 @@ func (r *Registry) reach(p Project, copy string, fixed bool, s Server) Route {
 	starting := func(copy, server string) bool { _, ok := r.job(p.ID, copy, server); return ok }
 	if fixed && !r.alive(p.ID, copy) {
 		if starting(copy, "") {
-			return Route{Kind: Starting}
+			return Route{Starting, at}
 		}
-		return Route{Kind: Stopped}
+		return Route{Stopped, at}
 	}
 	if x, ok := r.pick(p, copy, s, !fixed); ok {
 		return Route{Found, r.Target(x)}
 	}
 	if starting(copy, s.Path) || starting("", s.Path) {
-		return Route{Kind: Starting}
+		return Route{Starting, at}
 	}
-	return Route{Kind: Stopped}
+	return Route{Stopped, at}
 }
 
 // Ports 是要接手的平常 port。

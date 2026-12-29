@@ -399,5 +399,16 @@
   "停掉{server}": "Dừng {server}",
   "統計的檔案壞了，從還留著的記錄重新算：{why}": "Tệp thống kê bị hỏng. Đang đếm lại từ nhật ký còn giữ: {why}",
   "Caddy 自己停掉了：{why}": "Caddy đã tự dừng: {why}",
-  "Caddy 起不來：{why}": "Caddy không khởi động được: {why}"
+  "Caddy 起不來：{why}": "Caddy không khởi động được: {why}",
+  "打開網址": "Mở địa chỉ",
+  "{name}沒有啟動成功": "{name} không khởi động được",
+  "點一下藏起來": "Nhấp để ẩn",
+  "要在 1m 到 24h 之間，例如 30m。空白是不停": "Phải từ 1m đến 24h, ví dụ 30m. Để trống là không dừng",
+  "最多 5m，例如 30s": "Tối đa 5m, ví dụ 30s",
+  "{time}沒有人用，先停掉了": "Đã dừng sau {time} không dùng",
+  "停掉{server}，{time}沒有人用": "Đã dừng {server} sau {time} không dùng",
+  "載入失敗：{what}": "Không tải được: {what}",
+  "沒有處理的 Promise：{what}": "Promise không được xử lý: {what}",
+  "{what}（重複{n}次）": "{what} (lặp lại {n} lần)",
+  "[瀏覽器]": "[trình duyệt]"
 }

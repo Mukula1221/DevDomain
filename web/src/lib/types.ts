@@ -252,6 +252,14 @@ export interface Project {
   off: boolean
   /** 啟動時要一起啟動的專案，用 id 記。 */
   with: string[]
+  /** 打開網址時自動啟動。 */
+  wake: boolean
+  /** 多久沒有人用就停掉，例如 30m。空白是不停。 */
+  idle: string
+  /** 把瀏覽器的錯誤寫進 log。 */
+  console: boolean
+  /** 網頁角落標示分支。 */
+  badge: boolean
   servers: ProjectServer[]
   /** 目前使用哪一份，主資料夾是 main。 */
   now: string

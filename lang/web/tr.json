@@ -895,5 +895,15 @@
   "複製成 curl": "curl olarak kopyala",
   "{time}，看詳細": "{time}, ayrıntıları göster",
   "匯出 Caddy 訊息": "Caddy iletilerini dışa aktar",
+  "打開網址": "URL açılınca",
+  "開發時": "Geliştirirken",
+  "啟動和停止": "Başlatma ve durdurma",
+  "打開網址時自動啟動": "URL açılınca otomatik başlat",
+  "多久沒有人用就停掉": "Kullanılmazsa durdurma süresi",
+  "例如 30m。有網頁開著就不會停。": "Örneğin 30m. Açık sayfa varken durmaz.",
+  "不停": "Hiçbir zaman",
+  "打開的網頁": "Açılan sayfalar",
+  "把瀏覽器的錯誤寫進 log": "Tarayıcı hatalarını günlüğe yaz",
+  "角落標示分支": "Köşede dalı göster",
   "這台電腦": "Bu bilgisayar"
 }

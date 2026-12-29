@@ -399,5 +399,16 @@
   "停掉{server}": "{server} arrêté",
   "統計的檔案壞了，從還留著的記錄重新算：{why}": "Le fichier de statistiques est endommagé. Nouveau calcul à partir des journaux restants : {why}",
   "Caddy 自己停掉了：{why}": "Caddy s’est arrêté tout seul : {why}",
-  "Caddy 起不來：{why}": "Caddy ne démarre pas : {why}"
+  "Caddy 起不來：{why}": "Caddy ne démarre pas : {why}",
+  "打開網址": "Ouverture de l’URL",
+  "{name}沒有啟動成功": "{name} n’a pas démarré",
+  "點一下藏起來": "Cliquer pour masquer",
+  "要在 1m 到 24h 之間，例如 30m。空白是不停": "Entre 1m et 24h, par exemple 30m. Vide signifie jamais",
+  "最多 5m，例如 30s": "Au plus 5m, par exemple 30s",
+  "{time}沒有人用，先停掉了": "Arrêté après {time} sans utilisation",
+  "停掉{server}，{time}沒有人用": "{server} arrêté après {time} sans utilisation",
+  "載入失敗：{what}": "Échec du chargement : {what}",
+  "沒有處理的 Promise：{what}": "Promise non gérée : {what}",
+  "{what}（重複{n}次）": { "one": "{what} (répété {n} fois)", "many": "{what} (répété {n} fois)", "other": "{what} (répété {n} fois)" },
+  "[瀏覽器]": "[navigateur]"
 }

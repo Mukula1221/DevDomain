@@ -217,7 +217,13 @@ Once a project has run, or you've [added it yourself](#adding-a-project-yourself
 - **Environment variables**: enter them under “Advanced” in “Settings”, one per line, such as `JAVA_HOME=C:\jdk-21`. This is how you choose a version for Java, PHP or Ruby. To add a folder to PATH, write `PATH=C:\jdk-21\bin;%PATH%`. If you set PATH yourself, versions are no longer chosen automatically. They're stored as plain text on this computer, so don't put passwords there.
 - **Always run one of them in Visual Studio**: in the project's “Settings”, turn off “Start together with the project” for that server.
 - **Projects you often use together**: select them under “Projects to start together” in “Settings”, and one click on “Start” starts them all. To stop everything, click the status at the bottom left, then “Stop all servers”.
+- **Start when the URL is opened**: under “While developing” in “Settings”, check “Start automatically when the URL is opened”. If you open `https://shop.localhost` while the server isn't running, it starts by itself and the page appears once it's ready. If it can't start, the page shows the last lines of the log and doesn't keep retrying.
+- **Stop when nobody is using it**: enter a time such as `30m` in “Stop when unused for” to save memory. It won't stop while a page is still open. The last line of the log says why it stopped.
+- **See browser errors too**: check “Write browser errors to the log”. Errors in the page then appear next to what the server prints, marked with `[browser]`. AI tools see them when they read the log.
+- **Tell branches apart**: check “Show the branch in the corner”. The bottom right corner of the page shows which branch it is. Click it to hide it.
 - Servers started from here stop when you close DevDomain.
+
+These four only work on domains such as `https://shop.localhost`, not when you open `http://localhost:3000` directly.
 
 You can also start a server in your own terminal. `devdomain run` gives it a free port and connects it to its project. Everything else works as if you ran it directly:
 
@@ -409,6 +415,7 @@ Memory was measured with Podman on Windows, with no connections. `devdomain-host
 .\devdomain server use shop fix-cart   # Switch to fix-cart, or to the main folder without a branch
 .\devdomain server add C:\work\shop    # Add a folder to the list so it can be started from DevDomain
 .\devdomain server edit shop           # List what can be changed for this project
+.\devdomain server edit shop wake=on idle=30m # Start when the URL is opened, stop after 30 minutes without use
 .\devdomain server rm shop             # Remove a project that isn't running from the list
 .\devdomain run npm run dev            # Start in this terminal and connect it to its project
 .\devdomain check                      # Check every target and explain how to fix it

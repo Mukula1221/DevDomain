@@ -399,5 +399,16 @@
   "停掉{server}": "Zatrzymano {server}",
   "統計的檔案壞了，從還留著的記錄重新算：{why}": "Plik statystyk jest uszkodzony. Liczenie od nowa z zachowanych logów: {why}",
   "Caddy 自己停掉了：{why}": "Caddy zakończył się sam: {why}",
-  "Caddy 起不來：{why}": "Caddy się nie uruchamia: {why}"
+  "Caddy 起不來：{why}": "Caddy się nie uruchamia: {why}",
+  "打開網址": "Otwarcie adresu",
+  "{name}沒有啟動成功": "{name} się nie uruchomił",
+  "點一下藏起來": "Kliknij, aby ukryć",
+  "要在 1m 到 24h 之間，例如 30m。空白是不停": "Musi być między 1m a 24h, na przykład 30m. Puste oznacza nigdy",
+  "最多 5m，例如 30s": "Najwyżej 5m, na przykład 30s",
+  "{time}沒有人用，先停掉了": "Zatrzymano po {time} bez użycia",
+  "停掉{server}，{time}沒有人用": "Zatrzymano {server} po {time} bez użycia",
+  "載入失敗：{what}": "Nie udało się wczytać: {what}",
+  "沒有處理的 Promise：{what}": "Nieobsłużona obietnica (Promise): {what}",
+  "{what}（重複{n}次）": { "one": "{what} (powtórzono {n} raz)", "few": "{what} (powtórzono {n} razy)", "many": "{what} (powtórzono {n} razy)", "other": "{what} (powtórzono {n} razy)" },
+  "[瀏覽器]": "[przeglądarka]"
 }
