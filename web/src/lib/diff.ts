@@ -1,8 +1,9 @@
 import { type Forward, type ForwardOptions, forwardTitle } from './edge'
 import * as labels from './labels'
+import { same } from './same'
 import { list, t } from './lang'
 import { ruleName } from './targets'
-import type { Action, Config, HeaderRule, Mock, Options, Replace, Rule, Settings, Site } from './types'
+import type { Action, Config, ErrorPage, HeaderRule, Mock, Options, Replace, Rule, Settings, Site } from './types'
 
 /** 從一份設定變成另一份，某一筆網域或整體設定會怎樣。details 是改了哪些欄位。 */
 export interface Change {
@@ -11,7 +12,6 @@ export interface Change {
   details: string[]
 }
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const title = (s: Site) => s.name || s.domains[0] || t('還沒取名的網域')
 
 const choices = (): Record<string, readonly (readonly [string, string])[]> => ({
@@ -23,8 +23,9 @@ const choices = (): Record<string, readonly (readonly [string, string])[]> => ({
 const quiet = new Set(['body', 'custom', 'globalOptions', 'extraCaddyfile', 'passwordHash', 'project', 'server', 'alertUrl'])
 
 /** 清單裡的一個要怎麼稱呼。 */
-function nameOf(one: string | HeaderRule | Mock | Replace): string {
+function nameOf(one: string | HeaderRule | Mock | Replace | ErrorPage): string {
   if (typeof one === 'string') return one
+  if ('status' in one && !('method' in one)) return one.status
   if ('path' in one) return `${one.method} ${one.path}`.trim()
   return 'from' in one ? one.from : one.name
 }
@@ -55,7 +56,7 @@ function fields<T extends object>(names: Record<string, string>, from: T, to: T,
 
 /** 只比有在用的欄位。切換類型時留著的舊內容，使用者看不到。 */
 const inUse: Record<Action['type'], (keyof Action)[]> = {
-  proxy: ['targets', 'shares', 'scheme'], project: ['project', 'server'], files: ['folder', 'spa', 'browse'], redirect: ['redirectTo', 'redirectCode', 'keepPath'], respond: ['status', 'contentType', 'body'],
+  proxy: ['targets', 'shares', 'scheme'], project: ['project', 'server'], files: ['folder', 'spa', 'browse'], php: ['targets', 'shares', 'folder', 'phpRoot'], redirect: ['redirectTo', 'redirectCode', 'keepPath'], respond: ['status', 'contentType', 'body'],
 }
 function actionFields(from: Action, to: Action, prefix = ''): string[] {
   const keys = new Set<keyof Action>(['type', ...inUse[from.type], ...inUse[to.type]])

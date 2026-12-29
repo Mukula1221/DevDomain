@@ -27,14 +27,14 @@ func (e *Engine) Reach(ctx context.Context, c config.Config) map[string]string {
 		if a.OnComputer() {
 			folders[a.Folder] = true
 		}
-		if a.Type != config.TypeProxy {
+		if !a.Dials() {
 			return
 		}
 		for _, raw := range a.Targets {
 			t, err := config.ParseTarget(raw)
 			switch {
 			case err != nil:
-			case t.Local && relayed && a.Splits(): // 好幾個目標時，每一個都由 devdomain-host 接過去
+			case t.Local && relayed && a.Relayed(): // 由 devdomain-host 接過去
 				through[t.Port] = true
 			default:
 				direct[t.String()] = t
@@ -136,7 +136,7 @@ func (e *Engine) checkFolders(ctx context.Context, c config.Config, site config.
 		}
 		old, known := before[at]
 		switch {
-		case a.Type != config.TypeFiles, known && old.Type == a.Type && old.Folder == a.Folder:
+		case !a.HasFolder(), known && old.HasFolder() && old.Folder == a.Folder:
 		case a.Folder == "" && !site.Paused && e.Host(c.Settings) != nil:
 			report(field, lang.T("還沒選資料夾"))
 		case a.OnComputer() && e.Host(c.Settings) == nil:

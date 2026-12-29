@@ -1,4 +1,4 @@
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+import { same } from './same'
 
 /** 正在改的內容。draft 跟 base 不一樣，就是有修改還沒存。 */
 export interface Draft<T> {

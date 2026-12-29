@@ -52,7 +52,7 @@ function Page({ place, item, group, empty }: { place: Place; item: Item | undefi
     case 'settings':
       return <SettingsPage section={place.section} />
     case 'help':
-      return <HelpPage />
+      return <HelpPage topic={place.topic} />
     case 'ports':
       return <PortsPage id={place.id} tab={place.tab} />
     case 'mail':

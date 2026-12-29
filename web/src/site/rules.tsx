@@ -95,7 +95,7 @@ export function Rules({ site, errors, onChange, make }: Props) {
               {(p) => <Select {...p} value={r.type} options={types} onChange={(type) => set(i, turnInto(r, type))} />}
             </Field>
             <ActionFields value={r} prefix={prefix} errors={errors} site={site} onChange={(part) => set(i, part)} />
-            {['proxy', 'project', 'files'].includes(r.type) && <SentPath rule={r} error={errors[`${prefix}rewrite`]} onChange={(part) => set(i, part)} />}
+            {['proxy', 'project', 'files', 'php'].includes(r.type) && <SentPath rule={r} error={errors[`${prefix}rewrite`]} onChange={(part) => set(i, part)} />}
           </div>
         )
       })}

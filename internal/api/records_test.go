@@ -32,30 +32,25 @@ func (c *client) visit(host, uri string, headers ...string) {
 // through 從 Caddy 送一個請求，回傳收到的內容。
 func (c *client) through(method, host, uri, body string, headers ...string) string {
 	c.t.Helper()
-	for tries := 1; ; tries++ {
-		req, err := http.NewRequest(method, fmt.Sprintf("http://127.0.0.1:%d%s", c.s.Engine.HTTPPort, uri), strings.NewReader(body))
-		if err != nil {
-			c.t.Fatal(err)
-		}
-		req.Host = host
-		for i := 0; i < len(headers); i += 2 {
-			req.Header.Set(headers[i], headers[i+1])
-		}
-		res, err := http.DefaultClient.Do(req)
-		if testkit.CutByReload(err) && tries < 5 {
-			time.Sleep(100 * time.Millisecond)
-			continue
-		}
-		if err != nil {
-			c.t.Fatal(err)
-		}
-		got, err := io.ReadAll(res.Body)
-		res.Body.Close()
-		if err != nil {
-			c.t.Fatal(err)
-		}
-		return string(got)
+	testkit.Settled(c.t, c.s.Engine.HTTPPort)
+	req, err := http.NewRequest(method, fmt.Sprintf("http://127.0.0.1:%d%s", c.s.Engine.HTTPPort, uri), strings.NewReader(body))
+	if err != nil {
+		c.t.Fatal(err)
 	}
+	req.Host = host
+	for i := 0; i < len(headers); i += 2 {
+		req.Header.Set(headers[i], headers[i+1])
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	got, err := io.ReadAll(res.Body)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	return string(got)
 }
 
 // until 等到 ok。Caddy 送完回應才寫記錄。

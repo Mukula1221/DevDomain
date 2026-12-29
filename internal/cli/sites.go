@@ -79,6 +79,8 @@ func describe(x config.Action, s view.State) *lang.Text {
 			return lang.T("資料夾{path}", x.Folder)
 		}
 		return lang.T("資料夾{path}", "sites/"+x.Folder)
+	case config.TypePHP:
+		return lang.T("PHP {targets}", lang.Join(x.Targets))
 	case config.TypeRedirect:
 		return lang.T("轉址{url}", x.RedirectTo)
 	case config.TypeRespond:
@@ -114,7 +116,7 @@ func stateOf(x config.Action, paused bool, reach map[string]string, s view.State
 	if x.OnComputer() && reach[x.Folder] == hostaddr.Gone {
 		return lang.T("○ 找不到資料夾"), term.Gray
 	}
-	if x.Type != config.TypeProxy {
+	if !x.Dials() {
 		return lang.T("● 正常"), term.Green
 	}
 	for _, t := range x.Active() {
@@ -152,13 +154,7 @@ func (a *App) list(ctx context.Context, args []string) error {
 			rows, colors = append(rows, []string{state.In(a.Lang), "  " + ruleText(r), describe(r.Action, projects).In(a.Lang), ""}), append(colors, color)
 		}
 	}
-	paint := term.Painter(a.Out)
-	term.Table(a.Out, rows, func(row, col int, s string) string {
-		if row == 0 || col == 0 {
-			return paint(colors[row], s)
-		}
-		return s
-	})
+	term.Colored(a.Out, rows, colors, 0)
 	if c.Paused {
 		a.say("")
 		a.say("目前全部暫停中。用 devdomain start 啟動。")
@@ -492,6 +488,7 @@ func filtering(o config.Options) (names lang.Words) {
 		{o.Cache, lang.T("快取")},
 		{o.Mirror, lang.T("複製請求")},
 		{slices.ContainsFunc(o.Replace, func(r config.Replace) bool { return !r.Off }), lang.T("取代文字")},
+		{slices.ContainsFunc(o.ErrorPages, func(p config.ErrorPage) bool { return !p.Off }), lang.T("自訂錯誤頁")},
 	} {
 		if x.on {
 			names = append(names, x.name)

@@ -40,11 +40,12 @@ type site struct {
 	cachePaths paths
 	mirror     *mirror
 	replace    []*swap
+	errors     []*errorPage
 }
 
 func newSite(s config.Site) *site {
 	o := s.Options
-	return &site{Site: s, mocks: newMocks(o.Mocks), network: newNetwork(o), limiter: newLimiter(o), cacheFor: length(o.CacheFor), cachePaths: newPaths(o.CachePaths), mirror: newMirror(o), replace: newSwaps(o.Replace)}
+	return &site{Site: s, mocks: newMocks(o.Mocks), network: newNetwork(o), limiter: newLimiter(o), cacheFor: length(o.CacheFor), cachePaths: newPaths(o.CachePaths), mirror: newMirror(o), replace: newSwaps(o.Replace), errors: newErrorPages(o.ErrorPages)}
 }
 
 // look 是目前的設定。檔案換過才重新讀。網頁和 devdomain 指令是兩個程式，都會改設定檔，

@@ -46,7 +46,7 @@ export function useStats(range: StatsRange, hosts: string[]) {
 
 const speed = (ms: number | null) => (ms === null ? '—' : duration(ms))
 
-function Tile({ name, value, note }: { name: string; value: string; note?: string }) {
+export function Tile({ name, value, note }: { name: string; value: string; note?: string }) {
   return (
     <div>
       <dt>{name}</dt>

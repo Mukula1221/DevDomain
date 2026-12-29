@@ -38,11 +38,11 @@ export function checkAll({ app, service, caddy, release, config, error, host }: 
   const add = (id: string, tone: Check['tone'], title: string, rest: Omit<Check, 'id' | 'tone' | 'title'> = {}) => out.push({ id, tone, title, ...rest })
 
   if (service.state === 'running') add('caddy', 'ok', t('Caddy {current}正在執行', caddy.current))
-  else if (service.state === 'restarting') add('caddy', 'bad', t('Caddy 一直停掉'), { fix: service.message || t('最近改過設定的話，先還原到上一筆。'), link: { to: '/settings/history', text: t('打開變更紀錄') } })
+  else if (service.state === 'restarting') add('caddy', 'bad', t('Caddy 一直停掉'), { fix: service.message || t('最近改過設定的話，先還原到上一筆。'), link: { to: '/settings/backup', text: t('打開變更紀錄') } })
   else add('caddy', 'wait', t('Caddy 還在準備'))
 
   if (config) add('config', 'ok', t('設定檔讀得到'))
-  else add('config', 'bad', t('設定檔讀不出來'), { fix: error?.message, link: { to: '/settings/history', text: t('從變更紀錄還原') } })
+  else add('config', 'bad', t('設定檔讀不出來'), { fix: error?.message, link: { to: '/settings/backup', text: t('從變更紀錄還原') } })
 
   if (service.state !== 'running' || trusted === null) add('cert', 'wait', t('還沒檢查憑證'))
   else if (trusted) add('cert', 'ok', t('這個瀏覽器信任憑證'))

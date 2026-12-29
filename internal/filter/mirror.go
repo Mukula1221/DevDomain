@@ -91,7 +91,7 @@ type duplicate struct {
 
 // duplicating 看這個請求要不要複製一份。
 func (f *Filter) duplicating(r *http.Request, t *trip) *duplicate {
-	if t.site == nil || t.site.mirror == nil || !t.site.mirror.paths.match(r.URL) || r.Header.Get("Upgrade") != "" || r.Header.Get(mirroredHeader) != "" {
+	if t.quiet || t.site == nil || t.site.mirror == nil || !t.site.mirror.paths.match(r.URL) || r.Header.Get("Upgrade") != "" || r.Header.Get(mirroredHeader) != "" {
 		return nil
 	}
 	f.note(t, func(x *record) { x.mirror = &MirrorUse{Target: t.site.mirror.name} })

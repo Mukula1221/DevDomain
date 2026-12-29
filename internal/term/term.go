@@ -29,6 +29,28 @@ func width(s string) int {
 
 func pad(s string, to int) string { return s + strings.Repeat(" ", max(0, to-width(s))) }
 
+// Headed 印出表格，第一列是欄位名稱，用 head 的顏色。
+func Headed(w io.Writer, head string, rows [][]string) {
+	paint := Painter(w)
+	Table(w, rows, func(row, _ int, s string) string {
+		if row == 0 {
+			return paint(head, s)
+		}
+		return s
+	})
+}
+
+// Colored 印出表格，每一列有自己的顏色，只塗在第一列和第 at 欄。
+func Colored(w io.Writer, rows [][]string, colors []string, at int) {
+	paint := Painter(w)
+	Table(w, rows, func(row, col int, s string) string {
+		if row == 0 || col == at {
+			return paint(colors[row], s)
+		}
+		return s
+	})
+}
+
 // Table 印出對齊的欄位。顏色碼不佔寬度，所以用另外的函式加上。
 func Table(w io.Writer, rows [][]string, color func(row, col int, s string) string) {
 	var widths []int

@@ -28,6 +28,9 @@ func (c Config) Shared() Config {
 			if isAbsolute(a.Folder) || onNetwork(a.Folder) {
 				a.Folder = ""
 			}
+			if driveRE.MatchString(a.PHPRoot) { // container 裡的位置每個人都一樣，留著
+				a.PHPRoot = ""
+			}
 		}
 		o := &out.Sites[i].Options
 		o.PasswordHash, o.Cert = "", "" // 憑證的編號在別台電腦上沒有意義
@@ -107,7 +110,10 @@ func (s *Site) refillFolders(mine Site) (known bool) {
 		if a.Folder == "" && isAbsolute(old.Folder) {
 			a.Folder = old.Folder
 		}
-		if a.Type == TypeFiles && (a.Folder == "" || a.OnComputer()) && !(old.OnComputer() && old.Folder == a.Folder) {
+		if a.Type == TypePHP && a.PHPRoot == "" && a.Folder == old.Folder && driveRE.MatchString(old.PHPRoot) {
+			a.PHPRoot = old.PHPRoot
+		}
+		if a.HasFolder() && (a.Folder == "" || a.OnComputer()) && !(old.OnComputer() && old.Folder == a.Folder) {
 			known = false
 		}
 	}
@@ -119,7 +125,7 @@ func (s Site) sendsTo() string {
 	out := []string{s.Options.Custom, s.Options.AuthURL} // 登入服務也收得到加上去的標頭
 	add := func(a Action) {
 		out = append(out, a.Type, a.Scheme, strings.Join(a.Targets, " "), a.Project, a.Server)
-		if a.Type == TypeFiles {
+		if a.HasFolder() {
 			out = append(out, a.Folder)
 		}
 	}

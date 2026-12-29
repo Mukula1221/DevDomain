@@ -73,26 +73,11 @@ func renderConnect(w *writer, directive string, a config.Action, o config.Option
 		}
 		upstreams = append(upstreams, t.addr)
 	}
-	label := strings.Join(labels, "、") // i18n-ignore 提示頁會換成那個語言的
-	silent := lang.T("{targets}沒有回應", lang.Join(labels))
-	if len(labels) > 1 {
-		silent = lang.T("{targets}都沒有回應", lang.Join(labels)) // 少了「都」，看起來像只有最後一個
+	if say == nil {
+		renderSilent(w, a, o, labels, env)
+	} else {
+		renderPage(w, "signin", "", labels, say(strings.Join(labels, "、")), env) // i18n-ignore 提示頁會換成那個語言的
 	}
-	page := "unreachable"
-	if broken(a, o) {
-		page, silent = "broken", lang.T("{targets}都沒有回應，或回了錯誤的狀態碼", lang.Join(labels))
-	}
-	if say != nil {
-		page, silent = "signin", say(label)
-	}
-	w.p("vars {")
-	w.p("dd_page %s", page)
-	if page == "broken" {
-		w.p("dd_detail %s", quote(o.FailStatus))
-	}
-	w.p("dd_target %s", quote(label))
-	w.p("dd_text %s", quote(silent.In(env.Lang)))
-	w.p("}")
 
 	// 先請 devdomain-host 連，server 只開在 ::1 時 container 連不到。devdomain-host 沒開時才直接連。
 	port, through := a.Through()
@@ -126,7 +111,7 @@ func renderConnect(w *writer, directive string, a config.Action, o config.Option
 	case host == config.HostCustom:
 		w.p("header_up Host %s", quote(o.HostHeaderValue))
 	case host == config.HostTarget && through:
-		w.p("header_up Host %s", label)
+		w.p("header_up Host %s", labels[0])
 	case host == config.HostTarget && viaSocket:
 		w.p("header_up Host {dd_host}")
 	case host == config.HostTarget && allLocal:

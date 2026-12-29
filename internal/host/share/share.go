@@ -128,7 +128,7 @@ func (s *Shares) Start(r view.ShareRequest) (view.Link, error) {
 		listeners, x.places = append(listeners, l), append(x.places, place{d.Host, s.origin(d), l.Addr().String()})
 	}
 	for i, l := range listeners { // 每個網域的位址都知道了才能開始，頁面裡的網址才換得到
-		d := &door{shares: s, of: x, place: x.places[i]}
+		d := &door{shares: s, of: x, place: x.places[i], port: l}
 		d.server = &http.Server{Handler: d, BaseContext: func(net.Listener) context.Context { return ctx }, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, ErrorLog: log.New(io.Discard, "", 0)}
 		x.doors = append(x.doors, d)
 		go d.server.Serve(l)
@@ -210,6 +210,7 @@ func (s *Shares) remove(x *sharing) {
 	s.list = slices.DeleteFunc(s.list, func(y *sharing) bool { return y == x })
 	x.end() // 換成 WebSocket 的連線，http.Server 不管，要靠這個斷
 	for _, d := range x.doors {
+		d.port.Close() // 剛開始分享就停的話，server 可能還沒接手，不會幫忙關
 		d.server.Close()
 	}
 }

@@ -9,7 +9,7 @@ type Name = 'waitFor' | 'retryAfter' | 'failStatus' | 'healthPath' | 'healthEver
 export function FailureFields({ options: o, split, error, onChange }: { options: Options; split: boolean; error: (name: string) => string | undefined; onChange: (part: Partial<Options>) => void }) {
   const text = (name: Name, placeholder: string, tip?: string) => (
     <Field label={optionLabels()[name]} tip={tip} error={error(name)}>
-      {(p) => <Text {...p} value={o[name]} placeholder={placeholder} autoCapitalize="none" onChange={(v) => onChange({ [name]: v })} />}
+      {(p) => <Text {...p} className={name === 'healthPath' ? undefined : 'input-short'} value={o[name]} placeholder={placeholder} autoCapitalize="none" onChange={(v) => onChange({ [name]: v })} />}
     </Field>
   )
   return (

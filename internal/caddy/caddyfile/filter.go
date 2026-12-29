@@ -55,6 +55,7 @@ func renderFilter(w *writer, env Env) {
 	w.p("(dd_filter) {")
 	w.p("header_up Host {hostport}")
 	w.p(`header_up %s "{args[0]} {http.request.uuid} {http.request.proto} {http.request.tls.version}"`, SiteHeader)
+	w.p("header_up %s {vars.dd_quiet}", QuietHeader)
 	w.p("@dd_drop header %s *", DropHeader)
 	w.p("handle_response @dd_drop {")
 	w.p("abort")

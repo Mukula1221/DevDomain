@@ -10,6 +10,9 @@ import (
 // 要跟 token 一起送才算數，不然惡意網站可以借 devdomain-host 連到這台電腦的任何 port。
 const ToHeader = "X-DevDomain-To"
 
+// RunHeader 是 devdomain-host 說這個請求要由 PHP 回答，寫的是哪一支，例如 /index.php。
+const RunHeader = "X-DevDomain-Run"
+
 // WaitHeader 是沒有回應時先等多久，跟 ToHeader 一起送才算數。
 const WaitHeader = "X-DevDomain-Wait"
 
@@ -23,6 +26,7 @@ type To struct {
 	Folder string // 電腦上的資料夾，有值就只看這個
 	SPA    bool   // 找不到檔案時改給 index.html
 	Browse bool   // 沒有 index.html 時列出檔案
+	PHP    bool   // 要由 PHP 回答的不給檔案，用 RunHeader 說是哪一支
 }
 
 func (t To) String() string {
@@ -35,6 +39,9 @@ func (t To) String() string {
 		}
 		if t.Browse {
 			how += "b"
+		}
+		if t.PHP {
+			how += "p"
 		}
 		return "folder/" + how + "/" + url.PathEscape(t.Folder)
 	case t.Project == "":
@@ -55,7 +62,7 @@ func ParseTo(text string) (t To, ok bool) {
 	case "folder":
 		how, folder, _ := strings.Cut(rest, "/")
 		folder, err := url.PathUnescape(folder)
-		return To{Folder: folder, SPA: strings.Contains(how, "s"), Browse: strings.Contains(how, "b")}, err == nil && folder != "" && strings.Trim(how, "-sb") == ""
+		return To{Folder: folder, SPA: strings.Contains(how, "s"), Browse: strings.Contains(how, "b"), PHP: strings.Contains(how, "p")}, err == nil && folder != "" && strings.Trim(how, "-sbp") == ""
 	case "project", "rule":
 		id, server, found := strings.Cut(rest, "/")
 		server, err := url.PathUnescape(server)

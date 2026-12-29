@@ -117,13 +117,7 @@ func (a *App) ports(ctx context.Context) error {
 			notes = append(notes, a.t("{name}：{why}", f.Title(), s.Why))
 		}
 	}
-	paint := term.Painter(a.Out)
-	term.Table(a.Out, rows, func(row, col int, s string) string {
-		if row == 0 || col == 0 {
-			return paint(colors[row], s)
-		}
-		return s
-	})
+	term.Colored(a.Out, rows, colors, 0)
 	if failed != nil {
 		notes = append(notes, lang.Say(a.Lang, failed))
 	}
@@ -270,11 +264,6 @@ func (a *App) showPort(ctx context.Context, args []string) error {
 		}
 		rows = append(rows, []string{c.At.Local().Format("15:04:05"), c.From, c.To, term.Size(c.Sent), term.Size(c.Received), (time.Duration(c.Millis) * time.Millisecond).Round(time.Millisecond).String(), end})
 	}
-	term.Table(a.Out, rows, func(row, _ int, s string) string {
-		if row == 0 {
-			return paint(term.Gray, s)
-		}
-		return s
-	})
+	term.Headed(a.Out, term.Gray, rows)
 	return nil
 }

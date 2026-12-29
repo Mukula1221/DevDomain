@@ -30,7 +30,10 @@ func (a Action) Active() []string {
 }
 
 // Splits 是不是要在好幾個目標之間分。
-func (a Action) Splits() bool { return a.Type == TypeProxy && len(a.Active()) > 1 }
+func (a Action) Splits() bool { return a.Dials() && len(a.Active()) > 1 }
+
+// Relayed 是在這台電腦上的目標，要由 devdomain-host 照原樣接過去：不是 http 的，或要在好幾個之間分的。
+func (a Action) Relayed() bool { return a.Splits() || a.Type == TypePHP }
 
 // Weights 是 Active 每一個的比重。都一樣時是 nil。
 func (a Action) Weights() (out []int) {

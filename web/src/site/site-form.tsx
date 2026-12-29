@@ -8,7 +8,8 @@ import { list, sentences, t } from '../lib/lang'
 import { noLaunch } from '../lib/launch'
 import { type FieldErrors, messageOf } from '../lib/problems'
 import { mainServer } from '../lib/projects'
-import { domainsNeedingHosts, keepUp, siteOfProject } from '../lib/sites'
+import { same } from '../lib/same'
+import { dials, domainsNeedingHosts, keepUp, siteOfProject } from '../lib/sites'
 import { isSplit, splits } from '../lib/targets'
 import type { Options, Site } from '../lib/types'
 import { navigate } from '../router'
@@ -18,8 +19,9 @@ import { HeaderList, TextList } from '../ui/lists'
 import { Copyable, Dialog } from '../ui/overlay'
 import { Fold, Form } from '../ui/page'
 import { ActionFields } from './action-fields'
+import { ErrorPages } from './error-pages'
 import { FailureFields } from './failure-fields'
-import { CacheFields, cacheFields, LimitFields, limitFields, MirrorFields, mirrorFields, NetworkFields, networkKeys, ReplaceFields } from './filter-fields'
+import { CacheFields, LimitFields, MirrorFields, NetworkFields, ReplaceFields } from './filter-fields'
 import { LaunchFields, useLook } from './launch-fields'
 import { MockList } from './mocks'
 import { CertField } from './own-cert'
@@ -33,16 +35,11 @@ const sections = {
   access: ['username', 'passwordHash', 'authURL', 'authHeaders', 'authSkip', 'authSignIn'],
   other: ['compress', 'accessLog'],
   custom: ['custom'],
-  mocks: ['mocks'],
-  network: [...networkKeys],
-  limits: [...limitFields, ...cacheFields],
-  copies: [...mirrorFields, 'replace'],
 } satisfies Record<string, (keyof Options)[]>
 
 /** 改了別的才會出現的欄位。 */
 const later: (keyof Options)[] = ['hostHeaderValue', 'verifyTarget', 'balance', 'balanceKey', 'healthEvery', 'healthTimeout', 'healthStatus', 'corsOrigins', 'passwordHash', 'authHeaders', 'authSkip', 'authSignIn']
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 interface SectionProps {
   title: string
@@ -139,12 +136,11 @@ function Advanced({ site, password, errors, onOptions, onPassword, onPreview }: 
   const err = (name: string) => errors[`options.${name}`]
   const all = [site, ...site.rules].filter((a) => a.type === 'proxy')
   const split = splits(site).length > 0
-  const forwards = [site, ...site.rules].some((a) => a.type === 'proxy' || a.type === 'project')
+  const forwards = [site, ...site.rules].some((a) => dials(a) || a.type === 'project')
   const section = { options: o, defaults, errors }
-  const filter = { options: o, errors, onChange: onOptions }
   const text = (name: 'authURL' | 'authSignIn' | 'dialTimeout' | 'responseTimeout' | 'streamCloseDelay' | 'maxBody', placeholder: string, tip?: string) => (
     <Field label={optionLabels()[name]} tip={tip} error={err(name)}>
-      {(p) => <Text {...p} value={o[name]} placeholder={placeholder} onChange={(v) => onOptions({ [name]: v })} />}
+      {(p) => <Text {...p} className={name.startsWith('auth') ? undefined : 'input-short'} value={o[name]} placeholder={placeholder} onChange={(v) => onOptions({ [name]: v })} />}
     </Field>
   )
   return (
@@ -216,20 +212,6 @@ function Advanced({ site, password, errors, onOptions, onPassword, onPreview }: 
           <CheckField checked={o.compress} label={optionLabels().compress} onChange={(compress) => onOptions({ compress })} />
           <CheckField checked={o.accessLog} label={optionLabels().accessLog} onChange={(accessLog) => onOptions({ accessLog })} />
         </Section>
-        <Section title={optionLabels().mocks} note={t('不問伺服器，直接回你寫的內容')} keys={sections.mocks} {...section}>
-          <MockList values={o.mocks} errors={errors} onChange={(mocks) => onOptions({ mocks })} />
-        </Section>
-        <Section title={optionLabels().network} note={t('延遲、速度、失敗的比例')} keys={sections.network} {...section}>
-          <NetworkFields {...filter} />
-        </Section>
-        <Section title={t('限制次數和快取')} note={t('最多幾次、存多久')} keys={sections.limits} {...section}>
-          <LimitFields {...filter} />
-          <CacheFields {...filter} site={site.id} />
-        </Section>
-        <Section title={t('複製請求和取代文字')} note={t('多送一份到哪裡、把什麼換成什麼')} keys={sections.copies} {...section}>
-          <MirrorFields {...filter} />
-          <ReplaceFields {...filter} />
-        </Section>
         <Section title={t('自訂指令')} keys={sections.custom} {...section}>
           <Field label={optionLabels().custom} tip={t('這裡的指令會比目標先處理。')} error={err('custom')}>
             {(p) => <CodeInput {...p} value={o.custom} placeholder={'respond /health "ok"'} onChange={(custom) => onOptions({ custom })} />}
@@ -250,6 +232,33 @@ function Advanced({ site, password, errors, onOptions, onPassword, onPreview }: 
   )
 }
 
+/** 「測試」分頁：試不同的情況用的，跟網域接到哪裡分開。一種一張卡片，打開才看得到細項。 */
+function Tools({ site, errors, onOptions }: Pick<AdvancedProps, 'site' | 'errors' | 'onOptions'>) {
+  const o = site.options
+  const filter = { options: o, errors, onChange: onOptions }
+  const all = [
+    <MockList values={o.mocks} errors={errors} onChange={(mocks) => onOptions({ mocks })} />,
+    <NetworkFields {...filter} />,
+    <LimitFields {...filter} />,
+    <CacheFields {...filter} site={site.id} />,
+    <MirrorFields {...filter} />,
+    <ReplaceFields {...filter} />,
+    <ErrorPages values={o.errorPages} errors={errors} onChange={(errorPages) => onOptions({ errorPages })} />,
+  ]
+  return (
+    <section>
+      <p className="fine">{t('試不同的情況時用，平常不用打開。開著的會寫在標題下面。')}</p>
+      <div className="apart">
+        {all.map((one, i) => (
+          <div key={i} className="fields">
+            {one}
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
 /** 新增時先收起來，常用的才不用捲動。裡面有欄位要修改時會自己打開。 */
 function More({ errors, children }: { errors: FieldErrors; children: ReactNode }) {
   return (
@@ -261,11 +270,21 @@ function More({ errors, children }: { errors: FieldErrors; children: ReactNode }
   )
 }
 
+/** 「設定」和「測試」改的是同一筆網域。有錯的欄位在另一個分頁時，這裡看不到，要說是哪一個分頁的什麼。 */
+export function withHidden(errors: FieldErrors, tools: boolean): FieldErrors {
+  const inTools = (field: string) => /^options\.(mocks|network|limit|cache|mirror|replace|errorPages)/.test(field)
+  const hidden = Object.entries(errors).find(([field]) => field !== 'other' && inTools(field) !== tools)
+  if (!hidden || errors.other) return errors
+  return { ...errors, other: t('「{tab}」分頁有地方要改：{why}', tools ? t('設定') : t('測試｜分頁的名稱'), hidden[1]) }
+}
+
 interface SiteFormProps {
   /** 沒有 id 的還沒存過。 */
   site: Site
   /** 用「新增」頁打開的。 */
   adding?: boolean
+  /** 只要「測試」分頁的那幾項。 */
+  tools?: boolean
   /** 存了一筆新的。 */
   onCreated?: (site: Site) => void
   onCancel?: () => void
@@ -274,13 +293,14 @@ interface SiteFormProps {
 }
 
 /** 網域的設定。新增和修改、接到專案和只有 port 的，都用同一張表單。只有 port 的可以選資料夾，之後就能從 DevDomain 啟動。 */
-export function SiteForm({ site: saved, adding = false, onCreated, onCancel, suggestions }: SiteFormProps) {
+export function SiteForm({ site: saved, adding = false, tools = false, onCreated, onCancel, suggestions }: SiteFormProps) {
   const { state, refresh, notify } = useApp()
   const defaults = state!.defaults.site
   // 密碼只有要換的時候才填，跟網域分開記
   const { draft, dirty, set, stored, discard } = useDraft({ site: saved, password: '', launch: noLaunch }, undefined, keepUp)
   const { site, password, launch } = draft
-  const { form, busy, errors, submit, clear } = useSubmit([saved.id])
+  const { form, busy, errors: found, submit, clear } = useSubmit([saved.id])
+  const errors = withHidden(found, tools)
   const [previewing, setPreviewing] = useState(false)
   const port = adding ? 0 : launchPort(site, state!.host)
   const look = useLook(port > 0 ? launch.folder : '')
@@ -309,10 +329,17 @@ export function SiteForm({ site: saved, adding = false, onCreated, onCancel, sug
     else discard()
   }
 
+  const onOptions = (part: Partial<Options>) => change({ options: { ...site.options, ...part } })
+  if (tools)
+    return (
+      <Form form={form} dirty={dirty} busy={busy} errors={errors} onSubmit={() => void save()} onDiscard={cancel}>
+        <Tools site={site} errors={errors} onOptions={onOptions} />
+      </Form>
+    )
   const rest = (
     <>
       <Rules site={site} errors={errors} onChange={(rules) => change({ rules })} make={() => ({ ...structuredClone(defaults), path: '', exact: false, when: [], stripPrefix: false, rewrite: '' })} />
-      <Advanced site={site} password={password} errors={errors} onOptions={(part) => change({ options: { ...site.options, ...part } })} onPassword={(text) => set({ password: text })} onPreview={() => setPreviewing(true)} />
+      <Advanced site={site} password={password} errors={errors} onOptions={onOptions} onPassword={(text) => set({ password: text })} onPreview={() => setPreviewing(true)} />
     </>
   )
   return (
@@ -340,7 +367,7 @@ export function SiteForm({ site: saved, adding = false, onCreated, onCancel, sug
             <TypePicker value={site} onChange={change} />
           </Field>
           <ActionFields value={site} site={site} errors={errors} onChange={change} />
-          {isSplit(site) && <BalanceField value={site.options} error={errors['options.balanceKey']} onChange={(part) => change({ options: { ...site.options, ...part } })} />}
+          {isSplit(site) && <BalanceField value={site.options} error={errors['options.balanceKey']} onChange={onOptions} />}
           {port > 0 && <LaunchFields value={launch} look={look} errors={errors} onChange={(part) => set({ launch: { ...launch, ...part } })} optional />}
         </div>
         {suggestions?.(change)}
@@ -352,8 +379,12 @@ export function SiteForm({ site: saved, adding = false, onCreated, onCancel, sug
 }
 
 /** 「設定」分頁。專案自動的網域還沒有存過，改了網域的設定才會存成一筆。 */
-export function DomainForm({ item: { site, project, domain } }: { item: Item }) {
+export function DomainForm({ item: { site, project, domain }, tools }: { item: Item; tools?: boolean }) {
   const { state } = useApp()
-  if (site) return <SiteForm site={site} />
-  return <SiteForm site={siteOfProject(state!.defaults.site, project!, mainServer(project!)?.path ?? '', domain)} onCreated={(made) => navigate(`/site/${made.id}`, { replace: true, same: true })} />
+  if (site) return <SiteForm site={site} tools={tools} />
+  const made = (s: Site) => navigate(`/site/${s.id}${tools ? '/try' : ''}`, { replace: true, same: true })
+  return <SiteForm site={siteOfProject(state!.defaults.site, project!, mainServer(project!)?.path ?? '', domain)} tools={tools} onCreated={made} />
 }
+
+/** 「測試」分頁。 */
+export const DomainTools = ({ item }: { item: Item }) => <DomainForm item={item} tools />

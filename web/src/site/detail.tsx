@@ -1,14 +1,13 @@
-import { Copy } from 'lucide-react'
-import { useCopy } from '../hooks'
 import { type Item, serverStatus, shortName } from '../lib/items'
 import { t } from '../lib/lang'
 import { type DomainTab, domainTabs, tabPath } from '../lib/places'
 import { mainServer } from '../lib/projects'
 import { splits } from '../lib/targets'
 import { Link } from '../router'
-import { IconButton } from '../ui/controls'
 import { Dot, Head, Tabs } from '../ui/page'
+import { Bench } from './bench'
 import { CaptureBar } from './capture-bar'
+import { DomainTitle } from './domain-title'
 import { ActiveFilters } from './filter-fields'
 import { ItemMenu } from './item-menu'
 import { OpenItem } from './power'
@@ -16,13 +15,12 @@ import { titles } from './project-detail'
 import { Recent } from './recent'
 import { Requests } from './requests'
 import { ShareMark } from './share'
-import { DomainForm } from './site-form'
+import { DomainForm, DomainTools } from './site-form'
 import { DomainNotes } from './status'
 import { Targets } from './targets'
 
 /** 一個網域：接到哪裡，和誰打開過。伺服器怎麼啟動、每個分支在不在跑，都在專案裡面。 */
 export function Detail({ item, tab }: { item: Item; tab: DomainTab }) {
-  const copy = useCopy()
   const { site, project } = item
   const several = site !== undefined && splits(site).length > 0
   const open = tab === 'targets' && !several ? 'settings' : tab
@@ -32,17 +30,7 @@ export function Detail({ item, tab }: { item: Item; tab: DomainTab }) {
     <>
       <title>{`${short} - DevDomain`}</title>
       <Head
-        title={
-          <>
-            <span className="domain">
-              {short}
-              {short !== item.domain && <small>.localhost</small>}
-            </span>
-            <IconButton label={t('複製網址')} onClick={() => copy(item.url, t('已複製網址'))}>
-              <Copy />
-            </IconButton>
-          </>
-        }
+        title={<DomainTitle item={item} />}
         below={
           <>
             <p className="status" data-tone={item.tone}>
@@ -75,10 +63,13 @@ export function Detail({ item, tab }: { item: Item; tab: DomainTab }) {
         {open === 'requests' && (
           <>
             <Recent scope={{ items: [item] }} of={item.key} />
-            <CaptureBar items={[item]} />
-            <Requests scope={{ items: [item] }} of={item.key} />
+            <Requests scope={{ items: [item] }} of={item.key}>
+              <CaptureBar items={[item]} />
+            </Requests>
           </>
         )}
+        {open === 'bench' && <Bench scope={{ items: [item] }} />}
+        {open === 'try' && <DomainTools item={item} />}
       </div>
     </>
   )

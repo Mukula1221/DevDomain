@@ -113,7 +113,7 @@ export function Banners({ cert }: { cert: boolean }) {
       {error && (
         <Banner tone="bad">
           {error.message}
-          {error.code === 'broken' && <Link to="/settings/history">{t('打開變更紀錄')}</Link>}
+          {error.code === 'broken' && <Link to="/settings/backup">{t('打開變更紀錄')}</Link>}
         </Banner>
       )}
       <OwnRelease />

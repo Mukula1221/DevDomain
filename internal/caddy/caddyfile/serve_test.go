@@ -66,7 +66,7 @@ func startCaddy(t *testing.T, c config.Config, siteFiles map[string]string, adju
 
 	var logs bytes.Buffer
 	cmd := exec.Command("caddy", "run", "--config", file, "--adapter", "caddyfile")
-	cmd.Env = append(os.Environ(), "XDG_DATA_HOME="+dir, "XDG_CONFIG_HOME="+dir, "DEVDOMAIN_HOST_TOKEN=secret-token", "DEVDOMAIN_HOST_OS=windows")
+	cmd.Env = append(os.Environ(), "XDG_DATA_HOME="+dir, "XDG_CONFIG_HOME="+dir, "DEVDOMAIN_HOST_TOKEN=secret-token", "DEVDOMAIN_HOST_OS=windows", BenchTokenEnv+"=bench-token")
 	cmd.Stderr = &logs
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)

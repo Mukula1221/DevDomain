@@ -8,7 +8,7 @@ import { linkOf } from '../lib/launch'
 import { reasonOf } from '../lib/log'
 import { tabPath } from '../lib/places'
 import { currentCopy, mainServer, missing, offUsual, serverDomain, serverTitle } from '../lib/projects'
-import { describeAction } from '../lib/sites'
+import { describeAction, dials } from '../lib/sites'
 import type { Failure, Project } from '../lib/types'
 import { Link } from '../router'
 import { useApp } from '../state'
@@ -144,7 +144,7 @@ export function Notes({ item, project }: { item: Item; project: Project }) {
 export function DomainNotes({ item: { site, project, tone } }: { item: Item }) {
   const { state } = useApp()
   const expiring = tone !== 'paused' && site ? certNote(state!.certs[site.options.cert], state!.config!.settings.certWarn, Date.now()) : ''
-  const hidden = tone !== 'paused' && site && [site, ...site.rules].some((a) => a.type === 'proxy' && a.targets.some((t) => state!.reach[t] === 'hidden'))
+  const hidden = tone !== 'paused' && site && [site, ...site.rules].some((a) => dials(a) && a.targets.some((t) => state!.reach[t] === 'hidden'))
   return (
     <>
       {!site && project && <TakenNote project={project} />}

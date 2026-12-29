@@ -127,9 +127,27 @@ func Validate(c Config, ports Ports) Problems {
 	return ps
 }
 
+func validateFolder(a Action, report func(field string, msg *lang.Text)) {
+	switch inSites := strings.Trim(path.Clean("/"+a.Folder), "/"); {
+	case onNetwork(a.Folder):
+		report("folder", lang.T("只能選這台電腦上的資料夾，不能選別台電腦分享的"))
+	case strings.ContainsAny(a.Folder, "\n\x00"), !a.OnComputer() && (inSites != a.Folder || strings.Contains(a.Folder, ":")):
+		report("folder", lang.T(`要寫完整的位置，例如 C:\work\docs 或 /home/me/docs`))
+	}
+	if a.Type == TypePHP && a.PHPRoot != "" && (!isAbsolute(a.PHPRoot) || onNetwork(a.PHPRoot) || strings.ContainsAny(a.PHPRoot, "\n\x00{}")) {
+		report("phpRoot", lang.T("要寫完整的位置，例如 /var/www/html"))
+	}
+	if a.Type == TypePHP && a.PHPRoot == "" && strings.ContainsAny(a.Folder, "{}") { // Caddy 會當成變數換掉
+		report("folder", lang.T("PHP 網站的資料夾名稱不能有大括號"))
+	}
+}
+
 func validateAction(a Action, ports Ports, report func(field string, msg *lang.Text)) {
+	if a.HasFolder() {
+		validateFolder(a, report)
+	}
 	switch a.Type {
-	case TypeProxy:
+	case TypeProxy, TypePHP:
 		if len(a.Targets) == 0 {
 			report("targets", lang.T("還沒填目標，例如 localhost:5173"))
 			return
@@ -138,6 +156,10 @@ func validateAction(a Action, ports Ports, report func(field string, msg *lang.T
 			t, err := ParseTarget(raw)
 			if err != nil {
 				report("targets", lang.Wrap(err))
+				return
+			}
+			if t.Scheme != "" && a.Type == TypePHP {
+				report("targets", lang.T("PHP-FPM 只要填 port 或位址，例如 9000，不用寫 http://"))
 				return
 			}
 			if t.Scheme != "" && t.Scheme != a.Scheme {
@@ -158,12 +180,6 @@ func validateAction(a Action, ports Ports, report func(field string, msg *lang.T
 			report("project", lang.T("還沒選專案"))
 		}
 	case TypeFiles:
-		switch inSites := strings.Trim(path.Clean("/"+a.Folder), "/"); {
-		case onNetwork(a.Folder):
-			report("folder", lang.T("只能選這台電腦上的資料夾，不能選別台電腦分享的"))
-		case strings.ContainsAny(a.Folder, "\n\x00"), !a.OnComputer() && (inSites != a.Folder || strings.Contains(a.Folder, ":")):
-			report("folder", lang.T(`要寫完整的位置，例如 C:\work\docs 或 /home/me/docs`))
-		}
 	case TypeRedirect:
 		if a.RedirectTo == "" {
 			report("redirectTo", lang.T("還沒填要轉去哪裡"))
@@ -325,6 +341,18 @@ func validateSettings(s Settings, report func(field string, msg *lang.Text)) {
 		report("updateCheckHours", lang.T("間隔要在 0 到 720 小時之間，0 代表不檢查"))
 	}
 	validateAlerts(s, report)
+	if s.BenchClients < 1 || s.BenchClients > 500 {
+		report("benchClients", lang.T("人數要在 1 到 500 之間"))
+	}
+	if d, err := ParseDuration(s.BenchTime); err != nil || d < time.Second || d > 30*time.Minute {
+		report("benchTime", lang.T("要在 1s 到 30m 之間，例如 1m"))
+	}
+	if d, err := ParseDuration(s.BenchTimeout); err != nil || d < time.Second || d > 5*time.Minute {
+		report("benchTimeout", lang.T("要在 1s 到 5m 之間，例如 10s"))
+	}
+	if s.BenchKeep < 1 || s.BenchKeep > 100 {
+		report("benchKeep", lang.T("保留次數要在 1 到 100 之間"))
+	}
 	if s.HostAddress != "" {
 		if _, err := netip.ParseAddr(s.HostAddress); err != nil && !hostRE.MatchString(strings.ToLower(s.HostAddress)) {
 			report("hostAddress", lang.T("位址要像 192.168.127.254 或 host.docker.internal 這樣"))

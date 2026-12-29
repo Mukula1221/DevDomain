@@ -1,6 +1,6 @@
 import type { EdgeView, Forward, MailSettings } from './edge'
 
-export type ActionType = 'proxy' | 'project' | 'files' | 'redirect' | 'respond'
+export type ActionType = 'proxy' | 'project' | 'files' | 'php' | 'redirect' | 'respond'
 
 /** 一個目標分到多少。off 是先不用，留在清單上但是不送請求過去。 */
 export interface Share {
@@ -20,6 +20,8 @@ export interface Action {
   folder: string
   spa: boolean
   browse: boolean
+  /** PHP-FPM 那邊看到的同一個資料夾。空白是跟 folder 一樣。 */
+  phpRoot: string
   redirectTo: string
   redirectCode: number
   keepPath: boolean
@@ -58,6 +60,15 @@ export interface HeaderPair {
 }
 
 /** 一個假回應。 */
+export interface ErrorPage {
+  off: boolean
+  /** 404 或 5xx，好幾個用空白隔開。 */
+  status: string
+  /** 用網站裡的這一頁。空白是用 body。 */
+  path: string
+  body: string
+}
+
 export interface Mock {
   off: boolean
   /** 空白是全部的方法。 */
@@ -144,6 +155,7 @@ export interface Options {
   mirrorTimeout: string
   mirrorPaths: string[]
   replace: Replace[]
+  errorPages: ErrorPage[]
 }
 
 export interface Site extends Action {
@@ -185,6 +197,10 @@ export interface Settings extends MailSettings {
   alertOn: string[]
   alertGroup: string
   alertTries: number
+  benchClients: number
+  benchTime: string
+  benchTimeout: string
+  benchKeep: number
   hostAddress: string
   globalOptions: string
   extraCaddyfile: string
@@ -564,6 +580,35 @@ export interface ErrorBody {
 }
 
 /** 匯入的結果。skipped 是已經有、沒有動的，waiting 是少了密碼或 token、先暫停的。held 是先暫停的轉送。 */
+/** 沒有加進來，或跟原本不完全一樣的一行。 */
+export interface LeftOut {
+  line: number
+  text: string
+  why: string
+}
+
+/** 從 nginx 或 Caddy 的設定檔看出來的一個網域，還沒有加進來。 */
+export interface Found {
+  site: Site
+  /** 檔案裡寫的名稱。 */
+  names: string[]
+  line: number
+  left: LeftOut[]
+  taken: string[]
+  /** 加進來之後先暫停，資料夾或密碼要看過。 */
+  waits: boolean
+  /** 有的話不能加進來。 */
+  problems: string[]
+}
+
+export interface ForeignPlan {
+  from: 'nginx' | 'caddy'
+  sites: Found[]
+  left: LeftOut[]
+  /** 在這裡用不到的指令。 */
+  unused: string[]
+}
+
 export interface Imported {
   added: number
   skipped: string[]
@@ -678,6 +723,64 @@ export interface Replayed {
 }
 
 export type StatsRange = '1h' | '24h' | '7d' | '30d'
+
+/** 量速度時要怎麼量。 */
+export interface BenchPlan {
+  /** 密碼和 token 遮過的，給人看。 */
+  url: string
+  host: string
+  path: string
+  method: string
+  /** 同時幾個人。 */
+  clients: number
+  /** 最久送多久。 */
+  seconds: number
+  /** 送幾次就好，0 是只看時間。 */
+  count: number
+  /** 每秒幾次，0 是收到回應就送下一次。 */
+  rate: number
+  /** 送出去的內容有幾個 byte。 */
+  body: number
+}
+
+/** 量出來的。花費都是毫秒，沒有收到回應的不算在裡面。 */
+export interface BenchResult extends BenchPlan {
+  id: string
+  at: string
+  /** 接到哪裡，不是轉出去的是空白。 */
+  target: string
+  /** 為什麼提早結束，空白是照計畫送完。 */
+  ended: '' | 'stopped' | 'silent' | 'away'
+  took: number
+  sent: number
+  perSecond: number
+  codes: Record<string, number>
+  /** 沒有收到回應的，照原因各幾次。 */
+  errors: Partial<Record<'timeout' | 'closed', number>>
+  /** 指定每秒幾次時，到最後都來不及送的。 */
+  late: number
+  average: number
+  fastest: number
+  slowest: number
+  p50: number | null
+  p95: number | null
+  p99: number | null
+  /** to 是 0 代表沒有上限。 */
+  buckets: { over: number; to: number; count: number }[]
+}
+
+export interface BenchView {
+  running: (BenchPlan & { target: string; progress: { seconds: number; sent: number; failed: number } }) | null
+  /** 新的在前面。 */
+  runs: BenchResult[]
+  /** 上一次量完存不起來。 */
+  error: string
+}
+
+export interface BenchInput extends Pick<BenchPlan, 'host' | 'path' | 'method' | 'clients' | 'count' | 'rate'> {
+  time: string
+  body: string
+}
 
 /** 一格、一個網域或一個路徑的加總。 */
 export interface StatsRow {

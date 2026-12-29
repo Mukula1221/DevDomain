@@ -572,8 +572,16 @@ try {
     elseif ($command -eq 'import' -and $rest.Count -gt 0 -and $rest[-1] -ne '--add') { # 檔案在這台電腦上，內容要送進 container
         if (-not (Test-Path $rest[-1])) { Stop-WithMessage (T "找不到 $($rest[-1])" "Can't find $($rest[-1])") }
         $options = @($rest | Select-Object -SkipLast 1)
-        [IO.File]::ReadAllText((Resolve-Path $rest[-1]), $utf8) | & $engine exec -i -e "DEVDOMAIN_LANG=$language" $name devdomain import @options
+        $text = [IO.File]::ReadAllText((Resolve-Path $rest[-1]), $utf8)
+        $text | & $engine exec -i -e "DEVDOMAIN_LANG=$language" $name devdomain import @options
         $code = $LASTEXITCODE
+        if ($code -eq 0 -and $options -contains '--from' -and $options -notcontains '--yes' -and $options -notcontains '-y') { # 上面只列出來。內容是用管線送進去的，那邊沒辦法問
+            if ((Read-Host (T '要加進來嗎？輸入 y 繼續' 'Add them? Type y to continue')) -in 'y', 'Y', 'yes') {
+                $text | & $engine exec -i -e "DEVDOMAIN_LANG=$language" $name devdomain import @options --yes
+                $code = $LASTEXITCODE
+            }
+            else { T '沒有加進來。' 'Nothing was added.' }
+        }
     }
     else {
         $flags = @('exec', '-i', '-e', "DEVDOMAIN_LANG=$language")

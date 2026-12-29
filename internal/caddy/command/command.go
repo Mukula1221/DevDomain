@@ -24,6 +24,11 @@ func Validate(ctx context.Context, bin string, env []string, caddyfile string) e
 	return err
 }
 
+// Adapt 把 Caddyfile 換成 JSON，不會真的執行。內容可能是別人寫的，所以不給 DevDomain 的環境變數，裡面有 devdomain-host 的 token。
+func Adapt(ctx context.Context, bin, caddyfile string) (string, error) {
+	return run(ctx, bin, []string{"HOME=/nonexistent"}, caddyfile, "adapt", "--adapter", "caddyfile", "--config", "-")
+}
+
 // HashPassword 用 Caddy 自己的指令算密碼雜湊。密碼從 stdin 給，不會出現在程序清單裡。
 func HashPassword(ctx context.Context, bin, plain string) (string, error) {
 	out, err := run(ctx, bin, nil, plain+"\n", "hash-password", "--algorithm", "bcrypt")

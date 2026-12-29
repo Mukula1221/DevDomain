@@ -10,8 +10,10 @@ import { groupsOf } from './lib/groups'
 import { itemsOf } from './lib/items'
 import { rowOf } from './lib/captures'
 import { hold } from './lib/route'
-import type { AppState, CaptureDetail, Project, Site, UpgradeState } from './lib/types'
+import { describeAction } from './lib/sites'
+import type { AppState, CaptureDetail, ErrorPage, ForeignPlan, Found, Project, Settings, Site, UpgradeState } from './lib/types'
 import { Backup, Import } from './pages/backup'
+import { Foreign, rename } from './pages/foreign'
 import { HelpPage } from './pages/help'
 import { Login } from './pages/login'
 import { MailPage } from './pages/mail'
@@ -19,12 +21,13 @@ import { NewPage, StrayPage } from './pages/new'
 import { OverviewPage } from './pages/overview'
 import { PortForm, PortsPage, SwapDialog } from './pages/ports'
 import { PasswordSettings } from './pages/password'
-import { AlertSettings, SettingsPage } from './pages/settings'
+import { Advanced, AlertSettings, SettingsPage } from './pages/settings'
 import { Sidebar } from './sidebar'
 import { ActionFields } from './site/action-fields'
 import { Actions, changedAfter, CopyAs, NotKept } from './site/capture'
 import { ContentView, HeaderTable } from './site/capture-content'
 import { Detail } from './site/detail'
+import { ErrorPages } from './site/error-pages'
 import { NetworkFields } from './site/filter-fields'
 import { SaveMock } from './site/mocks'
 import { NewProjectDialog } from './site/new-project'
@@ -35,11 +38,13 @@ import { ReplayDialog } from './site/replay'
 import { Facts } from './site/request-detail'
 import { LogToolbar, Requests } from './site/requests'
 import { ShareDialog } from './site/share'
-import { SiteForm, TypePicker } from './site/site-form'
+import { SiteForm, TypePicker, withHidden } from './site/site-form'
+import { turnInto } from './site/types'
 import { useUpgrade } from './site/upgrade'
 import type { useApp } from './state'
 import { Field, Text } from './ui/controls'
 import { Menu, type MenuItem } from './ui/overlay'
+
 
 type Shared = ReturnType<typeof useApp>
 
@@ -179,6 +184,38 @@ it.each([
   const { find } = open(<Backup config={app([]).config!} />)
   await find('type', 'file').onChange({ target: { files: [new File([text], 'devdomain.json')], value: '' } })
   expect(told).toEqual(want)
+})
+
+/** 從 nginx 的設定檔看出來的。 */
+const foreign = (sites: Partial<Found>[], over: Partial<ForeignPlan> = {}): ForeignPlan => ({
+  from: 'nginx', left: [], unused: [], ...over, sites: sites.map((f, i) => ({ site: site('shop'), names: ['shop.example.com'], line: i + 1, left: [], taken: [], waits: false, problems: [], ...f })),
+})
+
+it('選了 nginx 的設定檔，先列出會加進什麼。已經有的和不能用的預設不加', async () => {
+  given([site('blog')])
+  const config = (fake.shared as Shared).state!.config!
+  const sent = record()
+  const plan = foreign(
+    [
+      { site: site('shop', { targets: ['localhost:3000'], rules: [rule('/api', { targets: ['localhost:4000'], stripPrefix: true })] }, { maxBody: '10MB', custom: 'rewrite * /app{uri}' }), left: [{ line: 7, text: 'limit_req zone=one', why: '這裡沒有這個功能' }] },
+      { site: site('blog'), names: ['blog.example.com'], taken: ['blog.localhost'] },
+      { site: site('loop'), names: [], problems: ['會繞回自己'] },
+      { site: site('old', { type: 'redirect', redirectTo: 'https://shop.localhost' }), names: ['old.example.com'], waits: true },
+    ],
+    { left: [{ line: 1, text: 'include x.conf', why: '沒有讀這個檔案' }], unused: ['worker_processes'] },
+  )
+  const { text, parts, find } = open(<Foreign plan={plan} config={config} usual={options} onClose={() => {}} />)
+  for (const word of ['shop.example.com', 'localhost:3000', '/api → localhost:4000 · 去掉 /api', '已經有 blog.localhost 了', '會繞回自己', 'rewrite * /app{uri}', '第 7 行：這裡沒有這個功能', 'limit_req zone=one', '會先暫停', '第 1 行：沒有讀這個檔案', 'worker_processes', '加進 2 個網域']) expect(text).toContain(word)
+  expect(parts.filter((p) => p.type === 'input' && p.props.type === 'checkbox').map((p) => p.props.checked)).toEqual([true, false, false, true])
+  await find('className', 'btn btn-fill ').onClick()
+  expect(sent[0]).toMatch(/^POST import\?add /)
+  expect(JSON.parse(sent[0]!.replace(/^\S+ \S+ /, '')).sites.map((s: Site) => s.domains[0])).toEqual(['shop.localhost', 'old.localhost'])
+})
+
+it('匯入時改了名稱，轉到它的也跟著改', () => {
+  const to = (redirectTo: string) => ({ type: 'redirect' as const, redirectTo })
+  const [a, b] = rename([site('old', to('https://shop.localhost/x')), site('go', to('https://other.org'))], new Map([['shop.localhost', 'store.localhost']]))
+  expect([a!.redirectTo, b!.redirectTo]).toEqual(['https://store.localhost/x', 'https://other.org'])
 })
 
 it('進階設定有改過，才有換回預設值的按鈕', () => {
@@ -457,7 +494,7 @@ it('「目標」分頁只有好幾個目標的網域才有，可以先不用其�
   const sent = record()
   const [several, single] = (fake.shared as Shared).own
   const page = open(<Detail item={several!} tab="targets" />)
-  expect(open(page.parts.find((p) => p.props.className === 'tabs')!).text).toBe('設定目標連線')
+  expect(open(page.parts.find((p) => p.props.className === 'tabs')!).text).toBe('設定目標連線量速度測試')
   const rows = page.parts.filter((p) => p.type === 'tr').map((p) => [open(p).text, ...open(p).parts.filter((x) => x.type === 'td' && x.props.className === 'num').slice(0, 2).map((x) => x.props.children)])
   const head = ['目標狀態比重處理中最近一小時出錯一般動作']
   expect(rows).toEqual([head, ['localhost:1正常3200—先不用', 3, 2], ['localhost:2壞掉，先跳過1000—先不用', 1, 0], head, ['localhost:3先不用1000—恢復使用', 1, 0], ['localhost:4沒有在跑1000—先不用', 1, 0]])
@@ -466,7 +503,7 @@ it('「目標」分頁只有好幾個目標的網域才有，可以先不用其�
   await buttons[1]!.props.onClick()
   await buttons[2]!.props.onClick()
   expect(sent.map((x) => JSON.parse(x.slice(x.indexOf('{'))).site)).toMatchObject([{ shares: { 'localhost:1': { weight: 3 }, 'localhost:2': { off: true } } }, { rules: [{ path: '/api', shares: {} }] }])
-  expect(open(open(<Detail item={single!} tab="targets" />).parts.find((p) => p.props.className === 'tabs')!).text).toBe('設定連線')
+  expect(open(open(<Detail item={single!} tab="targets" />).parts.find((p) => p.props.className === 'tabs')!).text).toBe('設定連線量速度測試')
 })
 
 it('規則可以加條件，有條件的可以不填路徑，送出的路徑有三種', () => {
@@ -579,13 +616,13 @@ it('伺服器只是還沒開時，不會叫使用者改啟動方式。有開但�
   expect(page({ 'localhost:1': 'ok', 'localhost:2': 'hidden' })).toContain('--host 127.0.0.1')
 })
 
-it('網域頁只有設定和連線，啟動、停止和 log 都在專案裡面', () => {
+it('網域頁只有設定、連線、量速度和測試，啟動、停止和 log 都在專案裡面', () => {
   fake.search = ''
   given([linked('my-shop')], {}, [shop({ missing: ['web'], copies: [started(copy('main', {}), 'api')] })])
   const [item] = (fake.shared as Shared).own
   const { text, parts, menus, count } = open(<Detail item={item!} tab="settings" />)
   const tabs = parts.find((p) => p.props.className === 'tabs')!
-  expect(open(tabs).text).toBe('設定連線')
+  expect(open(tabs).text).toBe('設定連線量速度測試')
   expect(count('href', '/project/x')).toBe(1)
   for (const word of ['啟動', '停止', 'log', '環境變數']) expect(text).not.toContain(word)
   expect(menus.map((m) => m.label)).toEqual(['暫停網域', '用手機看', '複製一份', '刪除'])
@@ -607,7 +644,7 @@ const shop = (over: Partial<Project> = {}) => project({ folder: 'C:\\work\\shop'
 function record() {
   const sent: string[] = []
   ;(fake.shared as Shared).run = async (_, work) => (await work(), true)
-  vi.stubGlobal('fetch', async (url: string, { method, body }: { method: string; body?: string }) => (sent.push([method, url.replace('/api/', ''), body && JSON.stringify(JSON.parse(body))].filter(Boolean).join(' ')), new Response(body && url.endsWith('/sites') ? JSON.stringify({ ...JSON.parse(body).site, id: 'made' }) : '{"started":[],"skipped":[]}')))
+  vi.stubGlobal('fetch', async (url: string, { method, body }: { method: string; body?: string }) => (sent.push([method, url.replace('/api/', ''), body && JSON.stringify(JSON.parse(body))].filter(Boolean).join(' ')), new Response(body && url.endsWith('/sites') ? JSON.stringify({ ...JSON.parse(body).site, id: 'made' }) : '{"started":[],"skipped":[],"waiting":[],"held":[]}')))
   return sent
 }
 
@@ -622,18 +659,72 @@ it('每一種網域的設定都是同一頁', () => {
   expect(new Set(all)).toEqual(new Set(['基本,接到哪裡,路徑規則,進階']))
 })
 
+const fieldNames = (parts: ReactElement<any>[]) => parts.filter((x) => x.props.className === 'field-name').map((x) => open(x.props.children[0]).text)
+
 it('網域的進階設定不用打開，就看得到每一項裡面有哪些設定', () => {
   given([])
   const folds = open(<SiteForm site={site('iam')} />).parts.filter((p) => p.type === 'details').map((p) => {
     const { parts } = open(p)
-    const names = parts.filter((x) => x.props.className === 'field-name').map((x) => open(x.props.children[0]).text)
-    return { title: open(parts.find((x) => x.type === 'summary')!).text, names }
+    return { title: open(parts.find((x) => x.type === 'summary')!).text, names: fieldNames(parts) }
   })
-  expect(folds).toHaveLength(10)
+  expect(folds).toHaveLength(6)
   expect(folds.flatMap(({ title, names }) => names.filter((name) => !title.includes(name)))).toEqual([])
   expect(folds.some(({ title }) => title.includes('自訂的 Host'))).toBe(false) // 選了「自訂」才會出現的不用列
 })
 
+it('試情況用的都在「測試」，打開才看得到細項，不會出現在「設定」', () => {
+  given([])
+  const tools = ['假回應', '模擬網路', '限制次數', '快取', '複製請求', '取代文字', '自訂錯誤頁']
+  const page = (opt = {}, all = true) => fieldNames(open(<SiteForm site={site('iam', {}, opt)} tools={all} />).parts)
+  expect(page()).toEqual(tools)
+  expect(page({ limit: true })).toEqual(['假回應', '模擬網路', '限制次數', '最多幾次', '多久之內', '次數怎麼算', '限制哪些路徑', ...tools.slice(3)])
+  expect(page({}, false).filter((name) => tools.includes(name))).toEqual([])
+})
+
+it('「設定」的「進階」收成幾組，改過幾項寫在旁邊，錯誤寫在那一組裡面', () => {
+  const groups = (over: Partial<Settings> = {}, errors: Record<string, string> = {}) => {
+    given([])
+    const { settings } = (fake.shared as Shared).state!.config!
+    return open(<Advanced app={(fake.shared as Shared).state!.app} draft={{ ...settings, ...over }} errors={errors} set={() => {}} />).parts.filter((p) => p.type === 'details').map((p) => ({ title: open(open(p).parts.find((x) => x.type === 'summary')!).text, text: open(p).text }))
+  }
+  expect(groups().map(({ title }) => title.includes('改了'))).toEqual(Array(7).fill(false))
+  expect(groups({ statsDays: 60, logKeep: 9 }).flatMap(({ title }) => title.match(/^.*改了 ?2 ?項/) ?? [])).toEqual([expect.stringMatching(/^記錄檔/)])
+  expect(groups({}, { 'settings.benchTime': '時間格式不對' }).filter(({ text }) => text.includes('時間格式不對')).map(({ title }) => title.slice(0, 3))).toEqual(['量速度'])
+})
+
+it('有錯的欄位在另一個分頁時，說是哪一個分頁的什麼', () => {
+  const mock = { 'options.mocks[0].body': '內容太大了' }
+  expect(withHidden(mock, false).other).toBe('「測試」分頁有地方要改：內容太大了')
+  expect(withHidden(mock, true)).toBe(mock)
+  expect(withHidden({ domains: '重複了' }, true).other).toBe('「設定」分頁有地方要改：重複了')
+  expect(withHidden({ 'options.dialTimeout': '格式不對' }, false).other).toBeUndefined()
+  expect(withHidden({ other: '連不到' }, true).other).toBe('連不到')
+})
+
+it('PHP 網站要填 PHP-FPM、資料夾和 PHP 看到的資料夾，第一次選時先填好平常的 port', () => {
+  given([])
+  expect(turnInto({ ...site('shop'), targets: [''] }, 'php')).toEqual({ type: 'php', targets: ['localhost:9000'] })
+  expect(turnInto({ ...site('shop'), targets: ['localhost:9001'] }, 'php')).toEqual({ type: 'php' })
+  const php = site('shop', { type: 'php', targets: ['localhost:9000'], folder: 'C:\\work\\shop' })
+  const { parts } = open(<ActionFields value={php} site={php} errors={{ phpRoot: '要寫完整的位置' }} onChange={() => {}} />)
+  const names = parts.filter((x) => x.props.className === 'field-name').map((x) => open(x.props.children[0]).text)
+  expect(names).toEqual(['目標', '資料夾', 'PHP 看到的資料夾'])
+  expect(describeAction(php)).toBe('PHP localhost:9000')
+})
+
+it('自訂錯誤頁可以選網站裡的一頁，或直接寫。有錯的寫在那一條下面', () => {
+  const changed: ErrorPage[][] = []
+  const values = [{ off: false, status: '404', path: '/404.html', body: '' }, { off: true, status: '5xx', path: '', body: '' }]
+  const { parts, text } = open(<ErrorPages values={values} errors={{ 'options.errorPages[1].body': '還沒寫要顯示什麼' }} onChange={(next) => changed.push(next)} />)
+  expect(text).toContain('還沒寫要顯示什麼')
+  const kinds = parts.filter((x) => x.type === 'select')
+  expect(kinds.map((x) => x.props.value)).toEqual(['path', 'body'])
+  kinds[0]!.props.onChange({ target: { value: 'body' } })
+  kinds[1]!.props.onChange({ target: { value: 'path' } })
+  expect(changed.map((list, i) => list[i]!.path)).toEqual(['', '/404.html'])
+})
+
+const submitted = { preventDefault: () => {}, stopPropagation: () => {} }
 const never = '0001-01-01T00:00:00Z'
 const captured = (over: Partial<CaptureDetail> = {}): CaptureDetail => ({
   uuid: 'u1', of: 'site:s-shop', time: '2026-12-29T04:00:00.022Z', started: '2026-12-29T04:00:00Z', ended: '2026-12-29T04:00:00.022Z', method: 'POST', host: 'shop.localhost', uri: '/api/cart?a=1', status: 500, millis: 22, wait: 20, size: 9, type: 'application/json', target: 'localhost:5173',
@@ -653,11 +744,12 @@ it('在「連線」打開「記下完整內容」，專案頁記整個專案。�
     const box = parts.find((p) => p.type === 'label' && open(p).text === '記下完整內容')!
     return { text, sent, menus: menus.map((m) => m.label), names: names(parts), box: parts.find((p) => p.props.id === box.props.htmlFor)!.props }
   }
+  const hint = (page: ReturnType<typeof bar>) => page.box.title.includes('1 小時後自己關掉')
   const project = () => <ProjectDetail group={(fake.shared as Shared).groups[0]!} tab="requests" />
   const domain = () => <Detail item={(fake.shared as Shared).loose[0]!} tab="requests" />
   fake.captures = []
   const off = bar(project)
-  expect([off.box.checked, off.text.includes('1 小時後自己關掉'), off.names.includes('清掉記下的')]).toEqual([false, true, false])
+  expect([off.box.checked, hint(off), off.names.includes('清掉記下的')]).toEqual([false, true, false])
   await off.box.onChange({ target: { checked: true } })
   expect(off.sent).toEqual(['POST captures/watch {"of":["site:s-my-shop","project:x"],"on":true}'])
 
@@ -763,7 +855,7 @@ it('改一改再送：遮起來的標頭沒有改就用原本的，沒有改的�
   const { find, text } = open(<ReplayDialog detail={captured()} content={written('{}')} onSent={async (id) => void did.push(id)} onClose={() => did.push('關掉')} />)
   expect([text.includes('sid=secret'), find('value', '••••••') !== undefined, find('value', '/api/cart?a=1') !== undefined]).toEqual([false, true, true])
   vi.stubGlobal('fetch', async (url: string, { body }: { body: string }) => (sent.push(`${url} ${body}`), new Response('{"uuid":"u9"}')))
-  await find('className', 'form').onSubmit({ preventDefault: () => {} })
+  await find('className', 'form').onSubmit(submitted)
   await vi.waitFor(() => expect(did).toEqual(['u9', '關掉']))
   expect(sent).toEqual(['/api/captures/u1/replay {"change":{"method":"POST","uri":"/api/cart?a=1","headers":[{"name":"Cookie","value":"sid=secret"},{"name":"X-A","value":"1"}],"body":null}}'])
 })
@@ -774,7 +866,7 @@ it('存成假回應放在最前面，專案自動的網域會先存成一筆', a
     const told = given([site('shop', {}, { mocks: [old] })])
     const sent = record()
     const { find } = open(<SaveMock detail={captured()} content={written('{"a":1}')} home={home} onClose={() => {}} />)
-    await find('className', 'form').onSubmit({ preventDefault: () => {} })
+    await find('className', 'form').onSubmit(submitted)
     await vi.waitFor(() => expect(told).toEqual(['ok']))
     const [method, url, ...body] = sent[0]!.split(' ')
     return [method, url, JSON.parse(body.join(' ')).site.options.mocks.map((m: { method: string; path: string; body: string }) => `${m.method} ${m.path} ${m.body}`)]
@@ -788,7 +880,7 @@ it('假回應、模擬網路這些開著時，寫在標題下面，按了去設�
   given([linked('my-shop', 'web', { options: { ...options, network: true, mocks: [mock, { ...mock, off: true }] } }), site('blog')], {}, [shop()])
   const chips = (screen: ReactElement) => open(screen).parts.filter((p) => p.type === 'a' && p.props.className === 'chip').map((p) => `${open(p).text} ${p.props.href}`)
   const { groups, loose } = fake.shared as Shared
-  const want = ['正在模擬網路 /site/s-my-shop', '1 個假回應 /site/s-my-shop']
+  const want = ['正在模擬網路 /site/s-my-shop/try', '1 個假回應 /site/s-my-shop/try']
   expect(chips(<ProjectDetail group={groups[0]!} tab="status" />)).toEqual(want)
   expect(chips(<Detail item={groups[0]!.domains[0]!} tab="requests" />)).toEqual(want)
   expect(chips(<Detail item={loose[0]!} tab="settings" />)).toEqual([])
@@ -819,7 +911,7 @@ it('什麼都沒改就不會送出去，自動的網域不會多存一筆', asyn
     const { own, auto } = fake.shared as Shared
     const page = open(<Detail item={[...own, ...auto][0]!} tab="settings" />)
     change(page)
-    await page.find('className', 'form').onSubmit({ preventDefault: () => {} })
+    await page.find('className', 'form').onSubmit(submitted)
     return sent
   }
   // 沒有真的瀏覽器時草稿不會變，只看沒有改的不會多送
@@ -1073,7 +1165,7 @@ it('port 轉送的表單只列這時候能用的：UDP 沒有 TLS 和 SSH，只�
 
   const made = forward({ id: '', port: 6380, targets: ['localhost:6379'] })
   const sent = forwarding([])
-  await open(<PortForm forward={made} />).find('className', 'form').onSubmit({ preventDefault: () => {} })
+  await open(<PortForm forward={made} />).find('className', 'form').onSubmit(submitted)
   expect(sent[0]).toMatch(/^POST forwards \{"id":"","rev":1,"name":"","protocol":"tcp","port":6380,"targets":\["localhost:6379"\]/)
 })
 
@@ -1081,7 +1173,7 @@ it('新增的 port 已經給別筆用時，先存成暫停，不會跳錯誤要�
   const added = async (other: ReturnType<typeof forward>) => {
     const sent = forwarding([other])
     vi.stubGlobal('fetch', async (_: string, { body }: RequestInit) => (sent.push(JSON.parse(`${body}`).paused), new Response(`${body}`)))
-    await open(<PortForm forward={forward({ id: '', name: '正式', targets: ['prod.internal:5432'] })} />).find('className', 'form').onSubmit({ preventDefault: () => {} })
+    await open(<PortForm forward={forward({ id: '', name: '正式', targets: ['prod.internal:5432'] })} />).find('className', 'form').onSubmit(submitted)
     return sent
   }
   expect(await added(forward({ id: 'db' }))).toEqual([true])
@@ -1249,7 +1341,7 @@ describe('管理畫面的密碼', () => {
 
   it('有密碼時，說明頁請使用者先產生 token', () => {
     given([], { login: { on: true, token: false } })
-    const text = open(<HelpPage />).text
+    const text = open(<HelpPage topic="ai" />).text
     expect(text).toContain('要帶 token')
     expect(text).not.toContain('claude mcp add')
   })

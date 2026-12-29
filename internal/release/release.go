@@ -10,13 +10,13 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
 
+	"devdomain/internal/download"
 	"devdomain/internal/semver"
 	"devdomain/lang"
 )
@@ -92,19 +92,14 @@ type Source struct {
 
 // From 用哪個 proxy 連出去，空白是直接連。base 空白就是 GitHub。
 func From(proxy, base string) (Source, error) {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.Proxy = nil
-	if proxy != "" {
-		u, err := url.Parse(proxy)
-		if err != nil {
-			return Source{}, lang.T("proxy 網址不對：{why}", err)
-		}
-		transport.Proxy = http.ProxyURL(u)
+	client, err := download.Client(proxy)
+	if err != nil {
+		return Source{}, err
 	}
 	if base == "" {
 		base = Home
 	}
-	return Source{HTTP: &http.Client{Transport: transport}, Base: strings.TrimSuffix(base, "/")}, nil
+	return Source{HTTP: client, Base: strings.TrimSuffix(base, "/")}, nil
 }
 
 // PageURL 是某一版的發布頁。
@@ -174,7 +169,7 @@ func (s Source) Fetch(ctx context.Context, m Manifest, file string, progress fun
 		}
 	}()
 	sum := sha256.New()
-	body := &counted{r: io.LimitReader(res.Body, m.Zip.Size+1), total: m.Zip.Size, report: progress}
+	body := download.Progress(io.LimitReader(res.Body, m.Zip.Size+1), m.Zip.Size, progress)
 	if _, err := io.Copy(io.MultiWriter(out, sum), body); err != nil {
 		return lang.T("下載到一半中斷：{why}", err)
 	}
@@ -182,21 +177,6 @@ func (s Source) Fetch(ctx context.Context, m Manifest, file string, progress fun
 		return lang.T("下載的檔案跟官方的檢查碼不一樣，已經丟掉")
 	}
 	return nil
-}
-
-type counted struct {
-	r           io.Reader
-	done, total int64
-	report      func(done, total int64)
-}
-
-func (c *counted) Read(p []byte) (int, error) {
-	n, err := c.r.Read(p)
-	c.done += int64(n)
-	if c.report != nil && n > 0 {
-		c.report(c.done, c.total)
-	}
-	return n, err
 }
 
 // Since 是比 version 新的那幾版改了什麼。

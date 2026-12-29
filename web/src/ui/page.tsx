@@ -1,5 +1,5 @@
 import { ArrowLeft, ChevronRight } from 'lucide-react'
-import { type FormEvent, type ReactNode, type Ref, useEffect, useState } from 'react'
+import { type FormEvent, type ReactNode, type Ref, useEffect, useRef, useState } from 'react'
 import type { Status } from '../lib/items'
 import { t } from '../lib/lang'
 import type { FieldErrors } from '../lib/problems'
@@ -95,8 +95,14 @@ interface TabItem {
 }
 
 export function Tabs({ label, items }: { label: string; items: TabItem[] }) {
+  const nav = useRef<HTMLElement>(null)
+  const open = items.find((x) => x.current)?.to
+  // 畫面窄時放不下全部的分頁，要看得到現在在哪一個
+  useEffect(() => {
+    nav.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) // 新版 Chrome 會回傳 Promise，不能當成 effect 的回傳值
+  }, [open])
   return (
-    <nav className="tabs" aria-label={label}>
+    <nav ref={nav} className="tabs" aria-label={label}>
       {items.map((t) => (
         <Link key={t.to} to={t.to} aria-current={t.current ? 'page' : undefined}>
           {t.title}

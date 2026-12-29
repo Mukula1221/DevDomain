@@ -5,7 +5,7 @@ import { actionLabels, contentTypes, redirectCodes, schemes } from '../lib/label
 import { t } from '../lib/lang'
 import type { FieldErrors } from '../lib/problems'
 import { decodeServer, encodeServer, serverOptions } from '../lib/projects'
-import { isOnComputer } from '../lib/sites'
+import { hasFolder, isOnComputer } from '../lib/sites'
 import type { Action, Site } from '../lib/types'
 import { useApp } from '../state'
 import { CheckField, CodeInput, Field, NumberInput, Select, Text } from '../ui/controls'
@@ -64,9 +64,22 @@ interface Props {
 /** 收到請求之後要做什麼。整個網域和路徑規則用同一組欄位。 */
 export function ActionFields({ value, site, prefix = '', errors, onChange }: Props) {
   const { state } = useApp()
-  const folders = useFolders(value.type === 'files' && !state?.host.online)
+  const folders = useFolders(hasFolder(value) && !state?.host.online)
   const [adding, setAdding] = useState(false)
   const err = (name: string) => errors[prefix + name]
+
+  const folderField = (example: string) => {
+    if (state?.host.online || isOnComputer(value.folder)) return <FolderField value={value.folder} placeholder={exampleFolder(example)} error={err('folder')} onChange={(folder) => onChange({ folder })} />
+    const known = folders ?? []
+    const options = [['', t('sites 最上層')] as const, ...known.map((f) => [f, f] as const)]
+    if (value.folder && !known.includes(value.folder)) options.push([value.folder, folders ? t('{folder}（找不到）', value.folder) : value.folder])
+    // 沒有背景程式可以讀電腦上的檔案，只能選 container 看得到的
+    return (
+      <Field label={actionLabels().folder} tip={t('把資料夾放進 DevDomain 的 sites 裡，這裡就選得到。')} error={err('folder')}>
+        {(p) => <Select {...p} value={value.folder} options={options} onChange={(folder) => onChange({ folder })} />}
+      </Field>
+    )
+  }
 
   switch (value.type) {
     case 'project': {
@@ -96,25 +109,26 @@ export function ActionFields({ value, site, prefix = '', errors, onChange }: Pro
         </>
       )
     }
-    case 'files': {
-      const known = folders ?? []
-      const options = [['', t('sites 最上層')] as const, ...known.map((f) => [f, f] as const)]
-      if (value.folder && !known.includes(value.folder)) options.push([value.folder, folders ? t('{folder}（找不到）', value.folder) : value.folder])
+    case 'files':
       return (
         <>
-          {state?.host.online || isOnComputer(value.folder) ? (
-            <FolderField value={value.folder} placeholder={exampleFolder('docs')} error={err('folder')} onChange={(folder) => onChange({ folder })} />
-          ) : (
-            // 沒有背景程式可以讀電腦上的檔案，只能選 container 看得到的
-            <Field label={actionLabels().folder} tip={t('把資料夾放進 DevDomain 的 sites 裡，這裡就選得到。')} error={err('folder')}>
-              {(p) => <Select {...p} value={value.folder} options={options} onChange={(folder) => onChange({ folder })} />}
-            </Field>
-          )}
+          {folderField('docs')}
           <CheckField checked={value.browse} label={actionLabels().browse} onChange={(browse) => onChange({ browse })} />
           <CheckField checked={value.spa} label={actionLabels().spa} tip={t('React、Vue 這類單頁應用要打開。')} onChange={(spa) => onChange({ spa })} />
         </>
       )
-    }
+    case 'php':
+      return (
+        <>
+          <Field label={actionLabels().targets} tip={t('PHP-FPM 的 port，平常是 9000。')} error={err('targets')}>
+            {(p) => <TargetList {...p} value={value} site={site.id} balance={site.options.balance} onChange={onChange} />}
+          </Field>
+          {folderField('shop/public')}
+          <Field label={actionLabels().phpRoot} tip={t('PHP 在 container 裡時，填同一個資料夾在 container 裡的位置。')} error={err('phpRoot')}>
+            {(p) => <Text {...p} value={value.phpRoot} placeholder={t('跟上面一樣，或 {folder}', '/var/www/html')} autoCapitalize="none" onChange={(phpRoot) => onChange({ phpRoot })} />}
+          </Field>
+        </>
+      )
     case 'redirect':
       return (
         <>

@@ -4,7 +4,7 @@ import type { Action, AppState, Container, Options, Project, ProjectCopy, Projec
 // 測試用的假資料。網域用 shop 這種短的名稱，後面的 .localhost 會自己補上。
 
 export const action = (over: Partial<Action> = {}): Action => ({
-  type: 'proxy', targets: ['localhost:5173'], shares: {}, scheme: 'http', project: '', server: '', folder: '', spa: false, browse: false,
+  type: 'proxy', targets: ['localhost:5173'], shares: {}, scheme: 'http', project: '', server: '', folder: '', spa: false, browse: false, phpRoot: '',
   redirectTo: '', redirectCode: 302, keepPath: true, body: '', status: 200, contentType: '', ...over,
 })
 
@@ -14,14 +14,14 @@ export const options: Options = {
   compress: false, cors: false, corsOrigins: [], maxBody: '', requestHeaders: [], responseHeaders: [], username: '', passwordHash: '', authURL: '', authHeaders: [], authSkip: [], authSignIn: '', cert: '', accessLog: true, custom: '',
   mocks: [], network: false, networkDelay: '', networkJitter: '', networkDownload: '', networkUpload: '', networkFail: 0, networkFailStatus: 0, networkPaths: [],
   limit: false, limitCount: 60, limitPer: '1m', limitBy: 'ip', limitHeader: '', limitPaths: [], cache: false, cacheFor: '5m', cacheObey: true, cacheLogin: false, cachePaths: [],
-  mirror: false, mirrorTarget: '', mirrorTimeout: '30s', mirrorPaths: [], replace: [],
+  mirror: false, mirrorTarget: '', mirrorTimeout: '30s', mirrorPaths: [], replace: [], errorPages: [],
 }
 
 export const rule = (path: string, over: Partial<Rule> = {}): Rule => ({ ...action(), path, exact: false, when: [], stripPrefix: false, rewrite: '', ...over })
 
 export const settings: Settings = {
   protocols: ['h1', 'h2', 'h3'], readHeaderTimeout: '', readBodyTimeout: '', writeTimeout: '', idleTimeout: '', maxHeaderSize: '', gracePeriod: '', caName: '', certLifetime: '', intermediateLifetime: '',
-  logLevel: 'INFO', logMaxSize: '5MB', logKeep: 3, historyKeep: 50, updateCheckHours: 24, autoDownload: true, statsDays: 30, statsPaths: 100, eventMaxSize: '1MB', eventKeep: 3, alertTo: '', alertUrl: '', alertOn: ['crash', 'fail', 'caddy'], alertGroup: '5m', alertTries: 5, hostAddress: '', globalOptions: '', extraCaddyfile: '',
+  logLevel: 'INFO', logMaxSize: '5MB', logKeep: 3, historyKeep: 50, updateCheckHours: 24, autoDownload: true, statsDays: 30, statsPaths: 100, eventMaxSize: '1MB', eventKeep: 3, alertTo: '', alertUrl: '', alertOn: ['crash', 'fail', 'caddy'], alertGroup: '5m', alertTries: 5, benchClients: 50, benchTime: '1m', benchTimeout: '10s', benchKeep: 10, hostAddress: '', globalOptions: '', extraCaddyfile: '',
   forwardRecent: 50, issuedLifetime: '30d', mailOn: false, mailPort: 1025, mailKeep: 200, mailMaxSize: '25MB', mailTLS: false, mailNotify: false,
   shareFor: '1h', shareAddress: '', loginFor: '7d', downloadLifetime: '365d', certWarn: '14d', inspectFor: '1h', inspectKeep: 200, inspectBody: '512KB', inspectMemory: '64MB', cacheSize: '100MB', mockSize: '256KB', holdSize: '10MB',
 }

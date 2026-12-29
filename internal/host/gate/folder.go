@@ -147,6 +147,10 @@ func (g *Gate) serveFolder(w http.ResponseWriter, r *http.Request, to control.To
 	name := cmp.Or(strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/"), ".")
 	slash := strings.HasSuffix(r.URL.Path, "/")
 	title := titleOf(to.Folder, name)
+	if to.PHP {
+		g.servePHP(w, r, root, name, slash, to.Folder)
+		return
+	}
 	why := lang.T("{path}不存在", title)
 	index := path.Join(name, indexFile)
 	if info, err := find(root, name); err == nil {
@@ -178,6 +182,50 @@ func (g *Gate) serveFolder(w http.ResponseWriter, r *http.Request, to control.To
 		}
 	}
 	g.lost(w, r, "nofile", why)
+}
+
+const indexPHP = "index.php"
+
+// servePHP 給 PHP 網站裡的圖片、CSS 這些檔案。要由 PHP 回答的，說是哪一支，由 Caddy 交給 PHP-FPM。
+func (g *Gate) servePHP(w http.ResponseWriter, r *http.Request, root *os.Root, name string, slash bool, folder string) {
+	isFile := func(name string) bool {
+		info, err := find(root, name)
+		return err == nil && !info.IsDir()
+	}
+	run := func(name string) {
+		w.Header().Set(control.RunHeader, (&url.URL{Path: "/" + name}).EscapedPath())
+		w.WriteHeader(http.StatusNoContent)
+	}
+	info, err := find(root, name)
+	switch {
+	case strings.Contains(strings.ToLower(name), ".php"):
+		// 平常的 Caddy 已經直接交給 PHP 了。走到這裡的是「index.php.」這種 Windows 也打得開的寫法，不能把程式碼送出去
+	case err != nil:
+	case !info.IsDir() && !slash:
+		g.serveFile(w, r, root, name)
+		return
+	case info.IsDir():
+		for _, index := range []string{indexPHP, indexFile} {
+			inside := path.Join(name, index)
+			if !isFile(inside) {
+				continue
+			}
+			switch {
+			case !slash: // 頁面裡的相對位置才不會少一層
+				move(w, r, path.Base(name)+"/")
+			case index == indexPHP:
+				run(inside)
+			default:
+				g.serveFile(w, r, root, inside)
+			}
+			return
+		}
+	}
+	if !isFile(indexPHP) {
+		g.lost(w, r, "nofile", lang.T("{path}裡面沒有{file}", titleOf(folder, "."), indexPHP))
+		return
+	}
+	run(indexPHP) // 其他的網址都由最上層的 index.php 決定，Laravel、WordPress 都是這樣
 }
 
 // titleOf 是標題和說明裡的寫法，從選的那個資料夾開始寫。

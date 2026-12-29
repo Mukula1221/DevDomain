@@ -28,7 +28,7 @@ func (e Env) targets(a config.Action, o config.Options) (out []upstream, allLoca
 	}
 	// 要檢查憑證時，憑證的名稱只能指定一個。電腦上的和別台主機混著填，就照舊直接連
 	checked := a.Scheme == "https" && o.Verifies(public)
-	viaSocket = e.RelayDir != "" && len(parsed) > 1 && !(checked && !allLocal)
+	viaSocket = e.RelayDir != "" && a.Relayed() && !(checked && !allLocal)
 	used := false
 	for _, t := range parsed {
 		u := upstream{addr: t.String(), host: t.String()}

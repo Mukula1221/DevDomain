@@ -1,7 +1,6 @@
 package edge
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -16,6 +15,7 @@ import (
 	"time"
 
 	"devdomain/internal/config"
+	"devdomain/internal/tail"
 	"devdomain/lang"
 )
 
@@ -210,7 +210,7 @@ func (t *tunnel) once() (why *lang.Text, waits bool) {
 		return lang.Wrap(err), true
 	}
 	cmd := t.edge.o.SSH(args)
-	said := &tail{}
+	said := tail.New(8 << 10)
 	cmd.Stderr = said
 	stdin, err := cmd.StdinPipe()
 	if err == nil {
@@ -329,28 +329,6 @@ func reasonOf(via, said string) (why *lang.Text, waits bool) {
 		return lang.T("SSH 斷線了"), waits
 	}
 	return lang.Raw(last), waits
-}
-
-// tail 只留最後一段輸出。
-type tail struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
-}
-
-func (t *tail) Write(p []byte) (int, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.buf.Write(p)
-	if extra := t.buf.Len() - 8<<10; extra > 0 {
-		t.buf.Next(extra)
-	}
-	return len(p), nil
-}
-
-func (t *tail) String() string {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.buf.String()
 }
 
 // refusedThere 是那台主機連不到目標。ssh 會先接起來，發現連不到再關掉，所以要等一下才看得出來。

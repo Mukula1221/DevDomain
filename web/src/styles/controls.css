@@ -184,7 +184,12 @@ a.btn-quiet:hover {
   border-color: var(--bad);
 }
 .input-short {
-  max-width: 140px;
+  max-width: 180px;
+}
+/* 一種一張卡片 */
+.apart {
+  display: grid;
+  gap: 12px;
 }
 ::placeholder {
   color: var(--ink-soft);

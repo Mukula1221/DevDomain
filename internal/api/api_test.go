@@ -17,6 +17,7 @@ import (
 
 	"devdomain/internal/config"
 	"devdomain/internal/engine"
+	"devdomain/internal/moving"
 	"devdomain/internal/reply"
 	"devdomain/internal/testkit"
 	"devdomain/internal/testkit/freeport"
@@ -223,6 +224,39 @@ func TestSettingsResetHistoryImportExport(t *testing.T) {
 	}
 	c.want(c.send("POST", "/api/history/"+h[0].ID+"/restore", nil), 200, nil)
 	c.want(c.send("POST", "/api/history/nope/restore", nil), 404, nil)
+}
+
+// 選了 nginx 或 Caddy 的設定檔，先說看到什麼。要不要加進來，由畫面再送一次。
+func TestReadForeign(t *testing.T) {
+	c := open(t, nil)
+	c.want(c.send("POST", "/api/sites", map[string]any{"site": site("shop")}), 200, nil)
+	read := func(name, text string) (plan moving.Plan) {
+		t.Helper()
+		c.want(c.send("POST", "/api/import/read", map[string]string{"name": name, "text": text}), 200, &plan)
+		return plan
+	}
+	plan := read("nginx.conf", "server { server_name shop.example.com; location / { proxy_pass http://localhost:3000; } }\nserver { server_name docs.example.com; root /srv; limit_req x; }")
+	if plan.From != "nginx" || len(plan.Sites) != 2 || plan.Sites[0].Taken[0] != "shop.localhost" || plan.Sites[0].Waits || !plan.Sites[1].Waits || plan.Sites[1].Left[0].Why != "這裡沒有這個功能" {
+		t.Errorf("得到 %+v", plan)
+	}
+	if plan = read("Caddyfile", "api.example.com {\n\treverse_proxy localhost:4000\n}\n"); plan.From != "caddy" || plan.Sites[0].Site.Targets[0] != "localhost:4000" {
+		t.Errorf("得到 %+v", plan)
+	}
+	// nginx 當成一般文字的，Caddy 會換成 container 裡的內容
+	if leak := read("a.conf", `server { server_name x.example.com; add_header X "{env.DEVDOMAIN_HOST_TOKEN}"; location / { proxy_pass http://example.org; } }`); len(leak.Sites[0].Problems) == 0 {
+		t.Errorf("會把 token 送出去的不能加：%+v", leak.Sites[0])
+	}
+	if cfg, _ := c.s.Engine.Store.Load(); len(cfg.Sites) != 1 {
+		t.Errorf("只是看，不能加進來：%+v", cfg.Sites)
+	}
+	add := map[string]any{"schema": 1, "sites": []config.Site{plan.Sites[0].Site}}
+	c.want(c.send("POST", "/api/import?add", add), 200, nil)
+	if cfg, _ := c.s.Engine.Store.Load(); len(cfg.Sites) != 2 || cfg.Sites[1].Domains[0] != "api.localhost" {
+		t.Errorf("得到 %+v", cfg.Sites)
+	}
+	for _, text := range []string{"server {\n listen 80\n}", "respond ok\n}", ""} {
+		c.want(c.send("POST", "/api/import/read", map[string]string{"text": text}), 400, nil)
+	}
 }
 
 // 匯出檔會拿去給別人，不能有密碼。匯入之後還沒重新填的，不能變成不用登入就打得開。

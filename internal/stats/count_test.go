@@ -14,17 +14,17 @@ func TestQuantile(t *testing.T) {
 		c.add(accesslog.Request{Status: 200, Millis: float64(ms)})
 	}
 	for q, want := range map[float64]float64{0.5: 50, 0.95: 95, 0.99: 99} {
-		got := c.Times.quantile(q)
+		got := c.Times.Quantile(q)
 		if got == nil || math.Abs(*got-want) > 1 {
 			t.Errorf("1 到 100 毫秒各一次，%v 的位置是 %v，要的是 %v", q, got, want)
 		}
 	}
-	if got := (Times{}).quantile(0.5); got != nil {
+	if got := (Times{}).Quantile(0.5); got != nil {
 		t.Errorf("沒有資料時不能說是 %v", *got)
 	}
 	var slow Count
 	slow.add(accesslog.Request{Status: 200, Millis: 5 * 60_000})
-	if got := slow.Times.quantile(0.5); got == nil || *got != 60_000 {
+	if got := slow.Times.Quantile(0.5); got == nil || *got != 60_000 {
 		t.Errorf("超過最後一個區間的，至少是 1 分鐘：%v", got)
 	}
 }

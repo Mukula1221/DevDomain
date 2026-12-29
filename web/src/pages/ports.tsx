@@ -310,7 +310,7 @@ function Advanced({ forward: f, errors, onChange }: AdvancedProps) {
   )
   const text = (name: 'dialTimeout' | 'retryAfter' | 'idleTimeout' | 'delay', placeholder: string, tip?: string) => (
     <Field label={names[name]} tip={tip} error={err(name)}>
-      {(p) => <Text {...p} value={o[name]} placeholder={placeholder} onChange={(v) => onChange({ [name]: v })} />}
+      {(p) => <Text {...p} className="input-short" value={o[name]} placeholder={placeholder} onChange={(v) => onChange({ [name]: v })} />}
     </Field>
   )
   return (

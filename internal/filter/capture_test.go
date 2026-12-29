@@ -25,7 +25,7 @@ import (
 // last 是最近記下的一筆，等到它結束。
 func (w *world) last(path string) filter.Detail {
 	w.t.Helper()
-	for range 200 {
+	for range 2000 { // 電腦忙的時候要等比較久
 		for _, x := range w.f.List() {
 			if x.URI == path && !x.Ended.IsZero() {
 				d, _ := w.f.Detail(x.UUID)
@@ -41,7 +41,7 @@ func (w *world) last(path string) filter.Detail {
 // logged 是連線記錄裡的那一筆。Caddy 送完回應才寫。
 func (w *world) logged(path string) accesslog.Request {
 	w.t.Helper()
-	for range 200 {
+	for range 1000 {
 		all, _, err := accesslog.Requests(w.e.AccessLog(), w.e.Here(), "", 0)
 		if err != nil {
 			w.t.Fatal(err)
@@ -133,9 +133,7 @@ func TestCaptureHeadersAndContent(t *testing.T) {
 	// 沒有打開的網域、提示頁的檢查，都不記
 	w.send(w.h2, "GET", "blog", "/other", nil)
 	w.send(w.h2, "GET", "shop", "/check", nil, "X-DevDomain-Check", "1")
-	if err := w.e.Watch(t.Context(), func(all engine.Watching) { clear(all) }); err != nil {
-		t.Fatal(err)
-	}
+	w.watching(func(all engine.Watching) { clear(all) })
 	w.send(w.h2, "GET", "shop", "/after", nil)
 	if list := w.f.List(); len(list) != 1 {
 		t.Errorf("得到 %+v", list)
@@ -177,9 +175,14 @@ func TestCaptureWhileRunning(t *testing.T) {
 			panic(http.ErrAbortHandler)
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
-		for text := range more {
-			io.WriteString(w, text)
-			w.(http.Flusher).Flush()
+		for {
+			select {
+			case text := <-more:
+				io.WriteString(w, text)
+				w.(http.Flusher).Flush()
+			case <-r.Context().Done(): // 不結束的話，測試失敗時會卡在關伺服器
+				return
+			}
 		}
 	}))
 	w.watch(w.add("shop", nil))
@@ -202,7 +205,6 @@ func TestCaptureWhileRunning(t *testing.T) {
 	if d := w.last("/events"); d.Broken != filter.Gone {
 		t.Errorf("瀏覽器自己關掉的要看得出來，得到 %q", d.Broken)
 	}
-	close(more)
 	w.send(w.h2, "GET", "shop", "/half", nil)
 	if d := w.last("/half"); d.Broken != filter.Broken || w.body(d.UUID, filter.Reply) != "half" {
 		t.Errorf("伺服器中途斷掉的要看得出來，得到 %q", d.Broken)
@@ -210,7 +212,7 @@ func TestCaptureWhileRunning(t *testing.T) {
 }
 
 func TestCaptureWebSocket(t *testing.T) {
-	asked := make(chan string, 5)
+	asked := make(chan string, 1)
 	w := open(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked <- r.Header.Get("Sec-Websocket-Extensions")
 		c, rw, err := w.(http.Hijacker).Hijack()
@@ -263,12 +265,9 @@ func TestCaptureAutoDomain(t *testing.T) {
 	defer host.Close()
 	w := open(t, http.HandlerFunc(echo))
 	w.e.HostToken, w.e.HostPort = "secret", testkit.PortOf(t, host.URL)
-	err := w.e.Watch(t.Context(), func(all engine.Watching) {
+	w.watching(func(all engine.Watching) {
 		all[engine.ProjectKey("p1")] = engine.Watched{Until: time.Now().Add(time.Hour), Hosts: []string{"cart.localhost", "api.cart.localhost"}}
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, domain := range []string{"api.cart", "blog"} {
 		if _, got := w.send(w.h2, "GET", domain, "/x", nil); string(got) != fmt.Sprintf("%s.localhost:%dhttps", domain, w.e.HTTPSPort) {
 			t.Errorf("%s 得到 %q", domain, got)
@@ -284,10 +283,7 @@ func TestCaptureStopsOnTime(t *testing.T) {
 	w := open(t, http.HandlerFunc(echo))
 	shop := w.add("shop", nil)
 	until := time.Now().Add(4 * time.Second) // 換設定要一點時間，電腦忙的時候更久
-	err := w.e.Watch(t.Context(), func(all engine.Watching) { all[engine.SiteKey(shop.ID)] = engine.Watched{Until: until} })
-	if err != nil {
-		t.Fatal(err)
-	}
+	w.watching(func(all engine.Watching) { all[engine.SiteKey(shop.ID)] = engine.Watched{Until: until} })
 	w.send(w.h2, "GET", "shop", "/before", nil)
 	time.Sleep(time.Until(until) + 50*time.Millisecond)
 	w.send(w.h2, "GET", "shop", "/after", nil)

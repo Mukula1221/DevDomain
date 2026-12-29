@@ -155,6 +155,23 @@ func (s *Server) importConfig(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// readForeign 看 nginx 或 Caddy 的設定檔裡有哪些網域。要加進來的話，再用 importConfig。
+func (s *Server) readForeign(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		Name string `json:"name"`
+		Text string `json:"text"`
+	}
+	if err := reply.Read(r, &in); err != nil {
+		return err
+	}
+	plan, err := s.Engine.ReadForeign(r.Context(), "", in.Name, in.Text)
+	if err != nil {
+		return reply.Because(http.StatusBadRequest, err)
+	}
+	reply.JSON(w, http.StatusOK, plan.Said(s.speaks(r)))
+	return nil
+}
+
 func (s *Server) getRootCert(w http.ResponseWriter, _ *http.Request) error {
 	b, err := s.Engine.RootCert()
 	if err != nil {

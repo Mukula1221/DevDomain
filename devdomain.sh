@@ -541,6 +541,23 @@ case $command in
     if [ "${2:-}" = new ]; then export_records "$@"; else in_container "$@"; fi
     ;;
   import)
+    if [ $# -ge 4 ] && [ "$2" = --from ]; then
+      from=$3 yes= file=
+      shift 3
+      for arg in "$@"; do
+        case $arg in --yes | -y) yes=--yes ;; *) file=$arg ;; esac
+      done
+      [ -f "$file" ] || die "$(t "找不到 $file" "Can't find $file")"
+      read_file() { "$engine" exec -i -e "DEVDOMAIN_LANG=$language" "$name" devdomain import --from "$from" "$@" <"$file"; }
+      if [ -z "$yes" ]; then # 先列出來。內容是從檔案送進去的，那邊沒辦法問
+        read_file || exit $?
+        printf '%s ' "$(t '要加進來嗎？輸入 y 繼續：' 'Add them? Type y to continue:')"
+        read -r answer || answer=
+        case $answer in y | Y | yes) ;; *) t '沒有加進來。' 'Nothing was added.' && exit 0 ;; esac
+      fi
+      read_file --yes
+      exit $?
+    fi
     option=
     if [ $# = 3 ] && [ "$2" = --add ]; then
       option=--add

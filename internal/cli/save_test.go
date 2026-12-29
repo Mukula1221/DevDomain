@@ -3,7 +3,9 @@ package cli
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -78,4 +80,44 @@ func TestImportAdd(t *testing.T) {
 	s.ok("rm", "blog")
 	contains(t, s.ok("import", "--add", file), "已匯入 1 個網域", "已經有的沒有動：shop.localhost")
 	s.fails(1, "都已經有了", "import", "--add", file)
+}
+
+// 匯入 nginx 和 Caddy 的設定檔：先列出來，問過才加進來。
+func TestImportForeign(t *testing.T) {
+	s := open(t, nil)
+	s.ok("add", "blog", "5174")
+	conf := `server { listen 80; server_name shop.example.com; limit_req zone=one;
+	location / { proxy_pass http://localhost:3000; }
+	location /api/ { proxy_pass http://localhost:4000/; } }
+server { server_name blog.example.com; location / { proxy_pass http://localhost:5000; } }
+server { server_name docs.example.com; root /srv/docs; }
+server { server_name loop.example.com; location / { proxy_pass http://localhost:` + strconv.Itoa(s.app.Engine.HTTPPort) + `; } }`
+	code, out, _ := s.run(conf, "import", "--from", "nginx")
+	contains(t, out, "shop.localhost（原本是 shop.example.com）", "  localhost:3000", "  /api → localhost:4000", "第 1 行：這裡沒有這個功能", "limit_req zone=one", "已經有 blog.localhost 了", "會先暫停", "不能加進來：")
+	if code != 0 || strings.Contains(s.ok("list"), "shop") {
+		t.Errorf("還沒問過就加進來了，結束代碼 %d：\n%s", code, out)
+	}
+	file := filepath.Join(t.TempDir(), "nginx.conf")
+	if err := os.WriteFile(file, []byte(conf), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, out, _ := s.run("n\n", "import", "--from", "nginx", file); !strings.Contains(out, "沒有加進來。") {
+		t.Errorf("得到\n%s", out)
+	}
+	_, out, _ = s.run("y\n", "import", "--from", "nginx", file)
+	contains(t, out, "要加進這 2 個網域嗎？", "已匯入 2 個網域", "docs.localhost 先暫停了")
+	if got := s.site("shop"); got.Targets[0] != "localhost:3000" || !got.Rules[0].StripPrefix || got.Paused || !s.site("docs").Paused || s.site("blog").Targets[0] != "localhost:5174" {
+		t.Errorf("得到 %+v", got)
+	}
+
+	code, out, e := s.run("my.example.com {\n\treverse_proxy localhost:3000\n}\n", "import", "--from", "caddy", "--yes")
+	if code != 0 || !strings.Contains(out, "已匯入 1 個網域") || s.site("my").Targets[0] != "localhost:3000" {
+		t.Errorf("得到 %d\n%s%s", code, out, e)
+	}
+	if code, _, e := s.run("server {\n listen 80\n}", "import", "--from", "nginx"); code != 1 || !strings.Contains(e, "第 2 行最後少了 ;") {
+		t.Errorf("得到 %d %s", code, e)
+	}
+	if code, _, e := s.run(conf, "import", "--from", "apache"); code != 2 || !strings.Contains(e, "nginx 或 caddy") {
+		t.Errorf("得到 %d %s", code, e)
+	}
 }

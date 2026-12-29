@@ -275,7 +275,7 @@ func trim(paths map[string]*Count, keep int) {
 	for _, by := range []func(*Count) float64{
 		func(c *Count) float64 { return float64(c.total()) },
 		func(c *Count) float64 { return float64(c.failed()) },
-		func(c *Count) float64 { return orZero(c.Times.quantile(0.95)) },
+		func(c *Count) float64 { return orZero(c.Times.Quantile(0.95)) },
 	} {
 		names := slices.Collect(maps.Keys(paths))
 		slices.SortFunc(names, func(a, b string) int {

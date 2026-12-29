@@ -144,7 +144,7 @@ func TestEveryParameterCanBeSet(t *testing.T) {
 	s.ok("add", "shop", "5173")
 	values := map[string]string{
 		"name": "新名字", "domains": "shop.localhost,www.shop.localhost", "type": "proxy", "targets": "localhost:5173,localhost:5174", "scheme": "https",
-		"folder": "docs", "spa": "true", "browse": "true", "redirectTo": "https://a.localhost", "redirectCode": "308", "keepPath": "false",
+		"folder": "docs", "phpRoot": "/var/www/html", "spa": "true", "browse": "true", "redirectTo": "https://a.localhost", "redirectCode": "308", "keepPath": "false",
 		"body": "hi", "status": "201", "contentType": "text/html",
 		"https": "both", "minTLS": "tls1.3", "hostHeader": "custom", "hostHeaderValue": "example.com", "verifyTarget": "off", "balance": "first",
 		"dialTimeout": "9s", "responseTimeout": "30s", "streamCloseDelay": "1m", "compress": "false", "cors": "true", "corsOrigins": "https://a.localhost",
@@ -157,7 +157,8 @@ func TestEveryParameterCanBeSet(t *testing.T) {
 		"limit": "true", "limitCount": "10", "limitPer": "30s", "limitBy": "header", "limitHeader": "X-User", "limitPaths": "/api/*",
 		"cache": "true", "cacheFor": "10m", "cacheObey": "false", "cacheLogin": "true", "cachePaths": "/api/*",
 		"mirror": "true", "mirrorTarget": "localhost:5999", "mirrorTimeout": "5s", "mirrorPaths": "/api/*",
-		"replace": `[{"off":true,"from":"a","to":"b","regex":true}]`,
+		"replace":    `[{"off":true,"from":"a","to":"b","regex":true}]`,
+		"errorPages": `[{"off":false,"status":"404 5xx","path":"/404.html","body":""}]`,
 	}
 	x := s.site("shop")
 	for _, p := range params(&x) {

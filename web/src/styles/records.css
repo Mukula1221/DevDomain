@@ -299,3 +299,35 @@
     color: var(--ink-soft);
   }
 }
+
+/* 量速度 */
+
+.bench-form {
+  display: grid;
+  gap: 14px;
+}
+.bench-form .method {
+  flex: none;
+  width: auto;
+}
+.bench-now {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  padding: 14px 18px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+}
+.bench-now p {
+  flex: 1 1 260px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bench-now small {
+  display: block;
+  color: var(--ink-soft);
+}
+.log tr[data-now] {
+  background: var(--zone);
+}

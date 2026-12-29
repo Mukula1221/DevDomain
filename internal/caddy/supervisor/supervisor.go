@@ -2,7 +2,6 @@
 package supervisor
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -15,6 +14,7 @@ import (
 	"devdomain/internal/caddy"
 	"devdomain/internal/events"
 	"devdomain/internal/lowport"
+	"devdomain/internal/tail"
 	"devdomain/lang"
 )
 
@@ -180,7 +180,7 @@ func (s *Supervisor) runOnce(ctx context.Context) error {
 	cmd := exec.Command(bin, args...)
 	cmd.Env, cmd.SysProcAttr = env, &syscall.SysProcAttr{}
 	lowport.Give(cmd.SysProcAttr)
-	recent := &tail{limit: 16 << 10}
+	recent := tail.New(16 << 10)
 	cmd.Stderr = io.MultiWriter(s.log, recent)
 	if err := cmd.Start(); err != nil {
 		return lang.T("Caddy {version}不能執行：{why}", version, err)
@@ -279,27 +279,4 @@ func (s *Supervisor) WaitStarted(ctx context.Context, since int) error {
 		case <-tick.C:
 		}
 	}
-}
-
-// tail 只留最後一段輸出，用來找出結束的原因。
-type tail struct {
-	mu    sync.Mutex
-	buf   bytes.Buffer
-	limit int
-}
-
-func (t *tail) Write(p []byte) (int, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.buf.Write(p)
-	if extra := t.buf.Len() - t.limit; extra > 0 {
-		t.buf.Next(extra)
-	}
-	return len(p), nil
-}
-
-func (t *tail) String() string {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.buf.String()
 }

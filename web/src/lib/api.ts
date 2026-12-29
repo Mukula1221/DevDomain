@@ -1,6 +1,6 @@
 import type { Forward, ForwardDetail, MailDetail, MailList } from './edge'
 import { t } from './lang'
-import type { Added, Capture, CaptureDetail, CapturedMessage, Config, ErrorBody, EventEntry, HistoryEntry, HostSettings, Imported, LogEntry, MessageEntry, OwnCert, Preferences, Project, Proposal, Replayed, ServerLogPart, Settings, ShareAddress, ShareLink, Site, StatsRange, StatsReport } from './types'
+import type { Added, BenchInput, BenchView, Capture, CaptureDetail, CapturedMessage, Config, ErrorBody, EventEntry, ForeignPlan, HistoryEntry, HostSettings, Imported, LogEntry, MessageEntry, OwnCert, Preferences, Project, Proposal, Replayed, ServerLogPart, Settings, ShareAddress, ShareLink, Site, StatsRange, StatsReport } from './types'
 
 /** 後端回報的錯誤。problems 有值時，代表某些欄位要修改。 */
 export class ApiError extends Error {
@@ -78,6 +78,10 @@ export const api = {
   reorder: (ids: string[]) => json<unknown>('PUT', '/api/sites/order', { ids }),
   preview: async (body: SiteBody) => (await json<{ caddyfile: string }>('POST', '/api/preview', body)).caddyfile,
   saveSettings: (settings: Settings) => json<unknown>('PUT', '/api/settings', settings),
+  bench: () => json<BenchView>('GET', '/api/bench'),
+  startBench: (plan: BenchInput) => post('/api/bench', plan),
+  stopBench: () => post('/api/bench/stop'),
+  removeBench: (id: string) => json<unknown>('DELETE', `/api/bench/${id}`),
   /** 送一則測試通知，還沒存的也可以。 */
   testAlert: (to: string, url: string) => post('/api/alerts/test', { to, url }),
   reset: (all: boolean) => post('/api/reset', { all }),
@@ -111,6 +115,8 @@ export const api = {
   folders: () => json<string[]>('GET', '/api/folders'),
   /** add 是只加進沒有的網域，不然整份換掉。 */
   importConfig: (config: Config, add: boolean) => json<Imported>('POST', `/api/import${add ? '?add' : ''}`, config),
+  /** 看 nginx 或 Caddy 的設定檔裡有哪些網域，還不會加進來。 */
+  readForeign: (name: string, text: string) => json<ForeignPlan>('POST', '/api/import/read', { name, text }),
   detectHost: () => post('/api/host/detect'),
   checkUpdate: () => post('/api/update/check'),
   applyUpdate: (version: string) => post('/api/update/apply', { version }),

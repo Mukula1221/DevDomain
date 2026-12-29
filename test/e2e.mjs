@@ -448,6 +448,34 @@ try {
     assert.equal((await state()).cert.sha256, before)
   })
 
+  await step('匯入 nginx 和 Caddy 的設定檔：先看會加進什麼，加進來就打得開，原本的不動', async () => {
+    const back = await devServer('moved')
+    const send = async (text, ...args) => {
+      const job = run(engine, ['exec', '-i', name, 'devdomain', 'import', ...args])
+      job.child.stdin.end(text)
+      return (await job).stdout
+    }
+    const before = (await state()).config.sites.map((s) => s.domains[0])
+    const nginx = `server { listen 80; server_name moved.example.com;
+      location / { proxy_pass http://127.0.0.1:${back.port}; proxy_set_header Host $host; }
+      location /api/ { proxy_pass http://127.0.0.1:${back.port}/v2/; } }
+      server { server_name shop.example.com; return 204; }`
+    try {
+      assert.match(await send(nginx, '--from', 'nginx'), /moved\.localhost[^]*\/api → [^]*shop\.localhost/)
+      assert.deepEqual((await state()).config.sites.map((s) => s.domains[0]), before, '只是看，不能加進來')
+      await send(nginx, '--from', 'nginx', '--yes')
+      await send(`tidy.example.com {\n\thandle_path /x/* {\n\t\treverse_proxy localhost:${back.port}\n\t}\n\trespond "hi"\n}\n`, '--from', 'caddy', '--yes')
+      assert.deepEqual((await state()).config.sites.map((s) => s.domains[0]), [...before, 'moved.localhost', 'tidy.localhost'])
+      const got = async (url) => JSON.parse(await text(url)).url
+      assert.deepEqual([await got(at('moved.localhost', '/a?b=1')), await got(at('moved.localhost', '/api/a?b=1')), await got(at('tidy.localhost', '/x/y')), await text(at('tidy.localhost'))], ['/a?b=1', '/v2/a?b=1', '/y', 'hi'])
+      const read = await api('POST', '/api/import/read', { name: 'nginx.conf', text: nginx })
+      assert.deepEqual(read.body.sites.map((s) => s.taken.length), [1, 1])
+    } finally {
+      for (const s of (await state()).config.sites) if (['moved.localhost', 'tidy.localhost'].includes(s.domains[0])) await api('DELETE', `/api/sites/${s.id}`)
+      back.close()
+    }
+  })
+
   await step('重新啟動 Caddy 之後網域還在', async () => {
     assert.equal((await api('POST', '/api/service/restart')).status, 200)
     assert.equal((await open(at('shop.localhost'))).status, 200)
@@ -671,6 +699,28 @@ try {
     assert.match(metrics, /^devdomain_caddy_up 1$/m)
     assert.match((await download('/api/stats/export?range=24h')).body, /^\ufefftime,host,requests,[^]*,shop\.localhost,/)
     assert.match(await cli('stats', 'shop'), /shop\.localhost\/seen/)
+  })
+
+  await step('量速度：自己新增的和自動接上的網域都能量，不會算進記錄和統計', async () => {
+    const counted = async () => (await api('GET', '/api/stats?range=1h')).body.total.count
+    const before = await counted()
+    const text = await cli('bench', 'shop', '/bench-here', '-c', '2', '-n', '20')
+    assert.match(text, new RegExp(`接到 localhost:${front.port}。[^]*一共 +20\\n[^]*200 +20\\n`))
+    assert.match(await cli('bench', 'shop', '/bench-here', '-c', '2', '-n', '20'), /跟上一次/)
+
+    assert.equal((await api('POST', '/api/bench', { host: 'cart.localhost', clients: 2, time: '20s' })).status, 200)
+    const seen = async () => (await api('GET', '/api/bench')).body
+    const now = await until('進度', async () => (await seen()).running?.progress.sent > 5 && (await seen()).running)
+    assert.equal(now.target, `localhost:${web.port}`)
+    assert.equal((await api('POST', '/api/bench', { host: 'shop' })).status, 409, '一次只能量一個')
+    await api('POST', '/api/bench/stop')
+    const { runs } = await until('停下來', async () => !(await seen()).running && seen())
+    assert.deepEqual([runs.length, runs[0].host, runs[0].ended, Object.keys(runs[0].codes)], [3, 'cart.localhost', 'stopped', ['200']])
+
+    assert.equal((await api('POST', '/api/bench', { host: 'https://example.com/' })).status, 422, '不能量別人的網站')
+    await sleep(2000) // 統計每秒讀一次記錄
+    assert.equal(await counted(), before)
+    assert.doesNotMatch(await cli('logs', 'shop', '-n', '50'), /bench-here/)
   })
 
   await step('切換分支，網址和平常的 port 都不變', async () => {

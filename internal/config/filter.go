@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/base64"
 	"fmt"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -39,6 +40,14 @@ type Replace struct {
 	Regex bool   `json:"regex"`
 }
 
+// ErrorPage 是某些狀態碼時，換成使用者自己的網頁。
+type ErrorPage struct {
+	Off    bool   `json:"off"`
+	Status string `json:"status"` // 404 或 5xx，好幾個用空白隔開
+	Path   string `json:"path"`   // 用網站裡的這一頁，例如 /404.html。空白是用 Body
+	Body   string `json:"body"`   // 直接寫的 HTML
+}
+
 // 限制次數時怎麼算。
 const (
 	LimitIP     = "ip"
@@ -48,7 +57,10 @@ const (
 
 var Limits = []string{LimitIP, LimitHeader, LimitAll}
 
-var patternRE = regexp.MustCompile(`^[/*][^\s]*$`)
+var (
+	patternRE = regexp.MustCompile(`^[/*][^\s]*$`)
+	errorRE   = regexp.MustCompile(`^[45]([0-9][0-9]|xx)$`)
+)
 
 // ValidMethod 和 ValidHeader 是寫法對不對。
 func ValidMethod(name string) bool { return methodRE.MatchString(name) }
@@ -69,7 +81,8 @@ func (m Mock) Content() []byte {
 // Filtered 是有用到這些功能，請求要經過中間層。
 func (o Options) Filtered() bool {
 	return o.Network || o.Limit || o.Cache || o.Mirror ||
-		slices.ContainsFunc(o.Mocks, func(m Mock) bool { return !m.Off }) || slices.ContainsFunc(o.Replace, func(r Replace) bool { return !r.Off })
+		slices.ContainsFunc(o.Mocks, func(m Mock) bool { return !m.Off }) || slices.ContainsFunc(o.Replace, func(r Replace) bool { return !r.Off }) ||
+		slices.ContainsFunc(o.ErrorPages, func(p ErrorPage) bool { return !p.Off })
 }
 
 func (o *Options) normalizeFilter() {
@@ -100,6 +113,17 @@ func (o *Options) normalizeFilter() {
 	}
 	for i := range o.Mocks {
 		o.Mocks[i].normalize()
+	}
+	if o.ErrorPages == nil {
+		o.ErrorPages = []ErrorPage{}
+	}
+	for i := range o.ErrorPages {
+		p := &o.ErrorPages[i]
+		p.Status = tidyStatus(p.Status)
+		if p.Path = strings.TrimSpace(p.Path); p.Path != "" && p.Path[0] != '/' {
+			p.Path = "/" + p.Path
+		}
+		p.Body = strings.ReplaceAll(p.Body, "\r\n", "\n")
 	}
 }
 
@@ -145,6 +169,7 @@ func tidyPatterns(in []string) []string {
 
 func validateFilter(o Options, s Settings, ports Ports, paused bool, report func(field string, msg *lang.Text)) {
 	validateMocks(o.Mocks, s, paused, report)
+	validateErrorPages(o.ErrorPages, s, report)
 
 	checkDuration(report, "networkDelay", o.NetworkDelay)
 	checkDuration(report, "networkJitter", o.NetworkJitter)
@@ -189,6 +214,26 @@ func validateFilter(o Options, s Settings, ports Ports, paused bool, report func
 			report(at, lang.T("還沒填要換掉的文字"))
 		} else if _, err := regexp.Compile(r.From); r.Regex && err != nil {
 			report(at, lang.T("正規表示式不對：{why}", err))
+		}
+	}
+}
+
+func validateErrorPages(pages []ErrorPage, s Settings, report func(field string, msg *lang.Text)) {
+	most, err := ParseSize(s.MockSize)
+	for i, p := range pages {
+		at := fmt.Sprintf("errorPages[%d].", i)
+		if codes := strings.Fields(p.Status); len(codes) == 0 || slices.ContainsFunc(codes, func(c string) bool { return !errorRE.MatchString(c) }) {
+			report(at+"status", lang.T("狀態碼要像 404 或 5xx 這樣，可以寫好幾個，只能是 4 和 5 開頭的"))
+		}
+		switch {
+		case p.Path != "":
+			if u, bad := url.ParseRequestURI(p.Path); bad != nil || strings.HasPrefix(p.Path, "//") || u.Fragment != "" || strings.ContainsAny(p.Path, " \t\r\n") {
+				report(at+"path", lang.T("路徑「{path}」不能用，要像 /404.html 這樣", p.Path))
+			}
+		case strings.TrimSpace(p.Body) == "":
+			report(at+"body", lang.T("還沒寫要顯示什麼"))
+		case err == nil && int64(len(p.Body)) > most: // err 在檢查整體設定時會說
+			report(at+"body", lang.T("內容太大了，最多{size}", s.MockSize))
 		}
 	}
 }

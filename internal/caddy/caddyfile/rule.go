@@ -84,7 +84,7 @@ func renderCondition(w *writer, c config.Condition) {
 func renderPath(w *writer, name string, r config.Rule) {
 	switch {
 	case r.StripPrefix && !r.Whole():
-		if r.Type == config.TypeFiles && !r.Exact { // 結尾沒有 / 的話，頁面裡的相對位置會少一層
+		if r.HasFolder() && !r.Exact { // 結尾沒有 / 的話，頁面裡的相對位置會少一層
 			w.p("@%s_bare path %s", name, quote(r.Path))
 			w.p("redir @%s_bare %s 307", name, quote(r.Path+"/{?query}"))
 		}

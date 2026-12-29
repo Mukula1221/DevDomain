@@ -30,6 +30,11 @@ export function siteUrl(site: Pick<Site, 'domains' | 'options'>, app: Ports, dom
 /** 電腦上的完整位置，不是 sites 裡面的。 */
 export const isOnComputer = (folder: string) => /^([A-Za-z]:[\\/]|\/)/.test(folder)
 
+/** 會連到 targets 的類型。 */
+export const dials = (a: Action) => a.type === 'proxy' || a.type === 'php'
+/** 會給資料夾裡的檔案的類型。 */
+export const hasFolder = (a: Action) => a.type === 'files' || a.type === 'php'
+
 export function describeAction(a: Action): string {
   switch (a.type) {
     case 'project':
@@ -37,6 +42,8 @@ export function describeAction(a: Action): string {
     case 'files':
       if (isOnComputer(a.folder)) return a.folder
       return a.folder ? `sites/${a.folder}` : 'sites'
+    case 'php':
+      return `PHP ${list(a.targets)}`
     case 'redirect':
       return a.redirectTo.replace(/^https?:\/\//, '')
     case 'respond':

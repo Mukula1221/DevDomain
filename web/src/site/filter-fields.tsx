@@ -22,7 +22,7 @@ export function ActiveFilters({ items }: { items: Item[] }) {
   return (
     <p className="marks">
       {[...marks].map(([text, item]) => (
-        <Link key={text} className="chip" to={tabPath(item, 'settings')}>
+        <Link key={text} className="chip" to={tabPath(item, 'try')}>
           {text}
         </Link>
       ))}
@@ -45,7 +45,7 @@ const shows = (on: boolean, errors: FieldErrors, names: (keyof Options)[]) => on
 function TextOption({ name, placeholder, tip, options, errors, onChange }: FilterProps & { name: Named<string>; placeholder?: string; tip?: string }) {
   return (
     <Field label={optionLabels()[name]} tip={tip} error={errorOf(errors, name)}>
-      {(p) => <Text {...p} value={options[name]} placeholder={placeholder} autoCapitalize="none" onChange={(v) => onChange({ [name]: v })} />}
+      {(p) => <Text {...p} className={name === 'mirrorTarget' || name === 'limitHeader' ? undefined : 'input-short'} value={options[name]} placeholder={placeholder} autoCapitalize="none" onChange={(v) => onChange({ [name]: v })} />}
     </Field>
   )
 }
@@ -58,7 +58,7 @@ function PathsOption({ name, options, errors, onChange }: FilterProps & { name: 
   )
 }
 
-export const networkKeys = ['network', 'networkDelay', 'networkJitter', 'networkDownload', 'networkUpload', 'networkFail', 'networkFailStatus', 'networkPaths'] as const satisfies (keyof Options)[]
+const networkKeys = ['network', 'networkDelay', 'networkJitter', 'networkDownload', 'networkUpload', 'networkFail', 'networkFailStatus', 'networkPaths'] as const satisfies (keyof Options)[]
 
 /** 模擬很慢或不穩的網路。關掉時填過的數字會留著。 */
 export function NetworkFields(props: FilterProps) {
@@ -77,7 +77,7 @@ export function NetworkFields(props: FilterProps) {
   const reasons = failures().some(([v]) => v === `${o.networkFailStatus}`) ? failures() : [...failures(), [`${o.networkFailStatus}`, t('回應{status}', o.networkFailStatus)] as const]
   return (
     <>
-      <CheckField checked={o.network} label={optionLabels().network} onChange={flip} />
+      <CheckField checked={o.network} label={optionLabels().network} tip={t('延遲、速度、失敗的比例。')} onChange={flip} />
       {shows(o.network, errors, [...networkKeys]) && (
         <>
           <Field label={t('現成的')}>{(p) => <Select {...p} value={ready.find(same)?.name ?? ''} options={[['', t('自己填')] as const, ...ready.map((n) => [n.name, n.name] as const)]} onChange={pick} />}</Field>
@@ -103,7 +103,7 @@ export function NetworkFields(props: FilterProps) {
   )
 }
 
-export const limitFields = ['limit', 'limitCount', 'limitPer', 'limitBy', 'limitHeader', 'limitPaths'] as const satisfies (keyof Options)[]
+const limitFields = ['limit', 'limitCount', 'limitPer', 'limitBy', 'limitHeader', 'limitPaths'] as const satisfies (keyof Options)[]
 
 /** 同一個來源在一段時間內最多可以送幾次。 */
 export function LimitFields(props: FilterProps) {
@@ -158,7 +158,7 @@ function CacheUsage({ site }: { site: string }) {
   )
 }
 
-export const cacheFields = ['cache', 'cacheFor', 'cacheObey', 'cacheLogin', 'cachePaths'] as const satisfies (keyof Options)[]
+const cacheFields = ['cache', 'cacheFor', 'cacheObey', 'cacheLogin', 'cachePaths'] as const satisfies (keyof Options)[]
 
 /** site 是存過的網域的編號，還沒存過是空白。 */
 export function CacheFields({ site, ...props }: FilterProps & { site: string }) {
@@ -179,7 +179,7 @@ export function CacheFields({ site, ...props }: FilterProps & { site: string }) 
   )
 }
 
-export const mirrorFields = ['mirror', 'mirrorTarget', 'mirrorTimeout', 'mirrorPaths'] as const satisfies (keyof Options)[]
+const mirrorFields = ['mirror', 'mirrorTarget', 'mirrorTimeout', 'mirrorPaths'] as const satisfies (keyof Options)[]
 
 /** 每個請求多送一份到別的伺服器，例如新舊兩版一起跑。 */
 export function MirrorFields(props: FilterProps) {

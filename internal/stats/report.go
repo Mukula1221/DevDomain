@@ -114,7 +114,7 @@ type Report struct {
 func row(at place, c *Count) Row {
 	return Row{
 		Host: at.host, Path: at.path, Target: at.target, Count: c.total(), Failed: c.failed(), Codes: c.Codes, Out: c.Out, In: c.In,
-		P50: c.Times.quantile(0.5), P95: c.Times.quantile(0.95), P99: c.Times.quantile(0.99),
+		P50: c.Times.Quantile(0.5), P95: c.Times.Quantile(0.95), P99: c.Times.Quantile(0.99),
 	}
 }
 

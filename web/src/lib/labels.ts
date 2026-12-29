@@ -11,6 +11,7 @@ export const typeNames = (): Choices<ActionType> => [
   ['project', t('專案')],
   ['proxy', t('伺服器')],
   ['files', t('資料夾')],
+  ['php', 'PHP'],
   ['redirect', t('轉址')],
   ['respond', t('固定回應')],
 ]
@@ -134,6 +135,7 @@ export const actionLabels = (): Record<keyof Action, string> => ({
   folder: t('資料夾'),
   spa: t('找不到檔案時改給 index.html'),
   browse: t('沒有 index.html 時列出檔案'),
+  phpRoot: t('PHP 看到的資料夾'),
   redirectTo: t('轉去哪裡'),
   redirectCode: t('轉址方式'),
   keepPath: t('保留後面的路徑'),
@@ -201,6 +203,7 @@ export const optionLabels = (): Record<keyof Options, string> => ({
   mirrorTimeout: t('複製的最多等多久'),
   mirrorPaths: t('複製哪些路徑'),
   replace: t('取代文字'),
+  errorPages: t('自訂錯誤頁'),
 })
 
 export const forwardLabels = (): Record<'name' | 'protocol' | 'port' | 'targets' | keyof ForwardOptions, string> & Partial<Record<keyof Forward, string>> => ({
@@ -247,6 +250,10 @@ export const settingLabels = (): Record<keyof Settings, string> => ({
   alertOn: t('什麼時候通知'),
   alertGroup: t('一樣的事多久合成一則'),
   alertTries: t('送不出去時試幾次'),
+  benchClients: t('最多同時幾個人'),
+  benchTime: t('最久量多久'),
+  benchTimeout: t('一次最多等多久'),
+  benchKeep: t('每個網域留最近幾次'),
   updateCheckHours: t('幾小時檢查一次新版'),
   autoDownload: t('自動下載新版'),
   hostAddress: t('連回這台電腦的位址'),

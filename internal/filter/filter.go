@@ -1,5 +1,5 @@
 // Package filter 是中間層，夾在 Caddy 的外層和內層中間，做官方版 Caddy 沒有的事：
-// 記下完整內容、重送、假回應、模擬網路、限制次數、快取、複製請求、取代文字。
+// 記下完整內容、重送、假回應、模擬網路、限制次數、快取、複製請求、取代文字、自訂錯誤頁。
 // 只有用到這些功能的網域才會經過，怎麼接在 internal/caddy/caddyfile/filter.go。
 package filter
 
@@ -86,6 +86,7 @@ type trip struct {
 	rec      *record  // 沒有在記是 nil
 	asked    bool     // 請求的內容已經記好了
 	plain    bool     // 請伺服器不要壓縮
+	quiet    bool     // 量速度的，不要留下痕跡
 }
 
 type tripKey struct{}
@@ -119,11 +120,12 @@ func (f *Filter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}()
 	}
 	now := f.look()
-	t := &trip{settings: now}
+	t := &trip{settings: now, quiet: r.Header.Get(caddy.QuietHeader) != ""}
+	r.Header.Del(caddy.QuietHeader)
 	if r.Header.Get(checkHeader) == "" { // 提示頁的檢查直接往下送，不然會問不到伺服器開了沒
 		t.site = now.siteFor(told[0], r)
 		host, _ := accesslog.SplitHost(r.Host)
-		if of, until, ok := now.watching.Find(told[0], host); ok && until.After(time.Now()) {
+		if of, until, ok := now.watching.Find(told[0], host); ok && !t.quiet && until.After(time.Now()) {
 			rec := &record{
 				id: told[1], of: of, proto: told[2], started: time.Now(), method: r.Method, host: r.Host, uri: r.RequestURI, ip: now.here.From(r.Header.Get("X-Forwarded-For")), asked: withHost(r),
 			}
@@ -173,6 +175,9 @@ func (f *Filter) run(w http.ResponseWriter, r *http.Request, t *trip) {
 				panic(p) // 送到一半斷掉時，要讓前面那一段也斷掉，瀏覽器才知道內容不完整
 			}
 		}()
+	}
+	if t.site != nil && len(t.site.errors) > 0 && strings.Contains(r.Header.Get("Accept"), "text/html") { // 程式要的是 JSON，不能給網頁
+		w = &pager{ResponseWriter: w, f: f, r: r, t: t}
 	}
 	if !f.travel(w, raw, r, t) {
 		return

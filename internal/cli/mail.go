@@ -65,13 +65,7 @@ func (a *App) mails(ctx context.Context) error {
 			}
 			rows = append(rows, []string{mark + strconv.Itoa(l.ID), l.At.Local().Format("01/02 15:04"), cell(l.From), cell(strings.Join(l.To, " ")), cell(l.Subject)})
 		}
-		paint := term.Painter(a.Out)
-		term.Table(a.Out, rows, func(row, _ int, s string) string {
-			if row == 0 {
-				return paint(term.Bold, s)
-			}
-			return s
-		})
+		term.Headed(a.Out, term.Bold, rows)
 		if list.More {
 			a.say("只列出最新的{n}封，總共{total}封。", len(list.Letters), list.Total)
 		}

@@ -2,12 +2,13 @@ import { Download, Upload } from 'lucide-react'
 import { type ChangeEvent, useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api'
 import { type Forward, forwardTitle, sameForward } from '../lib/edge'
-import { list, t } from '../lib/lang'
+import { list, sentences, t } from '../lib/lang'
 import { messageOf } from '../lib/problems'
-import type { Config, Site } from '../lib/types'
+import type { Config, ForeignPlan, Site } from '../lib/types'
 import { useApp } from '../state'
 import { Button, Segmented } from '../ui/controls'
 import { Confirm, Copyable, Dialog } from '../ui/overlay'
+import { Foreign } from './foreign'
 
 const title = (s: Site) => s.name || s.domains[0] || t('還沒取名的網域')
 
@@ -78,9 +79,10 @@ function Caddyfile({ onClose }: { onClose: () => void }) {
 
 /** 匯出、匯入和重設。 */
 export function Backup({ config }: { config: Config }) {
-  const { run, notify } = useApp()
+  const { run, notify, state } = useApp()
   const [asking, setAsking] = useState<'settings' | 'all' | null>(null)
   const [incoming, setIncoming] = useState<Config | null>(null)
+  const [foreign, setForeign] = useState<ForeignPlan | null>(null)
   const [viewing, setViewing] = useState(false)
   const file = useRef<HTMLInputElement>(null)
   const count = config.sites.length
@@ -89,13 +91,20 @@ export function Backup({ config }: { config: Config }) {
     const chosen = e.target.files?.[0]
     e.target.value = ''
     if (!chosen) return
+    const text = await chosen.text()
+    let got: Config
     try {
-      const got = JSON.parse(await chosen.text()) as Config
-      if (!Array.isArray(got?.sites) || !got.sites.every((s) => Array.isArray(s?.domains))) throw new Error()
-      setIncoming(got)
-    } catch {
-      notify(t('這不是 DevDomain 匯出的設定檔'), 'bad')
+      got = JSON.parse(text) as Config
+    } catch { // 不是 JSON，看是不是 nginx 或 Caddy 的設定檔
+      try {
+        setForeign(await api.readForeign(chosen.name, text))
+      } catch (e) {
+        notify(messageOf(e), 'bad')
+      }
+      return
     }
+    if (Array.isArray(got?.sites) && got.sites.every((s) => Array.isArray(s?.domains))) setIncoming(got)
+    else notify(t('這不是 DevDomain 匯出的設定檔'), 'bad')
   }
   const reset = (all: boolean, done: string) => run('reset', () => api.reset(all), { done })
 
@@ -103,7 +112,7 @@ export function Backup({ config }: { config: Config }) {
     <>
       <section>
         <h2>{t('匯出和匯入')}</h2>
-        <p className="fine">{t('匯出的檔案不含密碼、標頭裡的 token、資料夾的位置和憑證的私鑰，可以給別人。')}</p>
+        <p className="fine">{sentences(t('匯出的檔案不含密碼、標頭裡的 token、資料夾的位置和憑證的私鑰，可以給別人。'), t('也可以匯入 nginx 的設定檔和 Caddyfile。'))}</p>
         <div className="row">
           <a className="btn btn-plain" href="/api/export" download>
             <Download />
@@ -116,7 +125,7 @@ export function Backup({ config }: { config: Config }) {
           <Button tone="quiet" onClick={() => setViewing(true)}>
             {t('看 Caddyfile')}
           </Button>
-          <input ref={file} type="file" accept="application/json,.json" hidden onChange={pick} />
+          <input ref={file} type="file" hidden onChange={pick} />
         </div>
       </section>
       <section>
@@ -139,6 +148,7 @@ export function Backup({ config }: { config: Config }) {
         </Confirm>
       )}
       {incoming && <Import file={incoming} config={config} onClose={() => setIncoming(null)} />}
+      {foreign && <Foreign plan={foreign} config={config} usual={state!.defaults.site.options} onClose={() => setForeign(null)} />}
       {viewing && <Caddyfile onClose={() => setViewing(false)} />}
     </>
   )

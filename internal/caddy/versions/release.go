@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -19,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"devdomain/internal/download"
 	"devdomain/lang"
 )
 
@@ -36,17 +36,12 @@ type Source struct {
 
 // GitHub 從 Caddy 官方的發布頁下載。proxy 空白代表直接連線。
 func GitHub(proxy string) (Source, error) {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.Proxy = nil
-	if proxy != "" {
-		u, err := url.Parse(proxy)
-		if err != nil {
-			return Source{}, lang.T("proxy 網址不對：{why}", err)
-		}
-		transport.Proxy = http.ProxyURL(u)
+	client, err := download.Client(proxy)
+	if err != nil {
+		return Source{}, err
 	}
 	return Source{
-		HTTP:        &http.Client{Transport: transport},
+		HTTP:        client,
 		LatestURL:   "https://github.com/caddyserver/caddy/releases/latest",
 		DownloadURL: "https://github.com/caddyserver/caddy/releases/download",
 		Arch:        runtime.GOARCH,
@@ -129,7 +124,7 @@ func (s Source) fetch(ctx context.Context, version, dir string, progress func(do
 	defer f.Close()
 
 	sum := sha512.New()
-	body := &counter{r: io.LimitReader(res.Body, maxArchiveSize), total: res.ContentLength, report: progress}
+	body := download.Progress(io.LimitReader(res.Body, maxArchiveSize), res.ContentLength, progress)
 	if _, err := io.Copy(io.MultiWriter(f, sum), body); err != nil {
 		return lang.T("下載到一半中斷：{why}", err)
 	}
@@ -166,19 +161,4 @@ func extract(archive io.Reader, dst string) error {
 		_, err = io.Copy(out, io.LimitReader(tr, maxArchiveSize))
 		return errors.Join(err, out.Close())
 	}
-}
-
-type counter struct {
-	r           io.Reader
-	done, total int64
-	report      func(done, total int64)
-}
-
-func (c *counter) Read(p []byte) (int, error) {
-	n, err := c.r.Read(p)
-	c.done += int64(n)
-	if c.report != nil && n > 0 {
-		c.report(c.done, c.total)
-	}
-	return n, err
 }

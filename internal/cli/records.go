@@ -224,7 +224,6 @@ func (a *App) stats(_ context.Context, args []string) error {
 		return nil
 	}
 	fmt.Fprintln(a.Out)
-	paint := term.Painter(a.Out)
 	failed := comma(r.Total.Failed)
 	if r.Total.Failed > 0 {
 		failed = a.t("{failed}（{percent}）", failed, percent(r.Total.Failed, r.Total.Count))
@@ -242,12 +241,7 @@ func (a *App) stats(_ context.Context, args []string) error {
 			rows = append(rows, []string{nameOf(row), comma(row.Count), comma(row.Failed), speed(row.P50), speed(row.P95)})
 		}
 		fmt.Fprintln(a.Out)
-		term.Table(a.Out, rows, func(row, _ int, s string) string {
-			if row == 0 {
-				return paint(term.Bold, s)
-			}
-			return s
-		})
+		term.Headed(a.Out, term.Bold, rows)
 	}
 	return nil
 }

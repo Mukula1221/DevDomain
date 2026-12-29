@@ -11,6 +11,7 @@ import { useApp } from '../state'
 import { Button, Field, Segmented, Text } from '../ui/controls'
 import { TextList } from '../ui/lists'
 import { Copyable } from '../ui/overlay'
+import { Fold } from '../ui/page'
 
 const systems: readonly (readonly [OS, string])[] = [
   ['windows', 'Windows'],
@@ -56,25 +57,23 @@ function IssueCert() {
       notify(t('已簽好，私鑰只在下載的檔案裡'))
     })
   return (
-    <section>
-      <h2>{t('簽一張憑證給別的程式用')}</h2>
-      <p>{t('例如自己收 TLS 的資料庫。這台電腦信任根憑證之後，也會信任這裡簽的。')}</p>
-      <div className="fields">
+    <div className="fields">
+      <Fold title={t('簽一張憑證給別的程式用')} note={t('例如自己收 TLS 的資料庫')} broken={Object.keys(errors).length > 0}>
         <Field label={t('名稱')} tip={t('.localhost、.test、.internal、.home.arpa 結尾的網域，或這台電腦的 IP。')} error={errors.names}>
           {(p) => <TextList {...p} label={t('名稱')} placeholder="db.shop.test" add={t('再加一個名稱')} values={names} onChange={setNames} />}
         </Field>
         <Field label={t('有效多久')} error={errors.lifetime}>
-          {(p) => <Text {...p} value={lifetime} placeholder="365d" onChange={setLifetime} />}
+          {(p) => <Text {...p} className="input-short" value={lifetime} placeholder="365d" onChange={setLifetime} />}
         </Field>
-      </div>
-      {errors.other && <p className="error form-error">{errors.other}</p>}
-      <div className="buttons">
-        <Button busy={busy} disabled={!first} onClick={() => void save()}>
-          <Download />
-          {t('簽好並下載')}
-        </Button>
-      </div>
-    </section>
+        {errors.other && <p className="error form-error">{errors.other}</p>}
+        <div className="buttons">
+          <Button busy={busy} disabled={!first} onClick={() => void save()}>
+            <Download />
+            {t('簽好並下載')}
+          </Button>
+        </div>
+      </Fold>
+    </div>
   )
 }
 
@@ -83,6 +82,12 @@ export function Certificate() {
   const [os, setOS] = useState<OS>(currentOS)
   const { cert, service } = state!
   const verdict = service.state !== 'running' ? t('Caddy 沒有在執行，現在沒辦法檢查') : trusted === null ? t('正在檢查') : trusted ? t('這個瀏覽器已經信任憑證') : t('這個瀏覽器還不信任憑證')
+  const steps = (
+    <>
+      <Segmented label={t('作業系統')} value={os} options={systems} onChange={setOS} />
+      <Steps os={os} sha1={cert?.sha1 ?? ''} />
+    </>
+  )
   return (
     <>
       <div className="verdict" data-ok={trusted ?? undefined} role="status">
@@ -93,11 +98,18 @@ export function Certificate() {
           {trusted && <p>{t('打開網域不會有警告。')}</p>}
         </div>
       </div>
-      <section>
-        <h2>{t('怎麼讓瀏覽器信任')}</h2>
-        <Segmented label={t('作業系統')} value={os} options={systems} onChange={setOS} />
-        <Steps os={os} sha1={cert?.sha1 ?? ''} />
-      </section>
+      {trusted ? (
+        <div className="fields">
+          <Fold title={t('怎麼讓瀏覽器信任')} note={t('換了電腦或瀏覽器時再看')}>
+            <div className="stack">{steps}</div>
+          </Fold>
+        </div>
+      ) : (
+        <section>
+          <h2>{t('怎麼讓瀏覽器信任')}</h2>
+          {steps}
+        </section>
+      )}
       {cert && (
         <section>
           <h2>{t('根憑證')}</h2>

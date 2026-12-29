@@ -1,5 +1,5 @@
 import { Plus, Trash2 } from 'lucide-react'
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useSubmit } from '../hooks'
 import { api } from '../lib/api'
@@ -13,7 +13,7 @@ import { navigate } from '../router'
 import { useApp } from '../state'
 import { Button, CodeInput, Field, IconButton, NumberInput, Select, Text } from '../ui/controls'
 import { HeaderPairs } from '../ui/lists'
-import { Dialog } from '../ui/overlay'
+import { Dialog, FormDialog } from '../ui/overlay'
 
 const usual = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
 const fresh = (): Mock => ({ off: false, method: 'GET', path: '', status: 200, headers: [{ name: 'Content-Type', value: 'application/json' }], body: '', base64: false, delay: '' })
@@ -75,48 +75,19 @@ export function SaveMock({ detail, content, home, onClose }: { detail: CaptureDe
   const { refresh, notify } = useApp()
   const { form, busy, errors, submit } = useSubmit([home.id])
   const [mock, setMock] = useState(() => mockFrom(detail, content))
-  const id = useId()
   const save = () =>
     submit(async () => {
       const site = { ...home, options: { ...home.options, mocks: [mock, ...home.options.mocks] } }
       const saved = home.id ? await api.updateSite({ site }) : await api.createSite({ site })
       await refresh()
-      notify(t('已存成假回應'), 'ok', { label: t('打開設定'), run: () => navigate(`/site/${saved.id}`) })
+      notify(t('已存成假回應'), 'ok', { label: t('打開設定'), run: () => navigate(`/site/${saved.id}/try`) })
       onClose()
     })
   return (
-    <Dialog
-      title={t('存成假回應')}
-      wide
-      onClose={onClose}
-      footer={
-        <>
-          <Button onClick={onClose}>{t('取消')}</Button>
-          <Button tone="fill" type="submit" form={id} busy={busy}>
-            {t('儲存')}
-          </Button>
-        </>
-      }
-    >
-      <form
-        id={id}
-        ref={form}
-        className="form"
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault()
-          void save()
-        }}
-      >
-        {errors.other && (
-          <p className="form-error" role="alert" tabIndex={-1}>
-            {errors.other}
-          </p>
-        )}
-        <p className="fine">{t('符合的請求會直接回這個，不會問伺服器。在{domain}的「設定」可以改和關掉。', home.domains[0] ?? '')}</p>
-        <MockFields value={mock} at="options.mocks[0]." errors={errors} onChange={(part) => setMock((old) => ({ ...old, ...part }))} />
-      </form>
-    </Dialog>
+    <FormDialog title={t('存成假回應')} wide submit={t('儲存')} form={form} busy={busy} errors={errors} onSubmit={() => void save()} onClose={onClose}>
+      <p className="fine">{t('符合的請求會直接回這個，不會問伺服器。在{domain}的「測試」可以改和關掉。', home.domains[0] ?? '')}</p>
+      <MockFields value={mock} at="options.mocks[0]." errors={errors} onChange={(part) => setMock((old) => ({ ...old, ...part }))} />
+    </FormDialog>
   )
 }
 

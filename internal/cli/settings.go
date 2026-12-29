@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"devdomain/internal/config"
+	"devdomain/internal/engine"
 	"devdomain/internal/term"
 	"devdomain/lang"
 )
@@ -109,6 +110,9 @@ func (a *App) export(_ context.Context, args []string) error {
 
 // importConfig 沒寫檔案時從 stdin 讀。從本機執行時，檔案內容就是這樣送進 container 的。
 func (a *App) importConfig(ctx context.Context, args []string) error {
+	if len(args) > 0 && args[0] == "--from" {
+		return a.importForeign(ctx, args[1:])
+	}
 	in, load := a.In, a.Engine.Import
 	if len(args) > 0 && args[0] == "--add" {
 		load, args = a.Engine.Merge, args[1:]
@@ -133,6 +137,11 @@ func (a *App) importConfig(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	a.sayImported(got)
+	return nil
+}
+
+func (a *App) sayImported(got engine.Imported) {
 	if got.Added > 0 || got.Forwards == 0 {
 		a.say("已匯入{n}個網域。", got.Added)
 	}
@@ -148,5 +157,4 @@ func (a *App) importConfig(ctx context.Context, args []string) error {
 	if len(got.Held) > 0 {
 		a.say("{names}先暫停了。看過接到哪裡之後，用 devdomain port start 啟動。", lang.Join(got.Held))
 	}
-	return nil
 }

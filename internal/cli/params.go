@@ -47,7 +47,7 @@ func params(v any) []param {
 
 // choices 是只能從幾個值裡面選的參數。
 var choices = map[string][]string{
-	"type":         {config.TypeProxy, config.TypeFiles, config.TypeRedirect, config.TypeRespond},
+	"type":         {config.TypeProxy, config.TypeFiles, config.TypePHP, config.TypeRedirect, config.TypeRespond},
 	"scheme":       {"http", "https", "h2c"},
 	"https":        {config.HTTPSRedirect, config.HTTPSBoth, config.HTTPSOff},
 	"minTLS":       {"", "tls1.2", "tls1.3"},
@@ -86,7 +86,7 @@ func (p param) String() string {
 			}
 		}
 		return strings.Join(parts, "; ")
-	case []config.Mock, []config.Replace:
+	case []config.Mock, []config.Replace, []config.ErrorPage:
 		return listJSON(p.value)
 	case map[string]config.Share:
 		return sharesText(v)
@@ -156,7 +156,7 @@ func (p param) set(raw string) error {
 			return err
 		}
 		p.value.Set(reflect.ValueOf(rules))
-	case []config.Mock, []config.Replace:
+	case []config.Mock, []config.Replace, []config.ErrorPage:
 		list := reflect.New(p.value.Type())
 		if strings.TrimSpace(raw) != "" {
 			if err := json.Unmarshal([]byte(raw), list.Interface()); err != nil {

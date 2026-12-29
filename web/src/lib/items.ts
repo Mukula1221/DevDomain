@@ -1,6 +1,6 @@
 import { list, t } from './lang'
 import { copyDomain, hostOf, mainServer, missing, narrow, openPort, runningServer, serverDomain, serverTitle } from './projects'
-import { isLocalTarget, isOnComputer, localPorts, siteUrl } from './sites'
+import { dials, hasFolder, isLocalTarget, isOnComputer, localPorts, siteUrl } from './sites'
 import { activeTargets } from './targets'
 import type { Action, AppState, Container, Failure, Project, ProjectServer, Reach, RunningServer, Site } from './types'
 
@@ -116,12 +116,12 @@ function actionStatus(action: Action, reach: Record<string, Reach>, projects: Pr
     if (!project || !server) return wrong('off', t('專案不在清單上'))
     return project.off ? paused() : serverStatus(project, server)
   }
-  if (action.type === 'files' && isOnComputer(action.folder)) {
+  if (hasFolder(action) && isOnComputer(action.folder)) {
     const state = reach[action.folder]
     if (!projects) return wrong('off', t('現在看不到狀態'))
     if (state !== 'ok') return state ? wrong('off', t('找不到{folder}', action.folder)) : checking()
   }
-  if (action.type !== 'proxy') return { tone: 'on', text: t('正常') }
+  if (!dials(action)) return { tone: 'on', text: t('正常') }
   const targets = activeTargets(action)
   const known = targets.map((t) => reach[t])
   const trouble = troubleOf(targets, reach)
@@ -242,6 +242,6 @@ export function isSettling(state: AppState): boolean {
   const projects = state.host.state?.projects ?? []
   if (projects.some((p) => p.copies.some((c) => c.servers.some((s) => s.state !== 'running')))) return true
   if (!state.config || state.config.paused) return false
-  const asked = (a: Action) => (a.type === 'proxy' ? a.targets : a.type === 'files' && state.host.online && isOnComputer(a.folder) ? [a.folder] : [])
+  const asked = (a: Action) => [...(dials(a) ? a.targets : []), ...(hasFolder(a) && state.host.online && isOnComputer(a.folder) ? [a.folder] : [])]
   return state.config.sites.some((s) => !s.paused && [s, ...s.rules].flatMap(asked).some((what) => !state.reach[what]))
 }

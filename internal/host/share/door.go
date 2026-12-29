@@ -7,6 +7,7 @@ import (
 	"io"
 	"log"
 	"maps"
+	"net"
 	"net/http"
 	"net/http/httputil"
 	"slices"
@@ -31,6 +32,7 @@ func cookieOf(id string) string { return cookiePrefix + id }
 
 // door 是一個網域開給手機的 port。
 type door struct {
+	port   net.Listener
 	shares *Shares
 	of     *sharing
 	place

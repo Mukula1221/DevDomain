@@ -21,6 +21,7 @@
 - 自己新增的網域，會請 `devdomain-host` 連到這台電腦的某個 port，或讀某個資料夾。這種請求也要帶 token，別的網站不能借它連其他 port、讀其他檔案。token 不會交給你的伺服器，也不會出現在「看 Caddyfile」和匯出的檔案裡。
 - 接到資料夾的網域，只看得到那個資料夾裡面的，網址寫 `..` 或捷徑指到外面都出不去。點開頭的檔案和資料夾不給看，例如 `.env`、`.git`。打開「允許其他網域呼叫（CORS）」的話，你打開的別的網站也讀得到裡面的檔案。
 - 匯入別人給的設定檔時，接到資料夾的網域會先暫停，你在「設定」確認過才會打開。
+- 匯入 nginx 和 Caddy 的設定檔時，會先列出要加進什麼，包含照原樣放進去的 Caddyfile 指令，按了才加。檔案裡引用的其他檔案和環境變數都不會讀。`{env.…}` 和 `{file.…}` 執行時會讀 container 裡面的內容，不加進來。
 - 管理畫面可以用檔案總管打開專案的資料夾，只能打開清單上的專案，不能指定其他位置。
 - 新增專案和接到資料夾時，只收這台電腦的磁碟機上的資料夾。網路上的資料夾不會去讀，免得 Windows 把登入資訊送出去。AI 工具不能新增專案，也不能指定啟動指令。
 - 打開「container 也自動有網域」之後，`devdomain-host` 會定時執行 `docker ps` 和 `podman ps`，只看名稱、image、port 和幾個標籤。不連 docker 的 socket，也不會啟動、停掉或改 container。對外開的 port 會連過去問是不是網站，資料庫常用的 port 不會連。預設不打開。
@@ -72,6 +73,8 @@
 - 連線記錄、統計和網域的事件存在 volume `devdomain_data`，伺服器的事件存在 `host`。都只留在這台電腦，滿了會刪掉最舊的，也可以在「記錄」按「清除」。
 - 匯出時，有固定格式的密碼、token 和個資會先遮掉。姓名、地址這種沒有固定格式的遮不掉。取消勾選「遮掉密碼、token 和個資」，或在指令加 `--raw`，匯出的就是原本的內容，給別人之前先看過。
 - `/metrics` 只收這台電腦的請求。管理畫面有設密碼的話，要登入或帶 token。裡面有網域的名稱、次數、花費和大小，沒有網址。
+- 量速度的請求不寫進連線記錄。DevDomain 用一個只有這台電腦知道的記號認出這種請求，其他網站或程式加了同樣的標頭也沒有用，照樣會記。量過的結果只留網址和數字，網址裡的密碼和 token 會先遮掉。
+- 量速度只會送到這台電腦和同一個網路裡的伺服器。接到公開網站的網域不能量，免得對別人的網站送很多請求。
 - 專案的回應，和有用到「記下完整內容」、「假回應」這些功能的網域，有一個標頭 `X-DevDomain-Served`，寫是哪個 port 和分支回的。打得開網域的人就看得到。
 
 ## 記下的請求內容
@@ -157,6 +160,7 @@ Only the latest version is fixed. Please update first and check whether the prob
 - For domains you added yourself, `devdomain-host` is asked to connect to a port of this computer or to read a folder. These requests need a token too, so other websites can't use it to reach other ports or read other files. The token is never passed to your servers, and it doesn't appear in “View Caddyfile” or in exported files.
 - A domain that leads to a folder only shows what is inside that folder. Neither `..` in an address nor shortcuts can get out of it. Files and folders starting with a dot, such as `.env` and `.git`, are never shown. If you turn on “Allow calls from other domains (CORS)”, other websites you open can read the files in it too.
 - When you import a settings file from someone else, domains that lead to a folder are paused first. They only open after you check them in “Settings”.
+- When you import nginx and Caddy files, everything that would be added is listed first, including Caddyfile directives that are kept as they are. Nothing is added until you confirm. Other files and environment variables the file refers to are never read. `{env.…}` and `{file.…}`, which read from inside the container at run time, are left out.
 - The DevDomain page can open a project's folder in the file manager. It can only open projects in the list, not any other location.
 - Only folders on this computer's drives are accepted for projects and domains. Network folders are never read, so Windows doesn't send your sign-in information to another computer. AI tools can't add projects or set start commands.
 - If you turn on “Give containers a domain too”, `devdomain-host` regularly runs `docker ps` and `podman ps` and reads only names, images, ports and a few labels. It doesn't connect to the docker socket, and it never starts, stops or changes containers. It connects to published ports to ask whether they are websites, but not to ports that databases usually use. This is off by default.
@@ -208,6 +212,8 @@ Only the latest version is fixed. Please update first and check whether the prob
 - Requests, statistics and events of domains are in the volume `devdomain_data`. Events of servers are in `host`. All of it stays on this computer. The oldest entries are deleted when the files are full, or you can click “Clear” in “Activity”.
 - When you export, passwords, tokens and personal data with a fixed format are masked first. Things without a fixed format, such as names and postal addresses, can't be masked. If you clear “Mask passwords, tokens and personal data” or add `--raw`, the file contains the original data, so check it before you give it to anyone.
 - `/metrics` only answers requests from this computer. If the DevDomain page has a password, it needs a sign-in or a token. It contains the names of domains and the number, duration and size of requests, but no addresses.
+- Requests of a speed test aren't logged. DevDomain recognizes them by a token that only this computer knows. If another website or program sends the same header, its requests are logged as usual. Results only keep the address and the numbers, and passwords and tokens in the address are masked first.
+- Speed tests only reach servers on this computer and in the same network. Domains that lead to public websites can't be tested, so other people's websites don't get lots of requests.
 - Responses from projects, and from domains that use “Record full content”, “Mock responses” and the like, have an `X-DevDomain-Served` header that says which port and branch answered. Anyone who can open the domain can see it.
 
 ## Recorded requests

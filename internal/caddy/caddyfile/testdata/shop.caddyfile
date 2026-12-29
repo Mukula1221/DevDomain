@@ -76,6 +76,17 @@
 	log_append dd_page {http.response.header.X-Devdomain-Page}
 }
 
+(dd_bench) {
+	@dd_bench header X-DevDomain-Bench {env.DEVDOMAIN_BENCH_TOKEN}
+	log_skip @dd_bench
+	vars @dd_bench dd_quiet yes
+	header @dd_bench {
+		X-DevDomain-Bench {http.reverse_proxy.upstream.hostport}
+		defer
+	}
+	request_header -X-DevDomain-Bench
+}
+
 (dd_notice) {
 	header Cache-Control no-store
 	header X-DevDomain-Page {vars.dd_page}
@@ -128,6 +139,7 @@ https://devdomain.localhost {
 
 # 購物網站
 https://shop.localhost {
+	import dd_bench
 	import dd_log
 	encode zstd gzip
 	route {

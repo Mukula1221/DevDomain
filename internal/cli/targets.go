@@ -89,7 +89,7 @@ func (a *App) target(ctx context.Context, args []string) error {
 	}
 	name, have, found := t.String(), []string{}, false
 	for _, x := range s.Actions() {
-		if x.Type != config.TypeProxy {
+		if !x.Dials() {
 			continue
 		}
 		have = append(have, x.Targets...)
@@ -133,7 +133,7 @@ func (a *App) showTargets(ctx context.Context, s config.Site) error {
 	}
 	rows, colors := [][]string{{a.t("狀態"), a.t("目標"), a.t("比重"), a.t("處理中")}}, []string{term.Bold}
 	for i, x := range s.Actions() {
-		if x.Type != config.TypeProxy {
+		if !x.Dials() {
 			continue
 		}
 		if i > 0 {
@@ -155,13 +155,7 @@ func (a *App) showTargets(ctx context.Context, s config.Site) error {
 	if len(rows) == 1 {
 		return lang.T("{title} 沒有接到伺服器，沒有目標可以看", s.Title())
 	}
-	paint := term.Painter(a.Out)
-	term.Table(a.Out, rows, func(row, col int, s string) string {
-		if row == 0 || col == 0 {
-			return paint(colors[row], s)
-		}
-		return s
-	})
+	term.Colored(a.Out, rows, colors, 0)
 	return nil
 }
 

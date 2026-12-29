@@ -33,7 +33,7 @@ func (s *Stats) count(r accesslog.Request) {
 	x.codes[r.Status]++
 	x.out += r.Size
 	if timed(r) {
-		x.times.add(r.Millis)
+		x.times.Add(r.Millis)
 		x.sum += r.Millis
 	}
 }

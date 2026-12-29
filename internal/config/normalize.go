@@ -89,7 +89,7 @@ func (a *Action) normalize() {
 	}
 
 	a.Project, a.Server = strings.TrimSpace(a.Project), strings.TrimSpace(a.Server)
-	a.Folder = normalizeFolder(a.Folder)
+	a.Folder, a.PHPRoot = normalizeFolder(a.Folder), normalizeFolder(a.PHPRoot)
 
 	a.RedirectTo = strings.TrimSpace(a.RedirectTo)
 	if a.RedirectTo != "" && !strings.HasPrefix(a.RedirectTo, "/") && !strings.Contains(a.RedirectTo, "://") {
@@ -140,7 +140,7 @@ func (o *Options) normalize() {
 }
 
 func (s *Settings) normalize() {
-	for _, d := range []*string{&s.ReadHeaderTimeout, &s.ReadBodyTimeout, &s.WriteTimeout, &s.IdleTimeout, &s.GracePeriod, &s.CertLifetime, &s.IntermediateLifetime, &s.IssuedLifetime, &s.AlertGroup} {
+	for _, d := range []*string{&s.ReadHeaderTimeout, &s.ReadBodyTimeout, &s.WriteTimeout, &s.IdleTimeout, &s.GracePeriod, &s.CertLifetime, &s.IntermediateLifetime, &s.IssuedLifetime, &s.AlertGroup, &s.BenchTime, &s.BenchTimeout} {
 		*d = tidyDuration(*d)
 	}
 	if s.AlertURL = strings.TrimSpace(s.AlertURL); s.AlertTo == "" { // 不用了，就不留著

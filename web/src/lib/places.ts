@@ -2,20 +2,24 @@ import { isWhole, type Item, itemOfHost } from './items'
 import { localPorts } from './sites'
 
 /** 專案裡面的分頁，第一個是打開就看到的。 */
-export const tabs = ['status', 'log', 'requests', 'settings'] as const
+export const tabs = ['status', 'log', 'requests', 'bench', 'settings'] as const
 export type Tab = (typeof tabs)[number]
 /** 網域頁的分頁。啟動、停止和 log 都在專案裡面。targets 只有好幾個目標的才有。 */
-export const domainTabs = ['settings', 'targets', 'requests'] as const
+export const domainTabs = ['settings', 'targets', 'requests', 'bench', 'try'] as const
 export type DomainTab = (typeof domainTabs)[number]
 /** container 頁的分頁。 */
-export const containerTabs = ['status', 'requests'] as const
+export const containerTabs = ['status', 'requests', 'bench'] as const
 export type ContainerTab = (typeof containerTabs)[number]
 
 export const portTabs = ['status', 'settings'] as const
 export type PortTab = (typeof portTabs)[number]
 
-export const sections = ['look', 'auto', 'alerts', 'cert', 'password', 'version', 'history', 'backup', 'advanced'] as const
+export const sections = ['look', 'auto', 'alerts', 'cert', 'password', 'version', 'backup', 'advanced'] as const
 export type Section = (typeof sections)[number]
+
+/** 「說明」頁的分類，第一個是打開就看到的。 */
+export const helpTopics = ['check', 'uses', 'troubles', 'ai', 'commands'] as const
+export type HelpTopic = (typeof helpTopics)[number]
 
 /** 「記錄」頁的分類。 */
 export const logViews = ['requests', 'stats', 'events', 'messages'] as const
@@ -23,7 +27,8 @@ export type LogView = (typeof logViews)[number]
 
 /** 現在在哪一頁。 */
 export type Place =
-  | { page: 'home' | 'overview' | 'new' | 'help' }
+  | { page: 'home' | 'overview' | 'new' }
+  | { page: 'help'; topic: HelpTopic }
   /** view 是 null 就打開上次看的那一個。 */
   | { page: 'logs'; view: LogView | null }
   /** site 是存過的網域，auto 是專案自動的網域。 */
@@ -60,9 +65,10 @@ export function parsePlace(path: string): Place {
       return { page, id }
     case 'logs':
       return { page, view: logViews.find((v) => v === id) ?? null }
+    case 'help':
+      return { page, topic: oneOf(helpTopics, id) }
     case 'overview':
     case 'new':
-    case 'help':
       return { page }
   }
   return { page: 'home' }
@@ -80,7 +86,7 @@ export function itemAt(place: Place, items: Item[], before: string | null): Item
 
 /** 0.7 以前的網址、提示頁給的 ?domain=，和已經有網域的 server，換成現在的位置。不用換的回傳 null。 */
 export function movedTo(path: string, search: string, items: Item[]): string | null {
-  const old: Record<string, string> = { '/cert': '/settings/cert', '/version': '/settings/version', '/settings/caddy': '/settings/version', '/history': '/settings/history' }
+  const old: Record<string, string> = { '/cert': '/settings/cert', '/version': '/settings/version', '/settings/caddy': '/settings/version', '/history': '/settings/backup', '/settings/history': '/settings/backup' }
   if (old[path]) return old[path]
   const q = new URLSearchParams(search)
   const known = (id: string | null) => items.some((i) => i.project?.id === id)

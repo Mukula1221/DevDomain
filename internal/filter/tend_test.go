@@ -87,12 +87,9 @@ func TestTendFollowsProjects(t *testing.T) {
 	mine := w.add("mine", func(s *config.Site) {
 		s.Type, s.Project, s.Server, s.Options.Cache = config.TypeProject, "p1", "web", true
 	})
-	err := w.e.Watch(t.Context(), func(all engine.Watching) {
+	w.watching(func(all engine.Watching) {
 		all[engine.ProjectKey("p1")] = engine.Watched{Until: time.Now().Add(time.Hour), Hosts: []string{"cart.localhost", "cart-main.localhost"}}
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	get := func() string { _, b := w.send(w.h2, "GET", "mine", "/", nil); return string(b) }
 	w.tend()
 	time.Sleep(100 * time.Millisecond)

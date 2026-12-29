@@ -3,6 +3,7 @@
 // 跟 Caddy 有關的都放在這個資料夾：
 //   - caddyfile：把 DevDomain 的設定寫成 Caddy 的設定檔
 //   - command：執行 Caddy 的執行檔，例如檢查設定、算密碼雜湊
+//   - importing：讀使用者自己寫的 Caddyfile，換成 DevDomain 的網域
 //   - versions：查新版、下載、切換、退回
 //   - supervisor：看守 Caddy，意外結束就重開
 //
@@ -18,9 +19,11 @@ import (
 
 	"devdomain/internal/caddy/caddyfile"
 	"devdomain/internal/caddy/command"
+	"devdomain/internal/caddy/importing"
 	"devdomain/internal/caddy/versions"
 	"devdomain/internal/config"
 	"devdomain/internal/fsutil"
+	"devdomain/internal/moving"
 )
 
 type (
@@ -39,12 +42,16 @@ type (
 // TrustPath 是檢查瀏覽器有沒有信任憑證用的網址路徑。
 const TrustPath = caddyfile.TrustPath
 
+// BenchHeader 是量速度送的請求帶的記號，值要是 Options.BenchToken。回應裡的是 Caddy 實際連到哪個位址。
+const BenchHeader = caddyfile.BenchHeader
+
 // Caddy 和中間層（internal/filter）說話用的標頭，各自的說明在 caddyfile/filter.go。
 const (
-	SiteHeader = caddyfile.SiteHeader
-	AutoSite   = caddyfile.AutoSite
-	UpHeader   = caddyfile.UpHeader
-	DropHeader = caddyfile.DropHeader
+	SiteHeader  = caddyfile.SiteHeader
+	AutoSite    = caddyfile.AutoSite
+	UpHeader    = caddyfile.UpHeader
+	DropHeader  = caddyfile.DropHeader
+	QuietHeader = caddyfile.QuietHeader
 )
 
 // GitHub 從 Caddy 官方的發布頁下載。proxy 空白代表直接連線。
@@ -56,6 +63,8 @@ type Options struct {
 	RunDir  string // 控制用的 socket
 	Seed    string // image 裡附的執行檔
 	Source  Source // 從哪裡下載新版
+
+	BenchToken string // 量速度的請求要帶的記號
 }
 
 // Server 是背後的 Caddy。
@@ -82,7 +91,7 @@ func (s *Server) file() string { return filepath.Join(s.o.DataDir, "devdomain", 
 
 // env 是執行 Caddy 時的環境變數。憑證跟著 XDG_DATA_HOME 存進 volume。
 func (s *Server) env() []string {
-	return append(os.Environ(), "XDG_DATA_HOME="+s.o.DataDir, "XDG_CONFIG_HOME="+s.o.RunDir)
+	return append(os.Environ(), "XDG_DATA_HOME="+s.o.DataDir, "XDG_CONFIG_HOME="+s.o.RunDir, caddyfile.BenchTokenEnv+"="+s.o.BenchToken)
 }
 
 // RootCert 是根憑證放在哪裡。第一次啟動時才會產生。
@@ -146,6 +155,12 @@ func (s *Server) Command() (bin string, args, env []string) {
 func (s *Server) Exec() error {
 	bin, args, env := s.Command()
 	return syscall.Exec(bin, append([]string{"caddy"}, args...), env)
+}
+
+// ReadCaddyfile 看使用者自己寫的 Caddyfile 裡有哪些網域。
+func (s *Server) ReadCaddyfile(ctx context.Context, text string, names *moving.Namer) (moving.Plan, error) {
+	bin, _ := s.Versions.Active()
+	return importing.Read(ctx, func(ctx context.Context, text string) (string, error) { return command.Adapt(ctx, bin, text) }, text, names)
 }
 
 // Running 看 Caddy 有沒有回應。

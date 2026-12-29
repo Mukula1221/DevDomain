@@ -103,6 +103,7 @@ func Render(c config.Config, env Env) Output {
 	filtering := env.filtering(c)
 	renderGlobal(w, c.Settings, filtering, env)
 	renderLogging(w, c.Settings, env)
+	renderBench(w)
 	renderNotices(w, env)
 	if filtering {
 		renderFilter(w, env)
@@ -315,6 +316,7 @@ func renderBlock(w *writer, s config.Site, scheme string, allPaused bool, env En
 
 	secure := scheme == "https://"
 	tls, siteLevel, inRoute := partition(split(s.Options.Custom))
+	w.p("import dd_bench")
 	if s.Options.AccessLog {
 		w.p("import dd_log")
 	}
@@ -490,6 +492,10 @@ func renderAction(w *writer, a config.Action, o config.Options, env Env, rule bo
 		} else {
 			w.p("file_server")
 		}
+	case config.TypePHP:
+		w.p("route {") // 沒有的話 Caddy 會照自己的順序做，還沒去掉路徑規則的開頭就先找檔案
+		renderPHP(w, a, o, env)
+		w.p("}")
 	case config.TypeRedirect:
 		to := a.RedirectTo
 		if a.KeepPath {

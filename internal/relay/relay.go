@@ -62,7 +62,7 @@ func Needs(c config.Config) map[key]bool {
 			continue
 		}
 		for _, a := range s.Actions() {
-			if !a.Splits() {
+			if !a.Relayed() {
 				continue
 			}
 			for _, raw := range a.Active() {

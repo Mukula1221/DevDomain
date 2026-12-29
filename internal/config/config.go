@@ -22,6 +22,7 @@ const (
 const (
 	TypeProxy    = "proxy"
 	TypeFiles    = "files"
+	TypePHP      = "php" // .php 交給 PHP-FPM，其他的跟資料夾一樣
 	TypeRedirect = "redirect"
 	TypeRespond  = "respond"
 	TypeProject  = "project" // 自動接上的專案
@@ -96,6 +97,8 @@ type Action struct {
 	SPA    bool   `json:"spa"`
 	Browse bool   `json:"browse"`
 
+	PHPRoot string `json:"phpRoot"` // PHP-FPM 那邊看到的同一個資料夾，在 container 裡時會不一樣。空白是跟 Folder 一樣
+
 	RedirectTo   string `json:"redirectTo"`
 	RedirectCode int    `json:"redirectCode"`
 	KeepPath     bool   `json:"keepPath"`
@@ -107,11 +110,17 @@ type Action struct {
 
 // Forwards 是會把請求轉給別的程式，對方可能沒有開。
 func (a Action) Forwards() bool {
-	return a.Type == TypeProxy || a.Type == TypeProject || a.OnComputer()
+	return a.Dials() || a.Type == TypeProject || a.OnComputer()
 }
 
+// Dials 是會連到 Targets。
+func (a Action) Dials() bool { return a.Type == TypeProxy || a.Type == TypePHP }
+
+// HasFolder 是會給 Folder 裡的檔案。
+func (a Action) HasFolder() bool { return a.Type == TypeFiles || a.Type == TypePHP }
+
 // OnComputer 是接到電腦上的資料夾。container 看不到，要請 devdomain-host 讀。
-func (a Action) OnComputer() bool { return a.Type == TypeFiles && isAbsolute(a.Folder) }
+func (a Action) OnComputer() bool { return a.HasFolder() && isAbsolute(a.Folder) }
 
 // Actions 是整個網域和每個路徑規則要做的事，可以直接改。
 func (s *Site) Actions() []*Action {
@@ -209,6 +218,8 @@ type Options struct {
 	MirrorPaths   []string `json:"mirrorPaths"`
 
 	Replace []Replace `json:"replace"`
+
+	ErrorPages []ErrorPage `json:"errorPages"`
 }
 
 type Settings struct {
@@ -249,6 +260,11 @@ type Settings struct {
 	CacheSize     string   `json:"cacheSize"`     // 快取全部加起來
 	MockSize      string   `json:"mockSize"`      // 每個假回應的內容
 	HoldSize      string   `json:"holdSize"`      // 複製請求、用正規表示式取代時，先放在記憶體的內容
+
+	BenchClients int    `json:"benchClients"` // 量速度時最多同時幾個人
+	BenchTime    string `json:"benchTime"`    // 最久量多久
+	BenchTimeout string `json:"benchTimeout"` // 一次最多等多久
+	BenchKeep    int    `json:"benchKeep"`    // 每個網域留最近幾次
 
 	// HostAddress 是 container 連回本機的位址。空白代表自動偵測。
 	HostAddress string `json:"hostAddress"`
@@ -309,6 +325,10 @@ func DefaultSettings() Settings {
 		AlertOn:              []string{AlertCrash, AlertFail, AlertCaddy},
 		AlertGroup:           "5m",
 		AlertTries:           5,
+		BenchClients:         50,
+		BenchTime:            "1m",
+		BenchTimeout:         "10s",
+		BenchKeep:            10,
 		InspectFor:           "1h",
 		InspectKeep:          200,
 		InspectBody:          "512KB",
@@ -376,6 +396,7 @@ func DefaultOptions() Options {
 		MirrorTimeout: "30s",
 		MirrorPaths:   []string{},
 		Replace:       []Replace{},
+		ErrorPages:    []ErrorPage{},
 	}
 }
 

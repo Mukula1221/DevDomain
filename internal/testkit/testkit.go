@@ -5,15 +5,17 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"io"
+	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
@@ -76,9 +78,35 @@ func Open(t *testing.T, github http.Handler) *engine.Engine {
 	return e
 }
 
-// CutByReload 是不是剛改完設定，連到正要結束的舊 server 才斷掉的。再連一次就好。
-func CutByReload(err error) bool {
-	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET)
+// Settled 等到新的設定真的生效。
+//
+// Caddy 說改好了的時候，舊的 server 可能還開著同一個 port。連到的話，得到的是改之前的結果，或直接斷線。
+// 只有 Linux 會同時開兩個，其他系統沒有這個檔案。
+func Settled(t *testing.T, ports ...int) {
+	t.Helper()
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		listening := map[string]int{}
+		for _, name := range []string{"tcp", "tcp6"} {
+			b, err := os.ReadFile("/proc/net/" + name)
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				t.Fatal(err)
+			}
+			for line := range strings.Lines(string(b)) {
+				if f := strings.Fields(line); len(f) > 3 && f[3] == "0A" { // 0A 是在等連線
+					listening[name+f[1]]++
+				}
+			}
+		}
+		twice := slices.ContainsFunc(slices.Collect(maps.Keys(listening)), func(at string) bool {
+			return listening[at] > 1 && slices.ContainsFunc(ports, func(p int) bool { return strings.HasSuffix(at, fmt.Sprintf(":%04X", p)) })
+		})
+		if !twice {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("舊的設定一直沒有結束")
+		}
+	}
 }
 
 // Caddyfile 是寫給 Caddy 下次啟動時讀的設定檔。

@@ -325,7 +325,7 @@ function MailForm({ settings, edge }: { settings: Settings; edge: EdgeView }) {
           {(p) => <NumberInput {...p} min={1} max={5000} value={draft.mailKeep} onChange={(mailKeep) => set({ mailKeep })} />}
         </Field>
         <Field label={names.mailMaxSize} error={errors['settings.mailMaxSize']}>
-          {(p) => <Text {...p} value={draft.mailMaxSize} placeholder="25MB" onChange={(mailMaxSize) => set({ mailMaxSize })} />}
+          {(p) => <Text {...p} className="input-short" value={draft.mailMaxSize} placeholder="25MB" onChange={(mailMaxSize) => set({ mailMaxSize })} />}
         </Field>
         <CheckField checked={draft.mailTLS} label={names.mailTLS} tip={t('程式一定要加密才肯寄時才打開。要先讓程式信任 DevDomain 的憑證，不然會寄不出來。')} onChange={(mailTLS) => set({ mailTLS })} />
         {edge.by === 'host' && <CheckField checked={draft.mailNotify} label={names.mailNotify} onChange={(mailNotify) => set({ mailNotify })} />}

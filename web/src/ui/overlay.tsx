@@ -2,6 +2,7 @@ import { X } from 'lucide-react'
 import { type KeyboardEvent, type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { useCopy } from '../hooks'
 import { t } from '../lib/lang'
+import type { useSubmit } from '../hooks'
 import { useApp } from '../state'
 import { Button, IconButton } from './controls'
 
@@ -16,6 +17,52 @@ interface DialogProps {
 
 /** 開著的視窗，最上面的排最後。 */
 const opened: HTMLDialogElement[] = []
+
+interface FormDialogProps extends Omit<DialogProps, 'footer' | 'onClose'>, Pick<ReturnType<typeof useSubmit>, 'form' | 'busy' | 'errors'> {
+  /** 主要按鈕上的字。 */
+  submit: string
+  onSubmit: () => void
+  onClose: () => void
+}
+
+/** 填好按下去才送出的對話框。form、busy、errors 來自 useSubmit。 */
+export function FormDialog({ title, wide, submit, form, busy, errors, children, onSubmit, onClose }: FormDialogProps) {
+  const id = useId()
+  return (
+    <Dialog
+      title={title}
+      wide={wide}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>{t('取消')}</Button>
+          <Button tone="fill" type="submit" form={id} busy={busy}>
+            {submit}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id={id}
+        ref={form}
+        className="form"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault()
+          e.stopPropagation() // 不擋的話，外面正在填的網域也會送出
+          onSubmit()
+        }}
+      >
+        {errors.other && (
+          <p className="form-error" role="alert" tabIndex={-1}>
+            {errors.other}
+          </p>
+        )}
+        {children}
+      </form>
+    </Dialog>
+  )
+}
 
 /** 用瀏覽器內建的 dialog，焦點會自動留在裡面。關掉後回到原本的按鈕。 */
 export function Dialog({ title, children, onClose, wide, footer }: DialogProps) {

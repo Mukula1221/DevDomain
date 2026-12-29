@@ -214,13 +214,7 @@ func (c *command) list() error {
 				rows, colors = append(rows, row), append(colors, color)
 			}
 		}
-		paint := term.Painter(c.out)
-		term.Table(c.out, rows, func(row, col int, s string) string {
-			if row == 0 || col == 1 {
-				return paint(colors[row], s)
-			}
-			return s
-		})
+		term.Colored(c.out, rows, colors, 1)
 	}
 	for _, p := range s.Projects {
 		for _, x := range p.Conflicts {

@@ -82,7 +82,7 @@ Port 轉送和信件也能用，但是要另外開放 port，例如收信加上 
 | 打開 DevDomain | 打開管理畫面 |
 | 在跑的專案 | 打開專案的網域。右邊寫目前使用哪一份 |
 | 啟動專案 | 把還沒開的伺服器開起來，好了會跳通知 |
-| 更新到 0.24.0 | 有新版時才有，會先問一次 |
+| 更新到 0.25.0 | 有新版時才有，會先問一次 |
 | 關掉 DevDomain | 跟 `.\devdomain down` 一樣，會先問一次 |
 
 Windows 11 會先把新的圖示收在 `^` 裡，拖出來就會一直顯示。不想看到圖示的話，在 Windows 的「設定 → 個人化 → 工作列」關掉。
@@ -197,7 +197,9 @@ macOS 和 Linux 沒有圖示，管理畫面的網址 <https://devdomain.localhos
 - **接到哪裡**：選「專案」的話，接的是專案，不是固定的 port。切換分支時會跟著換，CORS 也會處理。
 - **資料夾**：只填了 port 的網域才有。選好就會加進專案，之後能從 DevDomain 啟動。
 - **路徑規則**：例如把 `/api` 接到 `shop` 的 `api`，切換分支時兩邊會一起換。
-- **進階**：標頭、CORS、[登入](#密碼和登入)、[憑證](#憑證)、逾時、[假回應和模擬網路](#假回應模擬網路和其他)、自己寫的 Caddyfile 指令。
+- **進階**：標頭、CORS、[登入](#密碼和登入)、[憑證](#憑證)、逾時、自己寫的 Caddyfile 指令。
+
+[假回應、模擬網路這些](#假回應模擬網路和其他)在旁邊的「測試」。
 
 用指令改自動出現的網域時，要先執行 `.\devdomain save shop` 存起來。後面可以加別的網域名稱，例如 `.\devdomain save shop my-shop`。
 
@@ -209,13 +211,13 @@ macOS 和 Linux 沒有圖示，管理畫面的網址 <https://devdomain.localhos
 - **存成假回應**：之後一樣的請求直接回這個內容，不會問伺服器。
 - **複製成 curl、PowerShell、fetch**：貼上就能執行。整批的按「匯出」選 HAR，瀏覽器的開發人員工具和很多測試工具都讀得懂。
 - **cookie 和 token 先遮起來**，按「顯示」才看得到。匯出時預設會遮掉，不是文字的內容也不會放進去。
-- **只放在記憶體**：最多 200 筆，每個內容留前面 512 KB。1 小時後自己關掉，再過 1 小時清掉，container 重開也會清掉。這些數字在左下角「設定」的「進階」可以改。
+- **只放在記憶體**：最多 200 筆，每個內容留前面 512 KB。1 小時後自己關掉，再過 1 小時清掉，container 重開也會清掉。這些數字在左下角「設定」的「進階 → 記下的內容、快取和假回應」可以改。
 
 打開之前的請求，和直接打開 `http://localhost:3000` 的，看不到內容。
 
 ## 假回應、模擬網路和其他
 
-網域的「設定」的「進階」裡還有這些，預設都沒有打開。開著的會寫在標題下面，才不會忘記關：
+在網域的「測試」，預設都沒有打開。開著的會寫在標題下面，才不會忘記關：
 
 | 項目 | 什麼時候用 |
 |---|---|
@@ -225,6 +227,7 @@ macOS 和 Linux 沒有圖示，管理畫面的網址 <https://devdomain.localhos
 | 快取 | 後端很慢時，把 GET 的回應存起來。帶 cookie 的預設不存，按 `Ctrl+F5` 會重新問 |
 | 複製請求 | 新舊兩版一起跑，每個請求多送一份到另一版，結果在「連線」看 |
 | 取代文字 | 把回應裡的正式網址換成本機的 |
+| 自訂錯誤頁 | `404`、`5xx` 這些錯誤時，換成網站裡的一頁，例如 `/404.html`，或直接寫在這裡的內容。只換給瀏覽器看的網頁 |
 
 用指令也能改，例如 `.\devdomain edit shop network=on networkDelay=500ms`。
 
@@ -274,7 +277,7 @@ devdomain run 'node -e \"console.log(1)\"'
 
 DevDomain 有 MCP server，讓 Claude Code、Codex、VS Code 這類 AI 工具直接查專案、看 log、啟動和停止伺服器。AI 不用自己挑 port，也不會動到你正在看的畫面。
 
-到「說明」頁的「接到 AI 工具」，複製一行指令執行一次就接好。Claude Code 的是：
+到「說明」頁的「AI 工具」，複製一行指令執行一次就接好。Claude Code 的是：
 
 ```powershell
 claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
@@ -315,6 +318,7 @@ claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
 | 專案 | 替專案多取一個網域。清單最下面的「＋ 新增專案」可以直接加一個，加好就選起來 |
 | 伺服器 | 目標在另一台電腦或 container 裡，或不在 git 裡 |
 | 資料夾 | 直接看電腦上某個資料夾裡的檔案，不用開伺服器，例如編好的 `dist` 或一份報表 |
+| PHP | 網站是 PHP 寫的，用 PHP-FPM 執行，前面不用再開 nginx 或 Apache |
 | 轉址 | 打開之後換到另一個網址 |
 | 固定回應 | 一律回同樣的內容，例如假的 API |
 
@@ -323,6 +327,7 @@ claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
 - **調整順序**：直接拖拉，或在「更多操作」按「往上移」「往下移」。
 
 - **資料夾**要填這台電腦上的完整位置，不能選別台電腦分享的。沒有 `index.html` 時會列出檔案。點開頭的不給看，例如 `.env`、`.git`。
+- **PHP** 要填 PHP-FPM 的 port（平常是 `9000`）和網站的資料夾，Laravel 填 `public` 那一層。圖片和 CSS 直接給，`.php` 和其他網址交給 PHP。PHP 在 container 裡時，「PHP 看到的資料夾」要填同一個資料夾在 container 裡的位置，例如 `/var/www/html`。看到 `File not found.` 通常是這一項填錯。
 - **伺服器開在這台電腦的哪個位址都連得到**，不用改啟動指令。`devdomain-host` 沒有在跑時才需要開在 `127.0.0.1`，在 Linux 上直接安裝 Docker 的話是 `172.17.0.1`。
 - **目標用 https 的**，由 container 直接連，要開在 `127.0.0.1`。開在別的位址連不到時，網域的「設定」會說明。
 
@@ -564,6 +569,34 @@ oauth2-proxy 還要加一條路徑規則，把 `/oauth2` 接到 `localhost:4180`
 
 在網域「設定」的「進階 → 連線」按「用自己的憑證」，選憑證和私鑰的檔案，或把內容貼上。要 PEM 格式，而且要包含這個網域。剩 14 天到期時，會在「總覽」和網域的「設定」提醒。
 
+## 量速度
+
+想知道改完程式快了多少、好幾個人同時用撐不撐得住，打開專案或網域的「量速度」，填路徑，按「量速度」。
+
+- **看得到**每秒幾次、平均多快、慢的時候多快、出錯的比例，還有花費的分布。
+- **改完再按一次**，會跟上一次同樣的量法比，寫快了還是慢了多少。也可以自己選要跟哪一次比。差不到一成算「差不多」，同樣的程式量兩次本來就會差一點。
+- **「同時幾個人」**每個人收到回應才送下一次。「進階」的「固定每秒送幾次」不等回應，伺服器卡住的時間也算得出來，來不及送的會說有幾次。
+- **只能量自己的網域。** 會接到公開網站的、設了帳號密碼的不能量，伺服器沒有在跑的也不行，都會說原因。
+- **不留痕跡**：量的請求不會寫進「記錄」和「統計」，「記下完整內容」不會記，「複製請求」也不會多送一份。
+- **用 GET 以外的方法時會真的送出去**，例如 POST 會新增很多筆資料。
+
+量的程式和你的伺服器用的是同一台電腦，數字適合拿來比較，不代表正式環境撐得住多少。用指令也可以，不寫網域會列出最近量過的：
+
+```
+.\devdomain bench shop /api/orders -c 10 -t 10s
+```
+
+`-n 200` 是送幾次就停，`-r 100` 是固定每秒送幾次，`-X POST --data '{"name":"apple"}'` 是換方法和送內容。
+
+上限在「設定」的「進階 → 量速度」改，或用指令，例如 `.\devdomain settings benchClients=100`：
+
+| 名稱 | 預設值 | 說明 |
+|---|---|---|
+| `benchClients` | `50` | 最多同時幾個人，最多 500 |
+| `benchTime` | `1m` | 最久量多久，最久 `30m` |
+| `benchTimeout` | `10s` | 一次最多等多久，最久 `5m` |
+| `benchKeep` | `10` | 每個網域留最近幾次，最多 100 |
+
 ## 兩種版本
 
 | | 有介面的版本 | cmd 版 |
@@ -608,6 +641,7 @@ cmd 版不能記下完整內容，[假回應、模擬網路和其他](#假回應
 .\devdomain mail on                    # 開始收信。off 是停止
 .\devdomain mail                       # 列出收到的信
 .\devdomain mail show 12               # 看第 12 封，加 --raw 看原始內容
+.\devdomain bench shop /api -c 10 -t 10s  # 量速度：每秒幾次、花多久，並跟上一次比
 .\devdomain server                     # 列出自動接上的專案
 .\devdomain server start shop          # 啟動，等到打得開才結束。失敗會印出原因
 .\devdomain server start shop fix-cart # 啟動 fix-cart 這個分支，加 --use 會切換過去
@@ -694,6 +728,15 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 .\devdomain import backup.json        # 整份換掉
 .\devdomain import --add backup.json  # 只加進沒有的，原本的不動
 ```
+
+已經有 nginx 或 Caddy 的設定檔時，不用一個一個重新填。在「設定」的「備份」按「匯入設定」，或用指令：
+
+```powershell
+.\devdomain import --from nginx C:\work\shop\nginx.conf
+.\devdomain import --from caddy C:\work\shop\Caddyfile
+```
+
+會先列出找到哪些網域、每個接到哪裡、哪幾行沒有加進來，看過再決定要不要加。`shop.example.com` 這種真的網域，會換成 `shop.localhost`，可以改。接到資料夾和需要密碼的會先暫停。
 
 搬到另一台電腦時，登入密碼和標頭裡的 token 要重新填。少了這些的網域會先暫停，在「設定」填好再啟動。接到專案的網域，專案要重新選一次。port 轉送也會先暫停，看過接到哪裡再按「恢復」。「連回這台電腦的位址」不會被匯入的檔案改掉。
 
@@ -805,7 +848,7 @@ node test/linux.mjs
 只用 `docker run` 開 image 的測試。用的是別的 port，不會動到正在用的那一套：
 
 ```powershell
-node test/image.mjs ghcr.io/mukula1221/devdomain:0.24.0
+node test/image.mjs ghcr.io/mukula1221/devdomain:0.25.0
 ```
 
 推上 GitHub 之後，每次都會自動跑上面的測試。推 `v0.5.0` 這種標籤會自動建立 image、打包並建立 Release，步驟在 [CONTRIBUTING.md](CONTRIBUTING.md)。每一版改了什麼在 [CHANGELOG.md](CHANGELOG.md)。

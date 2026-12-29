@@ -1,5 +1,6 @@
 import type { Status } from './items'
 import { t } from './lang'
+import { dials } from './sites'
 import type { Action, AppState, Condition, Rule, Share, Site, StatsReport, StatsRow } from './types'
 
 const plain: Share = { weight: 1, off: false }
@@ -11,7 +12,7 @@ export const shareOf = (a: Pick<Action, 'shares'>, target: string): Share => a.s
 export const activeTargets = (a: Action): string[] => a.targets.filter((target) => !shareOf(a, target).off)
 
 /** 填了兩個以上的目標，要決定怎麼分。 */
-export const isSplit = (a: Action): boolean => a.type === 'proxy' && a.targets.filter((target) => target.trim()).length > 1
+export const isSplit = (a: Action): boolean => dials(a) && a.targets.filter((target) => target.trim()).length > 1
 
 /** 有好幾個目標的每一組：整個網域，和路徑規則。rule 是第幾條規則，整個網域是 -1。 */
 export const splits = (site: Site): { action: Action; rule: number }[] => [site, ...site.rules].map((action, i) => ({ action, rule: i - 1 })).filter(({ action }) => isSplit(action))

@@ -22,6 +22,7 @@ func renderAuto(w *writer, c config.Config, env Env) {
 	w.p("tls {")
 	w.p("on_demand")
 	w.p("}")
+	w.p("import dd_bench")
 	w.p("import dd_log")
 	if c.Paused {
 		w.p("import dd_paused all")

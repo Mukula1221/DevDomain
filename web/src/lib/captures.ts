@@ -48,7 +48,7 @@ export function homeOf(host: string, { config, host: { state }, defaults }: Pick
 export function activeFilters(o: Options): string[] {
   const on = (list: { off: boolean }[]) => list.filter((x) => !x.off).length
   return [
-    o.network && t('正在模擬網路'), on(o.mocks) > 0 && t('{n}個假回應', on(o.mocks)), o.limit && optionLabels().limit, o.cache && optionLabels().cache, o.mirror && optionLabels().mirror, on(o.replace) > 0 && optionLabels().replace,
+    o.network && t('正在模擬網路'), on(o.mocks) > 0 && t('{n}個假回應', on(o.mocks)), o.limit && optionLabels().limit, o.cache && optionLabels().cache, o.mirror && optionLabels().mirror, on(o.replace) > 0 && optionLabels().replace, on(o.errorPages) > 0 && optionLabels().errorPages,
   ].filter((text) => text !== false)
 }
 

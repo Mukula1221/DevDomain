@@ -40,6 +40,7 @@ type Server struct {
 
 	reach    reachCache
 	update   updateJob
+	bench    benchJob
 	hostSeen atomic.Bool // 上次問的時候，devdomain-host 有沒有開著
 	prefs    sync.Mutex  // 一次只改一個偏好，不然後面的會蓋掉前面的
 	routes   []string    // 要登入的，測試會一個一個試
@@ -85,6 +86,10 @@ func (s *Server) Handler() http.Handler {
 	handle("POST /api/preview", s.preview)
 	handle("PUT /api/settings", s.saveSettings)
 	handle("POST /api/alerts/test", s.testAlert)
+	handle("GET /api/bench", s.getBench)
+	handle("POST /api/bench", s.startBench)
+	handle("POST /api/bench/stop", s.stopBench)
+	handle("DELETE /api/bench/{id}", s.removeBench)
 	handle("POST /api/reset", s.reset)
 	handle("GET /api/caddyfile", s.getCaddyfile)
 	handle("GET /api/history", s.getHistory)
@@ -97,6 +102,7 @@ func (s *Server) Handler() http.Handler {
 	handle("GET /api/folders", s.getFolders)
 	handle("GET /api/export", s.export)
 	handle("POST /api/import", s.importConfig)
+	handle("POST /api/import/read", s.readForeign)
 	handle("POST /api/host/detect", s.detectHost)
 	handle("POST /api/update/{action}", s.updateAction)
 	handle("POST /api/release/{action}", s.releaseAction)

@@ -1,6 +1,5 @@
-import { BookmarkPlus, Copy, ExternalLink, Smartphone } from 'lucide-react'
+import { BookmarkPlus, ExternalLink, Smartphone } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
-import { useCopy } from '../hooks'
 import { api } from '../lib/api'
 import { type Item, shortName } from '../lib/items'
 import { t } from '../lib/lang'
@@ -8,8 +7,10 @@ import { type ContainerTab, containerTabs, tabPath } from '../lib/places'
 import type { Container, Site } from '../lib/types'
 import { navigate } from '../router'
 import { useApp } from '../state'
-import { Button, IconButton, OpenButton } from '../ui/controls'
+import { Button, OpenButton } from '../ui/controls'
 import { Dot, Head, Tabs } from '../ui/page'
+import { Bench } from './bench'
+import { DomainTitle } from './domain-title'
 import { titles } from './project-detail'
 import { Recent } from './recent'
 import { Requests } from './requests'
@@ -26,7 +27,6 @@ const facts = ({ url, container }: Item, { name, image, engine, port, inside }: 
 /** docker 或 podman 開的一個網站。只能看，要改設定就存成自己新增的網域。 */
 export function ContainerPage({ item, tab: open }: { item: Item; tab: ContainerTab }) {
   const { state, refresh, run, isBusy } = useApp()
-  const copy = useCopy()
   const [sharing, setSharing] = useState(false)
   const container = item.container!
   const { domain, port, tls, note } = container
@@ -42,19 +42,7 @@ export function ContainerPage({ item, tab: open }: { item: Item; tab: ContainerT
     <>
       <title>{`${short} - DevDomain`}</title>
       <Head
-        title={
-          <>
-            <span className="domain">
-              {short}
-              {short !== item.domain && <small>.localhost</small>}
-            </span>
-            {domain && (
-              <IconButton label={t('複製網址')} onClick={() => copy(item.url, t('已複製網址'))}>
-                <Copy />
-              </IconButton>
-            )}
-          </>
-        }
+        title={<DomainTitle item={item} url={domain && item.url} />}
         below={
           <>
             <p className="status" data-tone={item.tone}>
@@ -108,6 +96,7 @@ export function ContainerPage({ item, tab: open }: { item: Item; tab: ContainerT
             <Requests scope={{ items: [item] }} of={item.key} />
           </>
         )}
+        {open === 'bench' && <Bench scope={{ items: [item] }} />}
       </div>
     </>
   )

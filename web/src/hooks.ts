@@ -67,6 +67,7 @@ export function useSubmit(ids = [''], shown = '') {
   const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState<FieldErrors>({})
   const form = useRef<HTMLFormElement>(null)
+  const working = useRef(false) // 連點兩次時，畫面還來不及換成處理中
 
   // 錯誤可能在畫面外，或收合的區塊裡，直接帶使用者過去
   useEffect(() => {
@@ -80,6 +81,8 @@ export function useSubmit(ids = [''], shown = '') {
   }, [errors, shown])
 
   const submit = async (work: () => Promise<unknown>) => {
+    if (working.current) return
+    working.current = true
     setBusy(true)
     setErrors({})
     try {
@@ -87,6 +90,7 @@ export function useSubmit(ids = [''], shown = '') {
     } catch (e) {
       setErrors(errorsFrom(e, ids) ?? { other: messageOf(e) })
     } finally {
+      working.current = false
       setBusy(false)
     }
   }

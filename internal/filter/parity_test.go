@@ -89,20 +89,26 @@ func (w *world) add(domain string, change func(*config.Site)) config.Site {
 	if err != nil {
 		w.t.Fatal(err)
 	}
+	testkit.Settled(w.t, w.e.HTTPPort, w.e.HTTPSPort)
 	return saved
 }
 
 // watch 打開「記下完整內容」。
 func (w *world) watch(sites ...config.Site) {
 	w.t.Helper()
-	err := w.e.Watch(w.t.Context(), func(all engine.Watching) {
+	w.watching(func(all engine.Watching) {
 		for _, s := range sites {
 			all[engine.SiteKey(s.ID)] = engine.Watched{Until: time.Now().Add(time.Hour)}
 		}
 	})
-	if err != nil {
+}
+
+func (w *world) watching(change func(engine.Watching)) {
+	w.t.Helper()
+	if err := w.e.Watch(w.t.Context(), change); err != nil {
 		w.t.Fatal(err)
 	}
+	testkit.Settled(w.t, w.e.HTTPPort, w.e.HTTPSPort)
 }
 
 func (w *world) url(domain, path string) string {
@@ -136,30 +142,23 @@ func (w *world) send(c *http.Client, method, domain, path string, body io.Reader
 // upgrade 換成 WebSocket，回傳連線、讀的那一頭和伺服器的回應。
 func (w *world) upgrade(path string, headers ...string) (*tls.Conn, *bufio.Reader, *http.Response) {
 	w.t.Helper()
-	for tries := 1; ; tries++ {
-		c, err := tls.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", w.e.HTTPSPort), &tls.Config{RootCAs: w.roots, ServerName: "shop.localhost"})
-		if err == nil {
-			w.t.Cleanup(func() { c.Close() })
-			c.SetDeadline(time.Now().Add(15 * time.Second))
-			fmt.Fprintf(c, "GET %s HTTP/1.1\r\nHost: shop.localhost:%d\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n", path, w.e.HTTPSPort)
-			for i := 0; i < len(headers); i += 2 {
-				fmt.Fprintf(c, "%s: %s\r\n", headers[i], headers[i+1])
-			}
-			io.WriteString(c, "\r\n")
-			from := bufio.NewReader(c)
-			var up *http.Response
-			if up, err = http.ReadResponse(from, nil); err == nil {
-				if up.StatusCode != http.StatusSwitchingProtocols {
-					w.t.Fatalf("沒有升級：%+v", up)
-				}
-				return c, from, up
-			}
-		}
-		if !testkit.CutByReload(err) || tries == 5 {
-			w.t.Fatalf("沒有升級：%v", err)
-		}
-		time.Sleep(100 * time.Millisecond)
+	c, err := tls.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", w.e.HTTPSPort), &tls.Config{RootCAs: w.roots, ServerName: "shop.localhost"})
+	if err != nil {
+		w.t.Fatal(err)
 	}
+	w.t.Cleanup(func() { c.Close() })
+	c.SetDeadline(time.Now().Add(15 * time.Second))
+	fmt.Fprintf(c, "GET %s HTTP/1.1\r\nHost: shop.localhost:%d\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n", path, w.e.HTTPSPort)
+	for i := 0; i < len(headers); i += 2 {
+		fmt.Fprintf(c, "%s: %s\r\n", headers[i], headers[i+1])
+	}
+	io.WriteString(c, "\r\n")
+	from := bufio.NewReader(c)
+	up, err := http.ReadResponse(from, nil)
+	if err != nil || up.StatusCode != http.StatusSwitchingProtocols {
+		w.t.Fatalf("沒有升級：%v %+v", err, up)
+	}
+	return c, from, up
 }
 
 // describe 把瀏覽器看到的全部寫成一段文字，兩個網域才能直接比。
@@ -511,9 +510,7 @@ func TestStreams(t *testing.T) {
 	w.add("other", nil)
 	time.Sleep(2500 * time.Millisecond) // Caddy 等舊連線 2 秒
 	say("after")
-	if err := w.e.Watch(t.Context(), func(all engine.Watching) { clear(all) }); err != nil {
-		t.Fatal(err)
-	}
+	w.watching(func(all engine.Watching) { clear(all) })
 	time.Sleep(2500 * time.Millisecond)
 	say("not watched any more")
 }

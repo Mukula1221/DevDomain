@@ -63,6 +63,19 @@ func TestRefillUsesWhatIsAlreadyHere(t *testing.T) {
 	}
 }
 
+func TestRefillPutsTheFolderOfPHPBack(t *testing.T) {
+	php := site("shop.localhost", "localhost:9000")
+	php.Type, php.Folder, php.PHPRoot = TypePHP, `C:\work\shop`, `D:\www\shop`
+	current := with(php)
+	got := current.Shared()
+	if got.Sites[0].PHPRoot != "" {
+		t.Errorf("電腦上的位置不能匯出：%s", got.Sites[0].PHPRoot)
+	}
+	if waiting := got.Refill(current); len(waiting) != 0 || got.Sites[0].PHPRoot != php.PHPRoot {
+		t.Errorf("要補回原本的位置，得到 %q，暫停 %v", got.Sites[0].PHPRoot, waiting)
+	}
+}
+
 func TestRefillPausesWhatIsMissing(t *testing.T) {
 	plain := site("blog.localhost", "localhost:3000")
 	shared := with(locked("shop.localhost"), plain).Shared()

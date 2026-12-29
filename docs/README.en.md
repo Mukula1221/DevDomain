@@ -82,7 +82,7 @@ On Windows, an icon appears near the clock after `.\devdomain up`. Click it to o
 | Open DevDomain | Opens the DevDomain page |
 | Running projects | Opens a project's domain. The copy in use is shown on the right |
 | Start a project | Starts the servers that aren't running yet and notifies you when they're ready |
-| Update to 0.24.0 | Only there when a new version is out. Asks first |
+| Update to 0.25.0 | Only there when a new version is out. Asks first |
 | Close DevDomain | Same as `.\devdomain down`. Asks first |
 
 Windows 11 puts new icons under `^` at first. Drag the icon out to keep it visible. If you don't want the icon, turn it off in Windows under Settings → Personalization → Taskbar.
@@ -197,7 +197,9 @@ With a command, it's `.\devdomain server add C:\work\shop\web`, optionally follo
 - **“Where it leads”**: if you choose “Project”, the domain leads to the project instead of a fixed port. It follows when you switch branches, and CORS is handled.
 - **“Server folder”**: only for domains with just a port. Once you choose a folder, it's added to a project and can be started from DevDomain.
 - **“Path rules”**: for example, send `/api` to the `api` server of `shop`. Both switch together when you switch branches.
-- **“Advanced”**: headers, CORS, [sign-in](#passwords-and-sign-in), [certificates](#certificates), timeouts, [mock responses and a simulated network](#mock-responses-a-simulated-network-and-more), and your own Caddyfile directives.
+- **“Advanced”**: headers, CORS, [sign-in](#passwords-and-sign-in), [certificates](#certificates), timeouts, and your own Caddyfile directives.
+
+[Mock responses, a simulated network and more](#mock-responses-a-simulated-network-and-more) are next to it, under “Try out”.
 
 To change an automatic domain with a command, save it first with `.\devdomain save shop`. You can add another domain name, such as `.\devdomain save shop my-shop`.
 
@@ -215,7 +217,7 @@ Requests made before you turned it on, and pages opened directly at `http://loca
 
 ## Mock responses, a simulated network and more
 
-“Advanced” in a domain's “Settings” also has these. All of them are off by default. Whatever is on is shown below the title, so you don't forget to turn it off:
+These are under “Try out” of a domain. All of them are off by default. Whatever is on is shown below the title, so you don't forget to turn it off:
 
 | Setting | When to use it |
 |---|---|
@@ -225,6 +227,7 @@ Requests made before you turned it on, and pages opened directly at `http://loca
 | “Cache” | To keep the answers to GET requests when the back end is slow. Requests with cookies aren't kept by default. Press `Ctrl+F5` to ask the server again |
 | “Mirrored requests” | To run an old and a new version side by side. Each request is also sent to the other one, and the result is under “Requests” |
 | “Text replacement” | To replace production addresses in responses with local ones |
+| “Custom error pages” | For errors such as `404` or `5xx`, show a page of the website, such as `/404.html`, or the content you write here. Only pages shown in a browser are replaced |
 
 Commands work too, such as `.\devdomain edit shop network=on networkDelay=500ms`.
 
@@ -274,7 +277,7 @@ In cmd, use double quotes on the outside too.
 
 DevDomain has an MCP server, so AI tools such as Claude Code, Codex and VS Code can look up projects, read logs, and start and stop servers. The AI doesn't have to pick ports, and it doesn't touch the page you're looking at.
 
-Go to “Connect an AI tool” under “Help”, copy the command and run it once. For Claude Code, it's:
+Go to “AI tools” under “Help”, copy the command and run it once. For Claude Code, it's:
 
 ```powershell
 claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
@@ -315,6 +318,7 @@ Click `+` above the search box, choose “Domain”, then choose “Where it lea
 | “Project” | Another domain for a project. “+ Add project” at the bottom of the list adds one and selects it |
 | “Server” | The target is on another computer, in a container, or not in git |
 | “Folder” | Look at the files in a folder on your computer without a server, such as a built `dist` or a report |
+| PHP | The website is written in PHP and runs on PHP-FPM. You don't need nginx or Apache in front of it |
 | “Redirect” | Go to another address |
 | “Fixed response” | Always answer with the same content, such as a fake API |
 
@@ -323,6 +327,7 @@ For example, choose “Server”, enter `shop` as the domain and `5173` as the t
 - **Change the order**: drag it, or use “Move up” and “Move down” under “More actions”.
 
 - **“Folder”** needs a full path on this computer. Folders shared by other computers can't be used. If there's no `index.html`, the files are listed. Files and folders starting with a dot, such as `.env` and `.git`, are never shown.
+- **PHP** needs the port of PHP-FPM (usually `9000`) and the website's folder. For Laravel, that's the `public` folder. Images and CSS are served directly. `.php` files and all other addresses go to PHP. If PHP runs in a container, enter where the same folder is inside the container under “Folder as PHP sees it”, such as `/var/www/html`. If you see `File not found.`, this is usually what's wrong.
 - **It doesn't matter which address of this computer the server listens on.** You don't need to change its start command. Only when `devdomain-host` isn't running does the server have to listen on `127.0.0.1`, or on `172.17.0.1` if Docker is installed directly on Linux.
 - **https targets** are reached directly from the container and have to listen on `127.0.0.1`. If a target can't be reached because it listens on another address, the domain's “Settings” explains it.
 
@@ -564,6 +569,34 @@ Only domains ending in `.localhost`, `.test`, `.internal` or `.home.arpa` and th
 
 In the settings of a domain, click “Use my own certificate” in “Connections” under “Advanced” and choose the files with the certificate and the private key, or paste them. They have to be in PEM format and include the domain. When 14 days are left, “Overview” and the settings of the domain remind you.
 
+## Testing the speed
+
+To see how much faster a change made your code, or whether it copes with several people at once, open “Test speed” in a project or domain, enter a path and click “Test speed”.
+
+- **You can see** the requests per second, the average time, the slow times, the share of failed requests and how the durations are spread.
+- **Click again after a change** to compare with the last test done the same way. It says how much faster or slower it is. You can also choose another test to compare with. Less than 10% counts as “About the same”, because two tests of the same code always differ a little.
+- **“Users at the same time”** each wait for a response before sending the next request. “Fixed requests per second” in “Advanced” doesn't wait, so time when the server is stuck is counted too. It also says how many requests couldn't be sent in time.
+- **You can only test your own domains.** Domains that lead to public websites or need a user name and password can't be tested, and neither can servers that aren't running. The reason is shown.
+- **It leaves nothing behind**: the requests aren't written to “Activity” or its statistics, they aren't kept by “Record full content”, and “Mirrored requests” doesn't send another copy.
+- **Methods other than GET are really sent.** A POST, for example, adds many entries.
+
+The test and your server run on the same computer. The numbers are good for comparing, but they don't show what a production server can handle. There is also a command. Without a domain, it lists recent tests:
+
+```
+.\devdomain bench shop /api/orders -c 10 -t 10s
+```
+
+`-n 200` stops after 200 requests, `-r 100` sends a fixed number per second, and `-X POST --data '{"name":"apple"}'` changes the method and sends content.
+
+Change the limits in “Advanced” of “Settings”, or with a command such as `.\devdomain settings benchClients=100`:
+
+| Name | Default | Description |
+|---|---|---|
+| `benchClients` | `50` | The most users at the same time, up to 500 |
+| `benchTime` | `1m` | The longest test, up to `30m` |
+| `benchTimeout` | `10s` | The longest wait for one response, up to `5m` |
+| `benchKeep` | `10` | How many recent tests to keep per domain, up to 100 |
+
 ## Two versions
 
 | | With the web page | Command line only |
@@ -608,6 +641,7 @@ The command line version can't record the full content of requests, and [mock re
 .\devdomain mail on                    # Start receiving mail. off stops
 .\devdomain mail                       # List received mail
 .\devdomain mail show 12               # Read message 12. --raw shows the source
+.\devdomain bench shop /api -c 10 -t 10s  # Test the speed: requests per second and duration, compared with last time
 .\devdomain server                     # List automatically connected projects
 .\devdomain server start shop          # Start and wait until it's ready. Prints the reason if it fails
 .\devdomain server start shop fix-cart # Start the fix-cart branch. --use also switches to it
@@ -694,6 +728,15 @@ To back up, or move to another computer:
 .\devdomain import backup.json        # Replace everything
 .\devdomain import --add backup.json  # Only add what you don't have
 ```
+
+If you already have an nginx or Caddy configuration file, you don't need to enter everything again. Click “Import settings” under “Backup” in “Settings”, or run:
+
+```powershell
+.\devdomain import --from nginx C:\work\shop\nginx.conf
+.\devdomain import --from caddy C:\work\shop\Caddyfile
+```
+
+It first lists the domains it found, where each one leads, and which lines weren't added. Nothing is added until you confirm. Real domains such as `shop.example.com` become `shop.localhost`, and you can change that. Domains that lead to a folder or need a password are paused at first.
 
 On another computer, sign-in passwords and tokens in headers have to be entered again. Domains that are missing them are paused until you fill them in under “Settings” and resume them. Domains that lead to a project need the project to be chosen again. Port forwards are paused too. Check where they lead, then click “Resume”. “Address for reaching this computer” is never changed by an imported file.
 

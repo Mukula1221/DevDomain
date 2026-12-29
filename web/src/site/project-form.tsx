@@ -76,7 +76,7 @@ export function ProjectForm({ group: { item, domains } }: { group: Group }) {
             <Check checked={draft.wake} label={t('打開網址時自動啟動')} onChange={(wake) => set({ wake })} />
           </Field>
           <Field label={t('多久沒有人用就停掉')} tip={t('例如 30m。有網頁開著就不會停。')} error={errors.idle}>
-            {(p) => <Text {...p} value={draft.idle} placeholder={t('不停')} autoCapitalize="none" onChange={(idle) => set({ idle })} />}
+            {(p) => <Text {...p} className="input-short" value={draft.idle} placeholder={t('不停')} autoCapitalize="none" onChange={(idle) => set({ idle })} />}
           </Field>
           <Field label={t('打開的網頁')}>
             <div className="checks">

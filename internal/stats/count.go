@@ -25,7 +25,8 @@ var limits = [...]float64{1, 2, 3, 5, 7, 10, 15, 20, 30, 50, 70, 100, 150, 200, 
 // Times 是每個花費區間有幾筆。只留幾筆，不留每一筆花多久，好幾段時間才加得起來。
 type Times [len(limits) + 1]int64
 
-func (t *Times) add(ms float64) {
+// Add 記一筆花了幾毫秒的。
+func (t *Times) Add(ms float64) {
 	for i, limit := range limits {
 		if ms <= limit {
 			t[i]++
@@ -42,8 +43,43 @@ func (t Times) total() (n int64) {
 	return n
 }
 
-// quantile 是排在 q 那個位置的花多久，例如 0.95 是比 95% 的都慢。沒有資料是 nil。
-func (t Times) quantile(q float64) *float64 {
+// Merge 加上另一份。
+func (t *Times) Merge(x Times) {
+	for i, n := range x {
+		t[i] += n
+	}
+}
+
+// Bucket 是花費在 Over 到 To 毫秒之間的有幾筆。To 是 0 代表沒有上限。
+type Bucket struct {
+	Over  float64 `json:"over"`
+	To    float64 `json:"to"`
+	Count int64   `json:"count"`
+}
+
+// Buckets 是有資料的區間，中間沒有資料的也列，畫成圖才看得出間隔。
+func (t Times) Buckets() []Bucket {
+	out, enough := []Bucket{}, 0
+	for i, n := range t {
+		b := Bucket{Count: n}
+		if i > 0 {
+			b.Over = limits[i-1]
+		}
+		if i < len(limits) {
+			b.To = limits[i]
+		}
+		if n > 0 || len(out) > 0 {
+			out = append(out, b)
+		}
+		if n > 0 {
+			enough = len(out)
+		}
+	}
+	return out[:enough]
+}
+
+// Quantile 是排在 q 那個位置的花多久，例如 0.95 是比 95% 的都慢。沒有資料是 nil。
+func (t Times) Quantile(q float64) *float64 {
 	all := t.total()
 	if all == 0 {
 		return nil
@@ -113,7 +149,7 @@ func (c *Count) add(r accesslog.Request) {
 	c.Out += r.Size
 	c.In += r.Received
 	if timed(r) {
-		c.Times.add(r.Millis)
+		c.Times.Add(r.Millis)
 	}
 }
 
@@ -124,9 +160,7 @@ func (c *Count) merge(x *Count) {
 	for i, n := range x.Codes {
 		c.Codes[i] += n
 	}
-	for i, n := range x.Times {
-		c.Times[i] += n
-	}
+	c.Times.Merge(x.Times)
 	c.Out += x.Out
 	c.In += x.In
 }

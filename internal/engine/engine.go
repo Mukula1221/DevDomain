@@ -84,6 +84,8 @@ type Engine struct {
 	Events  *events.Log  // container 這邊的。使用者電腦的由 devdomain-host 記
 	Login   *login.Login // 管理畫面的密碼
 
+	benchToken string
+
 	// BeforeApply 在 Caddy 換上新設定之前執行。指令沒有
 	BeforeApply func(ctx context.Context, next config.Config) error
 }
@@ -93,11 +95,15 @@ func Open(o Options) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	server, err := caddy.Open(caddy.Options{DataDir: o.DataDir, RunDir: o.RunDir, Seed: o.SeedCaddy, Source: o.Source})
+	token, err := benchToken(filepath.Join(o.DataDir, "devdomain", "bench-token"))
 	if err != nil {
 		return nil, err
 	}
-	e := &Engine{Options: o, Store: store, Caddy: server, Release: release.Watch(o.Releases, o.Version, filepath.Join(o.DataDir, "devdomain", "release.json")), Login: login.Open(filepath.Join(o.DataDir, "devdomain", "login.json"))}
+	server, err := caddy.Open(caddy.Options{DataDir: o.DataDir, RunDir: o.RunDir, Seed: o.SeedCaddy, Source: o.Source, BenchToken: token})
+	if err != nil {
+		return nil, err
+	}
+	e := &Engine{Options: o, Store: store, benchToken: token, Caddy: server, Release: release.Watch(o.Releases, o.Version, filepath.Join(o.DataDir, "devdomain", "release.json")), Login: login.Open(filepath.Join(o.DataDir, "devdomain", "login.json"))}
 	if err := os.MkdirAll(e.LogDir(), 0o700); err != nil {
 		return nil, lang.T("建立記錄檔資料夾失敗：{why}", err)
 	}
@@ -518,7 +524,7 @@ func (e *Engine) PauseSite(ctx context.Context, key string, paused bool) error {
 			return ErrGone
 		}
 		// 匯入之後還沒選資料夾的。空白是 sites 最上層，不擋的話會打開別的東西
-		if !paused && e.Host(c.Settings) != nil && slices.ContainsFunc(c.Sites[i].Actions(), func(a *config.Action) bool { return a.Type == config.TypeFiles && a.Folder == "" }) {
+		if !paused && e.Host(c.Settings) != nil && slices.ContainsFunc(c.Sites[i].Actions(), func(a *config.Action) bool { return a.HasFolder() && a.Folder == "" }) {
 			return config.Problems{config.NewProblem(s.ID, "folder", lang.T("{name} 還沒選資料夾", s.Title()))}
 		}
 		c.Sites[i].Paused = paused

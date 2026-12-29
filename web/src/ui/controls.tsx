@@ -111,15 +111,17 @@ interface CheckProps {
   checked: boolean
   label: string
   tip?: string
+  /** 移上去才看得到的說明。 */
+  hint?: string
   onChange: (on: boolean) => void
 }
 
-export function Check({ checked, label, tip, onChange }: CheckProps) {
+export function Check({ checked, label, tip, hint, onChange }: CheckProps) {
   const id = useId()
   const tipId = `${id}-tip`
   return (
-    <div className="check">
-      <input id={id} type="checkbox" checked={checked} aria-describedby={tip && tipId} onChange={(e) => onChange(e.target.checked)} />
+    <div className="check" title={hint}>
+      <input id={id} type="checkbox" title={hint} checked={checked} aria-describedby={tip && tipId} onChange={(e) => onChange(e.target.checked)} />
       <label htmlFor={id}>{label}</label>
       {tip && <small id={tipId}>{tip}</small>}
     </div>
