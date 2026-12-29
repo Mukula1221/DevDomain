@@ -40,6 +40,10 @@ func TestMain(m *testing.M) {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "ps" {
+		fakeEngine()
+		return
+	}
 	mode := os.Getenv("HOST_HELPER")
 	if mode == "" {
 		os.Exit(m.Run())
@@ -162,9 +166,12 @@ func alive(pid int) bool { _, err := scan.Inspect(pid); return err == nil }
 
 var httpsPort = 443
 
-func serve(t *testing.T, only string) *kit {
+func serve(t *testing.T, only string, change ...func(*control.Options)) *kit {
 	t.Helper()
 	k := &kit{t, control.Options{Dir: t.TempDir(), Version: "0.0.0", Only: only, Port: freeport.Pick(t), HTTPSPort: httpsPort, UIPort: 8900, Listen: []string{"127.0.0.1"}}}
+	for _, f := range change {
+		f(&k.o)
+	}
 	// 新的 port 要等多久才去問，有另外的測試。其他測試不用等
 	if err := os.WriteFile(k.o.Path("projects.json"), []byte(`{"schema":1,"settings":{"askAfter":"0s"},"projects":[]}`), 0o600); err != nil {
 		t.Fatal(err)

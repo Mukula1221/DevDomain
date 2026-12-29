@@ -38,5 +38,6 @@
   "直接打開其中一個，看它說什麼：": "Buka salah satunya langsung untuk melihat isinya:",
   "{host} 沒有啟動成功": "{host} gagal dimulai",
   "用 {command} 看 log，修好之後再啟動一次。": "Lihat log dengan {command}, perbaiki masalahnya, lalu mulai lagi.",
-  "在 DevDomain 看 log，修好之後再啟動一次。": "Lihat log di DevDomain, perbaiki masalahnya, lalu mulai lagi."
+  "在 DevDomain 看 log，修好之後再啟動一次。": "Lihat log di DevDomain, perbaiki masalahnya, lalu mulai lagi.",
+  "把 container 開起來，這一頁會自己打開。": "Jalankan kontainernya, lalu halaman ini akan terbuka sendiri."
 }

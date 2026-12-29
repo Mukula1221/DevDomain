@@ -323,6 +323,7 @@ func validateSettings(s Settings, report func(field string, msg *lang.Text)) {
 	if s.UpdateCheckHours < 0 || s.UpdateCheckHours > 24*30 {
 		report("updateCheckHours", lang.T("間隔要在 0 到 720 小時之間，0 代表不檢查"))
 	}
+	validateAlerts(s, report)
 	if s.HostAddress != "" {
 		if _, err := netip.ParseAddr(s.HostAddress); err != nil && !hostRE.MatchString(strings.ToLower(s.HostAddress)) {
 			report("hostAddress", lang.T("位址要像 192.168.127.254 或 host.docker.internal 這樣"))

@@ -2,7 +2,7 @@ import { list, t } from './lang'
 import { copyDomain, hostOf, mainServer, missing, narrow, openPort, runningServer, serverDomain, serverTitle } from './projects'
 import { isLocalTarget, isOnComputer, localPorts, siteUrl } from './sites'
 import { activeTargets } from './targets'
-import type { Action, AppState, Failure, Project, ProjectServer, Reach, RunningServer, Site } from './types'
+import type { Action, AppState, Container, Failure, Project, ProjectServer, Reach, RunningServer, Site } from './types'
 
 /** 狀態的圓點要用哪一種：在跑、正在變、沒有在跑、暫停、有問題。 */
 type Tone = 'on' | 'moving' | 'off' | 'paused' | 'bad'
@@ -14,7 +14,7 @@ export interface Status {
   wrong?: true
 }
 
-/** 一個網域：存過的，或專案自動的。 */
+/** 一個網域：存過的，專案自動的，或 container 的。 */
 export interface Item extends Status {
   /** 自動的網域存起來之後，編號不變。 */
   key: string
@@ -28,7 +28,18 @@ export interface Item extends Status {
   project?: Project
   /** 代表整個專案，不用再列自動的網域。 */
   whole: boolean
+  container?: Container
 }
+
+export interface Items {
+  own: Item[]
+  auto: Item[]
+  /** docker 和 podman 開的。 */
+  boxes: Item[]
+}
+
+/** 全部的網域。看記錄時要都看過，才知道是誰的。 */
+export const allOf = ({ own, auto, boxes }: Items): Item[] => [...own, ...auto, ...boxes]
 
 /** 開著、但是認不出專案的 server，還沒有網域。 */
 export interface Stray {
@@ -145,7 +156,13 @@ export function hintOf(project: Project): string {
   return port > 0 ? `:${port}` : ''
 }
 
-export function itemsOf(state: AppState): { own: Item[]; auto: Item[]; stray: Stray[] } {
+function boxStatus({ domain, running, note }: Container, own: Item[]): Status {
+  if (!domain) return wrong('off', note)
+  if (own.some((i) => i.site!.domains.includes(domain))) return wrong('off', t('{domain}接到自己新增的網域', domain))
+  return running ? { tone: 'on', text: t('在跑') } : stopped()
+}
+
+export function itemsOf(state: AppState): Items & { stray: Stray[] } {
   const { app, config, reach, host } = state
   const known = host.state?.projects
   const projects = known ?? []
@@ -163,7 +180,14 @@ export function itemsOf(state: AppState): { own: Item[]; auto: Item[]; stray: St
     })
   const done = new Set((config?.sites ?? []).flatMap(localPorts)) // 已經有網域接過去了
   const stray = (host.state?.unknown ?? []).filter((u) => !done.has(u.port)).map((u) => ({ ...u, path: `/server/${u.port}` }))
-  return { own, auto, stray }
+  const boxes = (host.state?.containers ?? []).filter((c) => !done.has(c.port)).map((container): Item => {
+    const { name, engine, domain, port } = container
+    return {
+      key: `c-${engine}-${name}`, whole: false, path: `/container/${name}`, domain: domain || name, url: domain ? secureUrl(domain, app.httpsPort) : '', hint: port > 0 ? `:${port}` : '', container,
+      ...(config?.paused ? paused() : boxStatus(container, own)),
+    }
+  })
+  return { own, auto, boxes, stray }
 }
 
 /** 在跑的會排前面，但是頁面開著時順序不變。不然按下「啟動」的瞬間，滑鼠底下會變成別的專案。 */
@@ -192,7 +216,7 @@ export const shortName = (domain: string) => domain.replace(/\.localhost$/, '')
 export const nameOf = (item: Item) => (item.path.startsWith('/project/') ? item.project!.name : shortName(item.domain))
 
 export const matches = (item: Item, words: string) =>
-  [item.domain, item.site?.name, ...(item.site?.domains ?? []), item.hint, item.project?.name, item.project?.title, ...(item.project?.folders ?? []).flatMap((f) => [f.title, f.branch])].join(' ').toLowerCase().includes(words)
+  [item.domain, item.container?.name, item.container?.image, item.site?.name, ...(item.site?.domains ?? []), item.hint, item.project?.name, item.project?.title, ...(item.project?.folders ?? []).flatMap((f) => [f.title, f.branch])].join(' ').toLowerCase().includes(words)
 
 export const ownsHost = (site: Site, host: string) => site.domains.some((d) => d === host || (d.startsWith('*.') && host.endsWith(d.slice(1))))
 
@@ -200,6 +224,7 @@ export const ownsHost = (site: Site, host: string) => site.domains.some((d) => d
 export function itemOfHost(items: Item[], host: string): Item | undefined {
   return (
     items.find((i) => i.site?.domains.includes(host)) ??
+    items.find((i) => i.container?.domain === host) ??
     items.toSorted((a, b) => Number(b.whole) - Number(a.whole)).find((i) => i.project?.servers.some((s) => serverDomain(i.project!, s) === host)) ??
     items.find((i) => i.site && ownsHost(i.site, host)) ??
     items.find((i) => i.whole && i.project!.folders.some((f) => i.project!.servers.some((s) => copyDomain(i.project!, f.key, s) === host)))

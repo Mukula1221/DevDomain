@@ -196,6 +196,11 @@ func TestEveryParameterCanBeSet(t *testing.T) {
 	s.ok("settings", "logKeep=5", "protocols=h1,h2", "updateCheckHours=0")
 	contains(t, s.ok("settings"), "logKeep", "h1,h2")
 	s.fails(1, "logKeep 要填數字", "settings", "logKeep=很多")
+	s.ok("settings", "alertTo=slack", "alertUrl=https://hooks.example.com/secret", "alertOn=crash,down")
+	if text := s.ok("settings"); strings.Contains(text, "secret") || !strings.Contains(text, "<set:") || !strings.Contains(text, "crash,down") {
+		t.Errorf("通知的網址等於密碼，不能印出來：\n%s", text)
+	}
+	s.fails(1, "http 只能是這台電腦的 localhost", "settings", "alertUrl=http://hooks.example.com/secret")
 }
 
 // cmd 版沒有中間層，設定還在但是沒有作用，要說出來。

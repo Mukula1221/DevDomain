@@ -105,10 +105,15 @@ type Settings struct {
 
 	EventSize string `json:"eventSize"` // 事件的檔案最大
 	EventKeep int    `json:"eventKeep"` // 事件的舊檔案保留幾份
+
+	Containers     bool   `json:"containers"`     // container 也自動有網域
+	ContainerEvery string `json:"containerEvery"` // 多久看一次
+	ContainerKeep  string `json:"containerKeep"`  // 停掉的在清單上留多久
+	ContainerWait  string `json:"containerWait"`  // docker 或 podman 多久沒有回答就放棄
 }
 
 func DefaultSettings() Settings {
-	return Settings{CheckEvery: "1s", KeepChoice: "30s", AskAfter: "3s", RememberAfter: "10s", WakeWait: "30s", StopWait: "10s", LogRuns: 5, LogSize: "5MB", EventSize: "1MB", EventKeep: 3}
+	return Settings{CheckEvery: "1s", KeepChoice: "30s", AskAfter: "3s", RememberAfter: "10s", WakeWait: "30s", StopWait: "10s", LogRuns: 5, LogSize: "5MB", EventSize: "1MB", EventKeep: 3, ContainerEvery: "10s", ContainerKeep: "10m", ContainerWait: "10s"}
 }
 
 // filled 把沒填的補上預設值。
@@ -117,6 +122,7 @@ func (s Settings) filled() Settings {
 	s.AskAfter, s.WakeWait = cmp.Or(s.AskAfter, d.AskAfter), cmp.Or(s.WakeWait, d.WakeWait)
 	s.StopWait, s.LogRuns, s.LogSize = cmp.Or(s.StopWait, d.StopWait), cmp.Or(s.LogRuns, d.LogRuns), cmp.Or(s.LogSize, d.LogSize)
 	s.EventSize, s.EventKeep = cmp.Or(s.EventSize, d.EventSize), cmp.Or(s.EventKeep, d.EventKeep)
+	s.ContainerEvery, s.ContainerKeep, s.ContainerWait = cmp.Or(s.ContainerEvery, d.ContainerEvery), cmp.Or(s.ContainerKeep, d.ContainerKeep), cmp.Or(s.ContainerWait, d.ContainerWait)
 	return s
 }
 
@@ -126,6 +132,24 @@ func eventSize(s string) (int64, bool) {
 }
 
 func eventKeep(n int) bool { return n >= 1 && n <= 100 }
+
+// limit 是一段時間可以填多少。
+type limit struct {
+	field    string
+	value    *string
+	usual    string
+	min, max time.Duration
+	message  *lang.Text
+}
+
+func containerTimes(s *Settings) []limit {
+	d := DefaultSettings()
+	return []limit{
+		{"containerEvery", &s.ContainerEvery, d.ContainerEvery, 2 * time.Second, 10 * time.Minute, lang.T("要在 2s 到 10m 之間，例如 10s")},
+		{"containerKeep", &s.ContainerKeep, d.ContainerKeep, 0, 24 * time.Hour, lang.T("最多 24h，例如 10m")},
+		{"containerWait", &s.ContainerWait, d.ContainerWait, time.Second, time.Minute, lang.T("要在 1s 到 1m 之間，例如 10s")},
+	}
+}
 
 type saved struct {
 	Schema   int       `json:"schema"`
@@ -180,6 +204,8 @@ type Registry struct {
 	links    map[string]link        // 自己新增的網域 → 接到哪個專案
 	fresh    map[freshKey]time.Time // 剛出現、還沒跑夠久的 server
 	written  []byte                 // 上次寫進檔案的內容
+
+	containers []Container
 }
 
 type freshKey struct{ project, server string }
@@ -217,6 +243,11 @@ func Open(file string) (*Registry, error) {
 	}
 	if !eventKeep(data.Settings.EventKeep) {
 		data.Settings.EventKeep = DefaultSettings().EventKeep
+	}
+	for _, x := range containerTimes(&data.Settings) {
+		if d, err := config.ParseDuration(*x.value); err != nil || d < x.min || d > x.max {
+			*x.value = x.usual
+		}
 	}
 	r.data, r.written = data, b
 	return r, nil
@@ -584,6 +615,11 @@ func (r *Registry) SaveSettings(s Settings) error {
 	}
 	if !eventKeep(s.EventKeep) {
 		ps = append(ps, config.NewProblem("", "host.eventKeep", lang.T("要在 1 到 100 之間")))
+	}
+	for _, x := range containerTimes(&s) {
+		if d, err := config.ParseDuration(*x.value); err != nil || d < x.min || d > x.max {
+			ps = append(ps, config.NewProblem("", "host."+x.field, x.message))
+		}
 	}
 	if len(ps) > 0 {
 		return ps

@@ -43,6 +43,29 @@ type Failure struct {
 	Lines  []string `json:"lines"` // 最後印出來的幾行
 }
 
+// Container 是 docker 或 podman 開的一個網站。
+type Container struct {
+	Name    string `json:"name"`
+	Image   string `json:"image"`
+	URL     string `json:"url"` // 空白是沒有網域
+	Port    int    `json:"port"`
+	Running bool   `json:"running"`
+	Note    string `json:"note,omitempty"` // 為什麼沒有網域，或跟平常的不一樣
+}
+
+// Containers 是全部的 container 和它們的網址。
+func Containers(s State) []Container {
+	out := []Container{}
+	for _, c := range s.Containers {
+		one := Container{Name: c.Name, Image: c.Image, Port: c.Port, Running: c.Running, Note: c.Note}
+		if c.Domain != "" {
+			one.URL = s.URL(c.Domain)
+		}
+		out = append(out, one)
+	}
+	return out
+}
+
 // List 整理出每個專案、每一份、每個 server 的網址和狀態。
 func List(s State, c lang.Code) []Project {
 	out := []Project{}

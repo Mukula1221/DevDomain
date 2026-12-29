@@ -56,6 +56,7 @@ var choices = map[string][]string{
 	"balance":      config.Balances,
 	"limitBy":      config.Limits,
 	"logLevel":     config.LogLevels,
+	"alertTo":      config.AlertPlaces,
 
 	"protocol":      config.Protocols,
 	"tls":           config.TLSModes,

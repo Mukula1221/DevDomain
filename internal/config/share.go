@@ -17,11 +17,12 @@ const Removed = "<removed>"
 // isRemoved 0.13 以前用的是給 AI 看的那種標記。
 func isRemoved(value string) bool { return value == Removed || value == mask.Secret }
 
-// Shared 是可以給別人的一份：登入的密碼、標頭裡的 token、這台電腦的位址和資料夾的位置都拿掉。其他的照原樣，包含自己寫的 Caddyfile 指令。
+// Shared 是可以給別人的一份：登入的密碼、標頭裡的 token、這台電腦的位址和資料夾的位置、通知的網址都拿掉。其他的照原樣，包含自己寫的 Caddyfile 指令。
 func (c Config) Shared() Config {
 	out := c.Clone()
 	Normalize(&out)
 	out.Settings.HostAddress = ""
+	out.Settings.AlertTo, out.Settings.AlertURL = "", ""
 	for i := range out.Sites {
 		for _, a := range out.Sites[i].Actions() {
 			if isAbsolute(a.Folder) || onNetwork(a.Folder) {
@@ -46,6 +47,8 @@ func (c *Config) Refill(current Config) []string {
 	waiting := []string{}
 	Normalize(c)
 	c.Settings.HostAddress = current.Settings.HostAddress // localhost 的目標會連到這裡，不能照檔案的
+	// 檔案可能是別人給的，不能把這台電腦的事送去檔案裡寫的地方
+	c.Settings.AlertTo, c.Settings.AlertURL = current.Settings.AlertTo, current.Settings.AlertURL
 	// 全域選項可以把請求的記錄送到別台主機，裡面有標頭
 	trusted := c.Settings.GlobalOptions == current.Settings.GlobalOptions
 	for i := range c.Sites {

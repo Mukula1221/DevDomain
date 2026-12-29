@@ -16,6 +16,7 @@ const (
 	plain                 // http
 	secure                // https
 	notHTTP               // 不是網站
+	closed                // 接了又不說話就斷線。container 裡的程式還沒好時也會這樣
 )
 
 // 用不存在的版本號問。網站在最外層就會拒絕，不會進到專案的程式。
@@ -39,7 +40,10 @@ func probe(ctx context.Context, addrs []string) answer {
 			}
 		}
 		if got == notHTTP {
-			_, got = ask(ctx, addr, fallback)
+			first, got = ask(ctx, addr, fallback)
+		}
+		if got == notHTTP && first[0] == 0 {
+			return closed
 		}
 		return got
 	}

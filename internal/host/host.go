@@ -77,6 +77,7 @@ func Serve(ctx context.Context, o control.Options) error {
 	go c.deliver(a.mail)
 	a.upgrade.Check()
 	go a.upgrade.Resume()
+	go a.watchBoxes()
 	a.run()
 	a.runner.Close() // 這些 server 沒有視窗，留著會找不到地方關
 	a.diary.closed()

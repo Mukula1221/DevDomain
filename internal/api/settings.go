@@ -2,11 +2,15 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 
+	"devdomain/internal/alerts"
 	"devdomain/internal/config"
 	"devdomain/internal/reply"
 	"devdomain/lang"
@@ -90,8 +94,29 @@ func (s *Server) getEntry(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	c.Settings = c.Settings.Masked()
 	reply.JSON(w, http.StatusOK, c)
 	return nil
+}
+
+// testAlert 送一則測試通知，用畫面上正在填的內容。
+func (s *Server) testAlert(w http.ResponseWriter, r *http.Request) error {
+	var b struct{ To, URL string }
+	if err := reply.Read(r, &b); err != nil {
+		return err
+	}
+	if b.To == "" || !slices.Contains(config.AlertPlaces, b.To) {
+		return reply.Because(http.StatusBadRequest, lang.T("「{what}」不是可以選的值", b.To))
+	}
+	err := s.Engine.TestAlert(r.Context(), b.To, strings.TrimSpace(b.URL), s.speaks(r))
+	var failure *alerts.Failure
+	if errors.As(err, &failure) {
+		return reply.Because(http.StatusBadGateway, lang.T("通知送不出去：{why}", failure.Text))
+	}
+	if err != nil {
+		return err
+	}
+	return ok(w)
 }
 
 func (s *Server) restore(w http.ResponseWriter, r *http.Request) error {

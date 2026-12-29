@@ -1,7 +1,7 @@
 import { ExternalLink, Play, Square } from 'lucide-react'
 import { useMemo } from 'react'
 import { looseTitle } from '../lib/groups'
-import { nameOf } from '../lib/items'
+import { type Item, nameOf } from '../lib/items'
 import { rich, t } from '../lib/lang'
 import { whereText } from '../lib/projects'
 import { describeAction } from '../lib/sites'
@@ -137,9 +137,32 @@ function DownRow({ line, picked, locked, onPick }: DownRowProps) {
   )
 }
 
+/** 一個 container。開和關都在使用者自己的終端機。 */
+function BoxRow({ item }: { item: Item }) {
+  const { tone, text, url, path, container } = item
+  const name = nameOf(item)
+  return (
+    <li>
+      <Dot tone={tone} label={tone === 'on' ? text : undefined} />
+      <Link to={path} className="row-name">
+        {name}
+      </Link>
+      <div className="row-text">{tone === 'on' ? <code title={container!.image}>{container!.image}</code> : <small title={text}>{text}</small>}</div>
+      <div className="row-actions">
+        {container!.domain && !item.wrong && tone !== 'paused' && (
+          <OpenButton className="btn-small" url={url} tone={tone === 'on' ? 'fill' : 'plain'} label={t('打開{name}', name)}>
+            <ExternalLink />
+            {t('打開')}
+          </OpenButton>
+        )}
+      </div>
+    </li>
+  )
+}
+
 /** 打開 DevDomain 看到的第一頁。專案和沒有專案的網域分成兩區，沒有東西的那一區不顯示。勾過的會記住，每天要開的通常是同一組。 */
 export function OverviewPage() {
-  const { state, groups, loose, run, isBusy } = useApp()
+  const { state, groups, loose, boxes, run, isBusy } = useApp()
   const launch = useLaunch()
   const stopAll = useStopAll()
   const pauseAll = usePauseAll()
@@ -202,6 +225,16 @@ export function OverviewPage() {
         )}
         {zone(t('專案｜標題，好幾個'), projects)}
         {zone(looseTitle({ groups }), sites)}
+        {boxes.length > 0 && (
+          <section>
+            <h2>container</h2>
+            <ul className="rows">
+              {boxes.map((item) => (
+                <BoxRow key={item.key} item={item} />
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
     </>
   )

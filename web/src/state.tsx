@@ -2,7 +2,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import { api, ApiError, OfflineError } from './lib/api'
 import { browserTrusts } from './lib/browser'
 import { groupsOf, type Lists } from './lib/groups'
-import { isSettling, type Item, itemsOf, itemStarted, launchUrl, steady, type Stray } from './lib/items'
+import { isSettling, type Items, itemsOf, itemStarted, launchUrl, steady, type Stray } from './lib/items'
 import { t, useLang } from './lib/lang'
 import { poll } from './lib/poll'
 import { fixOf, messageOf } from './lib/problems'
@@ -34,12 +34,9 @@ interface Launch {
   servers: string[]
 }
 
-/** 後端的狀態，還有整理過的清單。 */
-interface View extends Lists {
+/** 後端的狀態，還有整理過的清單。每個專案在 own 和 auto 裡一定有一個代表整個專案的。 */
+interface View extends Lists, Items {
   state: AppState | null
-  /** 存過的網域，和專案自動的網域。每個專案一定有一個代表整個專案的。 */
-  own: Item[]
-  auto: Item[]
   stray: Stray[]
 }
 
@@ -128,9 +125,9 @@ function useTrust(state: AppState | null): boolean | null {
   return trusted
 }
 
-const nothing: View = { state: null, own: [], auto: [], stray: [], groups: [], loose: [] }
+const nothing: View = { state: null, own: [], auto: [], boxes: [], stray: [], groups: [], loose: [] }
 /** 清單上有哪些列、怎麼排。變了才需要動畫。 */
-const rows = ({ groups, loose }: View) => [...groups.flatMap((g) => [g.item, ...g.domains]), ...loose].map((i) => i.key).join()
+const rows = ({ groups, loose, boxes }: View) => [...groups.flatMap((g) => [g.item, ...g.domains]), ...loose, ...boxes].map((i) => i.key).join()
 
 /** 更新 DevDomain 時 container 會換掉，中間連不到。換好之後，這個分頁也要重新整理才是新的畫面。 */
 function useUpgrading(state: AppState | null) {

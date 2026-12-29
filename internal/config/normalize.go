@@ -140,8 +140,14 @@ func (o *Options) normalize() {
 }
 
 func (s *Settings) normalize() {
-	for _, d := range []*string{&s.ReadHeaderTimeout, &s.ReadBodyTimeout, &s.WriteTimeout, &s.IdleTimeout, &s.GracePeriod, &s.CertLifetime, &s.IntermediateLifetime, &s.IssuedLifetime} {
+	for _, d := range []*string{&s.ReadHeaderTimeout, &s.ReadBodyTimeout, &s.WriteTimeout, &s.IdleTimeout, &s.GracePeriod, &s.CertLifetime, &s.IntermediateLifetime, &s.IssuedLifetime, &s.AlertGroup} {
 		*d = tidyDuration(*d)
+	}
+	if s.AlertURL = strings.TrimSpace(s.AlertURL); s.AlertTo == "" { // 不用了，就不留著
+		s.AlertURL = ""
+	}
+	if s.AlertOn == nil {
+		s.AlertOn = []string{}
 	}
 	s.MaxHeaderSize = tidySize(s.MaxHeaderSize)
 	s.LogMaxSize = tidySize(s.LogMaxSize)

@@ -28,6 +28,8 @@ type Target struct {
 
 	Remote  *url.URL // 別台主機，有值時不看 Addrs
 	AnyCert bool     // 不檢查別台主機的憑證
+
+	Container bool // docker 或 podman 開的，沒有專案，At 是空的
 }
 
 type Route struct {
@@ -185,6 +187,16 @@ func (r *Registry) Route(host string) Route {
 		}
 		return Route{Kind: Missing}
 	}
+	route := r.routeOfProject(host)
+	if route.Kind == Missing || route.Kind == Stopped { // 排網域的時候，專案在用的已經跳過了
+		if c, ok := r.container(host); ok {
+			return r.routeOf(c)
+		}
+	}
+	return route
+}
+
+func (r *Registry) routeOfProject(host string) Route {
 	label, name, ok := split(host)
 	if !ok {
 		return Route{Kind: Missing}
@@ -429,6 +441,11 @@ func (r *Registry) Domains() []string {
 		}
 		for _, s := range p.Servers {
 			*list = append(*list, domain(s.Label, p.Name))
+		}
+	}
+	for _, c := range r.containers {
+		if c.Running && c.Domain != "" {
+			active = append(active, c.Domain)
 		}
 	}
 	return append(active, idle...)

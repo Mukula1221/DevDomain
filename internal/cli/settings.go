@@ -18,7 +18,8 @@ func (a *App) settings(ctx context.Context, args []string) error {
 		return err
 	}
 	if len(args) == 0 {
-		a.show(params(&c.Settings))
+		shown := c.Settings.Masked()
+		a.show(params(&shown))
 		return nil
 	}
 	if err := assign(params(&c.Settings), args, a.stdin); err != nil {

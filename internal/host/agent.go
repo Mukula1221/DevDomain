@@ -86,6 +86,7 @@ type agent struct {
 	newer    atomic.Pointer[string]
 
 	visits   visits
+	boxes    *boxes
 	restarts sync.Mutex // 一次只重新啟動一個，不然別人會剛好看到停掉、還沒重開的空檔
 	power    sync.Mutex // 決定要啟動哪些，到真的啟動之前，不能有別人也在做。要同時拿 round 的話，先拿這個
 	round    sync.Mutex // 一次只檢查一輪
@@ -103,7 +104,7 @@ func newAgent(ctx context.Context, o control.Options, r *registry.Registry, g *g
 	if real, err := filepath.EvalSymlinks(o.Only); o.Only != "" && err == nil {
 		o.Only = real
 	}
-	a := &agent{ctx: ctx, o: o, registry: r, gate: g, diary: newDiary(o, r), wake: make(chan struct{}, 1), ended: make(chan struct{}, 1), upgraded: make(chan view.Upgrade, 1), started: time.Now().UnixNano(), known: map[int]*entry{}, launched: map[int]launched{}}
+	a := &agent{ctx: ctx, o: o, registry: r, gate: g, diary: newDiary(o, r), boxes: newBoxes(), wake: make(chan struct{}, 1), ended: make(chan struct{}, 1), upgraded: make(chan view.Upgrade, 1), started: time.Now().UnixNano(), known: map[int]*entry{}, launched: map[int]launched{}}
 	a.show, a.choose = tray.Open, func() (string, error) { return tray.Choose(lang.T("選資料夾").In(a.own())) }
 	if o.Only != "" { // 整體測試時，不要在使用者的畫面上跳出視窗
 		a.show, a.choose = func(string) error { return nil }, func() (string, error) { return a.o.Only, nil }
@@ -111,13 +112,10 @@ func newAgent(ctx context.Context, o control.Options, r *registry.Registry, g *g
 	a.runner = runner.New(func() {
 		a.syncJobs()
 		a.poke()
-		select {
-		case a.ended <- struct{}{}:
-		default: // 還沒處理上一次的，等一下會一起看
-		}
+		signal(a.ended)
 	})
 	a.runner.Lang = a.own
-	g.Wake, g.Console = a.visit, a.console
+	g.Wake, g.Console, g.Lost = a.visit, a.console, func() { signal(a.boxes.wake) }
 	source, err := release.From(o.Proxy, o.Releases)
 	if err != nil {
 		logf("{why}", err) // 只有更新自己用不到，其他照常
@@ -185,12 +183,7 @@ func (a *agent) run() {
 }
 
 // poke 讓下一輪馬上開始。
-func (a *agent) poke() {
-	select {
-	case a.wake <- struct{}{}:
-	default:
-	}
-}
+func (a *agent) poke() { signal(a.wake) }
 
 // refresh 查一次現在有哪些 server，並更新網址和 port。
 func (a *agent) refresh() error {

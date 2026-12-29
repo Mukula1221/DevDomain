@@ -75,7 +75,9 @@ func (s *Server) getState(w http.ResponseWriter, r *http.Request) error {
 		said := reply.New(code, "", err).Said(c)
 		body.Error = &said
 	} else {
-		body.Config = &saved
+		shown := saved
+		shown.Settings = saved.Settings.Masked()
+		body.Config = &shown
 		body.App.HostAddress, body.App.HostDetected = s.Engine.HostAddress(saved.Settings)
 		body.App.ListenHint = hostaddr.ListenHint(body.App.HostDetected)
 		body.Reach, body.Targets = s.reach.get(s.Engine, saved)

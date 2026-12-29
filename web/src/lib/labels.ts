@@ -109,6 +109,21 @@ export const logLevels = () => [
   ['DEBUG', t('全部細節')],
 ] as const
 
+export const alertPlaces = (): Choices<Settings['alertTo']> => [
+  ['', t('不通知')],
+  ['slack', 'Slack'],
+  ['teams', 'Microsoft Teams'],
+  ['discord', 'Discord'],
+  ['json', t('自己的網址')],
+]
+export const alertKinds = () => [
+  ['crash', t('伺服器自己停掉')],
+  ['fail', t('伺服器沒有啟動成功')],
+  ['caddy', t('Caddy 停掉')],
+  ['down', t('目標壞掉')],
+  ['up', t('目標恢復')],
+] as const
+
 export const actionLabels = (): Record<keyof Action, string> => ({
   type: t('類型'),
   targets: t('目標'),
@@ -222,6 +237,11 @@ export const settingLabels = (): Record<keyof Settings, string> => ({
   statsPaths: t('統計裡每個網域最多幾個路徑'),
   eventMaxSize: t('事件的檔案最大'),
   eventKeep: t('事件的舊檔案保留幾份'),
+  alertTo: t('通知到'),
+  alertUrl: t('網址'),
+  alertOn: t('什麼時候通知'),
+  alertGroup: t('一樣的事多久合成一則'),
+  alertTries: t('送不出去時試幾次'),
   updateCheckHours: t('幾小時檢查一次新版'),
   autoDownload: t('自動下載新版'),
   hostAddress: t('連回這台電腦的位址'),

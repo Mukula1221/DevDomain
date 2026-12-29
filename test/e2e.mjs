@@ -38,6 +38,7 @@ const listen = native ? execFileSync('docker', ['network', 'inspect', 'bridge', 
 const work = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devdomain-e2e-')))
 const token = crypto.randomBytes(24).toString('hex')
 const ui = `http://localhost:${ports.ui}`
+const box = `${name}-box` // 測試用的 container
 const run = promisify(execFile)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -134,7 +135,7 @@ const captured = async () => (await api('GET', '/api/captures')).body.entries
 // devdomain-host 從 container 複製出來，用獨立的資料夾和 port。
 const program = path.join(work, 'host', windows ? 'devdomain-host.exe' : 'devdomain-host')
 const hostEnv = {
-  ...process.env, DEVDOMAIN_HOST_DIR: path.dirname(program), DEVDOMAIN_HOST_PORT: `${ports.host}`, DEVDOMAIN_HTTPS_PORT: `${ports.https}`, DEVDOMAIN_HOST_ONLY: work,
+  ...process.env, DEVDOMAIN_HOST_DIR: path.dirname(program), DEVDOMAIN_HOST_PORT: `${ports.host}`, DEVDOMAIN_HTTPS_PORT: `${ports.https}`, DEVDOMAIN_HOST_ONLY: work, DEVDOMAIN_HOST_ONLY_CONTAINERS: box, // 使用者自己的 container 都不看
   ...(native ? { DEVDOMAIN_HOST_LISTEN: `127.0.0.1,${listen}` } : {}),
 }
 const host = async (...args) => (await run(program, args, { env: hostEnv })).stdout
@@ -942,6 +943,85 @@ try {
     assert.deepEqual(times, times.toSorted((a, b) => a - b), '兩邊的照時間排')
     assert.match(await cli('events', '-n', '3'), /^(\d\d\/\d\d \d\d:\d\d:\d\d {2}.+\n){3}$/)
     assert.match((await download('/api/events/export?format=syslog')).body, /^<134>1 \S+ - devdomain - add - \ufeff新增 shop\.localhost（網頁）$/m)
+  })
+
+  await step('container 自動有網域：打得開，停掉會說，重新建立之後恢復，存成自己的網域', async () => {
+    const image = (await run(engine, ['inspect', '-f', '{{.Config.Image}}', name])).stdout.trim()
+    const labels = ['devdomain.enable=true', 'com.docker.compose.project=e2e', 'com.docker.compose.service=box', 'com.docker.compose.oneoff=False'].flatMap((l) => ['--label', l])
+    const open1 = () => run(engine, ['run', '-d', '--rm', '--name', box, ...labels, '-p', `127.0.0.1:${base + 700}:8080`, '--entrypoint', '/opt/devdomain/caddy', image, 'respond', '--listen', ':8080', 'from the box'])
+    const [settings, seen] = [async (over) => api('PUT', '/api/host/settings', { ...(await state()).host.state.settings, ...over }), async () => (await state()).host.state.containers]
+    await run(engine, ['rm', '-f', box]).catch(() => {})
+    try {
+      await open1()
+      await sleep(1500)
+      assert.deepEqual(await seen(), [], '預設不打開')
+      assert.equal((await settings({ containers: true, containerEvery: '2s' })).status, 200)
+      await until('網域', async () => (await text(at('box.e2e.localhost'))) === 'from the box', 15_000)
+      const [found] = await seen()
+      assert.deepEqual([found.name, found.domain, found.port, found.inside, found.running], [box, 'box.e2e.localhost', base + 700, 8080, true])
+      assert.match(await host('server'), new RegExp(`${box}\\s+● 在跑\\s+${base + 700}\\s+${at('box.e2e.localhost', '')}`))
+      await run(engine, ['rm', '-f', box])
+      const down = await until('停掉', async () => {
+        const page = await open(at('box.e2e.localhost'), { headers: { Accept: 'text/html' } })
+        return page.headers['x-devdomain-page'] === 'container' && page
+      }, 10_000)
+      assert.match(down.text, /<h1>box\.e2e\.localhost 沒有在跑<\/h1>[^]*把 container 開起來/)
+      await open1()
+      await until('重新建立之後恢復', async () => (await text(at('box.e2e.localhost'))) === 'from the box', 15_000)
+      const saved = await create(site('box.e2e', base + 700))
+      assert.equal(await text(at('box.e2e.localhost')), 'from the box', '存成自己的網域')
+      await api('DELETE', `/api/sites/${saved.id}`)
+    } finally {
+      await settings({ containers: false })
+      await run(engine, ['rm', '-f', box]).catch(() => {})
+    }
+    assert.deepEqual(await seen(), [])
+  })
+
+  await step('出事時通知：伺服器自己停掉、目標壞掉和恢復都收得到，網址不會外流', async () => {
+    const got = []
+    const inbox = http.createServer((req, res) => {
+      let body = ''
+      req.on('data', (d) => (body += d)).on('end', () => (got.push({ url: req.url, type: req.headers['ce-type'], ...JSON.parse(body) }), res.end()))
+    })
+    await new Promise((r) => inbox.listen(0, '127.0.0.1', r)) // 只開在這台電腦，container 自己連不到
+    const alertUrl = `http://localhost:${inbox.address().port}/hook-secret`
+    const [a, b] = [await devServer('a', '127.0.0.1'), await devServer('b', '127.0.0.1')]
+    const before = (await state()).config.settings
+    const heard = (text, within) => until(`通知 ${text}`, async () => got.some((m) => text.test(m.text)), within)
+    let again
+    try {
+      assert.equal((await api('POST', '/api/alerts/test', { to: 'slack', url: alertUrl })).status, 200)
+      assert.match(got.shift().text, /^\*DevDomain\*\n這是測試/)
+      assert.equal((await api('PUT', '/api/settings', { ...before, alertTo: 'json', alertUrl, alertOn: ['crash', 'down', 'up'] })).status, 200)
+      const pair = await create(site('pair', 0, { targets: [`localhost:${a.port}`, `localhost:${b.port}`] }))
+      await until('兩個目標都看得到', async () => Object.keys((await state()).targets[pair.id] ?? {}).length === 2)
+      await sleep(6000) // 等管理程式看過設定，之後發生的才會送
+      await act('start', { copy: 'main', servers: ['web'] })
+      await until('開好', async () => /main\/web=running/.test(await states()), 10_000)
+      process.kill(Number(await text(at('desk.localhost', '/pid'))), 'SIGKILL')
+      await heard(/^desk 的 web 自己停掉了/, 12_000)
+      const [crash] = got
+      assert.deepEqual([crash.url, crash.type, crash.events[0].kind, crash.events[0].count], ['/hook-secret', 'devdomain.alert', 'crash', 1])
+      await act('start', { copy: 'main', servers: ['web'] }) // 停掉的原因還留著的話，後面會看到
+      await act('stop', { copy: 'main', ours: true })
+
+      await sleep(5000) // 要先看過好的樣子
+      b.close()
+      const target = `localhost:${b.port}`
+      await heard(new RegExp(`^pair\\.localhost 的目標 ${target} 壞掉了$`), 50_000)
+      again = await devServer('b', '127.0.0.1', b.port)
+      await heard(new RegExp(`^pair\\.localhost 的目標 ${target} 恢復了$`), 40_000)
+      assert.equal(got.length, 3, JSON.stringify(got.map((m) => m.text)))
+      const seen = [JSON.stringify(await state()), JSON.stringify((await api('GET', '/api/events?limit=2000')).body), await cli('settings'), (await run(engine, ['logs', name])).stdout]
+      for (const [i, text] of seen.entries()) assert.ok(!text.includes('hook-secret'), `第 ${i + 1} 個地方看得到網址`)
+    } finally {
+      await api('PUT', '/api/settings', before)
+      await cli('rm', 'pair').catch(() => {})
+      for (const x of [a, b, again]) x?.close()
+      inbox.close()
+      inbox.closeAllConnections()
+    }
   })
 
   await step('自己新增專案：有網域的 server 補上資料夾，網域不中斷，兩個伺服器各自啟動、各自移除', async () => {

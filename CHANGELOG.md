@@ -2,6 +2,24 @@
 
 版本號照[語意化版本](https://semver.org/lang/zh-TW/)：只修問題加第三碼，加功能加第二碼，舊設定不能直接沿用時加第一碼。
 
+## 0.23.0 - 2026-12-30
+
+### container 自動有網域
+
+- 用 `docker compose up` 或 `podman run` 開的網站，可以自動有 https 網域，例如 `https://web.shop.localhost`。在「設定」的「自動接上」打開「container 也自動有網域」，預設不打開。
+- 左邊的清單和「總覽」多一組「container」，點進去看得到 image、port、在不在跑，和誰打開過。按「存成網域」就變成自己新增的網域，可以改設定。
+- 名稱和 port 可以用標籤 `devdomain.domain`、`devdomain.port` 指定，`devdomain.enable=false` 是不要。
+- 停掉的 container，網域會說「沒有在跑」，開起來之後網頁會自己打開。
+- `devdomain server` 和 AI 工具的 `list_projects` 也列得出來。
+- port 被 container 佔住時，寫得出是哪一個。
+
+### 出事時通知
+
+- 伺服器自己停掉、沒有啟動成功，或 Caddy 停掉時，送訊息到 Slack、Microsoft Teams、Discord，或你自己的網址。在「設定」的「通知」打開，有「送一則測試」，預設不通知。
+- 好幾個目標的網域，目標壞掉和恢復會記在「事件」裡，也可以通知。
+- 一直發生的同一件事會合成一則，預設 5 分鐘。送不出去會再試，最後還是失敗就記在「事件」裡。
+- webhook 的網址不會顯示出來，匯出的檔案裡也沒有。
+
 ## 0.22.0 - 2026-12-30
 
 ### Port 轉送

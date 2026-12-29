@@ -38,5 +38,6 @@
   "直接打開其中一個，看它說什麼：": "直接拍開其中一个，看伊講啥物：",
   "{host} 沒有啟動成功": "{host} 無啟動成功",
   "用 {command} 看 log，修好之後再啟動一次。": "用 {command} 看 log，修好了後閣啟動一擺。",
-  "在 DevDomain 看 log，修好之後再啟動一次。": "佇 DevDomain 看 log，修好了後閣啟動一擺。"
+  "在 DevDomain 看 log，修好之後再啟動一次。": "佇 DevDomain 看 log，修好了後閣啟動一擺。",
+  "把 container 開起來，這一頁會自己打開。": "共 container 開起來，這頁會家己拍開。"
 }

@@ -105,14 +105,14 @@ func (a *agent) serveEdge(api *http.ServeMux) {
 	}
 }
 
-// containers 是替 container 對外開 port 的程式。
-var containers = regexp.MustCompile(`(?i)^(gvproxy|wslrelay|com\.docker\.|docker-proxy|vpnkit|podman|rootlessport|slirp4netns|pasta)`)
+// publishers 是替 container 對外開 port 的程式。
+var publishers = regexp.MustCompile(`(?i)^(gvproxy|wslrelay|com\.docker\.|docker-proxy|vpnkit|podman|rootlessport|slirp4netns|pasta)`)
 
 func programName(name string) *lang.Text {
 	switch {
 	case name == "":
 		return lang.T("別的程式")
-	case containers.MatchString(name):
+	case publishers.MatchString(name):
 		return lang.T("container（{name}）", name)
 	}
 	return lang.Raw(name)
@@ -126,6 +126,11 @@ func reachesLocalhost(a netip.Addr) bool {
 
 // holder 是誰開著這個 port，沒有人是 nil。
 func (a *agent) holder(protocol string, port int) *lang.Text {
+	if protocol != config.UDP { // WSL 用鏡像網路時，Windows 的清單裡沒有 container 開的 port
+		if name := a.registry.ContainerOn(port); name != nil {
+			return name
+		}
+	}
 	look := scan.Sockets
 	if protocol == config.UDP {
 		look = scan.Datagrams

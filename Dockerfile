@@ -53,7 +53,8 @@ LABEL org.opencontainers.image.title="DevDomain" \
       org.opencontainers.image.description="Open your local dev servers at https://name.localhost" \
       org.opencontainers.image.source="https://github.com/Mukula1221/DevDomain" \
       org.opencontainers.image.licenses="MIT" \
-      org.opencontainers.image.version="$VERSION"
+      org.opencontainers.image.version="$VERSION" \
+      devdomain.enable="false"
 RUN apk add --no-cache ca-certificates mailcap tzdata \
  && adduser -D -H -u 1000 devdomain \
  && install -d -o devdomain -g devdomain /data /run/devdomain /srv

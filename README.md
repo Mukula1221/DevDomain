@@ -82,7 +82,7 @@ Port 轉送和信件也能用，但是要另外開放 port，例如收信加上 
 | 打開 DevDomain | 打開管理畫面 |
 | 在跑的專案 | 打開專案的網域。右邊寫目前使用哪一份 |
 | 啟動專案 | 把還沒開的伺服器開起來，好了會跳通知 |
-| 更新到 0.22.0 | 有新版時才有，會先問一次 |
+| 更新到 0.23.0 | 有新版時才有，會先問一次 |
 | 關掉 DevDomain | 跟 `.\devdomain down` 一樣，會先問一次 |
 
 Windows 11 會先把新的圖示收在 `^` 裡，拖出來就會一直顯示。不想看到圖示的話，在 Windows 的「設定 → 個人化 → 工作列」關掉。
@@ -344,6 +344,34 @@ claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
 
 送出的路徑也能換掉，例如 `/api/users` 送到後端時變成 `/v2/users`。
 
+## container 也自動有網域
+
+用 docker 或 podman 開的網站，也可以自動有 https 網域。先在「設定」的「自動接上」打開「container 也自動有網域」。
+
+| 怎麼開的 | 網址 |
+|---|---|
+| compose，`shop` 專案裡的 `web` | `https://web.shop.localhost` |
+| 其他的，名稱是 `blog` | `https://blog.localhost` |
+
+- **只看有對外開 port、而且是網站的。** 開了好幾個 port 時，用 container 裡面最小的那一個網站。資料庫不會列出來。
+- **跟專案或自己新增的網域撞名時**，那兩個優先。
+- **想改設定的話**，點左邊「container」裡的那一列，按「存成網域」，就變成自己新增的網域。
+- **停掉的會留在清單上 10 分鐘。** DevDomain 不會啟動或停掉 container，要在你自己的終端機做。
+
+名稱和 port 可以用標籤指定：
+
+```yaml
+services:
+  web:
+    ports: ["8080:3000", "9090:9090"]
+    labels:
+      devdomain.domain: "shop"   # 變成 https://shop.localhost，也可以寫 api.shop
+      devdomain.port: "3000"     # container 裡面的 port
+      # devdomain.enable: "false"  不要網域
+```
+
+每 10 秒看一次，可以在同一頁改。停掉的留多久、docker 多久沒有回答就放棄，是 `host\projects.json` 的 `containerKeep`（`10m`）和 `containerWait`（`10s`）。cmd 版要打開的話，也是在那裡把 `containers` 改成 `true`。要先執行 `.\devdomain down` 再改。
+
 ## 記錄
 
 左下角的「記錄」有四個分類：
@@ -445,6 +473,42 @@ SMTP_PORT=1025
 - **程式一定要加密才肯寄**，或寄信時說憑證不對，看「設定」的「可以加密（STARTTLS）」，預設是關的。
 - 預設保留最新的 200 封，收到時不跳通知，都可以在「設定」改。
 
+## 出事時通知
+
+伺服器在背景自己停掉時，可以送訊息到 Slack、Microsoft Teams、Discord，或你自己的網址。預設不通知。
+
+1. 先拿到網址：
+   - Slack：在 [api.slack.com/apps](https://api.slack.com/apps) 建立 app，打開 Incoming Webhooks。
+   - Microsoft Teams：在 Workflows 找 Send webhook alerts to a channel。以前的 Office 365 connector 在 2026 年 5 月停用了，不能用。
+   - Discord：在頻道設定的整合建立 webhook。
+2. 在「設定」的「通知」選送到哪裡，貼上網址，按「送一則測試」。
+3. 收到之後按「儲存」。
+
+會通知「伺服器自己停掉」「伺服器沒有啟動成功」和「Caddy 停掉」。有好幾個目標的網域，可以再勾「目標壞掉」和「目標恢復」。大約 5 秒內送出去。
+
+| 名稱 | 預設值 | 說明 |
+|---|---|---|
+| `alertTo` | 空白 | `slack`、`teams`、`discord` 或 `json`（自己的網址） |
+| `alertUrl` | 空白 | 網址。要用 `https`，只有 `localhost` 可以用 `http` |
+| `alertOn` | `crash,fail,caddy` | 哪些事要通知，可以再加 `down`、`up` |
+| `alertGroup` | `5m` | 一樣的事多久合成一則，最多 `24h`。`0s` 是每次都送 |
+| `alertTries` | `5` | 送不出去時最多試幾次，最多 10。都失敗時記在「事件」裡 |
+
+也可以用指令改，例如 `.\devdomain settings alertGroup=10m`。
+
+送到自己的網址時，內容像這樣。標頭另外帶 [CloudEvents](https://cloudevents.io/) 的 `ce-id`、`ce-type`、`ce-source` 和 `ce-time`：
+
+```json
+{
+  "text": "shop 的 api 自己停掉了（結束代碼 1）",
+  "events": [
+    {"at": "2026-12-30T10:20:30+08:00", "kind": "crash", "text": "shop 的 api 自己停掉了（結束代碼 1）", "count": 1, "project": "k3f9"}
+  ]
+}
+```
+
+DevDomain 停著的時候發生的事不會補送。用公司的 proxy 上網時，照 `DEVDOMAIN_PROXY` 送。
+
 ## 兩種版本
 
 | | 有介面的版本 | cmd 版 |
@@ -452,6 +516,7 @@ SMTP_PORT=1025
 | 啟動 | `.\devdomain up` | `.\devdomain up --cmd` |
 | 操作 | 網頁和指令都可以 | 只用指令 |
 | 記錄 | 四個分類都有 | 用指令看。沒有 Caddy 啟動、停掉的事件，也沒有 `/metrics` |
+| 通知 | 有 | 沒有 |
 | 記憶體 | 約 20 MB | 約 17 MB |
 
 記憶體是在 Windows 的 Podman 上量的，沒有連線的時候。`devdomain-host` 在你的電腦上另外用約 20 MB，從它啟動的伺服器每個再多約 11 MB。兩種版本用同一份設定，隨時可以切換。
@@ -679,7 +744,7 @@ node test/linux.mjs
 只用 `docker run` 開 image 的測試。用的是別的 port，不會動到正在用的那一套：
 
 ```powershell
-node test/image.mjs ghcr.io/mukula1221/devdomain:0.22.0
+node test/image.mjs ghcr.io/mukula1221/devdomain:0.23.0
 ```
 
 推上 GitHub 之後，每次都會自動跑上面的測試。推 `v0.5.0` 這種標籤會自動建立 image、打包並建立 Release，步驟在 [CONTRIBUTING.md](CONTRIBUTING.md)。每一版改了什麼在 [CHANGELOG.md](CHANGELOG.md)。

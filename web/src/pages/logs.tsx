@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { allOf } from '../lib/items'
 import { t } from '../lib/lang'
 import { type LogView, logViews } from '../lib/places'
 import { hostsOf, scopeOf, scopeOptions } from '../lib/scope'
@@ -39,7 +40,7 @@ export function LogsPage({ view: open }: { view: LogView | null }) {
           </Requests>
         )}
         {view === 'stats' && (
-          <Stats hosts={hostsOf(scope, [...app.own, ...app.auto])} onHost={(host) => navigate(pathOf('stats', host))}>
+          <Stats hosts={hostsOf(scope, allOf(app))} onHost={(host) => navigate(pathOf('stats', host))}>
             {choice}
           </Stats>
         )}

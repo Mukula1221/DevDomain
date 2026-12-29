@@ -38,5 +38,6 @@
   "直接打開其中一個，看它說什麼：": "Aprine una direttamente per vedere cosa dice:",
   "{host} 沒有啟動成功": "{host} non si è avviato",
   "用 {command} 看 log，修好之後再啟動一次。": "Controlla il log con {command}, risolvi il problema e avvialo di nuovo.",
-  "在 DevDomain 看 log，修好之後再啟動一次。": "Controlla il log in DevDomain, risolvi il problema e avvialo di nuovo."
+  "在 DevDomain 看 log，修好之後再啟動一次。": "Controlla il log in DevDomain, risolvi il problema e avvialo di nuovo.",
+  "把 container 開起來，這一頁會自己打開。": "Avvia il container e questa pagina si aprirà da sola."
 }

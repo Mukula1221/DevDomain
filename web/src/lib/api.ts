@@ -72,6 +72,8 @@ export const api = {
   reorder: (ids: string[]) => json<unknown>('PUT', '/api/sites/order', { ids }),
   preview: async (body: SiteBody) => (await json<{ caddyfile: string }>('POST', '/api/preview', body)).caddyfile,
   saveSettings: (settings: Settings) => json<unknown>('PUT', '/api/settings', settings),
+  /** 送一則測試通知，還沒存的也可以。 */
+  testAlert: (to: string, url: string) => post('/api/alerts/test', { to, url }),
   reset: (all: boolean) => post('/api/reset', { all }),
   caddyfile: async () => (await send('GET', '/api/caddyfile')).text(),
   history: () => json<HistoryEntry[]>('GET', '/api/history'),

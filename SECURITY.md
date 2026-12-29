@@ -23,6 +23,7 @@
 - 匯入別人給的設定檔時，接到資料夾的網域會先暫停，你在「設定」確認過才會打開。
 - 管理畫面可以用檔案總管打開專案的資料夾，只能打開清單上的專案，不能指定其他位置。
 - 新增專案和接到資料夾時，只收這台電腦的磁碟機上的資料夾。網路上的資料夾不會去讀，免得 Windows 把登入資訊送出去。AI 工具不能新增專案，也不能指定啟動指令。
+- 打開「container 也自動有網域」之後，`devdomain-host` 會定時執行 `docker ps` 和 `podman ps`，只看名稱、image、port 和幾個標籤。不連 docker 的 socket，也不會啟動、停掉或改 container。對外開的 port 會連過去問是不是網站，資料庫常用的 port 不會連。預設不打開。
 - Docker 直接裝在 Linux 上時，`devdomain-host` 還會開在 Docker 的橋接網路，這台電腦的其他 container 也連得到開發中的網站。
 - container 不是用 root 跑，檔案系統唯讀，也沒有任何特殊權限。
 - 只用 `docker run` 開的時候，port 開給誰是由那行指令決定的。README 的指令只開給這台電腦。拿掉 `127.0.0.1:` 的話，同一個網路的人都打得開管理畫面，不要這樣寫。
@@ -66,6 +67,13 @@
 - 收到的信存在 `host/mail`，沒有加密，也不會寄到任何地方。寄信的程式填的帳號密碼看過就丟掉，不會記下來。
 - 網頁格式的信放在隔離的框框裡，不執行程式、不送表單，也碰不到管理畫面。外面的圖片要按了才會載入，寄件人不會知道你看過。
 - 別的網站叫瀏覽器送請求到收信的 port 時會被擋掉，不能塞假的信進來。
+
+## 出事時通知
+
+- 預設不通知。打開之後，出事時會把專案、伺服器或網域的名稱、發生的時間和原因，送到你填的網址。原因裡可能有資料夾的位置。有固定格式的密碼、token 和個資會先遮掉。
+- webhook 的網址等於密碼，拿到的人都能送訊息。它存在 volume `devdomain_data` 裡，跟其他設定放在一起。網頁和 `devdomain settings` 只看得到一個記號，匯出的檔案、事件和 log 裡都沒有。
+- 匯入別人給的設定檔時，不會改用檔案裡寫的網址。
+- 只送到 `https` 的網址，只有這台電腦的 `localhost` 可以用 `http`。對方要求轉到別的網址時不會跟過去。
 
 ## AI 工具看得到什麼、能做什麼
 
@@ -120,6 +128,7 @@ Only the latest version is fixed. Please update first and check whether the prob
 - When you import a settings file from someone else, domains that lead to a folder are paused first. They only open after you check them in “Settings”.
 - The DevDomain page can open a project's folder in the file manager. It can only open projects in the list, not any other location.
 - Only folders on this computer's drives are accepted for projects and domains. Network folders are never read, so Windows doesn't send your sign-in information to another computer. AI tools can't add projects or set start commands.
+- If you turn on “Give containers a domain too”, `devdomain-host` regularly runs `docker ps` and `podman ps` and reads only names, images, ports and a few labels. It doesn't connect to the docker socket, and it never starts, stops or changes containers. It connects to published ports to ask whether they are websites, but not to ports that databases usually use. This is off by default.
 - If Docker is installed directly on Linux, `devdomain-host` also listens on Docker's bridge network, so other containers on this computer can reach the websites you are developing.
 - The container doesn't run as root. Its file system is read-only and it has no special privileges.
 - When you start it with `docker run` yourself, that command decides who can reach the ports. The one in the README only opens them to this computer. Without `127.0.0.1:`, everyone on the same network can open the DevDomain page, so don't leave it out.
@@ -163,6 +172,13 @@ Only the latest version is fixed. Please update first and check whether the prob
 - Received mail is stored in `host/mail`. It isn't encrypted and is never sent anywhere. The username and password your app enters are thrown away right after they are read.
 - Mail in web page format is shown in an isolated frame. It can't run programs, send forms or reach the DevDomain page. External images are only loaded when you ask for them, so the sender doesn't learn that you read it.
 - Requests that other websites make your browser send to the mail port are refused, so they can't plant fake mail.
+
+## Notifications
+
+- They are off by default. When you turn them on, DevDomain sends the names of the project, server or domain, the time and the reason to the address you entered. The reason can contain the location of a folder. Passwords, tokens and personal data with a fixed format are masked first.
+- The address of a webhook works like a password: anyone who has it can send messages. It is stored in the volume `devdomain_data` with the other settings. The web page and `devdomain settings` only show a placeholder, and it doesn't appear in exported files, events or logs.
+- When you import a settings file from someone else, the address in the file isn't used.
+- Messages are only sent to `https` addresses. Only `localhost` on this computer can use `http`. Redirects to other addresses aren't followed.
 
 ## What AI tools can see and do
 

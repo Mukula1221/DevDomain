@@ -134,8 +134,8 @@ function StrayRow({ stray, current }: { stray: Stray; current: boolean }) {
 }
 
 function StatusMenu() {
-  const { state, groups, loose, offline, run, isBusy } = useApp()
-  const { tone, text } = headline(state, offline, countRunning({ groups, loose }))
+  const { state, groups, loose, boxes, offline, run, isBusy } = useApp()
+  const { tone, text } = headline(state, offline, countRunning({ groups, loose, boxes }))
   const usable = !offline && state?.config != null && state.service.state === 'running'
   const stopAll = useStopAll()
   const pauseAll = usePauseAll()
@@ -196,7 +196,7 @@ interface SidebarProps {
 }
 
 export function Sidebar({ currentPath, page, problems }: SidebarProps) {
-  const { groups, loose, stray, state } = useApp()
+  const { groups, loose, boxes, stray, state } = useApp()
   const [query, setQuery] = useState('')
   const [remembered, remember] = useRemembered('unfolded', '')
   const [choosing, setChoosing] = useState(false)
@@ -209,8 +209,9 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
   // 專案對得上就列出全部的網域，不然只列對得上的
   const shownGroups = groups.map((group) => ({ group, domains: matches({ ...group.item, domain: '' }, words) ? group.domains : group.domains.filter(found) })).filter((g) => g.domains.length > 0)
   const shownLoose = loose.filter(found)
+  const shownBoxes = boxes.filter(found)
   const shownStray = stray.filter((s) => !words || `localhost:${s.port} ${s.command}`.toLowerCase().includes(words))
-  const none = words !== '' && shownGroups.length + shownLoose.length + shownStray.length === 0
+  const none = words !== '' && shownGroups.length + shownLoose.length + shownBoxes.length + shownStray.length === 0
   const unfolded = remembered.split(',')
   // 不在清單上的專案順便拿掉，記的東西才不會越來越多
   const unfold = (id: string, on: boolean) => remember(groups.map((g) => g.item.project!.id).filter((x) => (x === id ? on : unfolded.includes(x))).join())
@@ -263,7 +264,7 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
         />
         <kbd aria-hidden="true">/</kbd>
       </label>
-      {groups.length + loose.length > 0 && (
+      {groups.length + loose.length + boxes.length > 0 && (
         <nav className="pages" aria-label={t('全部的專案和網域')}>
           <Link to="/overview" aria-current={page === 'home' || page === 'overview' ? 'page' : undefined}>
             <LayoutDashboard />
@@ -295,6 +296,18 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
             </ul>
           </section>
         )}
+        {shownBoxes.length > 0 && (
+          <section>
+            <h2>container</h2>
+            <ul>
+              {shownBoxes.map((item) => (
+                <li key={item.key} style={rowName(item)}>
+                  <Row item={item} name={shortName(item.domain)} current={item.path === currentPath} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {shownStray.length > 0 && (
           <section>
             <h2>{t('還沒有網域的伺服器')}</h2>
@@ -308,7 +321,7 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
           </section>
         )}
         {none && <p className="fine">{t('沒有符合「{what}」的。', query.trim())}</p>}
-        {!words && state?.config && groups.length + loose.length === 0 && <p className="fine">{t('還沒有網域。')}</p>}
+        {!words && state?.config && groups.length + loose.length + boxes.length === 0 && <p className="fine">{t('還沒有網域。')}</p>}
       </nav>
       <div className="side-bottom">
         <nav className="pages" aria-label={t('其他頁面')}>

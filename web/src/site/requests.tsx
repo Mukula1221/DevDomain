@@ -3,6 +3,7 @@ import { type ReactNode, useMemo, useState } from 'react'
 import { useLive, useNow } from '../hooks'
 import { api } from '../lib/api'
 import { merge, type RequestRow, rowOf } from '../lib/captures'
+import { allOf } from '../lib/items'
 import { t } from '../lib/lang'
 import { captures, messages, requests, type Row } from '../lib/live'
 import { duration, isCut, isFailed, toneOf, wordsOf } from '../lib/requests'
@@ -145,14 +146,14 @@ export function useHeld<T>(rows: T[] | null) {
 
 /** 連線記錄。有 scope 就只看那幾個網域的，of 是同樣的範圍寫在網址上的樣子。 */
 export function Requests({ scope, of = '', children }: { scope?: Scope; of?: string; children?: ReactNode }) {
-  const { own, auto } = useApp()
+  const app = useApp()
   const logged = useLive(requests)
   const kept = useLive(captures)
   const { rows, live, setLive } = useHeld(useMemo(() => logged && merge(logged, kept ?? []), [logged, kept]))
   const [query, setQuery] = useState('')
   const [problems, setProblems] = useRemembered('logs-problems', '')
   const words = query.trim().toLowerCase()
-  const wanted = inScope(scope, [...own, ...auto])
+  const wanted = inScope(scope, allOf(app))
   const mine = rows?.filter((r) => wanted(r.host))
   const shown = mine?.filter((r) => (!problems || isFailed(r)) && (!words || wordsOf(r).includes(words)))
   const restart = () => {

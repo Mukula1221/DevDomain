@@ -16,11 +16,11 @@ const title = (s: Site) => s.name || s.domains[0] || t('還沒取名的網域')
 
 const choices = (): Record<string, readonly (readonly [string, string])[]> => ({
   type: labels.typeNames(), scheme: labels.schemes(), redirectCode: labels.redirectCodes(), https: labels.httpsModes(), minTLS: labels.tlsVersions, hostHeader: labels.hostModes(),
-  verifyTarget: labels.verifyModes(), balance: labels.balances(), logLevel: labels.logLevels(), limitBy: labels.limitKeys(), networkFailStatus: labels.failures(),
+  verifyTarget: labels.verifyModes(), balance: labels.balances(), logLevel: labels.logLevels(), limitBy: labels.limitKeys(), networkFailStatus: labels.failures(), alertTo: labels.alertPlaces(),
   protocol: labels.forwardProtocols, tls: labels.tlsModes(), targetTLS: labels.tlsModes(), proxyProtocol: labels.proxyVersions(),
 })
 // 內容很長，或不能給人看的，只說改過了
-const quiet = new Set(['body', 'custom', 'globalOptions', 'extraCaddyfile', 'passwordHash', 'project', 'server'])
+const quiet = new Set(['body', 'custom', 'globalOptions', 'extraCaddyfile', 'passwordHash', 'project', 'server', 'alertUrl'])
 
 /** 清單裡的一個要怎麼稱呼。 */
 function nameOf(one: string | HeaderRule | Mock | Replace): string {
@@ -36,6 +36,7 @@ const showShares = (shares: Action['shares']) =>
 
 function show(key: string, value: unknown): string {
   if (key === 'shares') return showShares(value as Action['shares'])
+  if (key === 'alertOn') return list(labels.alertKinds().flatMap(([kind, name]) => ((value as string[]).includes(kind) ? name : []))) || t('沒有')
   const found = choices()[key]?.find(([v]) => v === `${value}`)
   if (found) return found[1]
   if (typeof value === 'boolean') return value ? t('開') : t('關')

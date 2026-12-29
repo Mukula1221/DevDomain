@@ -59,7 +59,7 @@ func newServer(e *engine.Engine, f *filter.Filter, version string, c lang.Code) 
 	tools := []mcp.Tool{
 		{
 			Name: "list_projects", Title: s.t("查專案"), ReadOnly: true, Run: s.list,
-			Description: s.t("列出 DevDomain 認得的專案：網址、在跑的每一份和 port、可以啟動的分支、啟動失敗的原因。專案的 url 是使用者平常看的，copies 裡的 url 固定接到那一份。ours 是 true 的才停得掉，也才有 log。") + "Use when looking up local projects, git worktrees or dev servers: which are running, their URLs and ports, or why one failed.",
+			Description: s.t("列出 DevDomain 認得的專案：網址、在跑的每一份和 port、可以啟動的分支、啟動失敗的原因。專案的 url 是使用者平常看的，copies 裡的 url 固定接到那一份。ours 是 true 的才停得掉，也才有 log。containers 是 docker 或 podman 開的，只能看。") + "Use when looking up local projects, git worktrees, dev servers or containers: which are running, their URLs and ports, or why one failed.",
 			Input:       schema(nil, field{"folder", "string", s.t("只看這個資料夾屬於哪個專案，寫完整路徑。不寫就列出全部。")}),
 		},
 		{
@@ -159,7 +159,7 @@ func (s *assistant) list(ctx context.Context, c mcp.Call) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if len(state.Projects) == 0 {
+	if len(state.Projects)+len(state.Containers) == 0 {
 		return s.t("還沒有任何專案。用 start_server 開第一個，folder 填專案的資料夾。"), nil
 	}
 	list := view.List(state, s.lang)
@@ -171,7 +171,11 @@ func (s *assistant) list(ctx context.Context, c mcp.Call) (string, error) {
 	var out bytes.Buffer
 	e := json.NewEncoder(&out)
 	e.SetEscapeHTML(false)
-	if err := e.Encode(map[string]any{"projects": list}); err != nil {
+	answer := map[string]any{"projects": list}
+	if t.Folder == "" && len(state.Containers) > 0 {
+		answer["containers"] = view.Containers(state)
+	}
+	if err := e.Encode(answer); err != nil {
 		return "", err
 	}
 	return strings.TrimSpace(out.String()), nil

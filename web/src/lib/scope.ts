@@ -1,5 +1,5 @@
 import type { Lists } from './groups'
-import { isWhole, type Item, itemOfHost } from './items'
+import { allOf, isWhole, type Item, itemOfHost, type Items } from './items'
 import { t } from './lang'
 import { copyDomain, serverDomain } from './projects'
 import type { EventEntry } from './types'
@@ -7,26 +7,22 @@ import type { EventEntry } from './types'
 /** 只看哪些網域的記錄：選單上的一列或一個專案，或單獨一個網域。沒有就是全部。 */
 export type Scope = { items: Item[] } | { host: string }
 
-interface Everything extends Lists {
-  own: Item[]
-  auto: Item[]
-}
-
-/** of 是網址上寫的。編號裡不會有點，有點的是網域。 */
-export function scopeOf(of: string, { own, auto, groups }: Everything): Scope | undefined {
-  if (of.includes('.')) return { host: of }
-  const items = groups.find((g) => g.item.key === of)?.domains ?? [...own, ...auto].filter((i) => i.key === of)
+/** of 是網址上寫的。編號裡不會有點，有點的是網域。container 的名稱可能有點，所以先找。 */
+export function scopeOf(of: string, all: Lists & Items): Scope | undefined {
+  const items = all.groups.find((g) => g.item.key === of)?.domains ?? allOf(all).filter((i) => i.key === of)
+  if (items.length === 0 && of.includes('.')) return { host: of }
   return items.length > 0 ? { items } : undefined
 }
 
 /** 選單。專案只有一個網域時不用再列整個專案。現在選的 of 平常不在選單上時，也要加上去。 */
-export function scopeOptions({ groups, loose }: Lists, of: string): (readonly [string, string])[] {
+export function scopeOptions({ groups, loose, boxes }: Lists & Pick<Items, 'boxes'>, of: string): (readonly [string, string])[] {
   const one = (i: Item) => [i.key, i.domain] as const
   return [
     ['', t('全部網域')],
     ...loose.map(one),
     ...groups.flatMap((g) => [...(g.domains.length > 1 || g.item.key === of ? [[g.item.key, t('專案{name}', g.item.project!.name)] as const] : []), ...g.domains.map(one)]),
-    ...(of.includes('.') ? [[of, t('只有{host}', of)] as const] : []),
+    ...boxes.map(one),
+    ...(of.includes('.') && !boxes.some((b) => b.key === of) ? [[of, t('只有{host}', of)] as const] : []),
   ]
 }
 

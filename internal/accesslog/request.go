@@ -77,6 +77,8 @@ func (r Request) Why() *lang.Text {
 		return lang.T("不信任別台主機的憑證")
 	case "nofolder":
 		return lang.T("找不到這個資料夾")
+	case "container":
+		return lang.T("container 沒有在跑")
 	case "nofile":
 		return lang.T("找不到這個檔案")
 	}

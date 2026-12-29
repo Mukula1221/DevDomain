@@ -82,7 +82,7 @@ On Windows, an icon appears near the clock after `.\devdomain up`. Click it to o
 | Open DevDomain | Opens the DevDomain page |
 | Running projects | Opens a project's domain. The copy in use is shown on the right |
 | Start a project | Starts the servers that aren't running yet and notifies you when they're ready |
-| Update to 0.22.0 | Only there when a new version is out. Asks first |
+| Update to 0.23.0 | Only there when a new version is out. Asks first |
 | Close DevDomain | Same as `.\devdomain down`. Asks first |
 
 Windows 11 puts new icons under `^` at first. Drag the icon out to keep it visible. If you don't want the icon, turn it off in Windows under Settings → Personalization → Taskbar.
@@ -344,6 +344,34 @@ If your server restarts whenever you save a file, fill in “Wait while the serv
 
 The path sent to the target can be replaced too. For example, `/api/users` can reach the backend as `/v2/users`.
 
+## Domains for containers
+
+Websites opened with docker or podman can get an https domain too. First turn on “Give containers a domain too” under “Auto-connect” in “Settings”.
+
+| How it was started | Address |
+|---|---|
+| compose, `web` in the project `shop` | `https://web.shop.localhost` |
+| Anything else, with the name `blog` | `https://blog.localhost` |
+
+- **Only containers with a published port that serves a website are listed.** With several ports, the website on the lowest port inside the container is used. Databases aren't listed.
+- **If a project or a domain you added has the same name**, that one wins.
+- **To change its settings**, click the container on the left and click “Save as a domain”. It then becomes a domain you added yourself.
+- **Stopped containers stay in the list for 10 minutes.** DevDomain never starts or stops containers. Do that in your own terminal.
+
+Labels set the name and the port:
+
+```yaml
+services:
+  web:
+    ports: ["8080:3000", "9090:9090"]
+    labels:
+      devdomain.domain: "shop"   # https://shop.localhost. api.shop works too
+      devdomain.port: "3000"     # The port inside the container
+      # devdomain.enable: "false"  No domain
+```
+
+DevDomain looks every 10 seconds, which you can change on the same page. How long stopped containers stay and how long to wait for docker are `containerKeep` (`10m`) and `containerWait` (`10s`) in `host\projects.json`. In the cmd version, set `containers` to `true` there. Run `.\devdomain down` before you change them.
+
 ## Activity
 
 “Activity” at the bottom left has four tabs:
@@ -445,6 +473,42 @@ SMTP_PORT=1025
 - **If the app refuses to send without encryption**, or complains about the certificate, check “Allow encryption (STARTTLS)” in “Settings”. It's off by default.
 - By default the newest 200 messages are kept and there are no notifications. You can change both in “Settings”.
 
+## Notifications
+
+When a server stops on its own in the background, DevDomain can send a message to Slack, Microsoft Teams, Discord or an address of your own. This is off by default.
+
+1. Get an address first:
+   - Slack: create an app at [api.slack.com/apps](https://api.slack.com/apps) and turn on Incoming Webhooks.
+   - Microsoft Teams: look for Send webhook alerts to a channel in Workflows. The older Office 365 connectors were retired in May 2026 and don't work.
+   - Discord: create a webhook under Integrations in the channel's settings.
+2. In “Settings”, open “Notifications”, choose where to send them, paste the address and click “Send a test”.
+3. When the test arrives, click “Save”.
+
+You are notified when “A server stopped on its own”, “A server didn't start” or “Caddy stopped”. For domains with several targets you can add “A target is failing” and “A target recovered”. Messages are sent within about 5 seconds.
+
+| Name | Default | Description |
+|---|---|---|
+| `alertTo` | Empty | `slack`, `teams`, `discord` or `json` (your own address) |
+| `alertUrl` | Empty | The address. It must use `https`. Only `localhost` can use `http` |
+| `alertOn` | `crash,fail,caddy` | What to notify about. You can add `down` and `up` |
+| `alertGroup` | `5m` | Repeats within this time are combined into one message, up to `24h`. `0s` sends every one |
+| `alertTries` | `5` | Attempts when a message can't be sent, up to 10. If all fail, it's written to “Events” |
+
+Commands work too, such as `.\devdomain settings alertGroup=10m`.
+
+Your own address receives a body like this. The headers also contain `ce-id`, `ce-type`, `ce-source` and `ce-time` from [CloudEvents](https://cloudevents.io/):
+
+```json
+{
+  "text": "shop api stopped on its own (exit code 1)",
+  "events": [
+    {"at": "2026-12-30T10:20:30+08:00", "kind": "crash", "text": "shop api stopped on its own (exit code 1)", "count": 1, "project": "k3f9"}
+  ]
+}
+```
+
+Things that happen while DevDomain is stopped aren't sent later. If you go online through a proxy, `DEVDOMAIN_PROXY` is used.
+
 ## Two versions
 
 | | With the web page | Command line only |
@@ -452,6 +516,7 @@ SMTP_PORT=1025
 | Start | `.\devdomain up` | `.\devdomain up --cmd` |
 | Use | Web page and commands | Commands only |
 | Activity | All four tabs | With commands. It has no events for Caddy starting and stopping, and no `/metrics` |
+| Notifications | Yes | No |
 | Memory | About 20 MB | About 17 MB |
 
 Memory was measured with Podman on Windows, with no connections. `devdomain-host` uses about 20 MB more on your computer, plus about 11 MB for each server started from it. Both versions use the same settings, and you can switch at any time.

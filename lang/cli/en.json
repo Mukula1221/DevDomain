@@ -21,7 +21,6 @@
   "只處理其中一個伺服器，寫 list_projects 裡的名稱，例如 web。不寫就是整份。": "Only this server, using its name from list_projects, such as web. Defaults to the whole copy.",
   "只留下有這段文字的，不分大小寫。": "Only keep what contains this text. Upper and lower case are treated the same.",
   "查專案": "List projects",
-  "列出 DevDomain 認得的專案：網址、在跑的每一份和 port、可以啟動的分支、啟動失敗的原因。專案的 url 是使用者平常看的，copies 裡的 url 固定接到那一份。ours 是 true 的才停得掉，也才有 log。": "List the projects DevDomain knows: addresses, every running copy and its port, branches that can be started, and why a start failed. The url of a project is what the user normally looks at. The url inside copies always leads to that copy. Only servers where ours is true can be stopped and have a log.",
   "只看這個資料夾屬於哪個專案，寫完整路徑。不寫就列出全部。": "Only show which project this folder belongs to, as a full path. Lists everything if left out.",
   "啟動": "Start",
   "啟動伺服器：把專案的伺服器開起來，等到打得開才回答網址。已經在跑就直接回答網址，不會多開一個。port 由 DevDomain 給，不用自己挑。": "Start servers: opens the servers of a project and answers with the address once they are ready. If they are already running, it answers right away and doesn't open a second one. DevDomain assigns the port, so don't pick one yourself.",
@@ -481,5 +480,9 @@
   "限制次數": "Rate limit",
   "快取": "Cache",
   "複製請求": "Mirrored requests",
-  "取代文字": "Text replacement"
+  "取代文字": "Text replacement",
+  "列出 DevDomain 認得的專案：網址、在跑的每一份和 port、可以啟動的分支、啟動失敗的原因。專案的 url 是使用者平常看的，copies 裡的 url 固定接到那一份。ours 是 true 的才停得掉，也才有 log。containers 是 docker 或 podman 開的，只能看。": "List the projects DevDomain knows: addresses, every running copy and its port, branches that can be started, and why a start failed. The url of a project is what the user normally looks at. The url inside copies always leads to that copy. Only servers where ours is true can be stopped and have a log. containers are the ones opened with docker or podman, for reading only.",
+  "container：": "Containers:",
+  "● 在跑": "● Running",
+  "讀不到事件，不能通知：{why}": "Can't read the events, so notifications can't be sent: {why}"
 }

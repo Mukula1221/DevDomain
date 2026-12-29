@@ -150,6 +150,7 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 			return err
 		}
 		defer a.poke()
+		defer signal(a.boxes.wake)
 		if err := a.registry.SaveSettings(s); err != nil {
 			return err
 		}

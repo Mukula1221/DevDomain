@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"devdomain/internal/fsutil"
+	"devdomain/internal/host/containers"
 	"devdomain/lang"
 )
 
@@ -23,20 +24,23 @@ type Options struct {
 	Only      string // 只認這個資料夾底下的專案，給整體測試用，才不會碰到正在用的 server
 	Port      int
 	HTTPSPort int
-	UIPort    int    // 管理畫面，cmd 版沒有，是 0
-	Engine    string // 用 docker 還是 podman，更新自己時要用
-	Container string // container 的名稱
-	Proxy     string // 下載新版時走的 proxy
-	Releases  string // 去哪裡下載新版，空白是 GitHub
-	Listen    []string
-	Lang      lang.Code // 指令的輸出用哪一種語言
-	System    lang.Code // 使用者沒有選語言時，右下角的圖示用哪一種
+	UIPort    int      // 管理畫面，cmd 版沒有，是 0
+	Engine    string   // 用 docker 還是 podman，更新自己時要用
+	Container string   // container 的名稱
+	Engines   []string // 去哪幾個指令看有哪些 container
+	// OnlyContainers 是只認名稱是這些開頭的 container，用逗號隔開。給整體測試用，不碰使用者的
+	OnlyContainers string
+	Proxy          string // 下載新版時走的 proxy
+	Releases       string // 去哪裡下載新版，空白是 GitHub
+	Listen         []string
+	Lang           lang.Code // 指令的輸出用哪一種語言
+	System         lang.Code // 使用者沒有選語言時，右下角的圖示用哪一種
 }
 
 // OptionsFromEnv 讀環境變數。沒有指定資料夾時，用執行檔所在的資料夾。
 func OptionsFromEnv(version string) (Options, error) {
 	o := Options{Version: version, Dir: os.Getenv("DEVDOMAIN_HOST_DIR"), Only: os.Getenv("DEVDOMAIN_HOST_ONLY"), Listen: []string{"127.0.0.1"}, Lang: lang.Console(), System: cmp.Or(lang.FromEnv(), lang.System(), lang.English),
-		Engine: cmp.Or(os.Getenv("DEVDOMAIN_ENGINE"), "docker"), Container: cmp.Or(os.Getenv("DEVDOMAIN_NAME"), "devdomain"), Proxy: os.Getenv("DEVDOMAIN_PROXY"), Releases: os.Getenv("DEVDOMAIN_RELEASES")}
+		Engine: cmp.Or(os.Getenv("DEVDOMAIN_ENGINE"), "docker"), Container: cmp.Or(os.Getenv("DEVDOMAIN_NAME"), "devdomain"), Engines: containers.Programs, OnlyContainers: os.Getenv("DEVDOMAIN_HOST_ONLY_CONTAINERS"), Proxy: os.Getenv("DEVDOMAIN_PROXY"), Releases: os.Getenv("DEVDOMAIN_RELEASES")}
 	if o.Dir == "" {
 		exe, err := os.Executable()
 		if err != nil {

@@ -3,7 +3,7 @@ import { Banners } from './banners'
 import { currentOS } from './lib/browser'
 import { checkAll } from './lib/checks'
 import type { Group } from './lib/groups'
-import type { Item } from './lib/items'
+import { allOf, type Item } from './lib/items'
 import { t, useLang } from './lib/lang'
 import { itemAt, movedTo, parsePlace, type Place, tabPath } from './lib/places'
 import { onAsk } from './lib/route'
@@ -17,6 +17,7 @@ import { SettingsPage } from './pages/settings'
 import { Welcome } from './pages/welcome'
 import { Link, navigate, usePath, useSearch } from './router'
 import { Sidebar } from './sidebar'
+import { ContainerPage } from './site/container'
 import { Detail } from './site/detail'
 import { ProjectDetail } from './site/project-detail'
 import { useApp } from './state'
@@ -38,7 +39,8 @@ function useOpenItem(place: Place, items: Item[]): Item | undefined {
 function Page({ place, item, group, empty }: { place: Place; item: Item | undefined; group: Group | undefined; empty: boolean }) {
   const { host } = useApp().state!
   const ofProject = place.page === 'project' || place.page === 'auto'
-  const lost = ofProject && host.enabled && !host.online // 背景程式停了，專案還在
+  const ofContainer = place.page === 'container'
+  const lost = (ofProject || ofContainer) && host.enabled && !host.online // 背景程式停了，專案還在
   switch (place.page) {
     case 'new':
       return <NewPage />
@@ -60,6 +62,9 @@ function Page({ place, item, group, empty }: { place: Place; item: Item | undefi
     case 'project':
       if (group) return <ProjectDetail key={group.item.key} group={group} tab={place.tab} />
       break
+    case 'container':
+      if (item) return <ContainerPage key={item.key} item={item} tab={place.tab} />
+      break
     case 'site':
     case 'auto':
       if (item) return <Detail key={item.key} item={item} tab={place.tab} />
@@ -67,7 +72,7 @@ function Page({ place, item, group, empty }: { place: Place; item: Item | undefi
   return (
     <>
       <title>DevDomain</title>
-      <Head title={lost ? t('現在看不到這個專案') : ofProject ? t('找不到這個專案') : t('找不到這個網域')} />
+      <Head title={ofContainer ? t('找不到這個 container') : lost ? t('現在看不到這個專案') : ofProject ? t('找不到這個專案') : t('找不到這個網域')} />
       <div className="body">
         <Empty>
           {lost ? t('背景程式恢復之後就會回來，設定都還在。') : t('可能已經刪除了。')}
@@ -91,8 +96,8 @@ export function App() {
   useLang() // 換語言時從這裡開始整個重畫
   const path = usePath()
   const search = useSearch()
-  const { state, own, auto, groups, trusted } = useApp()
-  const items = useMemo(() => [...own, ...auto], [own, auto])
+  const { state, own, auto, boxes, groups, trusted } = useApp()
+  const items = useMemo(() => allOf({ own, auto, boxes }), [own, auto, boxes])
   const place = useMemo(() => parsePlace(path), [path])
   const item = useOpenItem(place, items)
   const group = place.page === 'project' ? groups.find((g) => g.item.path === `/project/${place.id}`) : undefined

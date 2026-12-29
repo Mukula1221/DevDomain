@@ -33,6 +33,8 @@ type Gate struct {
 	Speaks func(r *http.Request) lang.Code
 	// Wake 在有人要看沒在跑的專案時呼叫，回傳是不是正在啟動。page 是用瀏覽器打開網頁，不是網頁裡的程式在抓資料
 	Wake func(at registry.At, page bool) bool
+	// Lost 在有人打開不認得的網域，或停掉的 container 時呼叫，可能是剛剛才開的
+	Lost func()
 	// Console 在收到網頁裡的錯誤時呼叫
 	Console func(at registry.At, said []Said)
 
@@ -132,6 +134,9 @@ func (g *Gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	route := g.hold(r, time.Time{}, func() registry.Route { return g.registry.Route(r.Host) })
+	if g.Lost != nil && (route.Kind == registry.Missing || route.Kind == registry.Stopped && route.Target.Container) {
+		g.Lost()
+	}
 	if route.Kind == registry.Missing {
 		var list []string
 		for _, domain := range g.registry.Domains() {
@@ -141,6 +146,10 @@ func (g *Gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if route.Kind != registry.Found {
 		g.page(w, r, r.Host, route)
+		return
+	}
+	if route.Target.Container { // 跟自己新增的網域一樣，內容不能動
+		g.send(w, r, &trip{target: route.Target})
 		return
 	}
 	g.forward(w, r, route.Target, "https://"+r.Host, true, time.Time{})
@@ -154,7 +163,7 @@ const CheckHeader = "X-DevDomain-Check"
 func (g *Gate) hold(r *http.Request, until time.Time, find func() registry.Route) registry.Route {
 	look := func(page bool) registry.Route {
 		route := find()
-		if route.Kind == registry.Stopped && g.Wake != nil && g.Wake(route.Target.At, page) {
+		if route.Kind == registry.Stopped && !route.Target.Container && g.Wake != nil && g.Wake(route.Target.At, page) {
 			route.Kind = registry.Starting
 		}
 		return route
@@ -339,7 +348,7 @@ func (g *Gate) fail(w http.ResponseWriter, r *http.Request, err error) {
 		notice(w, page, http.StatusBadGateway, reason)
 		return
 	}
-	g.page(w, r, cmp.Or(r.Header.Get("X-Forwarded-Host"), r.Host), registry.Route{Kind: registry.Stopped, Target: registry.Target{At: t.target.At}})
+	g.page(w, r, cmp.Or(r.Header.Get("X-Forwarded-Host"), r.Host), registry.Route{Kind: registry.Stopped, Target: registry.Target{At: t.target.At, Container: t.target.Container}})
 }
 
 // page 說明為什麼沒有內容。host 是使用者打開的網域。用瀏覽器看的時候，Caddy 會換成好看的提示頁。
@@ -351,6 +360,9 @@ func (g *Gate) page(w http.ResponseWriter, r *http.Request, host string, route r
 		if lines, failed := g.registry.Failed(route.Target.At); failed {
 			name, text = "failed", lang.T("{name}沒有啟動成功", host)
 			w.Header().Set(DetailHeader, registry.OneLine(lines))
+		}
+		if route.Target.Container {
+			name = "container"
 		}
 	case registry.Off:
 		name, status, text = "off", http.StatusServiceUnavailable, lang.T("{name}暫停中", host)

@@ -2,6 +2,7 @@
 package command
 
 import (
+	"cmp"
 	"context"
 	"embed"
 	"encoding/json"
@@ -231,6 +232,11 @@ func (c *command) list() error {
 			c.say("{name}（{title}）的{what}，原因：{why}", p.Name, f.Title, view.Headline(p, f), reasonOf(p, f))
 		}
 	}
+	if len(s.Containers) > 0 {
+		c.say("")
+		c.say("container：")
+		c.containers(view.Containers(s))
+	}
 	if len(s.Unknown) > 0 {
 		c.say("")
 		c.say("認不出專案的伺服器：")
@@ -239,6 +245,30 @@ func (c *command) list() error {
 		}
 	}
 	return nil
+}
+
+func (c *command) containers(list []view.Container) {
+	var rows [][]string
+	for _, x := range list {
+		state, port := c.t("○ 沒有在跑"), ""
+		if x.Running {
+			state = c.t("● 在跑")
+		}
+		if x.Port > 0 {
+			port = strconv.Itoa(x.Port)
+		}
+		rows = append(rows, []string{"  " + x.Name, state, port, cmp.Or(x.URL, x.Note)})
+	}
+	paint := term.Painter(c.out)
+	term.Table(c.out, rows, func(row, col int, s string) string {
+		switch {
+		case col != 1:
+			return s
+		case list[row].Running:
+			return paint(term.Green, s)
+		}
+		return paint(term.Gray, s)
+	})
 }
 
 // reasonOf 用一行說明為什麼失敗。

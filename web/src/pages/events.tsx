@@ -1,7 +1,8 @@
-import { ArrowRightLeft, CircleCheck, Eraser, GitBranch, type LucideIcon, Pause, Pencil, Play, Plus, Power, RotateCcw, RotateCw, Server, Settings, Square, Trash2, TriangleAlert } from 'lucide-react'
+import { ArrowRightLeft, BellOff, CircleCheck, Eraser, GitBranch, type LucideIcon, Pause, Pencil, Play, Plus, Power, RotateCcw, RotateCw, Server, Settings, Square, Trash2, TriangleAlert } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useLive } from '../hooks'
 import { api } from '../lib/api'
+import { allOf } from '../lib/items'
 import { current, t } from '../lib/lang'
 import { events, type Row } from '../lib/live'
 import { ownsEvent, type Scope } from '../lib/scope'
@@ -18,7 +19,7 @@ import { Empty, Loading } from '../ui/page'
 
 const icons: Record<string, LucideIcon> = {
   start: Play, ready: CircleCheck, restart: RotateCw, stop: Square, crash: TriangleAlert, fail: TriangleAlert, switch: GitBranch, add: Plus, change: Pencil, remove: Trash2,
-  pause: Pause, resume: Play, settings: Settings, restore: RotateCcw, caddy: Server, app: Power, clear: Eraser,
+  pause: Pause, resume: Play, settings: Settings, restore: RotateCcw, caddy: Server, app: Power, clear: Eraser, down: TriangleAlert, up: CircleCheck, alert: BellOff,
 }
 
 /** 誰做的。DevDomain 自己做的是空白。 */
@@ -78,7 +79,7 @@ let said = '' // 讀進來的是哪一種語言
 
 /** 發生過的事，新的在上面。children 是選網域的那一格。 */
 export function Events({ scope, children }: { scope?: Scope; children: ReactNode }) {
-  const { own, auto } = useApp()
+  const app = useApp()
   const { rows, live, setLive } = useHeld(useLive(events))
   const [query, setQuery] = useState('')
   const [problems, setProblems] = useRemembered('logs-problems', '')
@@ -88,7 +89,7 @@ export function Events({ scope, children }: { scope?: Scope; children: ReactNode
     said = lang
   }, [lang])
   const words = query.trim().toLowerCase()
-  const wanted = ownsEvent(scope, [...own, ...auto])
+  const wanted = ownsEvent(scope, allOf(app))
   const mine = rows?.filter(wanted)
   const shown = mine?.filter((e) => (!problems || e.bad) && (!words || `${e.text} ${whoOf(e.by)}`.toLowerCase().includes(words)))
   // 電腦那邊的和 container 這邊的分開讀進來，晚到的可能比較早發生

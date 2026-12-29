@@ -1,4 +1,4 @@
-import { hintOf, type Item, paused, projectStatus } from './items'
+import { hintOf, type Item, type Items, paused, projectStatus } from './items'
 import { t } from './lang'
 import type { AppState, Project, ProjectServer, Site } from './types'
 
@@ -16,7 +16,7 @@ export interface Lists {
   loose: Item[]
 }
 
-export function groupsOf({ own, auto }: { own: Item[]; auto: Item[] }, state: AppState): Lists {
+export function groupsOf({ own, auto }: Pick<Items, 'own' | 'auto'>, state: AppState): Lists {
   const linked = [...own, ...auto].filter((i) => i.project)
   const groups = [...new Set(linked.map((i) => i.project!.id))].map((id): Group => {
     const project = state.host.state!.projects.find((p) => p.id === id)!

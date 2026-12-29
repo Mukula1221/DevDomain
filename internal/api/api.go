@@ -66,6 +66,7 @@ func (s *Server) Handler() http.Handler {
 	handle("PUT /api/sites/order", s.reorder)
 	handle("POST /api/preview", s.preview)
 	handle("PUT /api/settings", s.saveSettings)
+	handle("POST /api/alerts/test", s.testAlert)
 	handle("POST /api/reset", s.reset)
 	handle("GET /api/caddyfile", s.getCaddyfile)
 	handle("GET /api/history", s.getHistory)

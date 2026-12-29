@@ -1,5 +1,5 @@
 import type { Group, Lists } from './groups'
-import type { Item } from './items'
+import type { Item, Items } from './items'
 import { missing } from './projects'
 import type { Failure, Project } from './types'
 
@@ -43,7 +43,7 @@ export const zonesOf = ({ groups, loose }: Lists): Zones => ({
 })
 
 /** 有幾個在跑，啟動中的也算。連不到目標的網域不算。 */
-export const countRunning = ({ groups, loose }: Lists): number => groups.filter((g) => isUp(g.item)).length + loose.filter((i) => i.tone === 'on').length
+export const countRunning = ({ groups, loose, boxes }: Lists & Pick<Items, 'boxes'>): number => groups.filter((g) => isUp(g.item)).length + [...loose, ...boxes].filter((i) => i.tone === 'on').length
 
 /** 猜不出怎麼啟動，使用者也還沒填指令。 */
 export function needsCommand({ tone, project }: Item): boolean {

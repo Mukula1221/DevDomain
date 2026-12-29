@@ -1,0 +1,4 @@
+["1a3fa9d325f792f50eeb40385e3805995e8fab0372341e0dda91d73242be8a2c","shop-db-1","docker.io/library/postgres:18","0.0.0.0:21112->5432/tcp","shop","db","False","","","",""]
+["90e224dde5ee259f6181fd564704fad42b16100e46363a1adbdb0b773b8419c3","shop-web-1","docker.io/library/caddy:2-alpine","127.0.0.1:21110->80/tcp, 0.0.0.0:21111->81/tcp, 443/tcp, 2019/tcp, 443/udp","shop","web","False","","","",""]
+["ce009c6c9cde4487097406e3316b062e3104183fa045fb901745d31e66889bdd","blog","docker.io/library/alpine:3","0.0.0.0:21113->3000/tcp, 0.0.0.0:21115-21116->8000-8001/tcp","","","","","3000","",""]
+["91844ed6256a8a9b0c1d2e3f405162738495a6b7c8d9e0f1a2b3c4d5e6f70819","91844ed6256a-infra","","0.0.0.0:21120->80/tcp","","","","","","",""]

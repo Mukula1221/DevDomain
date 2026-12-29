@@ -1,6 +1,7 @@
 import { Download } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { exportUrl, noteFormats, requestFormats } from '../lib/export'
+import { allOf } from '../lib/items'
 import { t } from '../lib/lang'
 import { hostsOf, scopeOf, scopeOptions } from '../lib/scope'
 import { useRemembered } from '../preferences'
@@ -56,7 +57,7 @@ function RequestsDialog({ start, onClose }: { start: StartingWith; onClose: () =
   const [search, setSearch] = useState(start.search)
   const [hide, setHide] = useState(true)
   const scope = scopeOf(of, app)
-  const url = exportUrl({ format, hosts: hostsOf(scope, [...app.own, ...app.auto]), time, since, until, status, search, hide })
+  const url = exportUrl({ format, hosts: hostsOf(scope, allOf(app)), time, since, until, status, search, hide })
   const fields = (
     <>
       <FormatField formats={requestFormats()} value={format} onChange={setFormat} />

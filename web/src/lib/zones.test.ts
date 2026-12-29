@@ -11,7 +11,7 @@ const failure = (over: Partial<Failure> = {}): Failure => ({ job: 'j1', copy: 'm
 const away = { ...web, remote: 'https://test.example.com', away: true }
 const pause = (state: AppState): AppState => ({ ...state, config: { ...state.config!, paused: true } })
 
-const lists = (state: AppState) => groupsOf(itemsOf(state), state)
+const lists = (state: AppState) => ({ ...itemsOf(state), ...groupsOf(itemsOf(state), state) })
 
 /** 每一區有哪些。已經開著的前面有圓點，右邊是「打開」和「停止」或「暫停」。其他的是勾選框和播放鍵。 */
 function zones(state: AppState) {

@@ -170,6 +170,13 @@ export interface Settings extends MailSettings {
   statsPaths: number
   eventMaxSize: string
   eventKeep: number
+  /** 出事時通知到哪裡，空白是不通知。 */
+  alertTo: '' | 'slack' | 'teams' | 'discord' | 'json'
+  /** 存著的網址等於密碼，後端只給一個 <set:…> 的記號，存回去就是不改。 */
+  alertUrl: string
+  alertOn: string[]
+  alertGroup: string
+  alertTries: number
   hostAddress: string
   globalOptions: string
   extraCaddyfile: string
@@ -347,6 +354,24 @@ export interface Project {
   all?: ProjectServer[]
 }
 
+/** docker 或 podman 開的一個網站。 */
+export interface Container {
+  name: string
+  image: string
+  /** docker 或 podman。 */
+  engine: string
+  /** 空白是沒有網域，note 會說明。 */
+  domain: string
+  /** 對外的 port。標籤寫錯、不知道是哪一個時是 0。 */
+  port: number
+  /** container 裡面的 port。 */
+  inside: number
+  tls: boolean
+  running: boolean
+  /** 標籤寫錯，或名稱被用掉了。 */
+  note: string
+}
+
 /** 剛加進清單的 server。 */
 export interface Added {
   project: string
@@ -395,6 +420,12 @@ export interface HostSettings {
   /** 這兩個也只能在 projects.json 改。 */
   eventSize: string
   eventKeep: number
+  /** container 也自動有網域。 */
+  containers: boolean
+  containerEvery: string
+  /** 這兩個也只能在 projects.json 改。 */
+  containerKeep: string
+  containerWait: string
 }
 
 /** 一次啟動留下的 log。 */
@@ -423,6 +454,8 @@ export interface HostState {
   projects: Project[]
   /** hidden 是看不到在哪個資料夾，通常是用系統管理員身分開的。 */
   unknown: { pid: number; port: number; command: string; hidden: boolean }[]
+  /** 沒有打開設定就是空的。 */
+  containers: Container[]
 }
 
 export interface AppState {

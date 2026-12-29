@@ -16,7 +16,7 @@ import { MailPage } from './pages/mail'
 import { NewPage, StrayPage } from './pages/new'
 import { OverviewPage } from './pages/overview'
 import { PortForm, PortsPage, SwapDialog } from './pages/ports'
-import { SettingsPage } from './pages/settings'
+import { AlertSettings, SettingsPage } from './pages/settings'
 import { Sidebar } from './sidebar'
 import { ActionFields } from './site/action-fields'
 import { Actions, changedAfter, CopyAs, NotKept } from './site/capture'
@@ -1187,4 +1187,34 @@ it('新增頁的右下角只有兩個按鈕，從專案過來時先填好', () =
   expect(page('?add=x').find('className', 'input mono').value).toBe('C:\\work\\shop')
   expect(page('?project=x').parts.some((p) => p.type === 'select' && p.props.value === '["x","web"]')).toBe(true)
   fake.search = ''
+})
+
+it('通知的網址存過就看不到，不動它就照舊，換地方要重新填', async () => {
+  given([])
+  const sent = record()
+  const saved = { ...settings, alertTo: 'slack' as const, alertUrl: '<set:0a1b2c3d>' }
+  let draft = saved as typeof settings
+  const page = () => open(<AlertSettings saved={saved} draft={draft} errors={{}} set={(part) => void (draft = { ...draft, ...part })} />)
+  const box = () => page().find('type', 'password')
+  const test = () => page().parts.find((p) => p.type === 'button')!.props
+  expect([box().value, box().placeholder, test().disabled]).toEqual(['', '已設定，要換再填', false])
+  await test().onClick()
+  expect(sent.at(-1)).toContain('alerts/test')
+  box().onChange({ target: { value: 'https://new.test/' } })
+  expect([box().value, draft.alertUrl]).toEqual(['https://new.test/', 'https://new.test/'])
+  box().onChange({ target: { value: '' } })
+  expect(draft.alertUrl).toBe('<set:0a1b2c3d>')
+
+  const place = (alertTo: string) => page().parts.find((p) => p.type === 'select')!.props.onChange({ target: { value: alertTo } })
+  place('discord')
+  expect([draft.alertUrl, box().placeholder, test().disabled]).toEqual(['', 'https://', true])
+  place('slack')
+  expect(draft).toEqual(saved)
+  place('')
+  expect(page().parts.some((p) => p.type === 'input')).toBe(false)
+  draft = saved
+  const kinds = () => page().parts.filter((p) => p.props.type === 'checkbox')
+  kinds()[0]!.props.onChange({ target: { checked: false } })
+  kinds()[3]!.props.onChange({ target: { checked: true } })
+  expect(draft.alertOn).toEqual(['fail', 'caddy', 'down'])
 })

@@ -81,7 +81,7 @@ export function browserOf(agent = ''): string {
 // 跟提示頁一樣的幾種
 const pages = (): Record<string, string> => ({
   unreachable: t('目標沒有回應'), nohost: t('背景程式沒有在跑'), stopped: t('伺服器沒有在跑'), starting: t('伺服器還在啟動'), off: t('暫停中'), paused: t('暫停中'), missing: t('沒有這個網域'),
-  away: t('連不到別台主機'), untrusted: t('不信任別台主機的憑證'), nofolder: t('找不到這個資料夾'), nofile: t('找不到這個檔案'),
+  away: t('連不到別台主機'), untrusted: t('不信任別台主機的憑證'), nofolder: t('找不到這個資料夾'), nofile: t('找不到這個檔案'), container: t('container 沒有在跑'),
 })
 
 /** 為什麼出錯。伺服器自己回的錯誤，這裡不知道原因，是空白。 */

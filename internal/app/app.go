@@ -170,6 +170,8 @@ func ServeUI(o engine.Options, version string, ui fs.FS) error {
 	go func() { sup.Run(ctx); close(caddyDone) }()
 	go detectAtStart(ctx, e, sup, server, token)
 	go checkUpdates(ctx, e)
+	go e.WatchTargets(ctx)
+	go e.RunAlerts(ctx, func(err error) { logf("讀不到事件，不能通知：{why}", err) })
 	if o.HostToken == "" {
 		closeEdge, err := serveEdge(e)
 		if err != nil {

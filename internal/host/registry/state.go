@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"cmp"
 	"errors"
 	"io/fs"
 	"net/netip"
@@ -19,6 +20,8 @@ type State struct {
 	Settings Settings       `json:"settings"`
 	Projects []ProjectState `json:"projects"` // 有在跑的在前面
 	Unknown  []Unknown      `json:"unknown"`
+
+	Containers []Container `json:"containers"` // 沒有打開就是空的
 }
 
 type ProjectState struct {
@@ -123,6 +126,10 @@ func (s State) Said(c lang.Code) State {
 			}
 		}
 	}
+	s.Containers = slices.Clone(s.Containers)
+	for i := range s.Containers {
+		s.Containers[i].Note = s.Containers[i].note.In(c)
+	}
 	return s
 }
 
@@ -198,7 +205,7 @@ func (r *Registry) State() State {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	held := slices.DeleteFunc(r.ports(), func(p Port) bool { return r.blocked[p.Number] })
-	out := State{Settings: r.data.Settings, Projects: []ProjectState{}, Unknown: []Unknown{}}
+	out := State{Settings: r.data.Settings, Projects: []ProjectState{}, Unknown: []Unknown{}, Containers: append([]Container{}, r.containers...)}
 	for _, x := range r.loose {
 		if _, ok := r.assignmentOf(x); !ok {
 			out.Unknown = append(out.Unknown, Unknown{x.Process.PID, x.Port, x.Process.Command, x.Process.Folder == ""})
@@ -339,7 +346,7 @@ func (r *Registry) conflicts(p Project) []Conflict {
 		if port.project != p.ID || !port.wanted || !r.blocked[port.Number] {
 			continue
 		}
-		c := Conflict{Port: port.Number, by: lang.T("別的程式")}
+		c := Conflict{Port: port.Number, by: cmp.Or(r.containerOn(port.Number), lang.T("別的程式"))}
 		if r.Holder != nil {
 			if by := r.Holder(port.Number); by != nil {
 				c.by = by

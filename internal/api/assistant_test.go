@@ -204,7 +204,10 @@ func TestAssistantList(t *testing.T) {
 	h.state.Projects = append(h.state.Projects, other)
 
 	var got struct{ Projects []view.Project }
-	text := c.good("list_projects", nil, "<已遮蔽:密鑰>", "!hunter2")
+	c.good("list_projects", nil, "!containers") // 沒有打開這個功能
+	h.state.Containers = []registry.Container{{Name: "blog-web-1", Image: "nginx", Domain: "web.blog.localhost", Port: 8080, Running: true}}
+	c.good("list_projects", args{"folder": `C:\work\shop-fix-cart`}, "!web.blog")
+	text := c.good("list_projects", nil, "<已遮蔽:密鑰>", "!hunter2", `"containers":[{"name":"blog-web-1","image":"nginx","url":"https://web.blog.localhost","port":8080,"running":true}]`)
 	if err := json.Unmarshal([]byte(text), &got); err != nil || len(got.Projects) != 2 {
 		t.Fatalf("%v：%s", err, text)
 	}
@@ -217,6 +220,8 @@ func TestAssistantList(t *testing.T) {
 	}
 	c.bad("list_projects", args{"folder": `C:\work\other`}, "還不在清單上", "devdomain run npm run dev")
 	h.state.Projects = nil
+	c.good("list_projects", nil, `"projects":[]`, "web.blog.localhost")
+	h.state.Containers = nil
 	c.good("list_projects", nil, "還沒有任何專案", "start_server")
 }
 

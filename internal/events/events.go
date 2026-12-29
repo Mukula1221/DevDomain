@@ -40,6 +40,9 @@ const (
 	Caddy     = "caddy"
 	App       = "app" // DevDomain 自己啟動和停止
 	Cleared   = "clear"
+	Down      = "down" // 目標壞掉
+	Up        = "up"
+	Alert     = "alert" // 通知送不出去
 )
 
 // 是誰做的。

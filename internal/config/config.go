@@ -230,13 +230,18 @@ type Settings struct {
 	EventMaxSize string `json:"eventMaxSize"`
 	EventKeep    int    `json:"eventKeep"`
 
-	InspectFor    string `json:"inspectFor"`    // 記多久之後自己關掉
-	InspectKeep   int    `json:"inspectKeep"`   // 最多留幾筆
-	InspectBody   string `json:"inspectBody"`   // 每個內容最多留多大
-	InspectMemory string `json:"inspectMemory"` // 全部加起來
-	CacheSize     string `json:"cacheSize"`     // 快取全部加起來
-	MockSize      string `json:"mockSize"`      // 每個假回應的內容
-	HoldSize      string `json:"holdSize"`      // 複製請求、用正規表示式取代時，先放在記憶體的內容
+	AlertTo       string   `json:"alertTo"`       // 出事時通知到哪裡，空白是不通知
+	AlertURL      string   `json:"alertUrl"`      // 拿到的人都能送訊息，等於密碼
+	AlertOn       []string `json:"alertOn"`       // 哪些事要通知
+	AlertGroup    string   `json:"alertGroup"`    // 一樣的事多久合成一則
+	AlertTries    int      `json:"alertTries"`    // 送不出去時最多試幾次
+	InspectFor    string   `json:"inspectFor"`    // 記多久之後自己關掉
+	InspectKeep   int      `json:"inspectKeep"`   // 最多留幾筆
+	InspectBody   string   `json:"inspectBody"`   // 每個內容最多留多大
+	InspectMemory string   `json:"inspectMemory"` // 全部加起來
+	CacheSize     string   `json:"cacheSize"`     // 快取全部加起來
+	MockSize      string   `json:"mockSize"`      // 每個假回應的內容
+	HoldSize      string   `json:"holdSize"`      // 複製請求、用正規表示式取代時，先放在記憶體的內容
 
 	// HostAddress 是 container 連回本機的位址。空白代表自動偵測。
 	HostAddress string `json:"hostAddress"`
@@ -283,6 +288,9 @@ func DefaultSettings() Settings {
 		StatsPaths:           100,
 		EventMaxSize:         "1MB",
 		EventKeep:            3,
+		AlertOn:              []string{AlertCrash, AlertFail, AlertCaddy},
+		AlertGroup:           "5m",
+		AlertTries:           5,
 		InspectFor:           "1h",
 		InspectKeep:          200,
 		InspectBody:          "512KB",

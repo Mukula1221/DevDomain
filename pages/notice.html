@@ -85,6 +85,9 @@
       {{else if eq $page "stopped"}}
       <h1>{{template "t" (list $words "{host} 沒有在跑" "{host}" $host)}}</h1>
       <p>{{if $cmd}}{{template "t" (list $words "把伺服器開起來，或執行 {command}，這一頁會自己打開。" "{command}" (printf "<code>%s server start</code>" ($run | html)))}}{{else}}{{template "t" (list $words "把伺服器開起來，或在 DevDomain 按「啟動」，這一頁會自己打開。")}}{{end}}</p>
+      {{else if eq $page "container"}}
+      <h1>{{template "t" (list $words "{host} 沒有在跑" "{host}" $host)}}</h1>
+      <p>{{template "t" (list $words "把 container 開起來，這一頁會自己打開。")}}</p>
       {{else if eq $page "failed"}}
       <h1>{{template "t" (list $words "{host} 沒有啟動成功" "{host}" $host)}}</h1>
       {{if $detail}}<pre>{{$detail | replace "⏎" "\n"}}</pre>{{end}}

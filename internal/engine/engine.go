@@ -534,6 +534,7 @@ func pick(paused bool, yes, no *lang.Text) *lang.Text {
 func (e *Engine) SaveSettings(ctx context.Context, s config.Settings) error {
 	label := lang.T("修改設定")
 	if c, err := e.Store.Load(); err == nil { // 讀不出來的話，下面會說明
+		s.Unmask(c.Settings) // 網頁拿到的是記號
 		if err := e.checkMail(ctx, c.Settings, s); err != nil {
 			return err
 		}
@@ -542,6 +543,7 @@ func (e *Engine) SaveSettings(ctx context.Context, s config.Settings) error {
 		label = labelOf(c.Settings, next.Settings)
 	}
 	return e.Change(ctx, label, func(c *config.Config) error {
+		s.Unmask(c.Settings) // 等鎖的時候可能又改過
 		c.Settings = s
 		return nil
 	})
