@@ -47,18 +47,8 @@ interface SectionProps {
 function Section({ title, note, keys, options, defaults, errors, children }: SectionProps) {
   const changed = keys.filter((k) => !same(options[k], defaults[k])).length
   const broken = Object.keys(errors).some((e) => keys.some((k) => e.startsWith(`options.${k}`)) || (e === 'options.password' && keys.includes('username')))
-  const [open, setOpen] = useState(false)
-  useEffect(() => {
-    if (broken) setOpen(true)
-  }, [broken])
-  const heading = (
-    <>
-      {title}
-      {changed > 0 && <small>{t('改了{n}項', changed)}</small>}
-    </>
-  )
   return (
-    <Fold title={heading} note={note ?? list(keys.filter((k) => !later.includes(k)).map((k) => optionLabels()[k]))} open={open} onToggle={setOpen}>
+    <Fold title={title} note={note ?? list(keys.filter((k) => !later.includes(k)).map((k) => optionLabels()[k]))} changed={changed} broken={broken}>
       {children}
     </Fold>
   )
@@ -258,14 +248,9 @@ function Advanced({ site, password, errors, onOptions, onPassword, onPreview }: 
 
 /** 新增時先收起來，常用的才不用捲動。裡面有欄位要修改時會自己打開。 */
 function More({ errors, children }: { errors: FieldErrors; children: ReactNode }) {
-  const broken = Object.keys(errors).some((e) => /^(rules|options)\b/.test(e))
-  const [open, setOpen] = useState(false)
-  useEffect(() => {
-    if (broken) setOpen(true)
-  }, [broken])
   return (
     <div className="more">
-      <Fold title={t('路徑規則和進階')} open={open} onToggle={setOpen}>
+      <Fold title={t('路徑規則和進階')} broken={Object.keys(errors).some((e) => /^(rules|options)\b/.test(e))}>
         <div className="form">{children}</div>
       </Fold>
     </div>

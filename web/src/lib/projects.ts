@@ -24,6 +24,16 @@ export function serverTitle(project: Pick<Project, 'servers' | 'all' | 'folder'>
   return all.some((s) => s.path !== server.path && nameOf(s) === name) ? server.path : name
 }
 
+/** 「停掉全部伺服器」會停掉的：從 DevDomain 啟動的，一個分支一筆。只有一個資料夾、一個伺服器時，寫專案的名稱就夠了。 */
+export const stoppable = (projects: Project[]) =>
+  projects.flatMap((p) =>
+    p.copies.flatMap((c) => {
+      const ours = p.servers.filter((s) => c.servers.some((x) => x.ours && x.path === s.path))
+      if (ours.length === 0) return []
+      return [{ key: `${p.id}/${c.key}`, name: p.name, copy: p.folders.length > 1 ? c.title : '', servers: p.servers.length > 1 ? ours.map((s) => serverTitle(p, s)) : [] }]
+    }),
+  )
+
 export const hostOf = (url: string) => (URL.canParse(url) ? new URL(url).host : url)
 
 /** 只看其中幾個 server。接到後端的網域用這個，按「啟動」才不會把前端也開起來。 */

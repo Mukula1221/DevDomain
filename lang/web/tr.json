@@ -704,5 +704,7 @@
   "伺服器本身用 https 時才要改。": "Yalnızca sunucunun kendisi https kullanıyorsa değiştirin.",
   "某一段路徑要接到別的地方時才加，例如 /api 接到後端。": "Bir yolun başka bir yere gitmesi gerektiğinde ekleyin, örneğin /api arka uca.",
   "平常不用改。": "Genellikle değiştirmeniz gerekmez.",
-  "填了之後，要先登入才看得到": "Ayarlandığında alan adını açmak için oturum açmak gerekir"
+  "填了之後，要先登入才看得到": "Ayarlandığında alan adını açmak için oturum açmak gerekir",
+  "要停掉全部伺服器嗎？": "Tüm sunucular durdurulsun mu?",
+  "從別的地方開的不會停，例如 Visual Studio。": "Başka yerden, örneğin Visual Studio üzerinden başlatılanlar çalışmaya devam eder."
 }

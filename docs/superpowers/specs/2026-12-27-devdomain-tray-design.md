@@ -14,8 +14,8 @@
 | D39 | 從清單啟動專案之後，右下角會跳通知，說好了或失敗。不會自己打開瀏覽器。〔Claude 定・使用者看過 12/27〕 | 常常要一次開好幾個互相要用的專案，每個都打開網頁會很亂。想看的話，點通知就會打開。 |
 | D40 | 按「關掉 DevDomain」會先問一次。〔Claude 定・使用者看過 12/27〕 | 全部的網域都會打不開，從 DevDomain 啟動的 server 也會停，要開終端機才能再打開。這一項離滑鼠最近，容易按錯。 |
 | D41 | 這次只做 Windows。macOS 和 Linux 打開 `https://devdomain.localhost`，或執行 `./devdomain.sh open`。〔Claude 定・使用者看過 12/27〕 | 手邊沒有 Mac 可以試。Linux 要看桌面環境，GNOME 預設不顯示這種圖示。〔查過〕[GNOME 的說明](https://wiki.gnome.org/Initiatives/StatusIconMigration) |
-| D42 | DevDomain 不另外做「要不要顯示圖示」的設定。〔Claude 定〕 | Windows 的工作列設定可以關掉個別的圖示。〔查過〕[Microsoft 的說明](https://support.microsoft.com/en-us/windows/customize-the-taskbar-notification-area-e159e8d2-9ac5-b2bd-61c5-bb63c1d437c3) |
-| D43 | 圖示的樣子固定，不會隨狀態變色。〔Claude 定〕 | 點開清單就看得到哪些專案在跑。 |
+| D42 | DevDomain 不另外做「要不要顯示圖示」的設定。〔Claude 定・使用者看過 12/29〕 | Windows 的工作列設定可以關掉個別的圖示。〔查過〕[Microsoft 的說明](https://support.microsoft.com/en-us/windows/customize-the-taskbar-notification-area-e159e8d2-9ac5-b2bd-61c5-bb63c1d437c3) |
+| D43 | 圖示的樣子固定，不會隨狀態變色。〔Claude 定・使用者看過 12/29〕 | 點開清單就看得到哪些專案在跑。 |
 
 還沒實際驗證的推測：
 

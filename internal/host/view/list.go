@@ -47,9 +47,9 @@ type Failure struct {
 func List(s State, c lang.Code) []Project {
 	out := []Project{}
 	for _, p := range s.Projects {
-		project := Project{Name: p.Name, Folder: p.Folder, URL: s.URL(p.Name + ".localhost"), Now: p.Now, Paused: p.Off, Copies: []Copy{}, Startable: []Startable{}, Failures: []Failure{}}
+		project := Project{Name: p.Name, Folder: p.Folder, URL: s.ProjectURL(p), Now: p.Now, Paused: p.Off, Copies: []Copy{}, Startable: []Startable{}, Failures: []Failure{}}
 		for _, x := range p.Copies {
-			copy := Copy{x.Key, x.Branch, s.URL(x.Domain), []Server{}}
+			copy := Copy{x.Key, x.Branch, s.CopyURL(x, p.Main()), []Server{}}
 			for _, one := range x.Servers {
 				server := ServerOf(p, one.Path)
 				listed := Server{p.ServerTitle(server).In(c), one.State, 0, s.CopyURL(x, server), one.Ours}

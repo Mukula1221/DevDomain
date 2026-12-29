@@ -139,23 +139,26 @@ function StatusMenu() {
   const stopAll = useStopAll()
   const pauseAll = usePauseAll()
   return (
-    <Menu
-      label={t('{what}，打開選單', text)}
-      className="status-btn"
-      up
-      align="start"
-      items={[
-        [
-          { label: pauseAll.label, icon: pauseAll.paused ? <Play /> : <PauseIcon />, disabled: pauseAll.disabled || pauseAll.busy, run: pauseAll.flip },
-          { label: t('重新啟動 Caddy'), icon: <RotateCw />, disabled: !usable || isBusy('restart'), run: () => void run('restart', () => api.service('restart'), { done: t('已重新啟動') }) },
-        ],
-        !stopAll.none ? [{ label: stopAll.label, icon: <PowerIcon />, disabled: stopAll.busy, run: stopAll.stop }] : [],
-        [{ label: t('檢查環境'), icon: <Stethoscope />, run: () => navigate('/help') }],
-      ]}
-    >
-      <Dot tone={tone} />
-      <span role="status">{text}</span>
-    </Menu>
+    <>
+      <Menu
+        label={t('{what}，打開選單', text)}
+        className="status-btn"
+        up
+        align="start"
+        items={[
+          [
+            { label: pauseAll.label, icon: pauseAll.paused ? <Play /> : <PauseIcon />, disabled: pauseAll.disabled || pauseAll.busy, run: pauseAll.flip },
+            { label: t('重新啟動 Caddy'), icon: <RotateCw />, disabled: !usable || isBusy('restart'), run: () => void run('restart', () => api.service('restart'), { done: t('已重新啟動') }) },
+          ],
+          !stopAll.none ? [{ label: stopAll.label, icon: <PowerIcon />, disabled: stopAll.busy, run: stopAll.ask }] : [],
+          [{ label: t('檢查環境'), icon: <Stethoscope />, run: () => navigate('/help') }],
+        ]}
+      >
+        <Dot tone={tone} />
+        <span role="status">{text}</span>
+      </Menu>
+      {stopAll.dialog}
+    </>
   )
 }
 

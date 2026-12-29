@@ -534,6 +534,18 @@
   border: 1px solid var(--rule);
   border-radius: 14px;
 }
+/* 停掉全部之前，列出會停的 */
+.going {
+  display: grid;
+  gap: 6px;
+}
+.going li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+}
+
 /* 每一列都可以點進去 */
 .links a {
   display: flex;

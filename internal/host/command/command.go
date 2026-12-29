@@ -194,9 +194,9 @@ func (c *command) list() error {
 				rows, colors = append(rows, []string{p.Name, why, ports, "", ""}), append(colors, term.Gray)
 			}
 			for i, x := range p.Copies {
-				row, color := []string{"", "○ " + x.Title, c.portsOf(p, x), c.state.URL(x.Domain), x.Branch}, term.Gray
+				row, color := []string{"", "○ " + x.Title, c.portsOf(p, x), c.state.CopyURL(x, p.Main()), x.Branch}, term.Gray
 				if x.Key == p.Now {
-					row[1], row[3], color = "● "+x.Title, c.state.URL(p.Name+".localhost"), term.Green
+					row[1], row[3], color = "● "+x.Title, c.state.ProjectURL(p), term.Green
 				}
 				if p.Off {
 					row[1], color = c.t("○ {copy}（暫停中）", x.Title), term.Gray
@@ -259,7 +259,7 @@ func (c *command) use(p registry.ProjectState, args []string) error {
 	if err := c.call("POST", "use", map[string]string{"project": p.ID, "copy": x.Key}, nil); err != nil {
 		return err
 	}
-	c.say("{url}現在用{title}。已經打開的頁面要重新整理。", c.state.URL(p.Name+".localhost"), x.Title)
+	c.say("{url}現在用{title}。已經打開的頁面要重新整理。", c.state.ProjectURL(p), x.Title)
 	return nil
 }
 

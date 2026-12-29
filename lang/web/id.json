@@ -665,5 +665,7 @@
   "伺服器本身用 https 時才要改。": "Ubah hanya jika server itu sendiri memakai https.",
   "某一段路徑要接到別的地方時才加，例如 /api 接到後端。": "Tambahkan jika suatu jalur harus menuju ke tempat lain, misalnya /api ke backend.",
   "平常不用改。": "Biasanya tidak perlu diubah.",
-  "填了之後，要先登入才看得到": "Setelah diatur, harus login dulu untuk membuka domain"
+  "填了之後，要先登入才看得到": "Setelah diatur, harus login dulu untuk membuka domain",
+  "要停掉全部伺服器嗎？": "Hentikan semua server?",
+  "從別的地方開的不會停，例如 Visual Studio。": "Server yang dijalankan dari tempat lain, misalnya Visual Studio, tetap berjalan."
 }

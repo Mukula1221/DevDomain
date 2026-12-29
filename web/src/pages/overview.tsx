@@ -183,10 +183,11 @@ export function OverviewPage() {
           {!pauseAll.busy && (pauseAll.paused ? <Play /> : <PauseIcon />)}
           {pauseAll.label}
         </Button>
-        <Button busy={stopAll.busy} disabled={stopAll.none} onClick={stopAll.stop}>
+        <Button busy={stopAll.busy} disabled={stopAll.none} onClick={stopAll.ask}>
           {!stopAll.busy && <Square />}
           {stopAll.label}
         </Button>
+        {stopAll.dialog}
       </Head>
       <div className="body">
         {troubles.length > 0 && (

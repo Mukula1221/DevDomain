@@ -3,13 +3,13 @@ import { useDraft, useEditFocus, useSubmit } from '../hooks'
 import { api } from '../lib/api'
 import type { Group } from '../lib/groups'
 import type { Item } from '../lib/items'
-import { rich, t } from '../lib/lang'
+import { list, rich, t } from '../lib/lang'
 import { editable, followProject, hostOf, serverTitle } from '../lib/projects'
 import type { ProjectServer } from '../lib/types'
 import { Link } from '../router'
 import { useApp } from '../state'
 import { Check, Field, IconButton, Text } from '../ui/controls'
-import { Form } from '../ui/page'
+import { Fold, Form } from '../ui/page'
 import { CommandField, EnvField, PortField } from './launch-fields'
 import { useRemove } from './remove'
 
@@ -119,16 +119,18 @@ export function ProjectForm({ group: { item, domains } }: { group: Group }) {
                   )}
                 </Field>
               )}
-              <EnvField value={s.env} error={errors[`${at}env`]} onChange={(env) => change(i, { env })} />
-              <Field label={t('別台主機的網址')} tip={t('例如測試環境，改用之後都會轉過去。')} error={errors[`${at}remote`]}>
-                {(p) => (
-                  <>
-                    <Text {...p} value={s.remote} placeholder="https://test.example.com" autoCapitalize="none" onChange={(remote) => change(i, { remote, away: s.away && remote !== '' })} />
-                    {s.remote && <Check checked={s.away} label={t('改用{host}', hostOf(s.remote))} onChange={(away) => change(i, { away })} />}
-                    {s.remote.startsWith('https:') && <Check checked={!s.anyCert} label={t('檢查憑證')} onChange={(on) => change(i, { anyCert: !on })} />}
-                  </>
-                )}
-              </Field>
+              <Fold title={t('進階')} note={list([t('環境變數'), t('別台主機的網址')])} changed={[s.env, s.remote].filter((x) => x.trim()).length} broken={[errors[`${at}env`], errors[`${at}remote`]].some(Boolean)}>
+                <EnvField value={s.env} error={errors[`${at}env`]} onChange={(env) => change(i, { env })} />
+                <Field label={t('別台主機的網址')} tip={t('例如測試環境，改用之後都會轉過去。')} error={errors[`${at}remote`]}>
+                  {(p) => (
+                    <>
+                      <Text {...p} value={s.remote} placeholder="https://test.example.com" autoCapitalize="none" onChange={(remote) => change(i, { remote, away: s.away && remote !== '' })} />
+                      {s.remote && <Check checked={s.away} label={t('改用{host}', hostOf(s.remote))} onChange={(away) => change(i, { away })} />}
+                      {s.remote.startsWith('https:') && <Check checked={!s.anyCert} label={t('檢查憑證')} onChange={(on) => change(i, { anyCert: !on })} />}
+                    </>
+                  )}
+                </Field>
+              </Fold>
             </div>
           )
         })}

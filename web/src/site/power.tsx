@@ -1,10 +1,10 @@
 import { ChevronDown, ExternalLink, Play, Square } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRest } from '../hooks'
 import { api } from '../lib/api'
 import { type Item, powerOf } from '../lib/items'
 import { list, t } from '../lib/lang'
-import { currentCopy, isIdle, missing, serverTitle, startable } from '../lib/projects'
+import { currentCopy, isIdle, missing, serverTitle, startable, stoppable } from '../lib/projects'
 import type { Project, ProjectCopy, ProjectServer, Site } from '../lib/types'
 import { linkOf, useApp } from '../state'
 import { Button, IconButton, OpenButton, PauseIcon } from '../ui/controls'
@@ -58,15 +58,36 @@ export function usePower(project: Project) {
   }
 }
 
+/** 停掉全部之前，先列出會停的。 */
+export function StopAllDialog({ onClose }: { onClose: () => void }) {
+  const { state, run } = useApp()
+  const projects = state?.host.state?.projects ?? []
+  const others = projects.some((p) => p.copies.some((c) => c.servers.some((s) => !s.ours)))
+  return (
+    <Confirm title={t('要停掉全部伺服器嗎？')} confirm={t('停掉')} busyKey="stop-all" onClose={onClose} onConfirm={() => run('stop-all', () => api.host.stop({ all: true }), { done: t('已停掉從這裡啟動的伺服器') })}>
+      <ul className="going">
+        {stoppable(projects).map(({ key, name, copy, servers }) => (
+          <li key={key}>
+            <b>{name}</b>
+            {copy && <span>{copy}</span>}
+            {servers.length > 0 && <small>{list(servers)}</small>}
+          </li>
+        ))}
+      </ul>
+      {others && <p className="fine">{t('從別的地方開的不會停，例如 Visual Studio。')}</p>}
+    </Confirm>
+  )
+}
+
 /** 停掉每一個從 DevDomain 啟動的 server。none 是現在沒有可以停的。 */
 export function useStopAll() {
-  const { state, run, isBusy } = useApp()
-  return {
-    label: t('停掉全部伺服器'),
-    none: !state?.host.state?.projects.some((p) => p.copies.some((c) => c.servers.some((s) => s.ours))),
-    busy: isBusy('stop-all'),
-    stop: () => void run('stop-all', () => api.host.stop({ all: true }), { done: t('已停掉從這裡啟動的伺服器') }),
-  }
+  const { state, isBusy } = useApp()
+  const [asking, setAsking] = useState(false)
+  const none = stoppable(state?.host.state?.projects ?? []).length === 0
+  useEffect(() => {
+    if (none) setAsking(false) // 視窗開著時自己停掉了，沒有東西可以問
+  }, [none])
+  return { label: t('停掉全部伺服器'), none, busy: isBusy('stop-all'), ask: () => setAsking(true), dialog: asking && <StopAllDialog onClose={() => setAsking(false)} /> }
 }
 
 /** 暫停或恢復全部網域。server 照跑，只是網域打不開。 */

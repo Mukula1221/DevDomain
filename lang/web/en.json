@@ -704,5 +704,7 @@
   "伺服器本身用 https 時才要改。": "Change this only if the server itself uses https.",
   "某一段路徑要接到別的地方時才加，例如 /api 接到後端。": "Add one when a path should go somewhere else, such as /api to the backend.",
   "平常不用改。": "You usually don't need to change these.",
-  "填了之後，要先登入才看得到": "Once set, opening the domain requires signing in"
+  "填了之後，要先登入才看得到": "Once set, opening the domain requires signing in",
+  "要停掉全部伺服器嗎？": "Stop all servers?",
+  "從別的地方開的不會停，例如 Visual Studio。": "Servers started elsewhere, such as from Visual Studio, keep running."
 }

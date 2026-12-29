@@ -184,7 +184,7 @@ macOS 和 Linux 沒有圖示，管理畫面的網址 <https://devdomain.localhos
   | Node | `.nvmrc`、`.node-version`、`package.json` 的 `volta` | nvm、fnm、volta 裝好的 |
   | Python | `.venv`、`venv` | 專案自己的虛擬環境 |
 
-- **環境變數**：在「設定」填，一行一個，例如 `JAVA_HOME=C:\jdk-21`。Java、PHP、Ruby 可以這樣指定版本。要加資料夾到 PATH 的話，寫 `PATH=C:\jdk-21\bin;%PATH%`，自己填了 PATH 就不會再自動挑版本。會用文字檔存在這台電腦，不要放密碼。
+- **環境變數**：在「設定」的「進階」填，一行一個，例如 `JAVA_HOME=C:\jdk-21`。Java、PHP、Ruby 可以這樣指定版本。要加資料夾到 PATH 的話，寫 `PATH=C:\jdk-21\bin;%PATH%`，自己填了 PATH 就不會再自動挑版本。會用文字檔存在這台電腦，不要放密碼。
 - **其中一個固定用 Visual Studio 開**：在專案的「設定」把那個伺服器的「啟動專案時一起啟動」關掉。
 - **常常要一起開的專案**：在「設定」勾選「一起啟動的專案」，按一次「啟動」就全部開好。要一次停掉的話，按左下角的狀態，再按「停掉全部伺服器」。
 - 關掉 DevDomain 時，從這裡啟動的伺服器會一起停。
@@ -231,7 +231,7 @@ claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
 
 ## 改用別台主機
 
-本機不想開某個服務，要用測試環境的時候，在專案的「設定」填「別台主機的網址」再打開。那個伺服器平常的 port 和網域都會轉過去，其他專案設定檔裡的 `localhost:5200` 不用改，CORS 也會處理。
+本機不想開某個服務，要用測試環境的時候，在專案的「設定」打開「進階」，填「別台主機的網址」，再勾選「改用」。那個伺服器平常的 port 和網域都會轉過去，其他專案設定檔裡的 `localhost:5200` 不用改，CORS 也會處理。
 
 要登入的服務不適合這樣用，登入的 cookie 通常只認自己的網域。
 

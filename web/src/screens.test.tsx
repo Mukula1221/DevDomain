@@ -18,6 +18,7 @@ import { ActionFields } from './site/action-fields'
 import { Detail } from './site/detail'
 import { NewProjectDialog } from './site/new-project'
 import { ProjectDetail } from './site/project-detail'
+import { StopAllDialog } from './site/power'
 import { RemoveDialog } from './site/remove'
 import { LogToolbar } from './site/requests'
 import { SiteForm, TypePicker } from './site/site-form'
@@ -221,6 +222,21 @@ it('總覽的「停止」停掉整個專案，每個分支都停。有不是從�
     'POST host/stop {"project":"x","copy":"main","ours":true}', 'POST host/stop {"project":"x","copy":"fix-cart","ours":true}',
   ])
   expect(await stop(shop({ copies: [started(copy('main', {}), 'web'), copy('fix-cart', { web: [3006] })] }))).toEqual([])
+})
+
+it('「停掉全部伺服器」先列出會停的，按了「停掉」才停。只停從 DevDomain 啟動的', async () => {
+  const running = shop({ copies: [started(copy('main', { api: [5000] }), 'web'), started(started(copy('fix-cart', {}), 'web'), 'api')] })
+  const alone = project({ id: 'y', name: 'blog', servers: [{ ...web, path: '.' }], folders: [{ key: 'main', title: '主資料夾', branch: 'main' }], copies: [started(copy('main', {}), '.')] })
+  given([], {}, [running, alone, project({ id: 'z', name: 'idle' })])
+  const sent = record()
+  const { parts, text, find } = open(<StopAllDialog onClose={() => {}} />)
+  expect(parts.filter((p) => p.type === 'li').map((p) => open(p).parts.filter((x) => typeof x.props.children === 'string').map((x) => x.props.children))).toEqual([['shop', 'main', 'web'], ['shop', 'fix-cart', 'web、api'], ['blog']])
+  expect([text.includes('從別的地方開的不會停'), sent]).toEqual([true, []])
+  await find('className', 'btn btn-danger ').onClick()
+  expect(sent).toEqual(['POST host/stop {"all":true}'])
+
+  given([], {}, [alone])
+  expect(open(<StopAllDialog onClose={() => {}} />).text).not.toContain('從別的地方開的') // 沒有別的地方開的就不用說
 })
 
 it('只有一個目標沒有回應時，看得出還是有在跑', () => {
@@ -614,6 +630,20 @@ it('專案的設定分成基本、伺服器、網域三塊', () => {
   }
   expect(page([web, api])).toEqual({ blocks: ['基本', '伺服器', '網域'], servers: ['web', 'api'], folders: 1 }) // 資料夾寫在標題下面，設定裡不用再寫一次
   expect(page([{ ...api, path: 'src/Shop.Api' }])).toEqual({ blocks: ['基本', '伺服器 src/Shop.Api', '網域'], servers: [], folders: 1 })
+})
+
+it('專案的環境變數和別台主機收在每個伺服器的「進階」裡，旁邊寫裡面有什麼、填過幾項', () => {
+  const folds = (servers: Project['servers']) => {
+    given([], {}, [shop({ servers })])
+    return inside('settings').parts.filter((p) => p.type === 'details').map((p) => {
+      const { parts } = open(p)
+      return [open(parts.find((x) => x.type === 'summary')!).text, ...parts.filter((x) => x.props.className === 'field-name').map((x) => open(x.props.children[0]).text)]
+    })
+  }
+  expect(folds([web, { ...api, env: 'A=1', remote: 'https://test.example.com' }])).toEqual([
+    ['進階環境變數、別台主機的網址', '環境變數', '別台主機的網址'],
+    ['進階改了 2 項環境變數、別台主機的網址', '環境變數', '別台主機的網址'],
+  ])
 })
 
 it('「自動轉到 https」放在用專案網域的那個伺服器的 port 下面，沒有這種伺服器就不出現', () => {

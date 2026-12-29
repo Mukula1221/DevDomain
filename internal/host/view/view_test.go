@@ -26,3 +26,25 @@ func TestServerName(t *testing.T) {
 		t.Error("沒有的要說找不到")
 	}
 }
+
+// 每個伺服器前面都有一段時，只寫專案名稱的網域不存在，給了也打不開。
+func TestProjectURL(t *testing.T) {
+	web, api := registry.Server{Path: "web"}, registry.Server{Path: "api", Label: "api"}
+	for _, c := range []struct {
+		servers       []registry.Server
+		project, copy string
+	}{
+		{[]registry.Server{api}, "https://api.shop.localhost", "https://api.shop-main.localhost"},
+		{[]registry.Server{api, web}, "https://shop.localhost", "https://shop-main.localhost"},
+	} {
+		p := registry.ProjectState{
+			Project: registry.Project{Name: "shop", Servers: c.servers},
+			Now:     "main",
+			Copies:  []registry.Copy{{Key: "main", Domain: "shop-main.localhost"}},
+		}
+		got := List(State{HTTPSPort: 443, State: registry.State{Projects: []registry.ProjectState{p}}}, lang.Source)[0]
+		if got.URL != c.project || got.Copies[0].URL != c.copy {
+			t.Errorf("要給 %s 和 %s，得到 %s 和 %s", c.project, c.copy, got.URL, got.Copies[0].URL)
+		}
+	}
+}

@@ -194,7 +194,7 @@ func (x spot) addresses(paths []string) (out []*lang.Text) {
 				out = append(out, line)
 			}
 			if p.Now == copy.Key {
-				out = append(out, lang.T("{url}現在也接到這一份。", x.state.URL(p.Name+".localhost")))
+				out = append(out, lang.T("{url}現在也接到這一份。", x.state.ProjectURL(p)))
 			}
 		}
 	}
@@ -243,5 +243,5 @@ func (s *assistant) use(ctx context.Context, c mcp.Call) (string, error) {
 	if err := s.tell(ctx, http.MethodPost, "use", map[string]string{"project": x.project.ID, "copy": at.Key}, nil); err != nil {
 		return "", err
 	}
-	return lang.T("{url}現在接到{title}。使用者已經打開的頁面要重新整理。", x.state.URL(x.project.Name+".localhost"), at.Title).In(s.lang), nil
+	return lang.T("{url}現在接到{title}。使用者已經打開的頁面要重新整理。", x.state.ProjectURL(x.project), at.Title).In(s.lang), nil
 }

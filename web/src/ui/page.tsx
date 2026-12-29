@@ -1,5 +1,5 @@
 import { ArrowLeft, ChevronRight } from 'lucide-react'
-import type { FormEvent, ReactNode, Ref } from 'react'
+import { type FormEvent, type ReactNode, type Ref, useEffect, useState } from 'react'
 import type { Status } from '../lib/items'
 import { t } from '../lib/lang'
 import type { FieldErrors } from '../lib/problems'
@@ -40,23 +40,32 @@ export function Head({ title, below, children }: HeadProps) {
 }
 
 interface FoldProps {
-  title: ReactNode
+  title: string
   /** 裡面有什麼，不用打開就看得到。 */
   note?: string
-  open?: boolean
-  onToggle?: (open: boolean) => void
+  /** 改過幾項，寫在標題旁邊。 */
+  changed?: number
+  /** 裡面有欄位要修改，會自己打開。 */
+  broken?: boolean
   children: ReactNode
 }
 
-/** 卡片裡可以收合的一列。 */
-export function Fold({ title, note, open, onToggle, children }: FoldProps) {
+/** 可以收合的一列，平常收起來。 */
+export function Fold({ title, note, changed = 0, broken = false, children }: FoldProps) {
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (broken) setOpen(true)
+  }, [broken])
   return (
-    <details className="section" open={open} onToggle={onToggle && ((e) => onToggle(e.currentTarget.open))}>
+    <details className="section" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
         <div>
           <span>
             <ChevronRight />
-            <span>{title}</span>
+            <span>
+              {title}
+              {changed > 0 && <small>{t('改了{n}項', changed)}</small>}
+            </span>
           </span>
           {note && <small>{note}</small>}
         </div>

@@ -704,5 +704,7 @@
   "伺服器本身用 https 時才要改。": "Cámbialo solo si el propio servidor usa https.",
   "某一段路徑要接到別的地方時才加，例如 /api 接到後端。": "Añade una cuando una ruta deba ir a otro sitio, por ejemplo /api al backend.",
   "平常不用改。": "Normalmente no hace falta cambiar nada aquí.",
-  "填了之後，要先登入才看得到": "Al configurarlo, hay que iniciar sesión para abrir el dominio"
+  "填了之後，要先登入才看得到": "Al configurarlo, hay que iniciar sesión para abrir el dominio",
+  "要停掉全部伺服器嗎？": "¿Detener todos los servidores?",
+  "從別的地方開的不會停，例如 Visual Studio。": "Los que se iniciaron en otro sitio, como Visual Studio, siguen funcionando."
 }

@@ -93,6 +93,9 @@ func (s State) Address(p registry.ProjectState, key string, server registry.Serv
 	return s.URL(domain)
 }
 
+// ProjectURL 是平常打開專案的網址。每個伺服器前面都有一段時，沒有只寫專案名稱的網域，用第一個伺服器的。
+func (s State) ProjectURL(p registry.ProjectState) string { return s.Address(p, p.Now, p.Main()) }
+
 // CopyURL 是固定接到這一份的網址，切換之後也不會變。
 func (s State) CopyURL(x registry.Copy, server registry.Server) string {
 	if server.Label != "" {

@@ -184,7 +184,7 @@ Once a project has run, or you've [added it yourself](#adding-a-project-yourself
   | Node | `.nvmrc`, `.node-version`, `volta` in `package.json` | Versions installed with nvm, fnm or volta |
   | Python | `.venv`, `venv` | The project's own virtual environment |
 
-- **Environment variables**: enter them in “Settings”, one per line, such as `JAVA_HOME=C:\jdk-21`. This is how you choose a version for Java, PHP or Ruby. To add a folder to PATH, write `PATH=C:\jdk-21\bin;%PATH%`. If you set PATH yourself, versions are no longer chosen automatically. They're stored as plain text on this computer, so don't put passwords there.
+- **Environment variables**: enter them under “Advanced” in “Settings”, one per line, such as `JAVA_HOME=C:\jdk-21`. This is how you choose a version for Java, PHP or Ruby. To add a folder to PATH, write `PATH=C:\jdk-21\bin;%PATH%`. If you set PATH yourself, versions are no longer chosen automatically. They're stored as plain text on this computer, so don't put passwords there.
 - **Always run one of them in Visual Studio**: in the project's “Settings”, turn off “Start together with the project” for that server.
 - **Projects you often use together**: select them under “Projects to start together” in “Settings”, and one click on “Start” starts them all. To stop everything, click the status at the bottom left, then “Stop all servers”.
 - Servers started from here stop when you close DevDomain.
@@ -231,7 +231,7 @@ Scripts can read `devdomain server --json`, which lists the addresses and ports 
 
 ## Using another host
 
-If you don't want to run a service on your computer and would rather use your test environment, enter “Address on another host” in the project's “Settings” and turn it on. The server's usual port and domain then both lead there. `localhost:5200` in the config files of your other projects doesn't need to change, and CORS is handled.
+If you don't want to run a service on your computer and would rather use your test environment, open “Advanced” in the project's “Settings”, enter “Address on another host” and turn it on. The server's usual port and domain then both lead there. `localhost:5200` in the config files of your other projects doesn't need to change, and CORS is handled.
 
 This doesn't suit services with a sign-in, because sign-in cookies usually only work on their own domain.
 
