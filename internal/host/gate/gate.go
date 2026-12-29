@@ -308,7 +308,7 @@ func modify(res *http.Response) error {
 		comeBack(res.Header, t.target.Remote)
 	}
 	if t.inject {
-		inject(res)
+		Inject(res, connectTag)
 	}
 	return nil
 }

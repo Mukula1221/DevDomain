@@ -39,5 +39,7 @@
   "{host} 沒有啟動成功": "{host} didn’t start",
   "用 {command} 看 log，修好之後再啟動一次。": "Check the log with {command}, fix the problem, then start it again.",
   "在 DevDomain 看 log，修好之後再啟動一次。": "Check the log in DevDomain, fix the problem, then start it again.",
+  "登入服務沒有回應": "The sign-in service isn't responding",
+  "打開這個網站之前要先問 {target}。恢復之後，這一頁會自己打開。": "{target} has to be asked before this site opens. This page opens by itself once it's back.",
   "把 container 開起來，這一頁會自己打開。": "Start the container and this page opens by itself."
 }

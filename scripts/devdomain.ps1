@@ -565,7 +565,7 @@ try {
             T "已匯出到 $file" "Exported to $file"
         }
     }
-    elseif ($command -in 'logs', 'events', 'stats' -and $rest[0] -eq 'export' -and $rest -contains '-o' -and $rest[-1] -ne '-o') {
+    elseif ((($command -in 'logs', 'events', 'stats' -and $rest[0] -eq 'export') -or ($command -eq 'cert' -and $rest[0] -eq 'new')) -and $rest -contains '-o' -and $rest[-1] -ne '-o') {
         $code = Save-Export (@($command) + $rest)
         if ($code -eq 125 -or $code -eq 126) { Show-NotRunning }
     }

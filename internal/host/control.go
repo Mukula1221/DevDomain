@@ -128,6 +128,9 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 			a.diary.project(control.ByWho(r), events.Removed, id, lang.T("移除{what}", what))
 		}
 		a.diary.seen(id)
+		if a.now(id).ID == "" { // 移除之後，畫面上就沒有地方可以關掉分享了
+			a.unshare(control.ByWho(r), func(x view.Share) bool { return x.Of != view.ProjectKey+id })
+		}
 		return a.refresh() // 還在跑的會馬上重新出現
 	})
 	handle("POST "+control.Path+"assign", func(r *http.Request) error {
@@ -220,6 +223,7 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 	handle("DELETE "+control.Path+"update", func(*http.Request) error { a.upgrade.Clear(); return nil })
 	handle("POST "+control.Path+"quit", func(*http.Request) error { quit(); return nil })
 	a.serveEdge(api)
+	a.serveShares(answer, handle)
 
 	allowed := func(r *http.Request) bool {
 		return subtle.ConstantTimeCompare([]byte(r.Header.Get(control.TokenHeader)), []byte(token)) == 1
@@ -256,7 +260,7 @@ func (a *agent) state() view.State {
 	latest := a.runner.Latest()
 	a.view.RLock()
 	defer a.view.RUnlock()
-	s := view.State{Version: a.o.Version, Elevated: scan.Elevated(), Started: a.started, Port: a.o.Port, HTTPSPort: a.o.HTTPSPort, UIPort: a.o.UIPort, Update: a.upgrade.State(), State: a.registry.State()}
+	s := view.State{Version: a.o.Version, Elevated: scan.Elevated(), Started: a.started, Port: a.o.Port, HTTPSPort: a.o.HTTPSPort, UIPort: a.o.UIPort, Update: a.upgrade.State(), Shares: a.shares.List(), State: a.registry.State()}
 	if newer := a.newer.Load(); newer != nil {
 		s.Update.Newer = *newer
 	}

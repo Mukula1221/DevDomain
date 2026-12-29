@@ -39,5 +39,7 @@
   "{host} 沒有啟動成功": "{host} không khởi động được",
   "用 {command} 看 log，修好之後再啟動一次。": "Xem nhật ký bằng {command}, sửa xong rồi khởi động lại.",
   "在 DevDomain 看 log，修好之後再啟動一次。": "Xem nhật ký trong DevDomain, sửa xong rồi khởi động lại.",
+  "登入服務沒有回應": "Dịch vụ đăng nhập không phản hồi",
+  "打開這個網站之前要先問 {target}。恢復之後，這一頁會自己打開。": "Trước khi mở trang này phải hỏi {target}. Khi dịch vụ hoạt động lại, trang này sẽ tự mở.",
   "把 container 開起來，這一頁會自己打開。": "Khởi động container thì trang này sẽ tự mở."
 }

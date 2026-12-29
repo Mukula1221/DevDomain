@@ -3,6 +3,7 @@ package host
 import (
 	"bufio"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -47,10 +48,14 @@ func TestProbe(t *testing.T) {
 			fmt.Fprint(c, "HTTP/1.1 204 No Content\r\n\r\n")
 		}
 	})
-	database := raw(t, func(c net.Conn) { fmt.Fprint(c, "\x4a\x00\x00\x00\x0a8.4.0") })
+	database := raw(t, func(c net.Conn) { // 先打招呼，再等對方登入
+		fmt.Fprint(c, "\x4a\x00\x00\x00\x0a8.4.0\x00\x08\x00\x00\x00")
+		io.Copy(io.Discard, c)
+	})
+	mute := raw(t, func(net.Conn) {})
 	busy := raw(t, func(c net.Conn) { <-t.Context().Done() })
 	for addr, want := range map[string]answer{
-		web.Listener.Addr().String(): plain, safe.Listener.Addr().String(): secure, picky: plain, database: notHTTP, busy: silent, "127.0.0.1:1": silent,
+		web.Listener.Addr().String(): plain, safe.Listener.Addr().String(): secure, picky: plain, database: notHTTP, mute: closed, busy: silent, "127.0.0.1:1": silent,
 	} {
 		if got := probe(t.Context(), []string{addr}); got != want {
 			t.Errorf("%s 得到 %v，要的是 %v", addr, got, want)

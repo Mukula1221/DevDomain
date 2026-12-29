@@ -82,7 +82,7 @@ On Windows, an icon appears near the clock after `.\devdomain up`. Click it to o
 | Open DevDomain | Opens the DevDomain page |
 | Running projects | Opens a project's domain. The copy in use is shown on the right |
 | Start a project | Starts the servers that aren't running yet and notifies you when they're ready |
-| Update to 0.23.0 | Only there when a new version is out. Asks first |
+| Update to 0.24.0 | Only there when a new version is out. Asks first |
 | Close DevDomain | Same as `.\devdomain down`. Asks first |
 
 Windows 11 puts new icons under `^` at first. Drag the icon out to keep it visible. If you don't want the icon, turn it off in Windows under Settings → Personalization → Taskbar.
@@ -197,7 +197,7 @@ With a command, it's `.\devdomain server add C:\work\shop\web`, optionally follo
 - **“Where it leads”**: if you choose “Project”, the domain leads to the project instead of a fixed port. It follows when you switch branches, and CORS is handled.
 - **“Server folder”**: only for domains with just a port. Once you choose a folder, it's added to a project and can be started from DevDomain.
 - **“Path rules”**: for example, send `/api` to the `api` server of `shop`. Both switch together when you switch branches.
-- **“Advanced”**: headers, CORS, username and password, timeouts, [mock responses and a simulated network](#mock-responses-a-simulated-network-and-more), and your own Caddyfile directives.
+- **“Advanced”**: headers, CORS, [sign-in](#passwords-and-sign-in), [certificates](#certificates), timeouts, [mock responses and a simulated network](#mock-responses-a-simulated-network-and-more), and your own Caddyfile directives.
 
 To change an automatic domain with a command, save it first with `.\devdomain save shop`. You can add another domain name, such as `.\devdomain save shop my-shop`.
 
@@ -282,7 +282,8 @@ claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
 
 Then start a new conversation and ask the AI to “list the DevDomain projects”. After that, just ask it to start the server when you're working in a project.
 
-- **The AI can't change domains or settings**, and it can't choose what command to run.
+- **If the DevDomain page has a password**, create a token in “Settings” → “Password” first. The full command for each tool is there.
+- **The AI can't change domains or settings**, it can't choose what command to run, and it can't share anything.
 - **The AI can read the mail your app sends.** For example, ask it to sign up for an account and check that the confirmation email was sent. Click “Start receiving mail” under “Mail” first. The AI can't delete mail.
 - **It can only stop servers started from DevDomain.** It doesn't touch the ones you run in Visual Studio.
 - **It can read the full content of requests**, but only after you turn on “Record full content”. The AI can't turn it on.
@@ -416,7 +417,7 @@ Without `--format`, requests are exported as Combined. `--raw` turns masking off
 
 **Prometheus**
 
-Read `http://localhost:8900/metrics` for the number, duration and size of requests of each domain. It only answers requests from this computer, so a Prometheus running in a container can't read it.
+Read `http://localhost:8900/metrics` for the number, duration and size of requests of each domain. It only answers requests from this computer, so a Prometheus running in a container can't read it. If the DevDomain page has a password, it [needs a token](#passwords-and-sign-in).
 
 **How much to keep**
 
@@ -509,6 +510,60 @@ Your own address receives a body like this. The headers also contain `ce-id`, `c
 
 Things that happen while DevDomain is stopped aren't sent later. If you go online through a proxy, `DEVDOMAIN_PROXY` is used.
 
+## Viewing on a phone
+
+Choose “View on phone” in “More actions” of a project or a domain, or on the page of a container. Pick how long it stays on, and scan the QR code with your phone. The phone has to be on the same network as this computer.
+
+- **Front end and back end are shared together**: `localhost:5000` and `https://api.shop.localhost` in the page become addresses the phone can reach. Signing in and hot reload work.
+- **Nobody sees it without the link**: the address contains a part that can't be guessed. Others on the network who find the port can't even tell which project it is.
+- **It turns off by itself**: after 1 hour by default and 24 hours at most, or when you click “Stop sharing”. Phones that are connected are cut off at once. After a restart of the computer or an update of DevDomain, you have to share again.
+- **It is only open on the network you choose**: if a VPN is connected too, it isn't opened there.
+
+The first time, the system may ask whether `devdomain-host` can accept connections. Allow it. On a company computer, ask the people who manage it first.
+
+The phone uses http, so features that need https, such as the camera, location and service workers, don't work. Sign-in services usually only know registered addresses, so signing in from the phone may fail.
+
+If you share a single domain and its page uses other domains, share them together with a command:
+
+```powershell
+.\devdomain share shop.test api.test
+```
+
+## Passwords and sign-in
+
+**A password for the DevDomain page**
+
+Set it in “Settings” → “Password”. There is none by default. With a password, you have to sign in to open the page, and again after 7 days. Commands don't need it.
+
+- If you forget it, run `.\devdomain password` to get a new one. If you only use `docker run`, run `docker exec devdomain devdomain password`.
+- After several wrong passwords in a row you have to wait longer each time, up to 1 minute.
+- AI tools and Prometheus don't sign in. They use a token. Click “Create token” and the page shows how to connect each tool. For Prometheus, add `authorization: { credentials: dd_… }` to its settings. A token can only look up projects, start and stop servers, and read statistics. It can't change settings.
+
+**Signing in before a website opens**
+
+Under “Sign in” in the “Advanced” settings of a domain, use a username and password, or ask a sign-in service first. Every request is asked about, and only goes through if the service answers 2xx.
+
+| Field | [Authelia](https://www.authelia.com/integration/proxies/caddy/) | [oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/configuration/integrations/caddy/) |
+|---|---|---|
+| Sign-in service | `http://localhost:9091/api/authz/forward-auth` | `http://localhost:4180/oauth2/auth` |
+| Headers passed to the target | `Remote-User`, `Remote-Email` | `X-Auth-Request-User`, `X-Auth-Request-Email` |
+| Paths that skip sign-in | Leave empty | `/oauth2/*` |
+| Where to go when not signed in | Leave empty | `/oauth2/sign_in?rd={url}` |
+
+For oauth2-proxy, also add a path rule that leads `/oauth2` to `localhost:4180`. The headers name the person the service recognized. Any the browser sends itself are removed first. If the service doesn't respond, nothing goes through.
+
+## Certificates
+
+**Signing one for another program**
+
+For databases, message queues and other programs that handle TLS themselves, enter the names at the bottom of “Settings” → “Certificate” and click “Sign and download”. The zip contains the certificate, the private key and the root certificate. Once this computer trusts the DevDomain certificate, it also trusts this one.
+
+Only domains ending in `.localhost`, `.test`, `.internal` or `.home.arpa` and the IP addresses of this computer can be signed. You get the private key only once. If you lose it, sign another one.
+
+**Using your own certificate**
+
+In the settings of a domain, click “Use my own certificate” in “Connections” under “Advanced” and choose the files with the certificate and the private key, or paste them. They have to be in PEM format and include the domain. When 14 days are left, “Overview” and the settings of the domain remind you.
+
 ## Two versions
 
 | | With the web page | Command line only |
@@ -569,6 +624,10 @@ The command line version can't record the full content of requests, and [mock re
 .\devdomain check                      # Check every target and explain how to fix it
 .\devdomain history                    # Change history
 .\devdomain restore 2                  # Go back to entry 2
+.\devdomain share shop                 # View on a phone, prints a QR code. --for 30m changes the time
+.\devdomain share off                  # Stop sharing. Without a name, everything
+.\devdomain password                   # Reset the password of the DevDomain page. off removes it, token is for AI tools
+.\devdomain cert new db.test -o db.pem # Sign a certificate for another program
 .\devdomain upgrade                    # Update DevDomain. --check only looks for a new version
 .\devdomain doctor                     # Check for problems and explain how to fix them
 .\devdomain help                       # All commands
@@ -688,7 +747,9 @@ It asks first, then removes the settings, the certificate, the image, the Start 
 
 **Port forwarding says this computer doesn't know the SSH host yet.** The page shows an `ssh` command. Run it once in a terminal, make sure it's the right host, then click “Try again”. Only keys work for signing in, not passwords.
 
-**Can I connect from my phone?** Not at the moment. All ports are only open to this computer.
+**Can I connect from my phone?** Yes, see [Viewing on a phone](#viewing-on-a-phone). Otherwise all ports are only open to this computer.
+
+**The QR code doesn't open on my phone.** First check that the phone uses the same Wi-Fi, not mobile data or a guest network. Then check whether a firewall blocks `devdomain-host`. If the computer has several networks, try another one under “Network”.
 
 ## Development
 

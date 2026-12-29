@@ -30,7 +30,7 @@ func (c Config) Shared() Config {
 			}
 		}
 		o := &out.Sites[i].Options
-		o.PasswordHash = ""
+		o.PasswordHash, o.Cert = "", "" // 憑證的編號在別台電腦上沒有意義
 		for _, h := range o.headers() {
 			if h.Value != "" && mask.SecretHeader(h.Name, h.Value) {
 				h.Value = Removed
@@ -65,6 +65,13 @@ func (c *Config) Refill(current Config) []string {
 		s.Options.refillMocks(mine.Options)
 		if s.Options.MirrorTarget != mine.Options.MirrorTarget || !mine.Options.Mirror { // 不先關掉的話，每個請求連同 cookie 都會送過去
 			s.Options.Mirror = false
+		}
+		// 登入服務收得到每個請求的 cookie。跟現在的不一樣時不能直接用，也不能拿掉，拿掉就誰都打得開
+		if s.Options.AuthURL != "" && s.Options.AuthURL != mine.Options.AuthURL {
+			known = false
+		}
+		if s.Options.Cert == "" && j >= 0 && slices.Equal(s.Domains, mine.Domains) {
+			s.Options.Cert = mine.Options.Cert
 		}
 		if !known || s.Options.incomplete() {
 			s.Paused = true
@@ -109,7 +116,7 @@ func (s *Site) refillFolders(mine Site) (known bool) {
 
 // sendsTo 是請求會送到哪裡：目標、專案或資料夾，路徑規則的，還有自訂指令。
 func (s Site) sendsTo() string {
-	out := []string{s.Options.Custom}
+	out := []string{s.Options.Custom, s.Options.AuthURL} // 登入服務也收得到加上去的標頭
 	add := func(a Action) {
 		out = append(out, a.Type, a.Scheme, strings.Join(a.Targets, " "), a.Project, a.Server)
 		if a.Type == TypeFiles {

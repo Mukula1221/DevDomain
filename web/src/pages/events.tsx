@@ -1,4 +1,4 @@
-import { ArrowRightLeft, BellOff, CircleCheck, Eraser, GitBranch, type LucideIcon, Pause, Pencil, Play, Plus, Power, RotateCcw, RotateCw, Server, Settings, Square, Trash2, TriangleAlert } from 'lucide-react'
+import { ArrowRightLeft, BellOff, CircleCheck, Eraser, GitBranch, type LucideIcon, Pause, Pencil, Play, Plus, Power, RotateCcw, RotateCw, Server, Settings, Smartphone, Square, Trash2, TriangleAlert } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useLive } from '../hooks'
 import { api } from '../lib/api'
@@ -19,7 +19,7 @@ import { Empty, Loading } from '../ui/page'
 
 const icons: Record<string, LucideIcon> = {
   start: Play, ready: CircleCheck, restart: RotateCw, stop: Square, crash: TriangleAlert, fail: TriangleAlert, switch: GitBranch, add: Plus, change: Pencil, remove: Trash2,
-  pause: Pause, resume: Play, settings: Settings, restore: RotateCcw, caddy: Server, app: Power, clear: Eraser, down: TriangleAlert, up: CircleCheck, alert: BellOff,
+  pause: Pause, resume: Play, settings: Settings, restore: RotateCcw, caddy: Server, app: Power, clear: Eraser, down: TriangleAlert, up: CircleCheck, alert: BellOff, share: Smartphone,
 }
 
 /** 誰做的。DevDomain 自己做的是空白。 */

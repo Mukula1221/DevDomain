@@ -10,8 +10,12 @@ import (
 	"devdomain/lang"
 )
 
-func (a *App) cert(_ context.Context, args []string) error {
+func (a *App) cert(ctx context.Context, args []string) error {
 	switch {
+	case len(args) > 0 && args[0] == "new":
+		return a.newCert(ctx, args[1:])
+	case len(args) > 0 && args[0] == "use":
+		return a.useCert(ctx, args[1:])
 	case len(args) == 0:
 		b, err := a.Engine.RootCert()
 		if err != nil {

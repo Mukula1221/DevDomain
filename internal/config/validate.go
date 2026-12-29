@@ -120,6 +120,7 @@ func Validate(c Config, ports Ports) Problems {
 		}
 		option := func(field string, msg *lang.Text) { report("options."+field, msg) }
 		validateOptions(s.Options, s.Paused, option)
+		validateAuth(s.Options, ports, option)
 		validateFilter(s.Options, c.Settings, ports, s.Paused, option)
 	}
 	validateForwards(c, ports, func(id, field string, msg *lang.Text) { ps = append(ps, NewProblem(id, field, msg)) })
@@ -330,6 +331,13 @@ func validateSettings(s Settings, report func(field string, msg *lang.Text)) {
 		}
 	}
 
+	within(report, "shareFor", s.ShareFor, "1m", "24h")
+	within(report, "loginFor", s.LoginFor, "10m", "365d")
+	within(report, "downloadLifetime", s.DownloadLifetime, "1h", "825d") // 再長的話，macOS 和 iOS 不收
+	within(report, "certWarn", s.CertWarn, "0s", "90d")
+	if s.ShareAddress != "" && !ShareAddress(s.ShareAddress) {
+		report("shareAddress", lang.T("要填這台電腦的 IPv4 位址，例如 192.168.1.5"))
+	}
 	if s.ForwardRecent < 0 || s.ForwardRecent > 1000 {
 		report("forwardRecent", lang.T("保留筆數要在 0 到 1000 之間"))
 	}
@@ -344,6 +352,12 @@ func validateSettings(s Settings, report func(field string, msg *lang.Text)) {
 		report("mailMaxSize", lang.T("要在{min}到{max}之間", "1KB", "200MB"))
 	}
 	validateFilterSettings(s, report)
+}
+
+// ShareAddress 看能不能只開在這個位址。0.0.0.0 會連 VPN 和公司網路那邊一起開，不行。
+func ShareAddress(text string) bool {
+	ip, err := netip.ParseAddr(text)
+	return err == nil && ip.Is4() && !ip.IsUnspecified() && !ip.IsMulticast()
 }
 
 func checkDuration(report func(field string, msg *lang.Text), field, value string) {

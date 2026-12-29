@@ -15,6 +15,7 @@ import { OpenItem } from './power'
 import { titles } from './project-detail'
 import { Recent } from './recent'
 import { Requests } from './requests'
+import { ShareMark } from './share'
 import { DomainForm } from './site-form'
 import { DomainNotes } from './status'
 import { Targets } from './targets'
@@ -54,6 +55,7 @@ export function Detail({ item, tab }: { item: Item; tab: DomainTab }) {
                 </Link>
               )}
             </p>
+            <ShareMark item={item} />
             <ActiveFilters items={[item]} />
           </>
         }

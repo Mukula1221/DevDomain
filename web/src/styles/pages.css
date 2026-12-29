@@ -966,3 +966,89 @@
     min-width: 180px;
   }
 }
+
+/* 標籤可以按的時候 */
+button.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+button.chip svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* 用手機看的對話框 */
+#share > * + * {
+  margin-top: 18px;
+}
+.share {
+  text-align: center;
+}
+.share .fine > span::before {
+  content: '・';
+}
+.share .qr {
+  display: block;
+  width: min(100%, 264px);
+  height: auto;
+  margin: 0 auto 14px;
+  border-radius: var(--radius);
+  background: #fff; /* 深色模式也要白底黑字，不然掃不到 */
+  shape-rendering: crispEdges;
+}
+.share .qr path {
+  fill: #000;
+}
+/* 登入 */
+.login-page {
+  display: grid;
+  align-content: center;
+  justify-content: center;
+  grid-template-columns: min(100%, 380px);
+  gap: 18px;
+  min-height: 100dvh;
+  padding: 24px;
+}
+.login {
+  display: grid;
+  gap: 18px;
+}
+.login .field {
+  display: block;
+  padding: 0;
+}
+.login .field-value {
+  margin-top: 6px;
+}
+/* 登入過期時，後面的畫面留著，但是看不清楚 */
+.app[data-locked] {
+  filter: blur(9px);
+}
+.login summary {
+  color: var(--ink-soft);
+  font-size: 15px;
+  cursor: pointer;
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+.token {
+  margin-top: 18px;
+}
+.own-cert > * + * {
+  margin-top: 14px;
+}
+.own-cert .field {
+  display: block;
+  padding: 0;
+}
+.token > .connect {
+  margin-top: 22px;
+}

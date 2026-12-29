@@ -14,9 +14,9 @@
 
 ## 誰連得到
 
-- 管理畫面、網域、背景程式都只開在 `127.0.0.1` 和 `::1`，別台電腦連不進來。
-- 管理畫面不用登入。只收 `localhost` 和 `devdomain.localhost` 的請求，別的網站送來的會被擋掉。
-- 管理畫面能啟動程式，所以多人同時登入的電腦不適合使用。別的使用者打得開管理畫面，等於能用你的身分啟動程式。
+- 管理畫面、網域、背景程式都只開在 `127.0.0.1` 和 `::1`，別台電腦連不進來。只有你按「用手機看」的時候，會另外開 port 給同一個網路，看下面的「用手機看」。
+- 管理畫面預設不用登入，可以在「設定」設密碼。只收 `localhost` 和 `devdomain.localhost` 的請求，別的網站送來的會被擋掉。
+- 管理畫面能啟動程式。多人同時登入的電腦上，別的使用者打得開管理畫面，等於能用你的身分啟動程式，一定要設密碼。背景程式和開發中的伺服器還是用你的身分在跑，密碼只擋管理畫面。
 - 背景程式 `devdomain-host` 的操作都要帶 token。token 在 `host/token`，第一次啟動時自動產生。
 - 自己新增的網域，會請 `devdomain-host` 連到這台電腦的某個 port，或讀某個資料夾。這種請求也要帶 token，別的網站不能借它連其他 port、讀其他檔案。token 不會交給你的伺服器，也不會出現在「看 Caddyfile」和匯出的檔案裡。
 - 接到資料夾的網域，只看得到那個資料夾裡面的，網址寫 `..` 或捷徑指到外面都出不去。點開頭的檔案和資料夾不給看，例如 `.env`、`.git`。打開「允許其他網域呼叫（CORS）」的話，你打開的別的網站也讀得到裡面的檔案。
@@ -27,6 +27,35 @@
 - Docker 直接裝在 Linux 上時，`devdomain-host` 還會開在 Docker 的橋接網路，這台電腦的其他 container 也連得到開發中的網站。
 - container 不是用 root 跑，檔案系統唯讀，也沒有任何特殊權限。
 - 只用 `docker run` 開的時候，port 開給誰是由那行指令決定的。README 的指令只開給這台電腦。拿掉 `127.0.0.1:` 的話，同一個網路的人都打得開管理畫面，不要這樣寫。
+
+## 用手機看
+
+- 平常不會開。按「開始分享」之後，才在你選的那一個位址開 port，不會開在 `0.0.0.0`。只列得出家裡和公司用的位址，不會列出網際網路上的。
+- 連結裡有一段 128 bit 的隨機文字，打開之後換成 cookie。沒有 cookie 的請求看不到任何內容，也不會送到你的伺服器，只看得到一行說明，叫他在電腦上重新分享。
+- 一個 port 只到得了一個網域，不管請求裡寫什麼。管理畫面和 `devdomain.localhost` 不能分享，也不能借這個 port 連到別的 port。
+- 手機跟電腦之間是 http，沒有加密。同一個網路的人有辦法攔截連線的話，看得到內容和 cookie。不要在不信任的網路（例如咖啡店的 Wi-Fi）分享，也不要用真的帳號密碼登入。
+- 時間到、按停止、背景程式停掉、更新 DevDomain 或電腦重開時會關掉，正在看的也馬上斷線。分享只放在記憶體，不會自己恢復。
+- 拿到連結的人，在分享結束之前都打得開。連結不會出現在事件、log、匯出的檔案和給 AI 工具的內容裡。
+- AI 工具不能開始分享。
+
+## 管理畫面的密碼
+
+- 設了之後，管理畫面的每一個功能、`/mcp` 和 `/metrics` 都要登入或帶 token。不用登入的只有網頁本身的程式、根憑證（沒有私鑰）和安裝用的腳本，裡面沒有你的資料。
+- 密碼用 PBKDF2-HMAC-SHA256 算 600,000 次之後才存，登入的 cookie 和 token 只存雜湊。都在 volume `devdomain_data` 的 `login.json`，匯出的檔案、變更紀錄、事件和 log 裡都沒有。
+- cookie 是 `HttpOnly` 和 `SameSite=Strict`，7 天後失效。改密碼、登出之後，舊的 cookie 馬上不能用。
+- 連續輸入錯誤 3 次之後，每次要多等一倍，最長 1 分鐘。container 分不出是誰在試，所以等的時候密碼對了也不收，已經登入的不受影響。
+- 給程式用的 token 只能用在 `/mcp` 和 `/metrics`，不能看或改設定。
+- 指令不用密碼。能執行 `docker exec` 的人本來就拿得到全部的資料。
+- 瀏覽器的 cookie 不分 port，所以你打開的 `http://localhost:3000` 這種網站，伺服器也會收到管理畫面的 cookie。不要執行不信任的程式。
+- 換回沒有這個功能的舊版時，管理畫面就不用密碼了。
+
+## 登入服務
+
+- 網域設了登入服務之後，每個請求都先問過，回答 2xx 才放行。登入服務沒有回應、回錯誤時都不放行。自訂指令、假回應和快取都在這之後，沒登入的人看不到。
+- 每個請求的 cookie 和標頭都會送到登入服務，不會送內容。
+- 「帶給目標的標頭」一律先拿掉瀏覽器自己帶的，不用問的路徑也一樣，免得有人假裝成別的使用者。目標會看的標頭都要列在這裡，沒有列的不會拿掉。
+- 只擋得住從網域連進來的。直接連 `http://localhost:3000` 不會經過登入服務。
+- 匯入別人給的設定檔時，登入服務跟現在不一樣的網域會先暫停，免得你的 cookie 送到他的主機。
 
 ## 自己更新
 
@@ -42,7 +71,7 @@
 - 事件會記伺服器什麼時候啟動和停掉、改了哪個網域，和是從網頁、指令還是哪個 AI 工具做的。
 - 連線記錄、統計和網域的事件存在 volume `devdomain_data`，伺服器的事件存在 `host`。都只留在這台電腦，滿了會刪掉最舊的，也可以在「記錄」按「清除」。
 - 匯出時，有固定格式的密碼、token 和個資會先遮掉。姓名、地址這種沒有固定格式的遮不掉。取消勾選「遮掉密碼、token 和個資」，或在指令加 `--raw`，匯出的就是原本的內容，給別人之前先看過。
-- `/metrics` 跟管理畫面一樣不用登入，只收這台電腦的請求。裡面有網域的名稱、次數、花費和大小，沒有網址。
+- `/metrics` 只收這台電腦的請求。管理畫面有設密碼的話，要登入或帶 token。裡面有網域的名稱、次數、花費和大小，沒有網址。
 - 專案的回應，和有用到「記下完整內容」、「假回應」這些功能的網域，有一個標頭 `X-DevDomain-Served`，寫是哪個 port 和分支回的。打得開網域的人就看得到。
 
 ## 記下的請求內容
@@ -77,7 +106,7 @@
 
 ## AI 工具看得到什麼、能做什麼
 
-- 網址是管理畫面加上 `/mcp`。跟管理畫面一樣不用登入，也一樣擋掉別的網站送來的請求。沒有接到 AI 工具，就不會有人用。
+- 網址是管理畫面加上 `/mcp`。跟管理畫面一樣，設了密碼才要帶 token，也一樣擋掉別的網站送來的請求。沒有接到 AI 工具，就不會有人用。
 - 看得到專案的名稱、資料夾、網址、port、伺服器 log、連線記錄、事件，還有開發中的程式寄出的信。附件只看得到名稱和大小。這些內容會送到你用的 AI 服務。
 - 你勾選「記下完整內容」之後，也看得到請求和回應的標頭和內容。AI 不能自己打開。
 - 有固定格式的密碼、token 和個資會先遮掉。姓名、地址這種沒有固定格式的遮不掉。
@@ -89,6 +118,8 @@
 
 - 第一次啟動時會產生一張根憑證，私鑰只存在 volume `devdomain_data` 裡。拿到私鑰的人可以偽造你的電腦會信任的網站，不要把 volume 給別人。
 - 自動接上的專案只會簽 `localhost`、`*.localhost` 和 `*.*.localhost`。自己新增的網域，簽的是你填的那一個。port 轉送收 TLS 時，簽的是 `localhost`、`127.0.0.1`、`::1` 和你填的網域。
+- 「簽一張憑證給別的程式用」只簽 `localhost`、`.localhost`、`.test`、`.internal`、`.home.arpa` 結尾的網域，和這台電腦的位址，不能簽真的網站。私鑰只在下載的檔案裡，DevDomain 不留。
+- 你自己的憑證和私鑰存在 volume `devdomain_data`，只有 DevDomain 讀得到（權限 0600）。畫面、匯出的檔案、變更紀錄和錯誤訊息裡都沒有私鑰。沒有網域和變更紀錄在用的，過一天刪掉。
 - `devdomain untrust` 或 `devdomain uninstall` 會取消信任。
 
 ## 會連到哪些網站
@@ -119,9 +150,9 @@ Only the latest version is fixed. Please update first and check whether the prob
 
 ## Who can connect
 
-- The DevDomain page, the domains and the background program only listen on `127.0.0.1` and `::1`, so other computers can't connect.
-- The DevDomain page has no sign-in. It only accepts requests for `localhost` and `devdomain.localhost`, and requests sent by other websites are blocked.
-- The DevDomain page can start programs, so it isn't suitable for computers that several people are signed in to at the same time. Another user who can open the page can start programs as you.
+- The DevDomain page, the domains and the background program only listen on `127.0.0.1` and `::1`, so other computers can't connect. Only when you use “View on phone” is another port opened for the same network, see “Viewing on a phone” below.
+- The DevDomain page has no sign-in by default. You can set a password in “Settings”. It only accepts requests for `localhost` and `devdomain.localhost`, and requests sent by other websites are blocked.
+- The DevDomain page can start programs. On a computer that several people are signed in to at the same time, another user who can open the page can start programs as you, so always set a password there. The background program and your dev servers still run as you. The password only protects the page.
 - Every action of the background program `devdomain-host` needs a token. The token is in `host/token` and is created on the first start.
 - For domains you added yourself, `devdomain-host` is asked to connect to a port of this computer or to read a folder. These requests need a token too, so other websites can't use it to reach other ports or read other files. The token is never passed to your servers, and it doesn't appear in “View Caddyfile” or in exported files.
 - A domain that leads to a folder only shows what is inside that folder. Neither `..` in an address nor shortcuts can get out of it. Files and folders starting with a dot, such as `.env` and `.git`, are never shown. If you turn on “Allow calls from other domains (CORS)”, other websites you open can read the files in it too.
@@ -132,6 +163,35 @@ Only the latest version is fixed. Please update first and check whether the prob
 - If Docker is installed directly on Linux, `devdomain-host` also listens on Docker's bridge network, so other containers on this computer can reach the websites you are developing.
 - The container doesn't run as root. Its file system is read-only and it has no special privileges.
 - When you start it with `docker run` yourself, that command decides who can reach the ports. The one in the README only opens them to this computer. Without `127.0.0.1:`, everyone on the same network can open the DevDomain page, so don't leave it out.
+
+## Viewing on a phone
+
+- Nothing is open until you click “Start sharing”. Then a port opens on the one address you chose, never on `0.0.0.0`. Only addresses used at home and in offices are listed, not ones on the internet.
+- The link contains 128 bits of random text, which is exchanged for a cookie when it is opened. Requests without the cookie see nothing and never reach your server. They only get a line that says to share it again on the computer.
+- One port leads to one domain, whatever the request says. The DevDomain page and `devdomain.localhost` can't be shared, and the port can't be used to reach other ports.
+- The connection between the phone and the computer is http and isn't encrypted. Someone on the same network who can intercept it sees the content and the cookie. Don't share on networks you don't trust, such as a café's Wi-Fi, and don't sign in with real passwords.
+- Sharing ends when time is up, when you stop it, when the background program stops, when DevDomain is updated and when the computer restarts. Phones that are connected are cut off at once. It is only kept in memory and never resumes by itself.
+- Anyone who has the link can open it until sharing ends. The link doesn't appear in events, logs, exported files or what AI tools get.
+- AI tools can't start sharing.
+
+## The password of the DevDomain page
+
+- With a password, everything on the DevDomain page, `/mcp` and `/metrics` needs a sign-in or a token. The only exceptions are the program files of the page itself, the root certificate (without its private key) and the install scripts. None of them contain your data.
+- The password is only stored after 600,000 rounds of PBKDF2-HMAC-SHA256. Of sign-in cookies and tokens, only hashes are stored. They are in `login.json` in the volume `devdomain_data`, and not in exported files, history, events or logs.
+- The cookie is `HttpOnly` and `SameSite=Strict` and expires after 7 days. After you change the password or sign out, old cookies stop working at once.
+- After 3 wrong passwords in a row, the wait doubles each time, up to 1 minute. The container can't tell who is trying, so even the right password is refused while waiting. Browsers that are signed in aren't affected.
+- The token for programs only works for `/mcp` and `/metrics`. It can't be used to see or change settings.
+- Commands don't need the password. Anyone who can run `docker exec` can get all the data anyway.
+- Browsers don't separate cookies by port, so the server of a site you open at `http://localhost:3000` also receives the cookie of the DevDomain page. Don't run programs you don't trust.
+- If you go back to an older version without this feature, the DevDomain page no longer asks for a password.
+
+## Sign-in services
+
+- When a domain has a sign-in service, every request is asked about first and only goes through if the answer is 2xx. Nothing goes through if the service doesn't respond or returns an error. Your own directives, mock responses and the cache come after this, so nobody sees them without signing in.
+- The cookies and headers of every request are sent to the sign-in service, but not the body.
+- “Headers passed to the target” are always removed from what the browser sent, on paths that skip sign-in too, so nobody can pretend to be someone else. List every header your target looks at. Headers that aren't listed aren't removed.
+- This only protects the domain. `http://localhost:3000` doesn't go through the sign-in service.
+- When you import a settings file from someone else, domains whose sign-in service differs from yours are paused first. Otherwise your cookies could be sent to their host.
 
 ## Updating itself
 
@@ -147,7 +207,7 @@ Only the latest version is fixed. Please update first and check whether the prob
 - Events record when servers start and stop, which domains were changed, and whether it was done on the web page, with a command or by which AI tool.
 - Requests, statistics and events of domains are in the volume `devdomain_data`. Events of servers are in `host`. All of it stays on this computer. The oldest entries are deleted when the files are full, or you can click “Clear” in “Activity”.
 - When you export, passwords, tokens and personal data with a fixed format are masked first. Things without a fixed format, such as names and postal addresses, can't be masked. If you clear “Mask passwords, tokens and personal data” or add `--raw`, the file contains the original data, so check it before you give it to anyone.
-- `/metrics` has no sign-in, like the DevDomain page, and only answers requests from this computer. It contains the names of domains and the number, duration and size of requests, but no addresses.
+- `/metrics` only answers requests from this computer. If the DevDomain page has a password, it needs a sign-in or a token. It contains the names of domains and the number, duration and size of requests, but no addresses.
 - Responses from projects, and from domains that use “Record full content”, “Mock responses” and the like, have an `X-DevDomain-Served` header that says which port and branch answered. Anyone who can open the domain can see it.
 
 ## Recorded requests
@@ -182,7 +242,7 @@ Only the latest version is fixed. Please update first and check whether the prob
 
 ## What AI tools can see and do
 
-- The address is that of the DevDomain page plus `/mcp`. Like the page, it has no sign-in and blocks requests sent by other websites. If you don't connect an AI tool, nobody uses it.
+- The address is that of the DevDomain page plus `/mcp`. Like the page, it blocks requests sent by other websites, and it needs a token if the page has a password. If you don't connect an AI tool, nobody uses it.
 - AI tools can see project names, folders, addresses, ports, server logs, requests, events and the mail your app sends. For attachments they only see the name and size. This is sent to the AI service you use.
 - After you turn on “Record full content”, they can also see the headers and bodies of requests and responses. They can't turn it on themselves.
 - Passwords, tokens and personal data with a fixed format are masked first. Things without a fixed format, such as names and postal addresses, can't be masked.
@@ -194,6 +254,8 @@ Only the latest version is fixed. Please update first and check whether the prob
 
 - A root certificate is created on the first start. Its private key is only stored in the volume `devdomain_data`. Anyone who has the key can fake websites that your computer trusts, so never give the volume to anyone.
 - For automatically connected projects, only `localhost`, `*.localhost` and `*.*.localhost` are signed. For domains you added yourself, the domain you entered is signed. For port forwards that accept TLS, `localhost`, `127.0.0.1`, `::1` and the domain you entered are signed.
+- “Sign a certificate for another program” only signs `localhost`, domains ending in `.localhost`, `.test`, `.internal` or `.home.arpa`, and addresses of this computer. It can't sign real websites. The private key is only in the downloaded file. DevDomain doesn't keep it.
+- Your own certificates and private keys are stored in the volume `devdomain_data`, readable only by DevDomain (mode 0600). The private key doesn't appear on the page, in exported files, in the history or in error messages. Ones that no domain and no history entry uses are deleted after a day.
 - `devdomain untrust` and `devdomain uninstall` remove the trust.
 
 ## Which websites it connects to

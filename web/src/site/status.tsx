@@ -1,6 +1,7 @@
 import { X } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { api } from '../lib/api'
+import { certNote } from '../lib/certs'
 import { type Item, nameOf } from '../lib/items'
 import { list, rich, t } from '../lib/lang'
 import { linkOf } from '../lib/launch'
@@ -142,10 +143,12 @@ export function Notes({ item, project }: { item: Item; project: Project }) {
 /** 網域打不開的時候，除了伺服器沒開之外的原因。 */
 export function DomainNotes({ item: { site, project, tone } }: { item: Item }) {
   const { state } = useApp()
+  const expiring = tone !== 'paused' && site ? certNote(state!.certs[site.options.cert], state!.config!.settings.certWarn, Date.now()) : ''
   const hidden = tone !== 'paused' && site && [site, ...site.rules].some((a) => a.type === 'proxy' && a.targets.some((t) => state!.reach[t] === 'hidden'))
   return (
     <>
       {!site && project && <TakenNote project={project} />}
+      {expiring && <Note>{expiring}</Note>}
       {hidden && (
         <Note>
           {rich('伺服器有開，但是 DevDomain 連不到。啟動時加上{option}就會通。', { option: <code>{`--host ${state!.app.listenHint}`}</code> })}

@@ -73,6 +73,7 @@ func (o Options) Filtered() bool {
 }
 
 func (o *Options) normalizeFilter() {
+	o.normalizeAuth()
 	for _, d := range []*string{&o.NetworkDelay, &o.NetworkJitter, &o.LimitPer, &o.CacheFor, &o.MirrorTimeout} {
 		*d = tidyDuration(*d)
 	}
@@ -232,7 +233,8 @@ func checkSpeed(report func(field string, msg *lang.Text), field, value string) 
 }
 
 func (s *Settings) normalizeFilter() {
-	s.InspectFor = tidyDuration(s.InspectFor)
+	s.DownloadLifetime, s.CertWarn = tidyDuration(s.DownloadLifetime), tidyDuration(s.CertWarn)
+	s.InspectFor, s.ShareFor, s.LoginFor, s.ShareAddress = tidyDuration(s.InspectFor), tidyDuration(s.ShareFor), tidyDuration(s.LoginFor), strings.TrimSpace(s.ShareAddress)
 	for _, size := range []*string{&s.InspectBody, &s.InspectMemory, &s.CacheSize, &s.MockSize, &s.HoldSize} {
 		*size = tidySize(*size)
 	}

@@ -59,6 +59,7 @@ func Serve(ctx context.Context, o control.Options) error {
 		return err
 	}
 	defer a.edge.Close()
+	defer a.shares.Close()
 	// 開始回應之前就要寫好，不然別人連得到，卻不知道開在哪個 port
 	if err := o.WriteInfo(); err != nil {
 		return err
@@ -79,6 +80,7 @@ func Serve(ctx context.Context, o control.Options) error {
 	go a.upgrade.Resume()
 	go a.watchBoxes()
 	a.run()
+	a.shares.Close()
 	a.runner.Close() // 這些 server 沒有視窗，留著會找不到地方關
 	a.diary.closed()
 	c.icon.Close()

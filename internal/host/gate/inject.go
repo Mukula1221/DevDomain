@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"devdomain/lang"
@@ -37,14 +38,7 @@ func (g *Gate) serveConnect(w http.ResponseWriter, r *http.Request, host string)
 			rewrites[from] = to + ":" + port
 		}
 	}
-	table, err := json.Marshal(rewrites)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	io.WriteString(w, strings.Replace(connectScript, "__TABLE__", string(table), 1))
+	WriteConnect(w, rewrites, false)
 	at := g.registry.PageOf(host)
 	x := g.registry.Extras(at)
 	if x.Console {
@@ -54,6 +48,14 @@ func (g *Gate) serveConnect(w http.ResponseWriter, r *http.Request, host string)
 		text := func(s string) string { b, _ := json.Marshal(s); return string(b) } // 一般的文字不會失敗
 		io.WriteString(w, strings.NewReplacer("__COLOR__", colorOf(at.Copy), "__BRANCH__", text(x.Branch), "__HIDE__", text(g.say(r, lang.T("點一下藏起來")))).Replace(badgeScript))
 	}
+}
+
+// WriteConnect 寫出改送請求的程式。table 是頁面裡寫的主機要換成哪一個，phone 是用手機看的時候。
+func WriteConnect(w http.ResponseWriter, table map[string]string, phone bool) {
+	list, _ := json.Marshal(table) // 文字對文字的表不會失敗
+	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	strings.NewReplacer("__TABLE__", string(list), "__PHONE__", strconv.FormatBool(phone)).WriteString(w, connectScript)
 }
 
 // colorOf 每個分支固定一種顏色，主資料夾是灰的。白字放在上面都看得清楚。
@@ -71,14 +73,15 @@ func isPage(r *http.Request) bool {
 	return r.Method == http.MethodGet && slices.Contains([]string{"document", "iframe", "frame"}, r.Header.Get("Sec-Fetch-Dest")) && r.Header.Get("Sec-Purpose") == ""
 }
 
-func inject(res *http.Response) {
+// Inject 在網頁的 <head> 最前面加上 tag。不是網頁，或壓縮過的，就不動。
+func Inject(res *http.Response, tag string) {
 	h := res.Header
 	if !strings.HasPrefix(strings.ToLower(h.Get("Content-Type")), "text/html") || h.Get("Content-Encoding") != "" || res.Body == http.NoBody {
 		return
 	}
 	h.Del("Content-Length")
 	res.ContentLength = -1
-	res.Body = &injector{ReadCloser: res.Body}
+	res.Body = &injector{ReadCloser: res.Body, tag: tag}
 }
 
 var (
@@ -92,6 +95,7 @@ const lookFor = 64 << 10
 // injector 邊讀邊找 <head>，找到就馬上往下送，分段送出的頁面才不會卡住。
 type injector struct {
 	io.ReadCloser
+	tag  string
 	buf  []byte
 	err  error
 	done bool
@@ -103,7 +107,7 @@ func (i *injector) Read(p []byte) (int, error) {
 		n, err := i.ReadCloser.Read(chunk)
 		i.buf, i.err = append(i.buf, chunk[:n]...), err
 		if at, ok := place(i.buf, err != nil || len(i.buf) > lookFor); ok {
-			i.buf, i.done = slices.Insert(i.buf, at, []byte(connectTag)...), true
+			i.buf, i.done = slices.Insert(i.buf, at, []byte(i.tag)...), true
 		}
 	}
 	if len(i.buf) > 0 {

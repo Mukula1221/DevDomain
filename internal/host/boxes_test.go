@@ -15,7 +15,9 @@ import (
 	"testing"
 	"time"
 
+	"devdomain/internal/events"
 	"devdomain/internal/host/control"
+	"devdomain/internal/host/view"
 )
 
 // fakeEngine 是假的 docker 和 podman，印出測試寫在檔案裡的內容。
@@ -196,8 +198,15 @@ func TestContainersComeAndGo(t *testing.T) {
 	says("docker", "")
 	k.watch(true, map[string]any{"containerKeep": "0s"})
 	k.until("停掉就不留", 5*time.Second, func() bool { return k.containers() == "blog.localhost true" })
+
+	// 不在清單上之後，畫面沒有地方可以關掉分享，要自己停
+	k.as(events.Web, "POST", "share", view.ShareRequest{Of: view.ContainerKey + "blog.localhost", Domains: []view.ShareDomain{{Host: "blog.localhost"}}, For: time.Hour, Address: "127.0.0.1"})
+	if n := len(k.state().Shares); n != 1 {
+		t.Fatalf("分享了 %d 個", n)
+	}
 	k.watch(false, nil)
 	k.until("關掉設定", 2*time.Second, func() bool { return k.containers() == "" })
+	k.until("停止分享", 2*time.Second, func() bool { return len(k.state().Shares) == 0 })
 }
 
 func TestContainerNotReadyYet(t *testing.T) {

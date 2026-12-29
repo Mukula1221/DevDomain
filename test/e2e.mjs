@@ -1360,6 +1360,121 @@ try {
     }
   })
 
+  await step('用手機看：有連結才看得到，前端和後端一起分享，停止就馬上斷線', async () => {
+    const id = (await state()).host.state.projects.find((p) => p.name === 'cart').id
+    const { status, body: link } = await api('POST', '/api/share', { of: [`project:${id}`], for: '10m' })
+    assert.equal(status, 200, JSON.stringify(link))
+    const { origin, pathname } = new URL(link.url)
+    assert.match(origin, /^http:\/\/127\.0\.0\.1:/, '測試時不能真的開給區域網路')
+    assert.deepEqual(link.hosts, ['cart.localhost', 'api.cart.localhost'])
+    for (const rest of ['/', '/.devdomain/connect.js', '/.devdomain/open/guess']) {
+      const res = await fetch(origin + rest)
+      assert.equal(res.status, 403)
+      assert.doesNotMatch(await res.text(), /cart/, '看不出是哪個專案')
+    }
+    const first = await fetch(link.url, { redirect: 'manual' })
+    assert.deepEqual([first.status, first.headers.get('location')], [303, '/'])
+    const cookie = first.headers.get('set-cookie').split(';')[0]
+    assert.equal(await (await fetch(origin, { headers: { cookie } })).text(), 'main-web')
+    const page = await (await fetch(`${origin}/page`, { headers: { cookie, accept: 'text/html' } })).text()
+    assert.match(page, /share\.js.*connect\.js/, '頁面要加上改網址的程式')
+    const table = JSON.parse((await (await fetch(`${origin}/.devdomain/share.js`, { headers: { cookie } })).text()).match(/const table = (\{.*\})/)[1])
+    const back = table[`localhost:${back2.port}`]
+    assert.equal(back, table['api.cart.localhost'])
+    assert.equal(await (await fetch(`http://${back}/`, { headers: { cookie, origin } })).text(), await text(at('api.cart.localhost')))
+    const live = await new Promise((resolve, reject) => {
+      const req = http.request(origin, { agent: false, headers: { cookie, Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==' } })
+      req.on('upgrade', (_res, socket) => resolve(socket.on('error', () => {}))).on('error', reject).end()
+    })
+    assert.deepEqual((await state()).host.state.shares.map((s) => [s.host, s.seen]), [['cart.localhost', 1]])
+    assert.match(await cli('share'), new RegExp(pathname))
+    assert.match(await cli('share', 'off', 'cart'), /已停止分享/)
+    await until('熱更新的連線斷掉', () => live.destroyed || live.readableEnded, 5000)
+    await assert.rejects(fetch(origin))
+    const list = JSON.stringify((await api('GET', '/api/events?limit=200')).body)
+    assert.match(list, /開始分享 cart\.localhost.*停止分享 cart\.localhost/)
+    assert.ok(!list.includes(pathname.split('/').at(-1)), '事件裡不能有網址')
+  })
+
+  await step('管理畫面的密碼：沒登入什麼都看不到，程式用 token，背景程式照樣能更新，忘記了用指令重設', async () => {
+    const [plain, bearer] = ['correct horse 電池', (token) => ({ Authorization: `Bearer ${token}` })]
+    try {
+      assert.equal((await api('PUT', '/api/password', { password: plain })).status, 200)
+      for (const url of ['/api/state', '/api/export', '/api/logs', '/metrics', '/mcp', '/api/host/state']) assert.equal((await api('GET', url)).status, 401, url)
+      assert.equal((await fetch(ui)).status, 200, '登入的畫面要打得開')
+      assert.equal((await api('GET', '/api/state', null, { 'X-DevDomain-Token': token })).status, 200, '背景程式更新時要看得到')
+      assert.equal((await api('GET', '/api/export', null, { 'X-DevDomain-Token': token })).status, 401)
+      assert.equal((await api('POST', '/api/login', { password: 'wrong password' })).status, 422)
+      const res = await fetch(`${ui}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: plain }) })
+      const cookie = res.headers.get('set-cookie')
+      assert.match(cookie, /HttpOnly; SameSite=Strict/)
+      const signed = { cookie: cookie.split(';')[0] }
+      assert.equal((await api('GET', '/api/state', null, signed)).body.login.on, true)
+      const given = (await cli('password', 'token')).match(/dd_\w+/)[0]
+      assert.equal((await api('GET', '/metrics', null, bearer(given))).status, 200)
+      assert.equal((await api('GET', '/api/state', null, bearer(given))).status, 401, 'token 不能拿來看設定')
+      const again = (await cli('password')).match(/^ {2}(\S+)$/m)[1]
+      assert.equal((await api('GET', '/api/state', null, signed)).status, 401, '重設之後要重新登入')
+      assert.equal((await api('POST', '/api/login', { password: again })).status, 200)
+      const files = await inside('cat /data/devdomain/*.json /data/devdomain/events.jsonl')
+      for (const secret of [plain, again, given, signed.cookie.split('=')[1]]) assert.ok(!files.includes(secret), '檔案裡不能有原文')
+    } finally {
+      await cli('password', 'off')
+    }
+    assert.equal((await api('GET', '/api/state')).status, 200)
+  })
+
+  await step('登入服務：沒登入到不了目標，登入之後目標知道是誰，自己帶的身分不算', async () => {
+    const app = await devServer('app', listen, 0, (req, res) => res.end(JSON.stringify(req.headers)))
+    const keeper = await devServer('keeper', listen, 0, (req, res) => {
+      if (!`${req.headers.cookie}`.includes('sid=amy')) return res.writeHead(302, { Location: 'https://auth.shop.test/' }), res.end()
+      res.setHeader('Remote-User', 'amy')
+      res.end()
+    })
+    const site = { ...(await state()).defaults.site, domains: ['guarded'], targets: [`localhost:${app.port}`] }
+    Object.assign(site.options, { authURL: `http://localhost:${keeper.port}/verify`, authHeaders: ['Remote-User'] })
+    const { status, body: saved } = await api('POST', '/api/sites', { site })
+    assert.equal(status, 200, JSON.stringify(saved))
+    try {
+      const out = await open(at('guarded.localhost'), { headers: { 'Remote-User': 'admin' } })
+      assert.deepEqual([out.status, out.headers.location, out.text], [302, 'https://auth.shop.test/', ''])
+      const seen = JSON.parse(await text(at('guarded.localhost'), { headers: { Cookie: 'sid=amy', 'Remote-User': 'admin' } }))
+      assert.equal(seen['remote-user'], 'amy')
+      keeper.close()
+      const down = await open(at('guarded.localhost'), { headers: { Cookie: 'sid=amy', Accept: 'text/html' } })
+      assert.equal(down.status, 502, '登入服務沒開時不能放行')
+      assert.match(down.text, /登入服務沒有回應/)
+    } finally {
+      await api('DELETE', `/api/sites/${saved.id}`)
+      app.close()
+      keeper.close()
+    }
+  })
+
+  await step('憑證：簽一張給別的程式用，網域也能改用自己的，匯出檔裡沒有', async () => {
+    const pem = await cli('cert', 'new', 'own.localhost', '127.0.0.1', '--for', '48h')
+    const server = https.createServer({ cert: pem, key: pem }, (_req, res) => res.end('secure'))
+    await new Promise((r) => server.listen(0, '127.0.0.1', r))
+    assert.equal(await text(`https://127.0.0.1:${server.address().port}/`), 'secure', '信任根憑證就信任這張')
+    server.close()
+    await assert.rejects(cli('cert', 'new', 'google.com'), /只能簽/)
+
+    const { status, body: cert } = await api('POST', '/api/certs', { cert: pem, key: '' })
+    assert.equal(status, 200, JSON.stringify(cert))
+    const site = { ...(await state()).defaults.site, domains: ['own'], type: 'respond', body: 'hi' }
+    site.options.cert = cert.id
+    const { body: saved } = await api('POST', '/api/sites', { site })
+    const used = () => new Promise((resolve, reject) => {
+      const s = tls.connect({ port: ports.https, host: '127.0.0.1', servername: 'own.localhost', ca }, () => (resolve(s.getPeerX509Certificate().fingerprint256), s.destroy())).on('error', reject)
+    })
+    const mine = new crypto.X509Certificate(pem).fingerprint256
+    await until('換成自己的憑證', async () => (await used()) === mine, 10_000)
+    assert.equal((await state()).certs[cert.id].broken, false)
+    const exported = JSON.stringify((await api('GET', '/api/export')).body)
+    assert.ok(!exported.includes(cert.id) && !exported.includes('PRIVATE KEY'))
+    await api('DELETE', `/api/sites/${saved.id}`)
+  })
+
   await step('強制結束 devdomain-host：從它啟動的 server 跟著收掉，重開之後可以再啟動', async () => {
     const pids = await Promise.all(['desk.localhost', 'api.desk.localhost'].map(async (d) => Number(await text(at(d, '/pid')))))
     assert.deepEqual(pids.map(running), [true, true])

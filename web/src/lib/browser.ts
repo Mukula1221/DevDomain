@@ -16,6 +16,16 @@ export async function browserTrusts(trustUrl: string): Promise<boolean> {
   }
 }
 
+/** 讓瀏覽器把內容存成檔案。 */
+export function saveFile(name: string, body: Blob) {
+  const url = URL.createObjectURL(body)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  a.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000) // 馬上收掉的話，有的瀏覽器會存不到
+}
+
 export async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text)

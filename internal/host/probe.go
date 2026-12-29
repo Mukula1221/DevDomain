@@ -40,10 +40,10 @@ func probe(ctx context.Context, addrs []string) answer {
 			}
 		}
 		if got == notHTTP {
-			first, got = ask(ctx, addr, fallback)
-		}
-		if got == notHTTP && first[0] == 0 {
-			return closed
+			before := first[0] // 斷線時還沒讀到的內容可能會不見，兩次都沒說話才算
+			if first, got = ask(ctx, addr, fallback); got == notHTTP && first[0] == 0 && before == 0 {
+				return closed
+			}
 		}
 		return got
 	}

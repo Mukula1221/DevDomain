@@ -8,6 +8,7 @@ import { t, useLang } from './lib/lang'
 import { itemAt, movedTo, parsePlace, type Place, tabPath } from './lib/places'
 import { onAsk } from './lib/route'
 import { HelpPage } from './pages/help'
+import { Login } from './pages/login'
 import { LogsPage } from './pages/logs'
 import { MailPage } from './pages/mail'
 import { NewPage, StrayPage } from './pages/new'
@@ -96,7 +97,7 @@ export function App() {
   useLang() // 換語言時從這裡開始整個重畫
   const path = usePath()
   const search = useSearch()
-  const { state, own, auto, boxes, groups, trusted } = useApp()
+  const { state, own, auto, boxes, groups, trusted, locked } = useApp()
   const items = useMemo(() => allOf({ own, auto, boxes }), [own, auto, boxes])
   const place = useMemo(() => parsePlace(path), [path])
   const item = useOpenItem(place, items)
@@ -109,8 +110,9 @@ export function App() {
   const empty = items.length === 0
   const first = place.page === 'home' || place.page === 'overview'
   const problems = state ? checkAll(state, trusted, currentOS()).filter((c) => c.tone === 'bad').length : 0
+  if (locked !== null && !state) return <Login over={false} />
   return (
-    <div className="app" data-page={first && empty ? 'welcome' : place.page}>
+    <div className="app" data-page={first && empty ? 'welcome' : place.page} data-locked={locked !== null || undefined}>
       <a className="skip" href="#main">
         {t('跳到內容')}
       </a>
@@ -121,6 +123,7 @@ export function App() {
       </main>
       <Toasts />
       <LeaveGuard />
+      {locked !== null && <Login over />}
     </div>
   )
 }

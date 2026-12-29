@@ -8,7 +8,8 @@ import { Button, IconButton } from './controls'
 interface DialogProps {
   title: string
   children: ReactNode
-  onClose: () => void
+  /** 沒有就不能關，例如要先登入。 */
+  onClose?: () => void
   wide?: boolean
   footer?: ReactNode
 }
@@ -20,7 +21,7 @@ const opened: HTMLDialogElement[] = []
 export function Dialog({ title, children, onClose, wide, footer }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
-  const close = useEffectEvent(onClose)
+  const close = useEffectEvent(() => onClose?.())
   useEffect(() => {
     const d = ref.current
     if (!d) return
@@ -52,15 +53,17 @@ export function Dialog({ title, children, onClose, wide, footer }: DialogProps) 
       onMouseDown={(e) => {
         if (e.target !== ref.current) return
         e.preventDefault() // 不擋的話，瀏覽器會再把焦點移到點到的地方
-        onClose()
+        onClose?.()
       }}
     >
       <div className="dialog-body">
         <header>
           <h2 id={titleId}>{title}</h2>
-          <IconButton label={t('關閉')} onClick={onClose}>
-            <X />
-          </IconButton>
+          {onClose && (
+            <IconButton label={t('關閉')} onClick={onClose}>
+              <X />
+            </IconButton>
+          )}
         </header>
         <div className="dialog-content">{children}</div>
         {footer && <footer>{footer}</footer>}

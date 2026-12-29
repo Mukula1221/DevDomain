@@ -482,6 +482,7 @@ export_records() {
     return
   fi
   part=$file.$$.tmp
+  : >"$part" && chmod 600 "$part" # cert new 的內容有私鑰
   "$engine" exec -e "DEVDOMAIN_LANG=$language" "$name" devdomain "$@" >"$part"
   code=$?
   if [ $code = 0 ] && mv -f "$part" "$file"; then
@@ -535,6 +536,9 @@ case $command in
     ;;
   logs | events | stats)
     if [ "${2:-}" = export ]; then export_records "$@"; else in_container "$@"; fi
+    ;;
+  cert)
+    if [ "${2:-}" = new ]; then export_records "$@"; else in_container "$@"; fi
     ;;
   import)
     option=

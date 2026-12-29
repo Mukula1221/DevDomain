@@ -45,6 +45,9 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := s.preferences()
+	if !s.signed(r) { // 記著看過哪個專案，登入之前不能給
+		p.View = map[string]string{}
+	}
 	view, err := json.Marshal(p.View)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)

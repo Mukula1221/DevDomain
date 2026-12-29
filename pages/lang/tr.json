@@ -39,5 +39,7 @@
   "{host} 沒有啟動成功": "{host} başlamadı",
   "用 {command} 看 log，修好之後再啟動一次。": "{command} ile günlüğe bakın, sorunu düzeltip yeniden başlatın.",
   "在 DevDomain 看 log，修好之後再啟動一次。": "DevDomain’de günlüğe bakın, sorunu düzeltip yeniden başlatın.",
+  "登入服務沒有回應": "Oturum açma hizmeti yanıt vermiyor",
+  "打開這個網站之前要先問 {target}。恢復之後，這一頁會自己打開。": "Bu site açılmadan önce {target} adresine sorulması gerekiyor. Yeniden çalıştığında bu sayfa kendiliğinden açılır.",
   "把 container 開起來，這一頁會自己打開。": "Konteyneri başlatın, bu sayfa kendiliğinden açılır."
 }

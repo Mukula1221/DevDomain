@@ -25,6 +25,7 @@ import (
 	"devdomain/internal/fsutil"
 	"devdomain/internal/host/control"
 	"devdomain/internal/hostaddr"
+	"devdomain/internal/login"
 	"devdomain/internal/relay"
 	"devdomain/internal/release"
 	"devdomain/internal/stats"
@@ -80,7 +81,8 @@ type Engine struct {
 	Release *release.Watcher
 	Caddy   *caddy.Server
 	Stats   *stats.Stats
-	Events  *events.Log // container 這邊的。使用者電腦的由 devdomain-host 記
+	Events  *events.Log  // container 這邊的。使用者電腦的由 devdomain-host 記
+	Login   *login.Login // 管理畫面的密碼
 
 	// BeforeApply 在 Caddy 換上新設定之前執行。指令沒有
 	BeforeApply func(ctx context.Context, next config.Config) error
@@ -95,7 +97,7 @@ func Open(o Options) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	e := &Engine{Options: o, Store: store, Caddy: server, Release: release.Watch(o.Releases, o.Version, filepath.Join(o.DataDir, "devdomain", "release.json"))}
+	e := &Engine{Options: o, Store: store, Caddy: server, Release: release.Watch(o.Releases, o.Version, filepath.Join(o.DataDir, "devdomain", "release.json")), Login: login.Open(filepath.Join(o.DataDir, "devdomain", "login.json"))}
 	if err := os.MkdirAll(e.LogDir(), 0o700); err != nil {
 		return nil, lang.T("建立記錄檔資料夾失敗：{why}", err)
 	}
@@ -245,14 +247,18 @@ func (e *Engine) Targets(ctx context.Context, c config.Config) (map[string]map[s
 }
 
 func (e *Engine) Render(c config.Config) caddy.Output {
-	return e.Caddy.Render(c, e.env(c.Settings))
+	env := e.env(c.Settings)
+	env.Certs = e.certFiles(c)
+	return e.Caddy.Render(c, env)
 }
 
 // PreviewSite 回傳這筆網域會產生的 Caddyfile，還不會儲存。
 func (e *Engine) PreviewSite(c config.Config, site config.Site) string {
 	one := config.Config{Settings: c.Settings, Sites: []config.Site{site}}
 	config.Normalize(&one)
-	return e.Caddy.RenderSite(one.Sites[0], c.Paused, e.env(c.Settings))
+	env := e.env(c.Settings)
+	env.Certs = e.certFiles(one)
+	return e.Caddy.RenderSite(one.Sites[0], c.Paused, env)
 }
 
 // PrepareCaddyfile 寫出 Caddy 啟動時要讀的檔案。
@@ -327,6 +333,7 @@ func (e *Engine) commit(ctx context.Context, old, next config.Config, label *lan
 	if usesEdge(old) || usesEdge(next) {
 		e.tellEdge(ctx, next) // 送不到也算存好了：KeepEdge 會再送，畫面和指令會說還沒生效
 	}
+	e.unshare(ctx, old, next)
 	if running {
 		if dir := e.env(next.Settings).RelayDir; dir != "" && e.BeforeApply == nil {
 			relay.Wait(ctx, dir, old, next)
@@ -426,6 +433,9 @@ func (e *Engine) SaveSite(ctx context.Context, in SiteInput) (config.Site, error
 	}
 	if c, err := e.Store.Load(); err == nil { // 讀不出來的話，下面會說明
 		if err := e.checkFolders(ctx, c, named.Sites[0]); err != nil {
+			return site, err
+		}
+		if err := e.checkCert(c, named.Sites[0]); err != nil {
 			return site, err
 		}
 	}

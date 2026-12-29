@@ -109,7 +109,7 @@ func startCaddy(t *testing.T, c config.Config, siteFiles map[string]string, adju
 	})
 	for _, d := range domains {
 		wait(d+" 的憑證", func() bool {
-			conn, err := tls.Dial("tcp", "127.0.0.1:"+strconv.Itoa(env.HTTPSPort), &tls.Config{RootCAs: s.roots, ServerName: d})
+			conn, err := tls.Dial("tcp", "127.0.0.1:"+strconv.Itoa(env.HTTPSPort), &tls.Config{RootCAs: s.roots, ServerName: d, InsecureSkipVerify: env.Certs != nil}) // 使用者自己的憑證不是這個根憑證簽的
 			if err == nil {
 				conn.Close()
 			}

@@ -115,7 +115,12 @@ func newWorld(t *testing.T) *world {
 	put(t, w.root, script("0.17.0"))
 	put(t, w.root, map[string]string{"running.txt": "0.17.0"})
 
-	ui := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+	ui := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if r.Header.Get(control.TokenHeader) != "secret" { // 管理畫面設了密碼時，只有背景程式不用登入
+			rw.WriteHeader(http.StatusUnauthorized)
+			fmt.Fprint(rw, `{"code":"login"}`)
+			return
+		}
 		version, state := content(w.root, "running.txt"), "running"
 		w.mu.Lock()
 		if version == w.broken {

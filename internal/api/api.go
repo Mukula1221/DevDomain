@@ -42,14 +42,15 @@ type Server struct {
 	update   updateJob
 	hostSeen atomic.Bool // 上次問的時候，devdomain-host 有沒有開著
 	prefs    sync.Mutex  // 一次只改一個偏好，不然後面的會蓋掉前面的
+	routes   []string    // 要登入的，測試會一個一個試
 }
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+hostaddr.PingPath, hostaddr.PingHandler(s.Token))
 
-	handle := func(pattern string, h func(w http.ResponseWriter, r *http.Request) error) {
-		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+	plain := func(h func(w http.ResponseWriter, r *http.Request) error) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 			r = r.WithContext(events.With(r.Context(), events.Web))
 			if err := h(w, r); err != nil {
@@ -57,6 +58,23 @@ func (s *Server) Handler() http.Handler {
 			}
 		})
 	}
+	// 設了密碼之後，每一個都要登入。不用登入的要明確寫在 open，或加上還有誰可以用
+	also := map[string]func(r *http.Request) bool{"GET /api/state": s.byHost, "GET /metrics": s.byProgram}
+	handle := func(pattern string, h func(w http.ResponseWriter, r *http.Request) error) {
+		s.routes = append(s.routes, pattern)
+		mux.Handle(pattern, s.signIn(plain(h), also[pattern]))
+	}
+	open := func(pattern string, h func(w http.ResponseWriter, r *http.Request) error) {
+		mux.Handle(pattern, plain(h))
+	}
+	open("POST /api/login", s.enter)
+	open("DELETE /api/login", s.leave)
+	open("GET /api/cert/root.crt", s.getRootCert) // 公開的憑證，沒有私鑰
+	open("GET /connect.ps1", s.connect("install.ps1", "$version = ''", "$version = '{version}'"))
+	open("GET /connect.sh", s.connect("install.sh", "version= #", "version={version} #"))
+	handle("PUT /api/password", s.changePassword)
+	handle("POST /api/token", s.newToken)
+	handle("DELETE /api/token", s.dropToken)
 	handle("GET /api/state", s.getState)
 	handle("POST /api/service/{action}", s.service)
 	handle("POST /api/sites", s.createSite)
@@ -76,24 +94,24 @@ func (s *Server) Handler() http.Handler {
 	s.captures(handle)
 	handle("GET /api/sites/{id}/cache", s.getCache)
 	handle("DELETE /api/sites/{id}/cache", s.clearCache)
-	handle("GET /api/cert/root.crt", s.getRootCert)
 	handle("GET /api/folders", s.getFolders)
 	handle("GET /api/export", s.export)
 	handle("POST /api/import", s.importConfig)
 	handle("POST /api/host/detect", s.detectHost)
 	handle("POST /api/update/{action}", s.updateAction)
 	handle("POST /api/release/{action}", s.releaseAction)
-	handle("GET /connect.ps1", s.connect("install.ps1", "$version = ''", "$version = '{version}'"))
-	handle("GET /connect.sh", s.connect("install.sh", "version= #", "version={version} #"))
 	handle("DELETE /api/notice", s.clearNotice)
 	handle("PATCH /api/preferences", s.changePreferences)
+	handle("POST /api/share", s.share)
+	handle("POST /api/certs", s.addCert)
+	handle("POST /api/certs/issue", s.issueCert)
 	handle("/api/host/{action...}", s.hostAction)
 	s.edgeRoutes(handle)
 	s.mailRoutes(handle)
-	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
-		s.writeError(w, r, reply.Because(http.StatusNotFound, lang.T("沒有這個功能")))
+	handle("/api/", func(http.ResponseWriter, *http.Request) error {
+		return reply.Because(http.StatusNotFound, lang.T("沒有這個功能"))
 	})
-	mux.Handle("/mcp", assistant.New(s.Engine, s.Filter, s.Version))
+	mux.Handle("/mcp", s.signIn(assistant.New(s.Engine, s.Filter, s.Version), s.byProgram))
 	mux.Handle("/", s.static())
 
 	// 擋掉別的網站偷偷送來的請求：先看 Host 是不是本機，再看請求是不是自己的頁面送的。

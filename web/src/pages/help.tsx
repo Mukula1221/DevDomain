@@ -47,6 +47,8 @@ const uses = (): [string, ReactNode][] => [
   [t('出事時通知我'), t('在「設定」的「通知」選 Slack、Microsoft Teams、Discord 或自己的網址。伺服器自己停掉、沒有啟動成功時就會收到。')],
   [t('把記錄交給別的工具'), t('在「記錄」按「匯出」。可以用 Excel 打開，也有 Apache、瀏覽器和 OpenTelemetry 的格式。密碼和 token 會先遮掉。')],
   [t('連到別台主機的資料庫'), t('在「Port 轉送」把這台電腦的一個 port 接過去，工具連 localhost 就好。Redis、MQTT 這些也可以，也能透過 SSH 主機。')],
+  [t('用手機看'), t('在專案或網域的「更多操作」按「用手機看」，用手機掃 QR code。手機要跟這台電腦在同一個網路，時間到會自己關掉。')],
+  [t('不讓別人改設定'), t('在「設定」的「密碼」設一個密碼，打開這個畫面就要先登入。')],
   [t('看程式寄出的信'), t('在「信件」按「開始收信」，程式寄信的主機填 localhost、port 填 1025。信會留在這裡，不會真的寄出去。')],
 ]
 
@@ -76,6 +78,8 @@ const commands = (): [string, string][] => [
   ['logs export -o requests.log', t('把連線記錄存成檔案')],
   ['port add 5433 db.internal:5432', t('程式連 localhost:5433 就會到 db.internal:5432')],
   ['mail', t('列出收到的信')],
+  ['share shop', t('用手機掃 QR code 看 shop')],
+  ['password', t('重設管理畫面的密碼')],
   ['doctor', t('檢查環境。這個畫面打不開時用')],
   ['help', t('全部的指令')],
 ]
@@ -123,8 +127,9 @@ export function HelpPage() {
         <section>
           <h2>{t('接到 AI 工具')}</h2>
           <p>{t('接好之後，AI 可以查專案、看 log 和信件、啟動和停止伺服器，但是不能改設定。')}</p>
+          {state!.login.on && <p>{rich('管理畫面有設密碼，要帶 token。在<a>「設定」的「密碼」</a>產生，那裡也有完整的指令。', { a: (text) => <Link to="/settings/password">{text}</Link> })}</p>}
           <dl className="connect">
-            {connections(state!.app.uiPort).map(({ tool, text, link, note }) => (
+            {!state!.login.on && connections(state!.app.uiPort).map(({ tool, text, link, note }) => (
               <div key={tool}>
                 <dt>{tool}</dt>
                 <dd>

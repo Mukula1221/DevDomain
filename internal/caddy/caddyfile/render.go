@@ -36,7 +36,12 @@ type Env struct {
 	Watched      []string // 正在記下完整內容的網域，用編號找
 	WatchedHosts []string // 正在記的，專案自動的網域
 	inner        bool     // 正在寫的是內層
+
+	Certs map[string]CertFiles // 使用者自己的憑證放在哪裡，用編號找。讀不到的不在裡面，會改用 DevDomain 簽的
 }
+
+// CertFiles 是一張憑證和私鑰的位置。
+type CertFiles struct{ Cert, Key string }
 
 func (e Env) say(source string, args ...any) string { return lang.T(source, args...).In(e.Lang) }
 
@@ -313,11 +318,7 @@ func renderBlock(w *writer, s config.Site, scheme string, allPaused bool, env En
 	if s.Options.AccessLog {
 		w.p("import dd_log")
 	}
-	if s.Options.MinTLS != "" && secure {
-		w.p("tls {")
-		w.p("protocols %s", s.Options.MinTLS)
-		w.p("}")
-	}
+	renderTLS(w, s.Options, secure, env)
 
 	if allPaused || s.Paused {
 		scope := "site"
@@ -337,6 +338,7 @@ func renderBlock(w *writer, s config.Site, scheme string, allPaused bool, env En
 
 	// route 裡面照寫的順序處理：自訂指令先，再來是路徑規則，最後是整個網域。
 	w.p("route {")
+	renderAuth(w, s.Options, env)
 	w.custom(inRoute, s.ID, "options.custom")
 	if env.filters(s) {
 		w.p("handle {") // 自己寫的指令裡可能也有 handle，同一層的只會執行一個
@@ -348,6 +350,23 @@ func renderBlock(w *writer, s config.Site, scheme string, allPaused bool, env En
 	}
 	w.p("}")
 	renderErrors(w, s, env)
+}
+
+// renderTLS 寫用哪一張憑證、TLS 最低版本。都照預設的就不用寫。
+func renderTLS(w *writer, o config.Options, secure bool, env Env) {
+	line := "tls"
+	if own, ok := env.Certs[o.Cert]; ok && o.Cert != "" {
+		line += " " + quote(own.Cert) + " " + quote(own.Key)
+	}
+	switch {
+	case !secure || (o.MinTLS == "" && line == "tls"):
+	case o.MinTLS == "":
+		w.p("%s", line)
+	default:
+		w.p("%s {", line)
+		w.p("protocols %s", o.MinTLS)
+		w.p("}")
+	}
 }
 
 // renderRoutes 是路徑規則和整個網域要做的事。
@@ -366,7 +385,7 @@ func renderRoutes(w *writer, s config.Site, env Env) {
 }
 
 func renderErrors(w *writer, s config.Site, env Env) {
-	if s.Forwards() || slices.ContainsFunc(s.Rules, func(r config.Rule) bool { return r.Forwards() }) {
+	if s.Options.AuthURL != "" || s.Forwards() || slices.ContainsFunc(s.Rules, func(r config.Rule) bool { return r.Forwards() }) {
 		w.p("import %s %s", env.errors(), errorCodes(s))
 	}
 }

@@ -1,5 +1,5 @@
-import { BookmarkPlus, Copy, ExternalLink } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { BookmarkPlus, Copy, ExternalLink, Smartphone } from 'lucide-react'
+import { type ReactNode, useState } from 'react'
 import { useCopy } from '../hooks'
 import { api } from '../lib/api'
 import { type Item, shortName } from '../lib/items'
@@ -13,6 +13,7 @@ import { Dot, Head, Tabs } from '../ui/page'
 import { titles } from './project-detail'
 import { Recent } from './recent'
 import { Requests } from './requests'
+import { ShareDialog, ShareMark } from './share'
 
 /** 一列一項。標籤寫錯的不知道是哪個 port。 */
 const facts = ({ url, container }: Item, { name, image, engine, port, inside }: Container): [string, ReactNode][] => [
@@ -26,6 +27,7 @@ const facts = ({ url, container }: Item, { name, image, engine, port, inside }: 
 export function ContainerPage({ item, tab: open }: { item: Item; tab: ContainerTab }) {
   const { state, refresh, run, isBusy } = useApp()
   const copy = useCopy()
+  const [sharing, setSharing] = useState(false)
   const container = item.container!
   const { domain, port, tls, note } = container
   const short = shortName(item.domain)
@@ -54,10 +56,13 @@ export function ContainerPage({ item, tab: open }: { item: Item; tab: ContainerT
           </>
         }
         below={
-          <p className="status" data-tone={item.tone}>
-            <Dot tone={item.tone} />
-            <span>{item.text}</span>
-          </p>
+          <>
+            <p className="status" data-tone={item.tone}>
+              <Dot tone={item.tone} />
+              <span>{item.text}</span>
+            </p>
+            {domain && <ShareMark item={item} />}
+          </>
         }
       >
         {domain && !item.wrong && (
@@ -67,12 +72,18 @@ export function ContainerPage({ item, tab: open }: { item: Item; tab: ContainerT
                 <ExternalLink />
                 {t('打開')}
               </OpenButton>
-            )}            <Button busy={isBusy('save-container')} onClick={() => void save()}>
+            )}
+            <Button onClick={() => setSharing(true)}>
+              <Smartphone />
+              {t('用手機看')}
+            </Button>
+            <Button busy={isBusy('save-container')} onClick={() => void save()}>
               {!isBusy('save-container') && <BookmarkPlus />}
               {t('存成網域')}
             </Button>
           </>
         )}
+        {sharing && <ShareDialog item={item} onClose={() => setSharing(false)} />}
       </Head>
       <Tabs label={item.domain} items={containerTabs.filter((tab) => tab === 'status' || domain).map((tab) => ({ to: tabPath(item, tab), title: titles()[tab], current: tab === open }))} />
       <div className="body" key={open}>

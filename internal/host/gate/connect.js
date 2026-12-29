@@ -2,6 +2,8 @@
 // 從 https 網域打開頁面時，後端只認得平常的網址，直接連會被瀏覽器擋下來。
 ;(() => {
   const table = __TABLE__
+  // 用手機看的時候，每個網域是同一個位址的不同 port，而且是 http。瀏覽器連到別的 port 時預設不帶 cookie，要另外說
+  const phone = __PHONE__
   const fix = (input) => {
     let url
     try {
@@ -11,7 +13,7 @@
     }
     const to = Object.hasOwn(table, url.host) ? table[url.host] : ''
     if (!to || !/^(http|ws)s?:$/.test(url.protocol)) return null
-    return (url.protocol.startsWith('ws') ? 'wss://' : 'https://') + to + url.pathname + url.search + url.hash
+    return (url.protocol.startsWith('ws') ? 'ws' : 'http') + (phone ? '://' : 's://') + to + url.pathname + url.search + url.hash
   }
 
   const { fetch, XMLHttpRequest, navigator } = window
@@ -24,15 +26,20 @@
   window.fetch = async function (input, init) {
     const url = fix(input)
     if (!url) return fetch.call(window, input, init)
-    return fetch.call(window, input instanceof Request ? await copy(input, url) : url, init)
+    return fetch.call(window, input instanceof Request ? await copy(input, url) : url, phone ? { ...init, credentials: 'include' } : init)
   }
   const { open } = XMLHttpRequest.prototype
   XMLHttpRequest.prototype.open = function (method, url, ...rest) {
-    return open.call(this, method, fix(url) ?? url, ...rest)
+    const to = fix(url)
+    open.call(this, method, to ?? url, ...rest)
+    if (phone && to) this.withCredentials = true
   }
   for (const name of ['WebSocket', 'EventSource']) {
     window[name] = new Proxy(window[name], {
-      construct: (target, [url, ...rest], self) => Reflect.construct(target, [fix(url) ?? url, ...rest], self),
+      construct: (target, [url, ...rest], self) => {
+        const to = fix(url)
+        return Reflect.construct(target, [to ?? url, ...(phone && to && name === 'EventSource' ? [{ withCredentials: true }] : rest)], self)
+      },
     })
   }
   const { sendBeacon } = navigator

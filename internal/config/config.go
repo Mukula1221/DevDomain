@@ -168,6 +168,13 @@ type Options struct {
 	Username     string `json:"username"`
 	PasswordHash string `json:"passwordHash"`
 
+	AuthURL     string   `json:"authURL"`     // 打開之前先問的登入服務，空白是不問
+	AuthHeaders []string `json:"authHeaders"` // 登入服務回答的哪些標頭要帶給目標。要換名稱就寫「原本的>新的」
+	AuthSkip    []string `json:"authSkip"`    // 不用問的路徑
+	AuthSignIn  string   `json:"authSignIn"`  // 沒登入時轉去哪裡，空白是照登入服務的回答
+
+	Cert string `json:"cert"` // 自己的憑證的編號，空白是用 DevDomain 簽的。檔案另外存，匯出檔和變更紀錄裡都沒有
+
 	AccessLog bool   `json:"accessLog"`
 	Custom    string `json:"custom"`
 
@@ -252,6 +259,13 @@ type Settings struct {
 	ForwardRecent  int    `json:"forwardRecent"`  // 每筆轉送留幾條最近的連線
 	IssuedLifetime string `json:"issuedLifetime"` // 收 TLS 用的憑證有效多久
 
+	ShareFor     string `json:"shareFor"`     // 分享給手機看，多久之後自己關掉
+	ShareAddress string `json:"shareAddress"` // 開在這台電腦的哪個位址，空白是自動找
+	LoginFor     string `json:"loginFor"`     // 登入管理畫面之後，多久要再登入一次
+
+	DownloadLifetime string `json:"downloadLifetime"` // 簽給別的程式用的憑證有效多久
+	CertWarn         string `json:"certWarn"`         // 自己的憑證剩多久時提醒，0 是不提醒
+
 	MailOn      bool   `json:"mailOn"`
 	MailPort    int    `json:"mailPort"`
 	MailKeep    int    `json:"mailKeep"` // 留幾封
@@ -279,6 +293,10 @@ func DefaultSettings() Settings {
 		HistoryKeep:          50,
 		UpdateCheckHours:     24,
 		ForwardRecent:        50,
+		ShareFor:             "1h",
+		LoginFor:             "7d",
+		DownloadLifetime:     "365d",
+		CertWarn:             "14d",
 		IssuedLifetime:       "30d",
 		MailPort:             1025,
 		MailKeep:             200,
@@ -345,6 +363,8 @@ func DefaultOptions() Options {
 		AccessLog:        true,
 
 		Mocks:         []Mock{},
+		AuthHeaders:   []string{},
+		AuthSkip:      []string{},
 		NetworkPaths:  []string{},
 		LimitCount:    60,
 		LimitPer:      "1m",
@@ -443,13 +463,16 @@ func (s Site) Title() string {
 // URL 是打開某個網域的網址。不是開在預設的 port 時要帶 port。
 func (s Site) URL(domain string, ports Ports) string {
 	if s.Options.HTTPS == HTTPSOff {
-		return address("http", domain, ports.HTTP, 80)
+		return PlainURL(domain, ports.HTTP)
 	}
 	return SecureURL(domain, ports.HTTPS)
 }
 
 // SecureURL 是網域的 https 網址。不是開在 443 時要帶 port。
 func SecureURL(domain string, port int) string { return address("https", domain, port, 443) }
+
+// PlainURL 是只用 http 的網域的網址。
+func PlainURL(domain string, port int) string { return address("http", domain, port, 80) }
 
 func address(scheme, domain string, port, standard int) string {
 	if port != standard && port != 0 { // 0 是還不知道，當成平常的

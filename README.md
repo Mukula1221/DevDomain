@@ -82,7 +82,7 @@ Port 轉送和信件也能用，但是要另外開放 port，例如收信加上 
 | 打開 DevDomain | 打開管理畫面 |
 | 在跑的專案 | 打開專案的網域。右邊寫目前使用哪一份 |
 | 啟動專案 | 把還沒開的伺服器開起來，好了會跳通知 |
-| 更新到 0.23.0 | 有新版時才有，會先問一次 |
+| 更新到 0.24.0 | 有新版時才有，會先問一次 |
 | 關掉 DevDomain | 跟 `.\devdomain down` 一樣，會先問一次 |
 
 Windows 11 會先把新的圖示收在 `^` 裡，拖出來就會一直顯示。不想看到圖示的話，在 Windows 的「設定 → 個人化 → 工作列」關掉。
@@ -197,7 +197,7 @@ macOS 和 Linux 沒有圖示，管理畫面的網址 <https://devdomain.localhos
 - **接到哪裡**：選「專案」的話，接的是專案，不是固定的 port。切換分支時會跟著換，CORS 也會處理。
 - **資料夾**：只填了 port 的網域才有。選好就會加進專案，之後能從 DevDomain 啟動。
 - **路徑規則**：例如把 `/api` 接到 `shop` 的 `api`，切換分支時兩邊會一起換。
-- **進階**：標頭、CORS、帳號密碼、逾時、[假回應和模擬網路](#假回應模擬網路和其他)、自己寫的 Caddyfile 指令。
+- **進階**：標頭、CORS、[登入](#密碼和登入)、[憑證](#憑證)、逾時、[假回應和模擬網路](#假回應模擬網路和其他)、自己寫的 Caddyfile 指令。
 
 用指令改自動出現的網域時，要先執行 `.\devdomain save shop` 存起來。後面可以加別的網域名稱，例如 `.\devdomain save shop my-shop`。
 
@@ -282,7 +282,8 @@ claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
 
 接好之後開一個新的對話，請 AI「列出 DevDomain 的專案」。之後在專案裡說「幫我啟動伺服器」就好。
 
-- **AI 改不了網域和設定**，也不能指定要執行什麼指令。
+- **管理畫面有設密碼的話**，要先到「設定」的「密碼」產生 token，那裡有每一種工具的完整指令。
+- **AI 改不了網域和設定**，也不能指定要執行什麼指令，也不能開始分享。
 - **AI 看得到程式寄出的信**，例如請它註冊一個帳號，確認有寄出驗證信。要先在「信件」按「開始收信」。AI 不能刪信。
 - **只停得了從 DevDomain 啟動的伺服器。** 你從 Visual Studio 開的不會動到。
 - **可以看請求的完整內容**，但是要你先勾選「記下完整內容」，AI 不能自己打開。
@@ -416,7 +417,7 @@ services:
 
 **接到 Prometheus**
 
-讀 `http://localhost:8900/metrics`，有每個網域的次數、花費和大小。只收這台電腦的請求，跑在 container 裡的 Prometheus 讀不到。
+讀 `http://localhost:8900/metrics`，有每個網域的次數、花費和大小。只收這台電腦的請求，跑在 container 裡的 Prometheus 讀不到。管理畫面有設密碼的話，要[帶 token](#密碼和登入)。
 
 **要留多少**
 
@@ -509,6 +510,60 @@ SMTP_PORT=1025
 
 DevDomain 停著的時候發生的事不會補送。用公司的 proxy 上網時，照 `DEVDOMAIN_PROXY` 送。
 
+## 用手機看
+
+在專案或網域的「更多操作」按「用手機看」（container 的頁面上直接就有），選多久之後關掉，再用手機掃 QR code。手機要跟這台電腦在同一個網路。
+
+- **前端和後端一起分享**：頁面裡的 `localhost:5000` 和 `https://api.shop.localhost` 會換成手機連得到的網址，登入和熱更新都會動。
+- **沒有連結的人看不到**：網址裡有一段猜不到的字。同一個網路的人掃到這個 port，也看不出是哪個專案。
+- **時間到自己關掉**：預設 1 小時，最長 24 小時，也可以按「停止分享」。正在看的會馬上斷線。電腦重開、DevDomain 更新之後要重新分享。
+- **只開在你選的那個網路**：電腦同時接著 VPN 時，不會連那邊一起開。
+
+第一次用的時候，系統可能會問要不要讓 `devdomain-host` 接受連線，選允許就好。公司的電腦要問過管理的人。
+
+手機上是 http，所以相機、定位、Service Worker 這些一定要 https 的功能不能用。登入服務通常只認登記過的網址，從手機上可能登入不了。
+
+只分享一個網域，頁面卻會用到別的網域時，用指令一起分享：
+
+```powershell
+.\devdomain share shop.test api.test
+```
+
+## 密碼和登入
+
+**管理畫面的密碼**
+
+在「設定」的「密碼」設定，預設沒有。設了之後，打開管理畫面要先登入，7 天後再登入一次。指令不用密碼。
+
+- 忘記的話，執行 `.\devdomain password`，會換一個新的並印出來。只用 `docker run` 開的，執行 `docker exec devdomain devdomain password`。
+- 連續輸入錯誤時，每次要等更久，最長 1 分鐘。
+- AI 工具和 Prometheus 不會登入，要用 token。按「產生 token」，下面會列出每一種工具的接法。Prometheus 是在設定裡加 `authorization: { credentials: dd_… }`。token 只能查專案、開關伺服器和讀統計，不能改設定。
+
+**打開網站之前先登入**
+
+在網域「設定」的「進階」的「登入」，可以用帳號密碼，或先問過登入服務。每個請求都會先問，登入服務回答 2xx 才放行。
+
+| 欄位 | [Authelia](https://www.authelia.com/integration/proxies/caddy/) | [oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/configuration/integrations/caddy/) |
+|---|---|---|
+| 登入服務 | `http://localhost:9091/api/authz/forward-auth` | `http://localhost:4180/oauth2/auth` |
+| 帶給目標的標頭 | `Remote-User`、`Remote-Email` | `X-Auth-Request-User`、`X-Auth-Request-Email` |
+| 不用問的路徑 | 不用填 | `/oauth2/*` |
+| 沒登入時轉去 | 不用填 | `/oauth2/sign_in?rd={url}` |
+
+oauth2-proxy 還要加一條路徑規則，把 `/oauth2` 接到 `localhost:4180`。標頭是登入服務說的那個人，瀏覽器自己帶的會先拿掉。登入服務沒有回應時不會放行。
+
+## 憑證
+
+**簽一張給別的程式用**
+
+資料庫、訊息佇列這些自己收 TLS 的程式，在「設定」的「憑證」最下面填名稱，按「簽好並下載」，拿到的 zip 裡有憑證、私鑰和根憑證。這台電腦信任 DevDomain 的憑證之後，也會信任這一張。
+
+只能簽 `.localhost`、`.test`、`.internal`、`.home.arpa` 結尾的網域，和這台電腦的 IP。私鑰只給這一次，弄丟了再簽一張。
+
+**用自己的憑證**
+
+在網域「設定」的「進階 → 連線」按「用自己的憑證」，選憑證和私鑰的檔案，或把內容貼上。要 PEM 格式，而且要包含這個網域。剩 14 天到期時，會在「總覽」和網域的「設定」提醒。
+
 ## 兩種版本
 
 | | 有介面的版本 | cmd 版 |
@@ -569,6 +624,10 @@ cmd 版不能記下完整內容，[假回應、模擬網路和其他](#假回應
 .\devdomain check                      # 檢查每個目標，說明怎麼修
 .\devdomain history                    # 變更紀錄
 .\devdomain restore 2                  # 還原到第 2 筆
+.\devdomain share shop                 # 用手機看，印出 QR code。加 --for 30m 改時間
+.\devdomain share off                  # 停止分享，不寫名稱就是全部
+.\devdomain password                   # 重設管理畫面的密碼。off 是拿掉，token 是給 AI 工具用的
+.\devdomain cert new db.test -o db.pem # 簽一張憑證給別的程式用
 .\devdomain upgrade                    # 更新 DevDomain，加 --check 只看有沒有新版
 .\devdomain doctor                     # 檢查哪裡有問題，說明怎麼修
 .\devdomain help                       # 全部的指令
@@ -688,7 +747,9 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 
 **Port 轉送說這台電腦還不認得 SSH 主機。** 畫面上有一行 `ssh` 指令，在終端機執行一次，確認是對的主機，再按「再試一次」。只能用金鑰登入，不能打密碼。
 
-**手機可以連嗎？** 目前不行。所有 port 都只開給這台電腦。
+**手機可以連嗎？** 可以，看[用手機看](#用手機看)。平常所有 port 都只開給這台電腦。
+
+**手機掃了 QR code 打不開。** 先確認手機連的是同一個 Wi-Fi，不是行動網路或訪客網路。再看防火牆有沒有擋住 `devdomain-host`。電腦有好幾個網路時，換一個「哪一個網路」試試。
 
 ## 開發
 
@@ -744,7 +805,7 @@ node test/linux.mjs
 只用 `docker run` 開 image 的測試。用的是別的 port，不會動到正在用的那一套：
 
 ```powershell
-node test/image.mjs ghcr.io/mukula1221/devdomain:0.23.0
+node test/image.mjs ghcr.io/mukula1221/devdomain:0.24.0
 ```
 
 推上 GitHub 之後，每次都會自動跑上面的測試。推 `v0.5.0` 這種標籤會自動建立 image、打包並建立 Release，步驟在 [CONTRIBUTING.md](CONTRIBUTING.md)。每一版改了什麼在 [CHANGELOG.md](CHANGELOG.md)。

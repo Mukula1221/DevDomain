@@ -1,7 +1,7 @@
 import { Globe } from 'lucide-react'
 import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { App } from './app'
 import { Banners } from './banners'
 import type { EdgeView, ForwardStatus } from './lib/edge'
@@ -12,10 +12,13 @@ import { rowOf } from './lib/captures'
 import { hold } from './lib/route'
 import type { AppState, CaptureDetail, Project, Site, UpgradeState } from './lib/types'
 import { Backup, Import } from './pages/backup'
+import { HelpPage } from './pages/help'
+import { Login } from './pages/login'
 import { MailPage } from './pages/mail'
 import { NewPage, StrayPage } from './pages/new'
 import { OverviewPage } from './pages/overview'
 import { PortForm, PortsPage, SwapDialog } from './pages/ports'
+import { PasswordSettings } from './pages/password'
 import { AlertSettings, SettingsPage } from './pages/settings'
 import { Sidebar } from './sidebar'
 import { ActionFields } from './site/action-fields'
@@ -31,6 +34,7 @@ import { RemoveDialog } from './site/remove'
 import { ReplayDialog } from './site/replay'
 import { Facts } from './site/request-detail'
 import { LogToolbar, Requests } from './site/requests'
+import { ShareDialog } from './site/share'
 import { SiteForm, TypePicker } from './site/site-form'
 import { useUpgrade } from './site/upgrade'
 import type { useApp } from './state'
@@ -63,7 +67,7 @@ function given(sites: Parameters<typeof app>[0], over: Partial<AppState> = {}, p
   })
   const items = itemsOf(state)
   fake.shared = {
-    ...items, ...groupsOf(items, state), state, offline: false, upgrading: '', outdated: false, trusted: true, toasts: [], isBusy: () => false, notify: (_, tone = 'ok') => told.push(tone),
+    ...items, ...groupsOf(items, state), state, offline: false, locked: null, unlock: async () => {}, upgrading: '', outdated: false, trusted: true, toasts: [], isBusy: () => false, notify: (_, tone = 'ok') => told.push(tone),
     refresh: async () => {}, run: async () => true, dismiss: () => {}, watch: () => {},
   } satisfies Shared
   return told
@@ -584,7 +588,7 @@ it('網域頁只有設定和連線，啟動、停止和 log 都在專案裡面',
   expect(open(tabs).text).toBe('設定連線')
   expect(count('href', '/project/x')).toBe(1)
   for (const word of ['啟動', '停止', 'log', '環境變數']) expect(text).not.toContain(word)
-  expect(menus.map((m) => m.label)).toEqual(['暫停網域', '複製一份', '刪除'])
+  expect(menus.map((m) => m.label)).toEqual(['暫停網域', '用手機看', '複製一份', '刪除'])
 })
 
 it('還沒有網域的 server，可以新增成專案，看不到資料夾時說明原因', () => {
@@ -901,7 +905,7 @@ it('猜不出怎麼啟動的，說明是哪一個、帶去填啟動指令，每�
 
 it('不是每天會按的，在專案的「更多操作」和「設定」', () => {
   given([linked('my-shop')], {}, [shop({ copies: [started(copy('main', {}), 'web')], servers: [{ ...web, remote: 'https://test.example.com' }, api] })])
-  expect(inside().menus.map((m) => m.label).slice(0, 7)).toEqual(['暫停網域', '複製網址', '重新啟動', 'web 改用 test.example.com', '打開主資料夾', '打開 fix-cart 的資料夾', '刪除'])
+  expect(inside().menus.map((m) => m.label).slice(0, 8)).toEqual(['暫停網域', '複製網址', '重新啟動', 'web 改用 test.example.com', '用手機看', '打開主資料夾', '打開 fix-cart 的資料夾', '刪除'])
   const { count } = inside('settings')
   expect(['/site/s-my-shop', '/new?project=x', '/new?add=x'].filter((to) => count('href', to) !== 1)).toEqual([])
   expect(['刪除 web', '刪除 api'].filter((name) => count('aria-label', name) !== 1)).toEqual([])
@@ -1189,6 +1193,67 @@ it('新增頁的右下角只有兩個按鈕，從專案過來時先填好', () =
   fake.search = ''
 })
 
+describe('用手機看', () => {
+  const shares = (over: object) => ({ ...app([]).host.state!, shares: [{ id: 's1', of: 'site:s-shop', host: 'shop.localhost', hosts: ['shop.localhost'], address: '192.168.1.5', until: new Date(Date.now() + 3_540_000).toISOString(), seen: 0, ...over }] })
+  const menu = (s: Site, over: Partial<AppState> = {}) => {
+    given([s], over)
+    return open(<Detail item={own()} tab="settings" />)
+  }
+  const own = () => (fake.shared as Shared).own[0]!
+
+  it('網域的更多操作裡有，只有萬用網域的沒有', () => {
+    expect(menu(site('shop')).menus.map((m) => m.label)).toContain('用手機看')
+    expect(menu(site('*.shop')).menus.map((m) => m.label)).not.toContain('用手機看')
+  })
+
+  it('分享中的寫在標題下面，別的網域的不寫', () => {
+    const host = (over: object) => ({ host: { enabled: true, online: true, state: shares(over) } })
+    expect(menu(site('shop'), host({})).text).toContain('分享中，還剩 59 分鐘')
+    expect(menu(site('shop'), host({ of: 'site:other' })).text).not.toContain('分享中')
+  })
+
+  it('還沒接上這台電腦時，說要先做什麼', () => {
+    given([site('shop')], { host: { enabled: false, online: false, state: null } })
+    const { text, parts } = open(<ShareDialog item={own()} onClose={() => {}} />)
+    expect(text).toContain('要先把 DevDomain 接上這台電腦')
+    expect(text).toContain('/connect.')
+    expect(parts.some((p) => p.type === 'form')).toBe(false)
+    given([site('shop')], { host: { enabled: true, online: false, state: null } })
+    expect(open(<ShareDialog item={own()} onClose={() => {}} />).text).toContain('背景程式沒有在跑')
+  })
+})
+
+describe('管理畫面的密碼', () => {
+  const page = (login: AppState['login']) => {
+    given([], { login })
+    return open(<PasswordSettings />)
+  }
+  const labels = (login: AppState['login']) => page(login).parts.filter((p) => p.type === 'label').map((p) => p.props.children)
+
+  it('還沒設的時候只要輸入新的，設了之後要先輸入現在的', () => {
+    expect(labels({ on: false, token: false })).toEqual(['新密碼', '再輸入一次'])
+    expect(page({ on: false, token: false }).text).not.toContain('token')
+    expect(labels({ on: true, token: false })).toEqual(['現在的密碼', '新密碼', '再輸入一次'])
+    const text = page({ on: true, token: true }).text
+    for (const word of ['拿掉密碼', '登出', '換一個新的 token', '刪除 token']) expect(text).toContain(word)
+  })
+
+  it('登入的畫面有忘記密碼的指令，用到一半過期時是蓋在上面', () => {
+    given([])
+    fake.shared = { ...(fake.shared as Shared), locked: '.\\devdomain password' }
+    const first = open(<Login over={false} />)
+    expect(first.text).toContain('.\\devdomain password')
+    expect(first.find('type', 'password').autoComplete).toBe('current-password')
+    expect(open(<Login over />).text).toContain('請重新登入')
+  })
+
+  it('有密碼時，說明頁請使用者先產生 token', () => {
+    given([], { login: { on: true, token: false } })
+    const text = open(<HelpPage />).text
+    expect(text).toContain('要帶 token')
+    expect(text).not.toContain('claude mcp add')
+  })
+})
 it('通知的網址存過就看不到，不動它就照舊，換地方要重新填', async () => {
   given([])
   const sent = record()

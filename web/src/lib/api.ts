@@ -1,6 +1,6 @@
 import type { Forward, ForwardDetail, MailDetail, MailList } from './edge'
 import { t } from './lang'
-import type { Added, Capture, CaptureDetail, CapturedMessage, Config, ErrorBody, EventEntry, HistoryEntry, HostSettings, Imported, LogEntry, MessageEntry, Preferences, Project, Proposal, Replayed, ServerLogPart, Settings, Site, StatsRange, StatsReport } from './types'
+import type { Added, Capture, CaptureDetail, CapturedMessage, Config, ErrorBody, EventEntry, HistoryEntry, HostSettings, Imported, LogEntry, MessageEntry, OwnCert, Preferences, Project, Proposal, Replayed, ServerLogPart, Settings, ShareAddress, ShareLink, Site, StatsRange, StatsReport } from './types'
 
 /** 後端回報的錯誤。problems 有值時，代表某些欄位要修改。 */
 export class ApiError extends Error {
@@ -61,6 +61,12 @@ const after = (cursor: string, limit: number) => `after=${encodeURIComponent(cur
 export const contentUrl = (id: string, part: 'request' | 'response', download = false) => `/api/captures/${id}/${part}${download ? '?download' : ''}`
 
 export const api = {
+  login: (password: string) => post('/api/login', { password }),
+  logout: () => json<unknown>('DELETE', '/api/login'),
+  /** password 空白是拿掉。還沒有密碼時，now 不用寫。 */
+  setPassword: (now: string, password: string) => json<unknown>('PUT', '/api/password', { now, password }),
+  newToken: async () => (await json<{ token: string }>('POST', '/api/token')).token,
+  dropToken: () => json<unknown>('DELETE', '/api/token'),
   /** 原文，內容沒變時不用重畫。 */
   state: async () => (await send('GET', '/api/state')).text(),
   service: (action: 'start' | 'pause' | 'restart') => post(`/api/service/${action}`),
@@ -114,6 +120,12 @@ export const api = {
   checkRelease: () => post('/api/release/check'),
   skipRelease: (version: string) => post('/api/release/skip', { version }),
   savePreferences: (part: object) => json<Preferences>('PATCH', '/api/preferences', part),
+  /** 開始分享給手機看，停止和看網址在 host。of 的第一個是打開連結會看到的。 */
+  share: (what: { of: string[]; for: string; address: string }) => json<ShareLink>('POST', '/api/share', what),
+  /** 存一張自己的憑證。憑證和私鑰放在同一段文字。 */
+  addCert: (cert: string) => json<OwnCert>('POST', '/api/certs', { cert, key: '' }),
+  /** 簽一張給別的程式用的，拿到的是 zip。 */
+  issueCert: async (names: string[], lifetime: string) => (await send('POST', '/api/certs/issue', { names, lifetime })).blob(),
   forwards: {
     add: (f: Forward) => json<Forward>('POST', '/api/forwards', f),
     save: (f: Forward) => json<Forward>('PUT', `/api/forwards/${f.id}`, f),
@@ -151,6 +163,10 @@ export const api = {
     stop: (what: { pid: number } | { project: string; copy: string; servers?: string[]; ours?: boolean } | { all: true }) => post('/api/host/stop', what),
     clearFailure: (job: string) => json<unknown>('DELETE', `/api/host/failure/${job}`),
     log: ({ after, ...what }: { project: string; server: string; copy: string; run: string; after: number }) => json<ServerLogPart>('GET', `/api/host/log?${new URLSearchParams({ ...what, after: `${after}` })}`),
+    /** 手機可能連得到的位址。 */
+    sharing: () => json<{ addresses: ShareAddress[] }>('GET', '/api/host/share'),
+    share: (id: string) => json<ShareLink>('GET', `/api/host/share/${id}`),
+    unshare: (id: string) => json<unknown>('DELETE', `/api/host/share/${id}`),
     /** 用檔案總管打開專案的資料夾。 */
     open: (project: string, copy: string) => post('/api/host/open', { project, copy }),
     assign: (pid: number, project: string, server: string) => post('/api/host/assign', { pid, project, server }),

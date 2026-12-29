@@ -151,6 +151,7 @@ func TestEveryParameterCanBeSet(t *testing.T) {
 		"shares": "localhost:5173=3,localhost:5174=2,localhost:5174=off", "balanceKey": "who", "waitFor": "10s", "retryAfter": "3s", "maxFails": "2", "failStatus": "502 5xx",
 		"healthPath": "/healthz", "healthEvery": "20s", "healthTimeout": "2s", "healthStatus": "200",
 		"maxBody": "10MB", "requestHeaders": "X-A: 1; +X-B: 2; -X-C", "responseHeaders": "X-D: 4", "username": "dev", "accessLog": "false", "custom": "header X-E 5",
+		"authURL": "http://localhost:9091/verify?x=1", "authHeaders": "Remote-User,X-Mail>Remote-Email", "authSkip": "/oauth2/*", "authSignIn": "/oauth2/sign_in?rd={url}",
 		"mocks":   `[{"off":false,"method":"GET","path":"/a/*","status":201,"headers":[{"name":"X-F","value":"6"}],"body":"{\"a\":\"<b>\"}","base64":false,"delay":"1s"}]`,
 		"network": "true", "networkDelay": "400ms", "networkJitter": "50ms", "networkDownload": "200KB", "networkUpload": "100KB", "networkFail": "5", "networkFailStatus": "503", "networkPaths": "/api/*,/img/*",
 		"limit": "true", "limitCount": "10", "limitPer": "30s", "limitBy": "header", "limitHeader": "X-User", "limitPaths": "/api/*",

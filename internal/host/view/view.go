@@ -24,6 +24,7 @@ type State struct {
 	HTTPSPort int     `json:"httpsPort"`
 	UIPort    int     `json:"uiPort"` // 管理畫面，cmd 版沒有，是 0
 	Update    Upgrade `json:"update"`
+	Shares    []Share `json:"shares"` // 正在分享給手機看的
 	registry.State
 }
 
@@ -137,11 +138,7 @@ func (s State) CopyURL(x registry.Copy, server registry.Server) string {
 // Hosts 是專案用到的全部網域：平常的，和每個分支固定的。key 有寫的話，只列現在會接到那一份的。
 func Hosts(p registry.ProjectState, key string) (out []string) {
 	add := func(name string) {
-		for _, label := range append([]string{""}, labels(p)...) {
-			host := name + ".localhost"
-			if label != "" {
-				host = label + "." + host
-			}
+		for _, host := range under(p, name) {
 			if !slices.Contains(out, host) {
 				out = append(out, host)
 			}
@@ -159,6 +156,15 @@ func Hosts(p registry.ProjectState, key string) (out []string) {
 	}
 	for _, c := range p.Copies {
 		add(p.Name + "-" + c.Key)
+	}
+	return out
+}
+
+// under 是某個名稱底下，每個伺服器的網域。
+func under(p registry.ProjectState, name string) []string {
+	out := []string{name + ".localhost"}
+	for _, label := range labels(p) {
+		out = append(out, label+"."+name+".localhost")
 	}
 	return out
 }

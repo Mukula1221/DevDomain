@@ -1,10 +1,12 @@
-import { ArrowDown, ArrowLeftRight, ArrowUp, Copy, CopyPlus, Ellipsis, FolderOpen, Play, RotateCw, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowLeftRight, ArrowUp, Copy, CopyPlus, Ellipsis, FolderOpen, Play, RotateCw, Smartphone, Trash2 } from 'lucide-react'
+import { useState } from 'react'
 import { useCopy } from '../hooks'
 import { api } from '../lib/api'
 import { moved, orderOf } from '../lib/groups'
 import type { Item } from '../lib/items'
 import { t } from '../lib/lang'
 import { hostOf, ours, serverTitle } from '../lib/projects'
+import { canShare } from '../lib/share'
 import type { Project } from '../lib/types'
 import { navigate } from '../router'
 import { useApp } from '../state'
@@ -12,6 +14,7 @@ import { PauseIcon } from '../ui/controls'
 import { Menu, type MenuItem } from '../ui/overlay'
 import { useAway, usePower, useSwitch } from './power'
 import { useRemove } from './remove'
+import { ShareDialog } from './share'
 
 /** 整個專案和沒有專案的網域可以調整順序。專案底下的網域跟著專案走。 */
 function useMoves(item: Item): MenuItem[] {
@@ -72,6 +75,7 @@ export function ItemMenu({ item, name }: ItemMenuProps) {
   const moves = useMoves(item)
   const flip = useSwitch()
   const { ask, dialog } = useRemove(item)
+  const [sharing, setSharing] = useState(false)
   const off = item.tone === 'paused'
   const sites = group?.domains.flatMap((d) => d.site ?? [])
   return (
@@ -84,6 +88,7 @@ export function ItemMenu({ item, name }: ItemMenuProps) {
             // 全部暫停時，只恢復一個沒有用
             ...(state?.config?.paused ? [] : [{ label: off ? t('恢復網域') : t('暫停網域'), icon: off ? <Play /> : <PauseIcon />, run: () => void flip(item, off, sites) }]),
             ...common,
+            ...(canShare(item) ? [{ label: t('用手機看'), icon: <Smartphone />, run: () => setSharing(true) }] : []),
             ...(site && !project ? [{ label: t('複製一份'), icon: <CopyPlus />, run: () => navigate(`/new?from=${site.id}`) }] : []),
           ],
           folders,
@@ -94,6 +99,7 @@ export function ItemMenu({ item, name }: ItemMenuProps) {
         <Ellipsis />
       </Menu>
       {dialog}
+      {sharing && <ShareDialog item={item} onClose={() => setSharing(false)} />}
     </>
   )
 }

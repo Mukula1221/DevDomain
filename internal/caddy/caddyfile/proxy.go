@@ -58,6 +58,12 @@ func renderNoHost(w *writer, env Env) {
 }
 
 func renderProxy(w *writer, a config.Action, o config.Options, env Env) {
+	renderConnect(w, "reverse_proxy", a, o, env, nil, nil)
+}
+
+// renderConnect 寫怎麼連到目標。directive 是 reverse_proxy 或 forward_auth。
+// 問登入服務時，say 是連不到要說什麼，more 寫只有這裡才有的。平常的目標都是 nil。
+func renderConnect(w *writer, directive string, a config.Action, o config.Options, env Env, say func(target string) *lang.Text, more func()) {
 	upstreams, labels := []string{}, []string{}
 	targets, allLocal, public, viaSocket := env.targets(a, o)
 	for _, t := range targets {
@@ -75,6 +81,9 @@ func renderProxy(w *writer, a config.Action, o config.Options, env Env) {
 	page := "unreachable"
 	if broken(a, o) {
 		page, silent = "broken", lang.T("{targets}都沒有回應，或回了錯誤的狀態碼", lang.Join(labels))
+	}
+	if say != nil {
+		page, silent = "signin", say(label)
 	}
 	w.p("vars {")
 	w.p("dd_page %s", page)
@@ -108,7 +117,10 @@ func renderProxy(w *writer, a config.Action, o config.Options, env Env) {
 		}
 		w.p("}")
 	}
-	w.p("reverse_proxy %s {", strings.Join(upstreams, " "))
+	w.p("%s %s {", directive, strings.Join(upstreams, " "))
+	if more != nil {
+		more()
+	}
 
 	switch {
 	case host == config.HostCustom:
@@ -150,7 +162,13 @@ func renderProxy(w *writer, a config.Action, o config.Options, env Env) {
 	if env.inner {
 		renderUp(w)
 	}
-	if through {
+	switch {
+	case through && say != nil:
+		w.p("@dd_page header X-DevDomain-Page *")
+		w.p("handle_response @dd_page {")
+		w.p("error 502") // devdomain-host 不知道這是登入服務，換成自己的提示頁
+		w.p("}")
+	case through:
 		w.p("import dd_from_host")
 	}
 	w.p("}")

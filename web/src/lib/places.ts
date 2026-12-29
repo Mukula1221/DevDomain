@@ -14,7 +14,7 @@ export type ContainerTab = (typeof containerTabs)[number]
 export const portTabs = ['status', 'settings'] as const
 export type PortTab = (typeof portTabs)[number]
 
-export const sections = ['look', 'auto', 'alerts', 'cert', 'version', 'history', 'backup', 'advanced'] as const
+export const sections = ['look', 'auto', 'alerts', 'cert', 'password', 'version', 'history', 'backup', 'advanced'] as const
 export type Section = (typeof sections)[number]
 
 /** 「記錄」頁的分類。 */

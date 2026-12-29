@@ -15,9 +15,10 @@ import { Form, Head, Tabs } from '../ui/page'
 import { Backup } from './backup'
 import { Certificate } from './cert'
 import { History } from './history'
+import { PasswordSettings } from './password'
 import { CaddyVersion, OwnVersion } from './version'
 
-const titles = (): Record<Section, string> => ({ look: t('外觀和語言'), auto: t('自動接上'), alerts: t('通知'), cert: t('憑證'), version: t('版本'), history: t('變更紀錄'), backup: t('備份'), advanced: t('進階') })
+const titles = (): Record<Section, string> => ({ look: t('外觀和語言'), auto: t('自動接上'), alerts: t('通知'), cert: t('憑證'), password: t('密碼'), version: t('版本'), history: t('變更紀錄'), backup: t('備份'), advanced: t('進階') })
 
 interface GroupProps {
   draft: Settings
@@ -73,6 +74,8 @@ function Advanced({ app, ...group }: GroupProps & { app: AppState['app'] }) {
               </div>
             )}
           </Field>
+          <TextSetting {...group} name="shareFor" placeholder="1h" />
+          <TextSetting {...group} name="shareAddress" placeholder={t('自動')} tip={t('找不到手機連得到的位址，或找錯了才要填。')} />
         </div>
       </section>
       <section>
@@ -82,6 +85,8 @@ function Advanced({ app, ...group }: GroupProps & { app: AppState['app'] }) {
           <TextSetting {...group} name="certLifetime" placeholder="12h" />
           <TextSetting {...group} name="intermediateLifetime" placeholder="7d" tip={t('要比網站憑證長。')} />
           <TextSetting {...group} name="issuedLifetime" placeholder="30d" />
+          <TextSetting {...group} name="downloadLifetime" placeholder="365d" />
+          <TextSetting {...group} name="certWarn" placeholder="14d" tip={t('填 0 就不提醒。')} />
         </div>
       </section>
       <section>
@@ -197,11 +202,11 @@ export function AlertSettings({ saved, ...group }: GroupProps & { saved: Setting
   )
 }
 
-const sectionOf = (field: string): Section => (field.startsWith('host.') ? 'auto' : field.startsWith('settings.alert') ? 'alerts' : field === 'settings.updateCheckHours' ? 'version' : 'advanced')
+const sectionOf = (field: string): Section => (field.startsWith('host.') ? 'auto' : field.startsWith('settings.alert') ? 'alerts' : field === 'settings.updateCheckHours' ? 'version' : field === 'settings.loginFor' ? 'password' : 'advanced')
 
 /** 整頁共用一份草稿，換到別的分類再回來，改到一半的還在。 */
 function SettingsForm({ section, settings, host, app }: { section: Section; settings: Settings; host: HostSettings | null; app: AppState['app'] }) {
-  const { refresh, notify } = useApp()
+  const { state, refresh, notify } = useApp()
   const { draft, dirty, set, stored, discard } = useDraft({ settings, host }, '/settings')
   const { form, busy, errors, submit, clear } = useSubmit([''], section)
   const wrong = Object.keys(errors).find((field) => field !== 'other')
@@ -224,6 +229,11 @@ function SettingsForm({ section, settings, host, app }: { section: Section; sett
     auto: draft.host ? <AutoSettings draft={draft.host} errors={errors} set={(part) => set({ host: { ...draft.host!, ...part } })} /> : <p className="fine">{t('背景程式沒有在跑，現在改不了。')}</p>,
     alerts: <AlertSettings {...group} saved={settings} />,
     cert: <Certificate />,
+    password: state!.login.on && (
+      <div className="fields">
+        <TextSetting {...group} name="loginFor" placeholder="7d" />
+      </div>
+    ),
     version: (
       <>
         <OwnVersion />
@@ -258,6 +268,7 @@ export function SettingsPage({ section }: { section: Section }) {
       <div className="body">
         {section === 'history' && <History />}
         {section === 'backup' && config && <Backup config={config} />}
+        {section === 'password' && <PasswordSettings />}
         {/* 一直留著，換分類時草稿才不會不見 */}
         {config && (
           <div hidden={section === 'history' || section === 'backup'}>

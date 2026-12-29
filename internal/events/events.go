@@ -40,7 +40,8 @@ const (
 	Caddy     = "caddy"
 	App       = "app" // DevDomain 自己啟動和停止
 	Cleared   = "clear"
-	Down      = "down" // 目標壞掉
+	Shared    = "share" // 開始和停止分享給手機看
+	Down      = "down"  // 目標壞掉
 	Up        = "up"
 	Alert     = "alert" // 通知送不出去
 )

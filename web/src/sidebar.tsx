@@ -14,7 +14,7 @@ import { useApp } from './state'
 import { Appearance } from './ui/appearance'
 import { IconButton, PauseIcon } from './ui/controls'
 import { Dialog, Menu } from './ui/overlay'
-import { Dot } from './ui/page'
+import { Brand, Dot } from './ui/page'
 
 /** 整個服務現在怎樣，寫在左下角。 */
 function headline(state: AppState | null, offline: boolean, active: number): { tone: Item['tone']; text: string } {
@@ -237,12 +237,7 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
     <aside className="side" ref={root}>
       <div className="side-top">
         <Link to="/" className="brand">
-          <svg viewBox="0 0 32 32" aria-hidden="true">
-            <path d="M8 10h9a6 6 0 0 1 6 6v6" />
-            <circle cx="8" cy="10" r="4.5" />
-            <circle cx="23" cy="23" r="4.5" className="solid" />
-          </svg>
-          DevDomain
+          <Brand />
         </Link>
         <Link to="/new" className="icon-btn" title={t('新增專案或網域')} aria-label={t('新增專案或網域')} aria-current={page === 'new' ? 'page' : undefined}>
           <Plus />

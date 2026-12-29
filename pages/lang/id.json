@@ -39,5 +39,7 @@
   "{host} 沒有啟動成功": "{host} gagal dimulai",
   "用 {command} 看 log，修好之後再啟動一次。": "Lihat log dengan {command}, perbaiki masalahnya, lalu mulai lagi.",
   "在 DevDomain 看 log，修好之後再啟動一次。": "Lihat log di DevDomain, perbaiki masalahnya, lalu mulai lagi.",
+  "登入服務沒有回應": "Layanan login tidak merespons",
+  "打開這個網站之前要先問 {target}。恢復之後，這一頁會自己打開。": "Sebelum situs ini dibuka, {target} harus ditanya dulu. Setelah pulih, halaman ini terbuka sendiri.",
   "把 container 開起來，這一頁會自己打開。": "Jalankan kontainernya, lalu halaman ini akan terbuka sendiri."
 }

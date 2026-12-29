@@ -1,12 +1,15 @@
 import { Download, LockKeyhole, LockKeyholeOpen } from 'lucide-react'
 import { useState } from 'react'
-import { currentOS, type OS } from '../lib/browser'
+import { useSubmit } from '../hooks'
+import { api } from '../lib/api'
+import { currentOS, type OS, saveFile } from '../lib/browser'
 import { commandOf } from '../lib/checks'
 import { trustCommand, untrustCommand } from '../lib/container'
 import { t } from '../lib/lang'
 import { fullDate } from '../lib/time'
 import { useApp } from '../state'
-import { Segmented } from '../ui/controls'
+import { Button, Field, Segmented, Text } from '../ui/controls'
+import { TextList } from '../ui/lists'
 import { Copyable } from '../ui/overlay'
 
 const systems: readonly (readonly [OS, string])[] = [
@@ -37,6 +40,41 @@ function Steps({ os, sha1 }: { os: OS; sha1: string }) {
         <Copyable label={t('移除憑證的指令')} text={alone || os === 'mac' ? untrustCommand(os, sha1) : commandOf(os, 'untrust')} />
       </li>
     </ol>
+  )
+}
+
+/** 資料庫、訊息佇列這些自己收 TLS 的程式，用這裡簽的憑證，這台電腦就會信任。 */
+function IssueCert() {
+  const { state, notify } = useApp()
+  const { busy, errors, submit } = useSubmit()
+  const [names, setNames] = useState<string[]>([])
+  const [lifetime, setLifetime] = useState(state!.config?.settings.downloadLifetime ?? '')
+  const first = names.find((n) => n.trim())?.trim()
+  const save = () =>
+    submit(async () => {
+      saveFile(`${first!.replaceAll('*', '_').replaceAll(':', '-')}.zip`, await api.issueCert(names, lifetime))
+      notify(t('已簽好，私鑰只在下載的檔案裡'))
+    })
+  return (
+    <section>
+      <h2>{t('簽一張憑證給別的程式用')}</h2>
+      <p>{t('例如自己收 TLS 的資料庫。這台電腦信任根憑證之後，也會信任這裡簽的。')}</p>
+      <div className="fields">
+        <Field label={t('名稱')} tip={t('.localhost、.test、.internal、.home.arpa 結尾的網域，或這台電腦的 IP。')} error={errors.names}>
+          {(p) => <TextList {...p} label={t('名稱')} placeholder="db.shop.test" add={t('再加一個名稱')} values={names} onChange={setNames} />}
+        </Field>
+        <Field label={t('有效多久')} error={errors.lifetime}>
+          {(p) => <Text {...p} value={lifetime} placeholder="365d" onChange={setLifetime} />}
+        </Field>
+      </div>
+      {errors.other && <p className="error form-error">{errors.other}</p>}
+      <div className="buttons">
+        <Button busy={busy} disabled={!first} onClick={() => void save()}>
+          <Download />
+          {t('簽好並下載')}
+        </Button>
+      </div>
+    </section>
   )
 }
 
@@ -79,6 +117,7 @@ export function Certificate() {
           </a>
         </section>
       )}
+      {cert && <IssueCert />}
     </>
   )
 }

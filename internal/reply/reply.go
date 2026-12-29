@@ -18,6 +18,7 @@ type Error struct {
 	Message  string          `json:"message"`
 	Problems config.Problems `json:"problems,omitempty"`
 	Project  string          `json:"project,omitempty"`
+	Command  string          `json:"command,omitempty"` // 在終端機執行就會好的指令
 
 	why error // Message 的原文，換語言用。從別的程式收到的沒有
 }

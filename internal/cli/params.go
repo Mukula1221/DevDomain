@@ -21,7 +21,7 @@ type param struct {
 }
 
 // 這些欄位由程式自己管理，或有專用的指令。
-var hidden = []string{"id", "rev", "paused", "rules", "passwordHash", "project", "server"}
+var hidden = []string{"id", "rev", "paused", "rules", "passwordHash", "project", "server", "cert"}
 
 // params 列出 v（指到結構的指標）裡所有可以改的欄位。內層的結構攤平，指令才不用寫一長串。
 func params(v any) []param {

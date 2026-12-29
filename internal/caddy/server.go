@@ -26,6 +26,8 @@ import (
 type (
 	// Env 是跟執行環境有關的值，不屬於使用者的設定。
 	Env = caddyfile.Env
+	// CertFiles 是使用者自己的憑證放在哪裡。
+	CertFiles = caddyfile.CertFiles
 	// Output 是寫好的設定檔。
 	Output = caddyfile.Output
 	// Source 是下載 Caddy 的地方。

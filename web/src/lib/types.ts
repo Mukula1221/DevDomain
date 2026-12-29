@@ -107,6 +107,14 @@ export interface Options {
   responseHeaders: HeaderRule[]
   username: string
   passwordHash: string
+  /** 打開之前先問的登入服務，空白是不問。 */
+  authURL: string
+  authHeaders: string[]
+  authSkip: string[]
+  /** 沒登入時轉去哪裡，空白是照登入服務的回答。 */
+  authSignIn: string
+  /** 自己的憑證的編號，空白是用 DevDomain 簽的。 */
+  cert: string
   accessLog: boolean
   custom: string
   mocks: Mock[]
@@ -182,6 +190,11 @@ export interface Settings extends MailSettings {
   extraCaddyfile: string
   forwardRecent: number
   issuedLifetime: string
+  shareFor: string
+  shareAddress: string
+  loginFor: string
+  downloadLifetime: string
+  certWarn: string
   inspectFor: string
   inspectKeep: number
   inspectBody: string
@@ -446,11 +459,47 @@ export interface ServerLogPart {
   text: string
 }
 
+/** 正在分享給手機看的。網址要另外問。 */
+export interface PhoneShare {
+  id: string
+  /** 哪個網域或專案，site: 或 project: 加編號。 */
+  of: string
+  host: string
+  hosts: string[]
+  address: string
+  until: string
+  /** 幾台裝置打開過。 */
+  seen: number
+}
+
+export interface ShareLink extends PhoneShare {
+  url: string
+  /** QR code 一邊有幾格，和畫成 SVG 的 path。 */
+  size: number
+  path: string
+}
+
+/** 這台電腦在某個網路上的位址。 */
+export interface ShareAddress {
+  ip: string
+  name: string
+}
+
+/** 使用者自己的憑證。broken 是檔案不見或壞掉了。 */
+export interface OwnCert {
+  id: string
+  names: string[]
+  issuer: string
+  notAfter: string
+  broken: boolean
+}
+
 export interface HostState {
   version: string
   elevated: boolean
   update: UpgradeState
   settings: HostSettings
+  shares?: PhoneShare[]
   projects: Project[]
   /** hidden 是看不到在哪個資料夾，通常是用系統管理員身分開的。 */
   unknown: { pid: number; port: number; command: string; hidden: boolean }[]
@@ -492,6 +541,10 @@ export interface AppState {
   edge: EdgeView
   /** 正在記下完整內容的，記到什麼時候。key 是 site: 或 project: 加編號。 */
   watching: Record<string, string>
+  /** 管理畫面有沒有設密碼，有沒有給程式用的 token。 */
+  login: { on: boolean; token: boolean }
+  /** 使用者自己的憑證，用編號找。 */
+  certs: Record<string, OwnCert>
 }
 
 export interface Problem {
@@ -504,6 +557,8 @@ export interface ErrorBody {
   code: string
   message: string
   problems?: Problem[]
+  /** 在終端機執行就會好的指令。 */
+  command?: string
   /** 到這個專案的設定改了就會好。 */
   project?: string
 }

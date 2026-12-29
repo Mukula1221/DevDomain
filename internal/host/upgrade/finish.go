@@ -205,6 +205,9 @@ func (j job) serves(ctx context.Context, version string) error {
 	if err != nil {
 		return err
 	}
+	if token, err := (control.Options{Dir: j.Dir}).ReadToken(false); err == nil { // 管理畫面設了密碼時要帶
+		req.Header.Set(control.TokenHeader, token)
+	}
 	res, err := (&http.Client{Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true}}).Do(req)
 	if err != nil {
 		return err

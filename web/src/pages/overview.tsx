@@ -1,9 +1,11 @@
 import { ExternalLink, Play, Square } from 'lucide-react'
 import { useMemo } from 'react'
+import { certTroubles } from '../lib/certs'
 import { looseTitle } from '../lib/groups'
 import { type Item, nameOf } from '../lib/items'
 import { rich, t } from '../lib/lang'
 import { whereText } from '../lib/projects'
+import { shareKey, sharesOf } from '../lib/share'
 import { describeAction } from '../lib/sites'
 import type { Project, Site } from '../lib/types'
 import { launches, type Line, needsCommand, type Trouble, zonesOf } from '../lib/zones'
@@ -45,7 +47,9 @@ function ProjectActions({ line, project }: { line: Line; project: Project }) {
 
 /** 已經開著的一列。整列都點得到，點了到專案或網域裡面。 */
 function UpRow({ line }: { line: Line }) {
+  const { state } = useApp()
   const { item } = line
+  const shared = sharesOf(state, [item, ...line.domains].map(shareKey)).length > 0
   const { project, site, tone } = item
   const name = nameOf(item)
   const shown = tone === 'moving' || tone === 'bad' // 在跑的看圓點就知道
@@ -59,6 +63,7 @@ function UpRow({ line }: { line: Line }) {
         {name}
       </Link>
       <div className="row-text">
+        {shared && <span className="chip">{t('分享中')}</span>}
         {tone !== 'moving' && !log && <Folder path={folder} />}
         {shown && (
           <span className="state" data-tone={tone}>
@@ -139,6 +144,7 @@ function DownRow({ line, picked, locked, onPick }: DownRowProps) {
 
 /** 一個 container。開和關都在使用者自己的終端機。 */
 function BoxRow({ item }: { item: Item }) {
+  const { state } = useApp()
   const { tone, text, url, path, container } = item
   const name = nameOf(item)
   return (
@@ -147,7 +153,10 @@ function BoxRow({ item }: { item: Item }) {
       <Link to={path} className="row-name">
         {name}
       </Link>
-      <div className="row-text">{tone === 'on' ? <code title={container!.image}>{container!.image}</code> : <small title={text}>{text}</small>}</div>
+      <div className="row-text">
+        {sharesOf(state, [shareKey(item)]).length > 0 && <span className="chip">{t('分享中')}</span>}
+        {tone === 'on' ? <code title={container!.image}>{container!.image}</code> : <small title={text}>{text}</small>}
+      </div>
       <div className="row-actions">
         {container!.domain && !item.wrong && tone !== 'paused' && (
           <OpenButton className="btn-small" url={url} tone={tone === 'on' ? 'fill' : 'plain'} label={t('打開{name}', name)}>
@@ -175,6 +184,7 @@ export function OverviewPage() {
   const down = all.filter((l) => !l.up)
   const chosen = down.filter((l) => picked.includes(keyOf(l)))
   const busy = isBusy('start-picked')
+  const certs = certTroubles(state!, Date.now())
   // 已經不在清單上的順便拿掉，記的東西才不會越來越多
   const pick = (key: string, on: boolean) => save(all.map(keyOf).filter((k) => (k === key ? on : picked.includes(k))).join())
   const zone = (title: string, lines: Line[]) =>
@@ -213,12 +223,17 @@ export function OverviewPage() {
         {stopAll.dialog}
       </Head>
       <div className="body">
-        {troubles.length > 0 && (
+        {troubles.length + certs.length > 0 && (
           <section>
             <h2>{t('要處理的')}</h2>
             <div className="alarms">
               {troubles.map((t) => (
                 <TroubleNote {...t} key={t.key} />
+              ))}
+              {certs.map(({ site, text }) => (
+                <Alarm key={site.id} title={rich('{name}：{what}', { name: <Link to={`/site/${site.id}`}>{site.name || site.domains[0]}</Link>, what: text })}>
+                  {null}
+                </Alarm>
               ))}
             </div>
           </section>

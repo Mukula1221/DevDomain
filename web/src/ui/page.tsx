@@ -6,6 +6,18 @@ import type { FieldErrors } from '../lib/problems'
 import { Link } from '../router'
 import { Button } from './controls'
 
+/** 圖示和名稱。 */
+export const Brand = () => (
+  <>
+    <svg viewBox="0 0 32 32" aria-hidden="true">
+      <path d="M8 10h9a6 6 0 0 1 6 6v6" />
+      <circle cx="8" cy="10" r="4.5" />
+      <circle cx="23" cy="23" r="4.5" className="solid" />
+    </svg>
+    DevDomain
+  </>
+)
+
 /** 狀態的圓點。旁邊沒有文字時，要用 label 說給看不到顏色的人聽。 */
 export function Dot({ tone, label }: { tone: Status['tone']; label?: string }) {
   return <span className="dot" data-tone={tone} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} />

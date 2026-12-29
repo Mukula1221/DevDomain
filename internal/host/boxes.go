@@ -237,6 +237,7 @@ func (a *agent) showBoxes() (soon time.Time) {
 	}
 	b.mu.Unlock()
 	a.registry.SetContainers(list)
+	a.unshareGone()
 	return soon
 }
 

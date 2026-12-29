@@ -42,6 +42,10 @@ interface View extends Lists, Items {
 
 interface AppContext extends View {
   offline: boolean
+  /** 還沒登入，值是忘記密碼時要執行的指令。null 是不用登入，或已經登入了。 */
+  locked: string | null
+  /** 登入之後重新讀。 */
+  unlock: () => Promise<void>
   /** 正在換上哪一版的 DevDomain。這段時間連不到是正常的。 */
   upgrading: string
   /** DevDomain 換過版本，這個分頁還是舊的畫面。 */
@@ -162,6 +166,7 @@ function useUpgrading(state: AppState | null) {
 export function AppProvider({ children }: { children: ReactNode }) {
   const [view, setView] = useState(nothing)
   const [offline, setOffline] = useState(false)
+  const [locked, setLocked] = useState<string | null>(null)
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
   const [toasts, setToasts] = useState<Toast[]>([])
   const nextId = useRef(1)
@@ -185,6 +190,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try {
       const text = await api.state()
       setOffline(false)
+      setLocked(null)
       if (text === latest.current.text) return // 沒有變就不用重畫
       const state = JSON.parse(text) as AppState
       const old = latest.current.view
@@ -196,8 +202,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       else animate(() => setView(next), 'list')
       waiting.current = settle(waiting.current, next, (name, url) => notify(t('{name}好了', name), 'ok', { label: t('打開'), run: () => window.open(url, '_blank', 'noreferrer') }))
     } catch (e) {
-      if (!(e instanceof OfflineError)) throw e
-      setOffline(true)
+      if (e instanceof ApiError && e.body.code === 'login') {
+        setOffline(false)
+        setLocked(e.body.command ?? '')
+      } else if (e instanceof OfflineError) setOffline(true)
+      else throw e
     }
   }, [notify])
 
@@ -246,8 +255,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const watch = useCallback((launch: Launch) => void waiting.current.push(launch), [])
   const value = useMemo<AppContext>(
-    () => ({ ...view, offline, upgrading, outdated, trusted, toasts, refresh, isBusy: (key) => busy.has(key), run, notify, dismiss, watch }),
-    [view, offline, upgrading, outdated, trusted, toasts, refresh, busy, run, notify, dismiss, watch],
+    () => ({ ...view, offline, locked, unlock: refresh, upgrading, outdated, trusted, toasts, refresh, isBusy: (key) => busy.has(key), run, notify, dismiss, watch }),
+    [view, offline, locked, upgrading, outdated, trusted, toasts, refresh, busy, run, notify, dismiss, watch],
   )
   return <Context value={value}>{children}</Context>
 }

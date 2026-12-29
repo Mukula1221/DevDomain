@@ -19,4 +19,12 @@ describe('接到 AI 工具', () => {
     expect(of('其他工具', 9100).text).toBe('http://127.0.0.1:9100/mcp')
     for (const c of connections(9100)) expect(decodeURIComponent(c.text ?? c.link!), c.tool).toContain('http://127.0.0.1:9100/mcp')
   })
+
+  it('有密碼的時候都要帶 token', () => {
+    const all = connections(8900, 'dd_x')
+    expect(all[0]!.text).toBe('claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp --header "Authorization: Bearer dd_x"')
+    expect(all[1]).toMatchObject({ text: 'codex mcp add devdomain --url http://127.0.0.1:8900/mcp --bearer-token-env-var DEVDOMAIN_TOKEN', note: expect.stringContaining('DEVDOMAIN_TOKEN') })
+    expect(JSON.parse(decodeURIComponent(all[2]!.link!.replace(/^.*\?/, '')))).toMatchObject({ headers: { Authorization: 'Bearer dd_x' } })
+    expect(all[3]!.text).toContain('Authorization: Bearer dd_x')
+  })
 })

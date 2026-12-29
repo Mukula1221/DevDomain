@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"devdomain/internal/config"
+	"devdomain/internal/webtext"
 )
 
 // swap 是一條取代文字的規則。
@@ -81,20 +82,15 @@ type swapper struct {
 
 func (s *swapper) Unwrap() http.ResponseWriter { return s.ResponseWriter }
 
-// 內容換過之後就不對的標頭。留著 Etag 的話，改了規則瀏覽器還是用舊的。
-var aboutContent = []string{"Content-Length", "Etag", "Last-Modified", "Accept-Ranges", "Content-Md5", "Digest", "Content-Digest", "Repr-Digest"}
-
 func (s *swapper) WriteHeader(code int) {
 	if !s.wrote && code >= 200 {
 		s.wrote = true
 		h := s.Header()
 		s.whole = slices.ContainsFunc(s.rules, func(x *swap) bool { return x.re != nil })
 		stream := strings.HasPrefix(h.Get("Content-Type"), "text/event-stream")
-		s.on = code != http.StatusPartialContent && isText(h.Get("Content-Type")) && words(h.Values("Content-Encoding")) == nil && h.Get("X-DevDomain-Page") == "" && !(s.whole && stream)
+		s.on = code != http.StatusPartialContent && webtext.Is(h.Get("Content-Type")) && words(h.Values("Content-Encoding")) == nil && h.Get("X-DevDomain-Page") == "" && !(s.whole && stream)
 		if s.on {
-			for _, name := range aboutContent {
-				delete(h, name)
-			}
+			webtext.Changed(h)
 			for _, x := range s.rules {
 				s.stages = append(s.stages, &stage{from: x.from, to: x.to})
 			}
@@ -155,12 +151,4 @@ func (s *swapper) done() {
 		s.body = x.re.ReplaceAll(s.body, x.to)
 	}
 	s.ResponseWriter.Write(s.body)
-}
-
-// isText 是不是文字類的內容。
-func isText(contentType string) bool {
-	kind, _, _ := strings.Cut(strings.ToLower(contentType), ";")
-	kind = strings.TrimSpace(kind)
-	return strings.HasPrefix(kind, "text/") || strings.HasSuffix(kind, "+json") || strings.HasSuffix(kind, "+xml") ||
-		slices.Contains([]string{"application/json", "application/javascript", "application/x-javascript", "application/ecmascript", "application/xml", "application/x-ndjson", "application/graphql", "application/x-www-form-urlencoded"}, kind)
 }

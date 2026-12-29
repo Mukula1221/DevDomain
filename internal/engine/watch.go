@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"devdomain/internal/fsutil"
+	"devdomain/internal/host/view"
 )
 
 // Watched 是正在記下完整內容的網域，或整個專案。
@@ -23,7 +24,7 @@ type Watched struct {
 // Watching 是現在正在記哪些，用 SiteKey 和 ProjectKey 找。
 type Watching map[string]Watched
 
-const siteKey, projectKey = "site:", "project:"
+const siteKey, projectKey = view.SiteKey, view.ProjectKey
 
 func SiteKey(id string) string    { return siteKey + id }
 func ProjectKey(id string) string { return projectKey + id }

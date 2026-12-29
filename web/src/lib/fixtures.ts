@@ -11,7 +11,7 @@ export const action = (over: Partial<Action> = {}): Action => ({
 export const options: Options = {
   https: 'redirect', minTLS: '', hostHeader: 'auto', hostHeaderValue: '', verifyTarget: 'auto', balance: 'random', balanceKey: '', dialTimeout: '', responseTimeout: '', streamCloseDelay: '',
   waitFor: '', retryAfter: '2s', maxFails: 1, failStatus: '', healthPath: '', healthEvery: '10s', healthTimeout: '5s', healthStatus: '2xx',
-  compress: false, cors: false, corsOrigins: [], maxBody: '', requestHeaders: [], responseHeaders: [], username: '', passwordHash: '', accessLog: true, custom: '',
+  compress: false, cors: false, corsOrigins: [], maxBody: '', requestHeaders: [], responseHeaders: [], username: '', passwordHash: '', authURL: '', authHeaders: [], authSkip: [], authSignIn: '', cert: '', accessLog: true, custom: '',
   mocks: [], network: false, networkDelay: '', networkJitter: '', networkDownload: '', networkUpload: '', networkFail: 0, networkFailStatus: 0, networkPaths: [],
   limit: false, limitCount: 60, limitPer: '1m', limitBy: 'ip', limitHeader: '', limitPaths: [], cache: false, cacheFor: '5m', cacheObey: true, cacheLogin: false, cachePaths: [],
   mirror: false, mirrorTarget: '', mirrorTimeout: '30s', mirrorPaths: [], replace: [],
@@ -23,7 +23,7 @@ export const settings: Settings = {
   protocols: ['h1', 'h2', 'h3'], readHeaderTimeout: '', readBodyTimeout: '', writeTimeout: '', idleTimeout: '', maxHeaderSize: '', gracePeriod: '', caName: '', certLifetime: '', intermediateLifetime: '',
   logLevel: 'INFO', logMaxSize: '5MB', logKeep: 3, historyKeep: 50, updateCheckHours: 24, autoDownload: true, statsDays: 30, statsPaths: 100, eventMaxSize: '1MB', eventKeep: 3, alertTo: '', alertUrl: '', alertOn: ['crash', 'fail', 'caddy'], alertGroup: '5m', alertTries: 5, hostAddress: '', globalOptions: '', extraCaddyfile: '',
   forwardRecent: 50, issuedLifetime: '30d', mailOn: false, mailPort: 1025, mailKeep: 200, mailMaxSize: '25MB', mailTLS: false, mailNotify: false,
-  inspectFor: '1h', inspectKeep: 200, inspectBody: '512KB', inspectMemory: '64MB', cacheSize: '100MB', mockSize: '256KB', holdSize: '10MB',
+  shareFor: '1h', shareAddress: '', loginFor: '7d', downloadLifetime: '365d', certWarn: '14d', inspectFor: '1h', inspectKeep: 200, inspectBody: '512KB', inspectMemory: '64MB', cacheSize: '100MB', mockSize: '256KB', holdSize: '10MB',
 }
 
 export const forward = (over: Partial<Forward> = {}): Forward => ({
@@ -62,4 +62,4 @@ export const container = (name: string, over: Partial<Container> = {}): Containe
 
 /** 畫面狀態只填有用到的部分。 */
 export const app = (sites: Site[], projects: Project[] = [], over: object = {}): AppState =>
-  ({ app: { version: '0.17.0', httpPort: 80, httpsPort: 443, uiPort: 8900 }, release, config: { schema: 1, paused: false, settings, sites, forwards: [] }, reach: {}, targets: {}, host: { enabled: true, online: true, state: { version: '0.17.0', update: upgrade, projects, unknown: [], containers: [] } }, edge, watching: {}, ...over }) as unknown as AppState
+  ({ app: { version: '0.17.0', httpPort: 80, httpsPort: 443, uiPort: 8900 }, release, config: { schema: 1, paused: false, settings, sites, forwards: [] }, reach: {}, targets: {}, host: { enabled: true, online: true, state: { version: '0.17.0', update: upgrade, projects, unknown: [], containers: [] } }, edge, login: { on: false, token: false }, certs: {}, watching: {}, ...over }) as unknown as AppState

@@ -23,6 +23,7 @@ import (
 	"devdomain/internal/host/registry"
 	"devdomain/internal/host/runner"
 	"devdomain/internal/host/scan"
+	"devdomain/internal/host/share"
 	"devdomain/internal/host/tray"
 	"devdomain/internal/host/upgrade"
 	"devdomain/internal/host/view"
@@ -71,6 +72,7 @@ type agent struct {
 	registry *registry.Registry
 	gate     *gate.Gate
 	edge     *edge.Edge
+	shares   *share.Shares
 	runner   *runner.Runner
 	diary    *diary
 	wake     chan struct{}
@@ -116,6 +118,7 @@ func newAgent(ctx context.Context, o control.Options, r *registry.Registry, g *g
 	})
 	a.runner.Lang = a.own
 	g.Wake, g.Console, g.Lost = a.visit, a.console, func() { signal(a.boxes.wake) }
+	a.openShares()
 	source, err := release.From(o.Proxy, o.Releases)
 	if err != nil {
 		logf("{why}", err) // 只有更新自己用不到，其他照常

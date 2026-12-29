@@ -39,5 +39,7 @@
   "{host} 沒有啟動成功": "{host} się nie uruchomił",
   "用 {command} 看 log，修好之後再啟動一次。": "Sprawdź log poleceniem {command}, usuń problem i uruchom ponownie.",
   "在 DevDomain 看 log，修好之後再啟動一次。": "Sprawdź log w DevDomain, usuń problem i uruchom ponownie.",
+  "登入服務沒有回應": "Usługa logowania nie odpowiada",
+  "打開這個網站之前要先問 {target}。恢復之後，這一頁會自己打開。": "Przed otwarciem tej strony trzeba zapytać {target}. Gdy usługa wróci, ta strona otworzy się sama.",
   "把 container 開起來，這一頁會自己打開。": "Uruchom kontener, a ta strona otworzy się sama."
 }

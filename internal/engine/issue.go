@@ -29,6 +29,7 @@ import (
 // Issued 是用根憑證簽好的一張憑證。
 type Issued struct {
 	Cert, Key []byte // PEM
+	NotBefore time.Time
 	NotAfter  time.Time
 }
 
@@ -117,7 +118,7 @@ func (e *Engine) Issue(names []string, lifetime time.Duration) (Issued, error) {
 		return Issued{}, err
 	}
 	return Issued{
-		Cert: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: raw}), Key: pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: secret}), NotAfter: shape.NotAfter,
+		Cert: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: raw}), Key: pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: secret}), NotBefore: now, NotAfter: shape.NotAfter,
 	}, nil
 }
 

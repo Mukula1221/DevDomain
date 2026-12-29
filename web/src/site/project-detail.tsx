@@ -11,6 +11,7 @@ import { OpenItem } from './power'
 import { ProjectForm } from './project-form'
 import { Recent } from './recent'
 import { Requests } from './requests'
+import { ShareMark } from './share'
 import { FailureNote, Notes } from './status'
 
 export const titles = (): Record<Tab | DomainTab, string> => ({ status: t('狀態'), log: t('log｜分頁的名稱'), targets: t('目標'), requests: t('連線'), settings: t('設定') })
@@ -36,6 +37,7 @@ export function ProjectDetail({ group, tab: open }: { group: Group; tab: Tab }) 
               )}
               <code>{project.folder}</code>
             </p>
+            <ShareMark item={item} />
             <ActiveFilters items={domains} />
           </>
         }

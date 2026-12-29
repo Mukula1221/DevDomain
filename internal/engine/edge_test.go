@@ -46,6 +46,11 @@ type fakeHost struct {
 	mu    sync.Mutex
 	plans []edge.Plan
 	state view.State
+
+	shared   []view.ShareRequest
+	unshared []string
+
+	addresses []view.Address
 }
 
 func (h *fakeHost) last() edge.Plan {
@@ -80,6 +85,16 @@ func (h *fakeHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		json.NewDecoder(r.Body).Decode(&p)
 		h.plans = append(h.plans, p)
 		reply.JSON(w, 200, edge.State{})
+	case "POST share":
+		var x view.ShareRequest
+		json.NewDecoder(r.Body).Decode(&x)
+		h.shared = append(h.shared, x)
+		reply.JSON(w, 200, view.Link{})
+	case "GET share":
+		reply.JSON(w, 200, view.Sharing{Addresses: h.addresses})
+	case "DELETE share":
+		h.unshared = append(h.unshared, r.URL.Query().Get("of"))
+		reply.JSON(w, 200, h.state)
 	default:
 		http.NotFound(w, r)
 	}

@@ -22,14 +22,15 @@ import { FailureFields } from './failure-fields'
 import { CacheFields, cacheFields, LimitFields, limitFields, MirrorFields, mirrorFields, NetworkFields, networkKeys, ReplaceFields } from './filter-fields'
 import { LaunchFields, useLook } from './launch-fields'
 import { MockList } from './mocks'
+import { CertField } from './own-cert'
 import { Rules } from './rules'
 import { turnInto, useTypes } from './types'
 
 const sections = {
-  connection: ['https', 'minTLS', 'hostHeader', 'hostHeaderValue', 'verifyTarget', 'balance', 'balanceKey', 'dialTimeout', 'responseTimeout', 'streamCloseDelay', 'maxBody'],
+  connection: ['https', 'cert', 'minTLS', 'hostHeader', 'hostHeaderValue', 'verifyTarget', 'balance', 'balanceKey', 'dialTimeout', 'responseTimeout', 'streamCloseDelay', 'maxBody'],
   failure: ['waitFor', 'retryAfter', 'maxFails', 'failStatus', 'healthPath', 'healthEvery', 'healthTimeout', 'healthStatus'],
   headers: ['cors', 'corsOrigins', 'requestHeaders', 'responseHeaders'],
-  access: ['username', 'passwordHash'],
+  access: ['username', 'passwordHash', 'authURL', 'authHeaders', 'authSkip', 'authSignIn'],
   other: ['compress', 'accessLog'],
   custom: ['custom'],
   mocks: ['mocks'],
@@ -39,7 +40,7 @@ const sections = {
 } satisfies Record<string, (keyof Options)[]>
 
 /** 改了別的才會出現的欄位。 */
-const later: (keyof Options)[] = ['hostHeaderValue', 'verifyTarget', 'balance', 'balanceKey', 'healthEvery', 'healthTimeout', 'healthStatus', 'corsOrigins', 'passwordHash']
+const later: (keyof Options)[] = ['hostHeaderValue', 'verifyTarget', 'balance', 'balanceKey', 'healthEvery', 'healthTimeout', 'healthStatus', 'corsOrigins', 'passwordHash', 'authHeaders', 'authSkip', 'authSignIn']
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
@@ -141,7 +142,7 @@ function Advanced({ site, password, errors, onOptions, onPassword, onPreview }: 
   const forwards = [site, ...site.rules].some((a) => a.type === 'proxy' || a.type === 'project')
   const section = { options: o, defaults, errors }
   const filter = { options: o, errors, onChange: onOptions }
-  const text = (name: 'dialTimeout' | 'responseTimeout' | 'streamCloseDelay' | 'maxBody', placeholder: string, tip?: string) => (
+  const text = (name: 'authURL' | 'authSignIn' | 'dialTimeout' | 'responseTimeout' | 'streamCloseDelay' | 'maxBody', placeholder: string, tip?: string) => (
     <Field label={optionLabels()[name]} tip={tip} error={err(name)}>
       {(p) => <Text {...p} value={o[name]} placeholder={placeholder} onChange={(v) => onOptions({ [name]: v })} />}
     </Field>
@@ -153,6 +154,7 @@ function Advanced({ site, password, errors, onOptions, onPassword, onPreview }: 
       <div className="fields">
         <Section title={t('連線｜設定的分類')} keys={sections.connection} {...section}>
           <Field label={optionLabels().https}>{(p) => <Select {...p} value={o.https} options={httpsModes()} onChange={(https) => onOptions({ https })} />}</Field>
+          {o.https !== 'off' && <CertField value={o.cert} error={err('cert')} onChange={(cert) => onOptions({ cert })} />}
           <Field label={optionLabels().minTLS}>{(p) => <Select {...p} value={o.minTLS === 'tls1.3' ? 'tls1.3' : ''} options={tlsVersions} onChange={(minTLS) => onOptions({ minTLS })} />}</Field>
           <Field label={optionLabels().hostHeader} tip={t('伺服器說不認得這個網域時，改成目標位址。')}>
             {(p) => <Select {...p} value={o.hostHeader} options={hostModes()} onChange={(hostHeader) => onOptions({ hostHeader })} />}
@@ -188,7 +190,7 @@ function Advanced({ site, password, errors, onOptions, onPassword, onPreview }: 
           <HeaderList label={optionLabels().requestHeaders} values={o.requestHeaders} errors={(i, part) => err(`requestHeaders[${i}].${part}`)} onChange={(requestHeaders) => onOptions({ requestHeaders })} />
           <HeaderList label={optionLabels().responseHeaders} values={o.responseHeaders} errors={(i, part) => err(`responseHeaders[${i}].${part}`)} onChange={(responseHeaders) => onOptions({ responseHeaders })} />
         </Section>
-        <Section title={t('帳號密碼')} note={t('填了之後，要先登入才看得到')} keys={sections.access} {...section}>
+        <Section title={t('登入')} note={t('帳號密碼，或先問過登入服務')} keys={sections.access} {...section}>
           <Field label={optionLabels().username} error={err('username')}>
             {(p) => <Text {...p} value={o.username} placeholder={t('不用登入')} onChange={(username) => onOptions({ username })} />}
           </Field>
@@ -196,6 +198,18 @@ function Advanced({ site, password, errors, onOptions, onPassword, onPreview }: 
             <Field label={optionLabels().passwordHash} error={err('password')}>
               {(p) => <Text {...p} type="password" autoComplete="new-password" value={password} placeholder={o.passwordHash ? t('已設定，要換再填') : ''} onChange={onPassword} />}
             </Field>
+          )}
+          {text('authURL', t('不用問'), t('每個請求都先問這個網址，回答 2xx 才放行。Authelia 和 oauth2-proxy 都可以，例如 {example}。', 'http://localhost:9091/api/authz/forward-auth'))}
+          {o.authURL && (
+            <>
+              <Field label={optionLabels().authHeaders} tip={t('登入服務用標頭說是誰，照樣交給目標。瀏覽器自己帶的會先拿掉。要換名稱就寫 {example}。', 'X-Auth-Request-User>Remote-User')} error={err('authHeaders')}>
+                {(p) => <TextList {...p} label={t('標頭')} placeholder="Remote-User" add={t('再加一個標頭')} values={o.authHeaders} onChange={(authHeaders) => onOptions({ authHeaders })} />}
+              </Field>
+              <Field label={optionLabels().authSkip} tip={t('不用登入就看得到，例如登入頁自己。')} error={err('authSkip')}>
+                {(p) => <TextList {...p} label={t('路徑')} placeholder="/oauth2/*" add={t('再加一個路徑')} values={o.authSkip} onChange={(authSkip) => onOptions({ authSkip })} />}
+              </Field>
+              {text('authSignIn', t('照登入服務的回答'), t('{url} 會換成原本要看的網址，例如 {example}。', '{url}', '/oauth2/sign_in?rd={url}'))}
+            </>
           )}
         </Section>
         <Section title={t('其他')} keys={sections.other} {...section}>
