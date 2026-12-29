@@ -131,7 +131,8 @@ func pids(text string) []int {
 	return out
 }
 
-func alive(pid int) bool { _, ok := scan.Started(pid); return ok }
+// 不能用 scan.Started，在 macOS 上不會真的去查。
+func alive(pid int) bool { _, err := scan.Inspect(pid); return err == nil }
 
 func TestStartAndStop(t *testing.T) {
 	t.Parallel()

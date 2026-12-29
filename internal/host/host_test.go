@@ -22,6 +22,7 @@ import (
 	"devdomain/internal/host/runner"
 	"devdomain/internal/host/scan"
 	"devdomain/internal/host/view"
+	"devdomain/internal/testkit/freeport"
 )
 
 // 測試執行檔重新啟動自己，當成真的開發 server。
@@ -156,21 +157,14 @@ type kit struct {
 	o control.Options
 }
 
-func freePort(t *testing.T) int {
-	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.Close()
-	return l.Addr().(*net.TCPAddr).Port
-}
+// alive 是程式還在不在。不能用 scan.Started，在 macOS 上不會真的去查。
+func alive(pid int) bool { _, err := scan.Inspect(pid); return err == nil }
 
 var httpsPort = 443
 
 func serve(t *testing.T, only string) *kit {
 	t.Helper()
-	k := &kit{t, control.Options{Dir: t.TempDir(), Version: "0.0.0", Only: only, Port: freePort(t), HTTPSPort: httpsPort, UIPort: 8900, Listen: []string{"127.0.0.1"}}}
+	k := &kit{t, control.Options{Dir: t.TempDir(), Version: "0.0.0", Only: only, Port: freeport.Pick(t), HTTPSPort: httpsPort, UIPort: 8900, Listen: []string{"127.0.0.1"}}}
 	// 新的 port 要等多久才去問，有另外的測試。其他測試不用等
 	if err := os.WriteFile(k.o.Path("projects.json"), []byte(`{"schema":1,"settings":{"askAfter":"0s"},"projects":[]}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -370,7 +364,7 @@ func TestToNeedsToken(t *testing.T) {
 		t.Errorf("Caddy 送來的要接過去，得到 %q", got)
 	}
 	var got control.Reach
-	if err := control.Local(k.o).Call(t.Context(), "POST", "reach", control.Reach{Ports: []int{secret.port, freePort(t)}}, &got); err != nil || len(got.Ports) != 1 || got.Ports[0] != secret.port {
+	if err := control.Local(k.o).Call(t.Context(), "POST", "reach", control.Reach{Ports: []int{secret.port, freeport.Pick(t)}}, &got); err != nil || len(got.Ports) != 1 || got.Ports[0] != secret.port {
 		t.Errorf("連得到的是 %v %v", got, err)
 	}
 }
@@ -440,7 +434,7 @@ func TestCommand(t *testing.T) {
 			t.Errorf("%v 要說明 %q，得到 %d %q", args, want, code, failed)
 		}
 	}
-	port := strconv.Itoa(freePort(t))
+	port := strconv.Itoa(freeport.Pick(t))
 	if code, _, failed := k.run("server", "edit", "shop", "name=store", "redirect=on", "api.name=backend", "api.port="+port); code != 0 {
 		t.Fatalf("改不了設定：%s", failed)
 	}
@@ -476,7 +470,7 @@ func TestCommand(t *testing.T) {
 }
 
 func TestCommandWhenNotRunning(t *testing.T) {
-	k := &kit{t, control.Options{Dir: t.TempDir(), Port: freePort(t)}}
+	k := &kit{t, control.Options{Dir: t.TempDir(), Port: freeport.Pick(t)}}
 	if code, _, failed := k.run("server"); code == 0 || !strings.Contains(failed, "devdomain up") {
 		t.Errorf("要說明怎麼開起來：%d %q", code, failed)
 	}
@@ -496,7 +490,7 @@ func TestShownCommand(t *testing.T) {
 }
 
 func TestStartInBackground(t *testing.T) {
-	dir, port := t.TempDir(), freePort(t)
+	dir, port := t.TempDir(), freeport.Pick(t)
 	options := func(httpsPort int, uiPort string) control.Options {
 		t.Setenv("DEVDOMAIN_HOST_DIR", dir)
 		t.Setenv("DEVDOMAIN_HOST_ONLY", dir)
@@ -543,7 +537,7 @@ func TestStartInBackground(t *testing.T) {
 			t.Errorf("記著開在哪個 port 的檔案不見了，之後會找不到它：%v", err)
 		}
 	}
-	port = freePort(t)
+	port = freeport.Pick(t)
 	o = options(8443, "")
 	if err := Start(o); err != nil || control.Local(o).Address != "127.0.0.1:"+strconv.Itoa(port) {
 		t.Errorf("自己的 port 換了也要重開：%v %s", err, control.Local(o).Address)

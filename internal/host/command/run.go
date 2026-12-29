@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"devdomain/internal/host/control"
 	"devdomain/internal/host/project"
 	"devdomain/internal/host/runner"
+	"devdomain/internal/host/scan"
 	"devdomain/lang"
 )
 
@@ -70,13 +72,17 @@ func RunHere(args []string, o control.Options, errOut io.Writer) int {
 	}
 	exited := make(chan struct{})
 	defer close(exited)
+	var mu sync.Mutex
+	var asked []scan.Process // 通知過要停的
 	go func() {
 		for {
 			select {
 			case <-exited:
 				return
 			case s := <-signals:
-				runner.PassOn(cmd, s)
+				mu.Lock()
+				asked = append(asked, runner.PassOn(cmd, s)...)
+				mu.Unlock()
 			}
 		}
 	}()
@@ -92,6 +98,11 @@ func RunHere(args []string, o control.Options, errOut io.Writer) int {
 		}
 	}()
 	err = cmd.Wait()
+	mu.Lock()
+	defer mu.Unlock()
+	for _, p := range asked { // sh 會先結束，server 可能還在收尾
+		scan.WaitExit(context.Background(), p)
+	}
 	var exit *exec.ExitError
 	if err != nil && !errors.As(err, &exit) {
 		fmt.Fprintln(errOut, lang.Say(o.Lang, err))

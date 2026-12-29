@@ -12,6 +12,7 @@ import (
 	"devdomain/internal/host/control"
 	"devdomain/internal/host/registry"
 	"devdomain/internal/host/scan"
+	"devdomain/internal/testkit/freeport"
 )
 
 func (k *kit) want(code int, args []string, texts ...string) string {
@@ -93,7 +94,7 @@ func TestStopCommand(t *testing.T) {
 	own := launch(t, "http", filepath.Join(main, "api"), "studio")
 	k.until("自己開的後端出現", 5*time.Second, func() bool { return k.states() == "main/web=running* main/api=running" })
 	k.want(1, []string{"server", "stop", "shop"}, "Visual Studio", "沒有停掉") // 沒有回答就是不要
-	if _, alive := scan.Started(own.pid); !alive {
+	if !alive(own.pid) {
 		t.Error("沒有回答就停掉了")
 	}
 	k.want(0, []string{"server", "stop", "shop", "--only", "web"}, "已停掉")
@@ -113,7 +114,7 @@ func TestStopAll(t *testing.T) {
 	k.until("自己開的出現", 5*time.Second, func() bool { return k.states() == "main/api=running" })
 	k.want(0, []string{"server", "start", "shop"})
 	k.want(0, []string{"server", "stop", "--all"}, "已停掉 1 個")
-	if _, alive := scan.Started(own.pid); !alive || k.states() != "main/api=running" {
+	if !alive(own.pid) || k.states() != "main/api=running" {
 		t.Errorf("自己開的不能停，剩下 %s", k.states())
 	}
 }
@@ -190,7 +191,7 @@ func TestRunCommand(t *testing.T) {
 	}
 	if code, text := (func() (int, string) {
 		var failed strings.Builder
-		return command.RunHere([]string{"exit 0"}, control.Options{Dir: t.TempDir(), Port: freePort(t)}, &failed), failed.String()
+		return command.RunHere([]string{"exit 0"}, control.Options{Dir: t.TempDir(), Port: freeport.Pick(t)}, &failed), failed.String()
 	})(); code != 1 || !strings.Contains(text, "devdomain up") {
 		t.Errorf("devdomain-host 沒開時得到 %d %q", code, text)
 	}

@@ -16,6 +16,7 @@ import (
 	"devdomain/internal/host/scan"
 	"devdomain/internal/host/tray"
 	"devdomain/internal/host/view"
+	"devdomain/internal/testkit/freeport"
 )
 
 // draw 把清單寫成文字。能按的前面有 *，下一層往右縮。
@@ -301,7 +302,7 @@ func TestTrayPrimary(t *testing.T) {
 func TestTrayOpen(t *testing.T) {
 	k := serve(t, t.TempDir())
 	c, p, opened := onPaper(t, k)
-	c.open("https://shop.localhost:" + strconv.Itoa(freePort(t)))
+	c.open("https://shop.localhost:" + strconv.Itoa(freeport.Pick(t)))
 	if text, _ := p.last(); !strings.HasPrefix(text, "DevDomain 的 container 沒有在跑：先開 Docker 或 Podman") || len(*opened) != 0 {
 		t.Errorf("container 沒開時得到 %q，打開了 %v", text, *opened)
 	}

@@ -4,9 +4,6 @@ package testkit
 import (
 	"bytes"
 	"context"
-	"fmt"
-	"math/rand/v2"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -17,6 +14,7 @@ import (
 
 	"devdomain/internal/engine"
 	"devdomain/internal/supervisor"
+	"devdomain/internal/testkit/freeport"
 	"devdomain/internal/versions"
 )
 
@@ -35,20 +33,6 @@ func (s *buffer) String() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.b.String()
-}
-
-// FreePort 挑一個沒有人用的 port。不用系統給的：那個範圍連出去的連線也會用，等 Caddy 要開時可能已經被別的測試搶走。
-func FreePort(t *testing.T) int {
-	t.Helper()
-	for range 50 {
-		port := 10000 + rand.IntN(20000)
-		if l, err := net.Listen("tcp", fmt.Sprintf(":%d", port)); err == nil {
-			l.Close()
-			return port
-		}
-	}
-	t.Fatal("找不到空的 port")
-	return 0
 }
 
 // PortOf 是測試用 server 開在哪個 port。
@@ -75,7 +59,7 @@ func Open(t *testing.T, github http.Handler) *engine.Engine {
 	t.Cleanup(srv.Close)
 	e, err := engine.Open(engine.Options{
 		DataDir: t.TempDir(), RunDir: t.TempDir(), PagesDir: "/pages", SitesDir: t.TempDir(), SeedCaddy: "/usr/local/bin/caddy",
-		HTTPPort: FreePort(t), HTTPSPort: FreePort(t), UIPort: FreePort(t), UI: true, HostOverride: "127.0.0.1",
+		HTTPPort: freeport.Pick(t), HTTPSPort: freeport.Pick(t), UIPort: freeport.Pick(t), UI: true, HostOverride: "127.0.0.1",
 		Source: versions.Source{HTTP: srv.Client(), LatestURL: srv.URL + "/latest", DownloadURL: srv.URL + "/download", Arch: "amd64"},
 	})
 	if err != nil {

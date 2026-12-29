@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"devdomain/internal/host/control"
+	"devdomain/internal/testkit/freeport"
 )
 
 func toPort(port int) string { return control.To{Port: port}.String() }
@@ -51,7 +52,7 @@ func TestToPort(t *testing.T) {
 		t.Errorf("事前詢問也要交給後端，得到 %d", res.StatusCode)
 	}
 
-	closed := freePort(t)
+	closed := freeport.Pick(t)
 	res, body = send(t, "GET", k.data.URL, "shop.localhost", control.ToHeader, toPort(closed))
 	if res.StatusCode != 502 || res.Header.Get(PageHeader) != "unreachable" || !strings.Contains(body, "localhost:"+strconv.Itoa(closed)+" 沒有回應") {
 		t.Errorf("沒有開的時候得到 %d %v %q", res.StatusCode, res.Header, body)

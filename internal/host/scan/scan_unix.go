@@ -25,29 +25,37 @@ func WaitExit(ctx context.Context, p Process) {
 	}
 }
 
+// Ask 請程式和底下的所有程式正常結束，回傳通知了哪些。
+func Ask(pid int) ([]Process, error) {
+	var asked []Process
+	for _, id := range append([]int{pid}, walk(pid, childrenOf(), birthday)...) {
+		at, _ := birthday(id)
+		asked = append(asked, Process{PID: id, Started: at})
+	}
+	if err := syscall.Kill(pid, syscall.SIGTERM); err != nil {
+		return nil, err
+	}
+	for _, p := range asked[1:] {
+		syscall.Kill(p.PID, syscall.SIGTERM) // 上層結束時可能已經把它關掉了
+	}
+	return asked, nil
+}
+
 // Kill 停掉程式和底下的所有程式。先請對方正常結束，兩秒後還在才強制關掉。
 func Kill(pid int) error {
-	targets := append([]int{pid}, walk(pid, childrenOf(), birthday)...)
-	if err := syscall.Kill(pid, syscall.SIGTERM); err != nil {
+	asked, err := Ask(pid)
+	if err != nil {
 		return err
 	}
-	for _, id := range targets[1:] {
-		syscall.Kill(id, syscall.SIGTERM) // 上層結束時可能已經把它關掉了
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	for _, p := range asked {
+		WaitExit(ctx, p)
 	}
-	for range 40 {
-		left := targets[:0]
-		for _, id := range targets {
-			if _, alive := birthday(id); alive {
-				left = append(left, id)
-			}
+	for _, p := range asked {
+		if at, alive := birthday(p.PID); alive && at == p.Started {
+			syscall.Kill(p.PID, syscall.SIGKILL)
 		}
-		if targets = left; len(targets) == 0 {
-			return nil
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	for _, id := range targets {
-		syscall.Kill(id, syscall.SIGKILL)
 	}
 	return nil
 }

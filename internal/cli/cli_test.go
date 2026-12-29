@@ -11,6 +11,7 @@ import (
 	"devdomain/internal/config"
 	"devdomain/internal/hostaddr"
 	"devdomain/internal/testkit"
+	"devdomain/internal/testkit/freeport"
 )
 
 type shell struct {
@@ -80,7 +81,7 @@ func TestExplainReach(t *testing.T) {
 
 func TestEverydayCommands(t *testing.T) {
 	s := open(t, nil)
-	closed := fmt.Sprint(testkit.FreePort(t))
+	closed := fmt.Sprint(freeport.Pick(t))
 	contains(t, s.ok("list"), "還沒有任何網域")
 	contains(t, s.ok("add", "shop", closed, "name=購物網站"), "已新增 https://shop.localhost", "localhost:"+closed, "--host "+hostaddr.ListenHint(false))
 	contains(t, s.ok("rule", "shop", "/api", "5000"), "/api 現在會轉到 localhost:5000")

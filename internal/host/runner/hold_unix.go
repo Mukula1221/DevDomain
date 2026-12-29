@@ -6,6 +6,8 @@ import (
 	"os"
 	"os/exec"
 	"syscall"
+
+	"devdomain/internal/host/scan"
 )
 
 // Hide 讓程式離開目前的終端機，在那裡按 Ctrl+C 才不會影響到它。
@@ -43,9 +45,12 @@ func ExitCode(s *os.ProcessState) int {
 	return s.ExitCode()
 }
 
-// PassOn 把停止通知交給底下的指令。Ctrl+C 不用，終端機會送給同一組的每個程式。
-func PassOn(cmd *exec.Cmd, s os.Signal) {
-	if s == syscall.SIGTERM {
-		cmd.Process.Signal(s)
+// PassOn 把停止通知交給指令和底下的每個程式，回傳通知了哪些。Ctrl+C 不用，終端機會送給同一組的每個程式。
+// 不能只通知 sh：Ubuntu 和 Debian 的 sh 會把指令另外開成一個程式，sh 自己結束了，server 還留著。
+func PassOn(cmd *exec.Cmd, s os.Signal) []scan.Process {
+	if s != syscall.SIGTERM {
+		return nil
 	}
+	asked, _ := scan.Ask(cmd.Process.Pid) // 剛好自己結束了就不用通知
+	return asked
 }

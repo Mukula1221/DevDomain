@@ -213,7 +213,7 @@ func TestLaunchMissing(t *testing.T) {
 	if got := k.states(); got != "main/api=running" || k.get("api.shop.localhost", "/") != "studio /" {
 		t.Errorf("不能動到自己開的後端：%s", got)
 	}
-	if _, alive := scan.Started(own.pid); !alive {
+	if !alive(own.pid) {
 		t.Error("自己開的後端被停掉了")
 	}
 }
@@ -293,10 +293,10 @@ func TestQuitStopsServers(t *testing.T) {
 	if err := Stop(k.o); err != nil {
 		t.Fatal(err)
 	}
-	if _, alive := scan.Started(ours); alive || ours == 0 {
+	if alive(ours) || ours == 0 {
 		t.Errorf("從 DevDomain 啟動的 %d 沒有一起停", ours)
 	}
-	if _, alive := scan.Started(own.pid); !alive {
+	if !alive(own.pid) {
 		t.Error("自己開的不能停")
 	}
 }

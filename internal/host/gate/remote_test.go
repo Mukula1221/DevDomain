@@ -10,12 +10,13 @@ import (
 	"testing"
 
 	"devdomain/internal/host/registry"
+	"devdomain/internal/testkit/freeport"
 )
 
 // away 讓 shop 的後端改用別台主機，回傳後端平常的 port。
 func away(t *testing.T, remote string, anyCert bool) (k *kit, usual int) {
 	t.Helper()
-	usual = freePort(t)
+	usual = freeport.Pick(t)
 	web := app(t, "127.0.0.1", nil)
 	k = open(t, 443, running("", "web", portOf(web.URL), 1, "127.0.0.1", 3000), running("", "api", 1, 2, "127.0.0.1", usual))
 	p := k.r.State().Projects[0].Project

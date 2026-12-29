@@ -84,7 +84,7 @@ func interrupt(*exec.Cmd) { sendCtrlEvent.Call(syscall.CTRL_C_EVENT, 0) }
 func ExitCode(s *os.ProcessState) int { return s.ExitCode() }
 
 // PassOn 不用做事，停止通知會送給同一個主控台的每個程式。
-func PassOn(*exec.Cmd, os.Signal) {}
+func PassOn(*exec.Cmd, os.Signal) []scan.Process { return nil }
 
 func kill(cmd *exec.Cmd) {
 	scan.Kill(cmd.Process.Pid) // 剛開起來、還沒接上主控台的也找得到

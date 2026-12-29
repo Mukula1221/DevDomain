@@ -21,6 +21,7 @@ import (
 	"devdomain/internal/host/project"
 	"devdomain/internal/host/registry"
 	"devdomain/internal/host/scan"
+	"devdomain/internal/testkit/freeport"
 )
 
 const main = "/w/shop"
@@ -36,16 +37,6 @@ func portOf(raw string) int {
 	_, p, _ := net.SplitHostPort(strings.TrimPrefix(strings.TrimPrefix(raw, "https://"), "http://"))
 	n, _ := strconv.Atoi(p)
 	return n
-}
-
-func freePort(t *testing.T) int {
-	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.Close()
-	return l.Addr().(*net.TCPAddr).Port
 }
 
 func running(copy, path string, port, pid int, addr string, usual int) registry.Running {
@@ -211,7 +202,7 @@ func TestStreaming(t *testing.T) {
 // chosen 讓分支開在別的 port，選了之後平常的 port 要接過去。
 func chosen(t *testing.T, httpsPort int, closed chan error) (k *kit, usual int) {
 	t.Helper()
-	usual = freePort(t)
+	usual = freeport.Pick(t)
 	s := app(t, "127.0.0.1", closed)
 	k = open(t, httpsPort, running("fix-cart", "web", portOf(s.URL), 1, "127.0.0.1", usual))
 	if blocked := k.g.Sync(); len(blocked) > 0 {
@@ -388,7 +379,7 @@ func TestInject(t *testing.T) {
 	})
 	s := httptest.NewServer(mux)
 	defer s.Close()
-	usual := freePort(t)
+	usual := freeport.Pick(t)
 	k := open(t, 443, running("x", "web", portOf(s.URL), 1, "127.0.0.1", usual))
 	if err := k.r.Use(k.id(), "x"); err != nil {
 		t.Fatal(err)

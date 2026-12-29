@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"devdomain/internal/config"
+	"devdomain/internal/testkit/freeport"
 )
 
 // caddyServer 是一個真的 Caddy，測試直接對它送請求。
@@ -28,16 +29,6 @@ type caddyServer struct {
 	env    Env
 	client *http.Client
 	roots  *x509.CertPool
-}
-
-func freePort(t *testing.T) int {
-	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.Close()
-	return l.Addr().(*net.TCPAddr).Port
 }
 
 func startCaddy(t *testing.T, c config.Config, siteFiles map[string]string, adjust ...func(*Env)) *caddyServer {
@@ -48,7 +39,7 @@ func startCaddy(t *testing.T, c config.Config, siteFiles map[string]string, adju
 		t.Fatal(err)
 	}
 	env := Env{
-		HostAddr: "127.0.0.1", ListenHint: "127.0.0.1", HTTPPort: freePort(t), HTTPSPort: freePort(t), UIPort: freePort(t), UI: true,
+		HostAddr: "127.0.0.1", ListenHint: "127.0.0.1", HTTPPort: freeport.Pick(t), HTTPSPort: freeport.Pick(t), UIPort: freeport.Pick(t), UI: true,
 		LogDir: filepath.Join(dir, "logs"), PagesDir: pages, SitesDir: filepath.Join(dir, "sites"), AdminSocket: filepath.Join(dir, "a.sock"),
 	}
 	for _, change := range adjust {
@@ -215,7 +206,7 @@ func TestAgainstRealCaddy(t *testing.T) {
 	front, back := httptest.NewServer(echo("front")), httptest.NewServer(echo("back"))
 	secure := httptest.NewTLSServer(echo("secure"))
 	t.Cleanup(func() { front.Close(); back.Close(); secure.Close() })
-	closed, closedToo := fmt.Sprintf("localhost:%d", freePort(t)), fmt.Sprintf("localhost:%d", freePort(t))
+	closed, closedToo := fmt.Sprintf("localhost:%d", freeport.Pick(t)), fmt.Sprintf("localhost:%d", freeport.Pick(t))
 
 	with := func(domain, target string, edit func(*config.Site)) config.Site {
 		s := proxySite(domain, target)

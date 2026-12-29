@@ -557,9 +557,11 @@ try {
     edit(p.servers)
     assert.equal((await api('PUT', '/api/host/project', p)).status, 200)
   }
+  // Linux 上，已經結束、系統還沒回收的程式還查得到，大約一毫秒後才不見。那種也算停了
   const running = (pid) => {
     try {
-      return process.kill(pid, 0)
+      process.kill(pid, 0)
+      return process.platform !== 'linux' || !/\) [ZX] /.test(fs.readFileSync(`/proc/${pid}/stat`, 'utf8'))
     } catch {
       return false
     }

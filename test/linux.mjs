@@ -59,7 +59,7 @@ try {
   step('devdomain.sh doctor：中文以外的語言說英文', 'DEVDOMAIN_LANG= LANG=de_DE.UTF-8 ./devdomain.sh doctor; true', /DevDomain isn't running\n +Run .\/devdomain.sh up/)
   // 加了 --keep 時會留著上次的 image，版本號沒變就不會自己重建
   step('devdomain.sh up：建立 image 並啟動', "./devdomain.sh up --build && curl -s -o /dev/null -w '管理畫面 %{http_code}' http://localhost:8900", /管理畫面 200/)
-  step('trust 之後不會有憑證警告，untrust 之後恢復', `${page}; ./devdomain.sh trust && ${page} && ./devdomain.sh untrust && ! ${page}`, /^000[^]*200[^]*000$/)
+  step('trust 之後不會有憑證警告，untrust 之後恢復', `${page}; ./devdomain.sh trust && ${page} && ./devdomain.sh untrust && ! ${page}`, /^000[^]*200[^]*000(?!\d)/) // Ubuntu 最後還會印警告
   step('devdomain.sh run：接上專案，停掉指令 server 也會停', demo, /^[^]*demo 結束代碼 143，還有 0 個在跑/)
   step('devdomain.sh doctor：都正常', './devdomain.sh trust >/dev/null 2>&1; ./devdomain.sh doctor', /信任憑證[^]*會自動接上專案/)
   step('再放一套，兩套的憑證都信任', `cp -r /root/DevDomain /root/second && rm -rf /root/second/host && ${second} && ./devdomain.sh up && ./devdomain.sh trust && ${page}:8543 && ${page}`, /200200/)

@@ -19,6 +19,7 @@ import (
 	"devdomain/internal/engine"
 	"devdomain/internal/reply"
 	"devdomain/internal/testkit"
+	"devdomain/internal/testkit/freeport"
 )
 
 type client struct {
@@ -163,7 +164,7 @@ func TestPreviewDoesNotSave(t *testing.T) {
 func TestReachIsCheckedInTheBackground(t *testing.T) {
 	c := open(t, nil)
 	s := config.NewSite()
-	s.Domains, s.Targets = []string{"shop"}, []string{fmt.Sprintf("localhost:%d", testkit.FreePort(t))}
+	s.Domains, s.Targets = []string{"shop"}, []string{fmt.Sprintf("localhost:%d", freeport.Pick(t))}
 	c.want(c.send("POST", "/api/sites", map[string]any{"site": s}), 200, nil)
 	var st stateBody
 	for range 50 {
