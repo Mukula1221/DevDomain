@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"devdomain/internal/host/control"
+	"devdomain/internal/host/gate"
 	"devdomain/internal/host/registry"
 	"devdomain/internal/host/scan"
 )
@@ -470,6 +471,61 @@ func TestLatestLine(t *testing.T) {
 }
 
 // 只打得開清單上的專案，位置不能由對方給。
+// 沒有定時檢查的 agent，看得出是不是自己重新看過。
+func TestStartRightAfterItStopped(t *testing.T) {
+	root, main, _ := shop(t)
+	o := control.Options{Dir: t.TempDir(), Only: root}
+	r, err := registry.Open(o.Path("projects.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := registry.DefaultSettings()
+	s.AskAfter = "0s"
+	if err := r.SaveSettings(s); err != nil {
+		t.Fatal(err)
+	}
+	added, err := r.Add(registry.Addition{Folder: filepath.Join(main, "web"), Command: self("web"), Port: usualPort(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := gate.New(r, httpsPort)
+	defer g.Close()
+	a := newAgent(t.Context(), o, r, g)
+	defer a.runner.Close()
+	list, err := a.plan(added.Project, "main", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.launch(list, chosen{}, false)
+	wait := func(what string, ok func() bool) {
+		for end := time.Now().Add(10 * time.Second); !ok(); time.Sleep(20 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("等不到%s", what)
+			}
+		}
+	}
+	pid := 0
+	wait("認出伺服器", func() bool {
+		if err := a.refresh(); err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range r.PIDs(added.Project, "main", nil) {
+			pid = id
+		}
+		return pid != 0
+	})
+	if err := scan.Kill(pid); err != nil {
+		t.Fatal(err)
+	}
+	wait("伺服器停掉", func() bool { return a.runner.Jobs()[0].Failed })
+	if _, err := r.Plan(added.Project, "main", nil); err == nil {
+		t.Fatal("還沒重新看過，應該以為還在跑，不然這個測試沒有意義")
+	}
+	if list, err := a.plan(added.Project, "main", nil); err != nil || len(list) != 1 {
+		t.Errorf("剛停掉就要能再啟動，得到 %v %v", list, err)
+	}
+}
+
 func TestOpenFolder(t *testing.T) {
 	k, _, branch := remembered(t)
 	id := k.shop().ID

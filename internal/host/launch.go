@@ -219,6 +219,15 @@ func (a *agent) answerStart(list []registry.Start) view.StartAnswer {
 	return out
 }
 
+// plan 決定要啟動哪些。剛停掉的可能還記著在跑，說不行之前先重新看一次。
+func (a *agent) plan(project, copy string, servers []string) ([]registry.Start, error) {
+	list, err := a.registry.Plan(project, copy, servers)
+	if err == nil || a.refresh() != nil {
+		return list, err
+	}
+	return a.registry.Plan(project, copy, servers)
+}
+
 func (a *agent) start(r *http.Request) (any, error) {
 	var b struct {
 		chosen
@@ -231,7 +240,7 @@ func (a *agent) start(r *http.Request) (any, error) {
 	b.who = who(r, b.By)
 	a.power.Lock()
 	defer a.power.Unlock()
-	list, err := a.registry.Plan(b.Project, b.Copy, b.Servers)
+	list, err := a.plan(b.Project, b.Copy, b.Servers)
 	if err != nil && b.By != "" {
 		err = a.advise(err)
 	}
