@@ -271,42 +271,11 @@ func (e *Engine) checkForward(ctx context.Context, c config.Config, f config.For
 
 // SaveForward 新增或修改一筆轉送。ID 空白代表新增。
 func (e *Engine) SaveForward(ctx context.Context, f config.Forward) (config.Forward, error) {
-	adding := f.ID == ""
-	if adding {
-		f.ID, f.Rev = config.NewID(), 0
-	}
-	named := config.Config{Forwards: []config.Forward{f}}.Clone()
-	config.Normalize(&named)
-	label := lang.T("修改 port 轉送「{name}」", named.Forwards[0].Title())
-	if adding {
-		label = lang.T("新增 port 轉送「{name}」", named.Forwards[0].Title())
-	}
-	if c, err := e.Store.Load(); err == nil { // 讀不出來的話，下面會說明
-		if err := e.checkForward(ctx, c, named.Forwards[0]); err != nil {
-			return f, err
-		}
-	}
-	err := e.Change(ctx, label, func(c *config.Config) error {
-		if adding {
-			f.Rev = 1
-			c.Forwards = append(c.Forwards, f)
-			return nil
-		}
-		i := slices.IndexFunc(c.Forwards, func(x config.Forward) bool { return x.ID == f.ID })
-		if i < 0 {
-			return ErrNoForward
-		}
-		if c.Forwards[i].Rev != f.Rev {
-			return ErrForwardStale
-		}
-		f.Rev++
-		c.Forwards[i] = f
-		return nil
-	})
+	id, err := save(ctx, e, e.forwardEntry(), f, atEnd)
 	if err != nil {
 		return f, err
 	}
-	return e.Forward(f.ID)
+	return e.Forward(id)
 }
 
 // ErrForwardStale 是別的地方同時改了同一筆。

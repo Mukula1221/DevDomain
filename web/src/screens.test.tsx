@@ -42,7 +42,7 @@ import { ReplayDialog } from './site/replay'
 import { Facts } from './site/request-detail'
 import { LogToolbar, Requests } from './site/requests'
 import { ShareDialog } from './site/share'
-import { SiteForm, TypePicker, withHidden } from './site/site-form'
+import { Advanced as SiteAdvanced, SiteForm, TypePicker, withHidden } from './site/site-form'
 import { turnInto } from './site/types'
 import { useUpgrade } from './site/upgrade'
 import type { useApp } from './state'
@@ -693,6 +693,19 @@ it('網域的進階設定不用打開，就看得到每一項裡面有哪些設�
   expect(folds).toHaveLength(6)
   expect(folds.flatMap(({ title, names }) => names.filter((name) => !title.includes(name)))).toEqual([])
   expect(folds.some(({ title }) => title.includes('自訂 Host'))).toBe(false) // 選了「自訂」才會出現的不用列
+})
+
+// 欄位的名稱照後端的 internal/config/validate.go。沒有自己打開的話，存不了又看不到是哪一格
+it.each([
+  ['password', '登入'], ['username', '登入'], ['authURL', '登入'], ['authHeaders', '登入'], ['authSkip', '登入'], ['authSignIn', '登入'],
+  ['cert', '連線'], ['hostHeaderValue', '連線'], ['dialTimeout', '連線'], ['responseTimeout', '連線'], ['streamCloseDelay', '連線'], ['maxBody', '連線'], ['balanceKey', '連線'],
+  ['retryAfter', '故障處理'], ['waitFor', '故障處理'], ['maxFails', '故障處理'], ['failStatus', '故障處理'], ['healthPath', '故障處理'], ['healthEvery', '故障處理'], ['healthTimeout', '故障處理'], ['healthStatus', '故障處理'],
+  ['corsOrigins', 'CORS 和標頭'], ['requestHeaders[0].name', 'CORS 和標頭'], ['responseHeaders[1].value', 'CORS 和標頭'], ['custom', '自訂指令'],
+])('網域的 %s 有錯時，「%s」會自己打開', (field, title) => {
+  given([])
+  const none = () => {}
+  const { parts } = open(<SiteAdvanced site={site('iam', { targets: ['localhost:1'] }, { username: 'amy' })} password="" errors={{ [`options.${field}`]: '錯了' }} onOptions={none} onPassword={none} onPreview={none} />)
+  expect(parts.filter((p) => p.type === 'details' && p.props.open).map((p) => open(open(p).parts.find((x) => x.type === 'summary')!).text.startsWith(title))).toEqual([true])
 })
 
 it('試情況用的都在「模擬」，打開才看得到細項，不會出現在「設定」', () => {

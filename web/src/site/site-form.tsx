@@ -101,7 +101,7 @@ interface AdvancedProps {
 }
 
 /** 進階設定。平常收起來，改過的會寫改了幾項。 */
-function Advanced({ site, password, errors, onOptions, onPassword, onPreview }: AdvancedProps) {
+export function Advanced({ site, password, errors, onOptions, onPassword, onPreview }: AdvancedProps) {
   const { state } = useApp()
   const o = site.options
   const preset = state!.defaults.site.options
@@ -149,7 +149,7 @@ function Advanced({ site, password, errors, onOptions, onPassword, onPreview }: 
           <HeaderList label={optionLabels().requestHeaders} values={o.requestHeaders} errors={(i, part) => err(`requestHeaders[${i}].${part}`)} onChange={(requestHeaders) => onOptions({ requestHeaders })} />
           <HeaderList label={optionLabels().responseHeaders} values={o.responseHeaders} errors={(i, part) => err(`responseHeaders[${i}].${part}`)} onChange={(responseHeaders) => onOptions({ responseHeaders })} />
         </Group>
-        <Group {...group} title={t('登入')} note={t('帳號密碼、登入服務')} keys={sections.access}>
+        <Group {...group} title={t('登入')} note={t('帳號密碼、登入服務')} keys={sections.access} also={['password']}>
           <Field label={optionLabels().username} error={err('username')}>
             {(p) => <Text {...p} value={o.username} placeholder={t('不需登入')} onChange={(username) => onOptions({ username })} />}
           </Field>

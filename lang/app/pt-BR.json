@@ -654,5 +654,6 @@
   "檔案過大，上限為 {most} 條指令": "O arquivo é grande demais. Ele pode ter no máximo {most} diretivas",
   "無法儲存選擇的語言：{why}": "Não foi possível lembrar o idioma escolhido: {why}",
   "{what}已由「{other}」使用": "{what} já está em uso por “{other}”",
-  "{name}.localhost 已由{folder}使用": "{name}.localhost já está em uso por {folder}"
+  "{name}.localhost 已由{folder}使用": "{name}.localhost já está em uso por {folder}",
+  "記錄檔 {file} 已損毀，略過無法讀取的部分：{why}": "O arquivo de log {file} está danificado. A parte ilegível foi ignorada: {why}"
 }

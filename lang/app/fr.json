@@ -654,5 +654,6 @@
   "檔案過大，上限為 {most} 條指令": "Le fichier est trop volumineux. Il peut contenir au plus {most} directives",
   "無法儲存選擇的語言：{why}": "Impossible de mémoriser la langue choisie : {why}",
   "{what}已由「{other}」使用": "{what} est déjà utilisé par « {other} »",
-  "{name}.localhost 已由{folder}使用": "{name}.localhost est déjà utilisé par {folder}"
+  "{name}.localhost 已由{folder}使用": "{name}.localhost est déjà utilisé par {folder}",
+  "記錄檔 {file} 已損毀，略過無法讀取的部分：{why}": "Le fichier journal {file} est endommagé. La partie illisible a été ignorée : {why}"
 }

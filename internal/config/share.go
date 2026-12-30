@@ -194,5 +194,6 @@ func Decode(r io.Reader) (Config, error) {
 	if err := json.Unmarshal(b, &c); err != nil {
 		return Config{}, lang.T("設定檔內容錯誤：{why}", err)
 	}
+	c.fitTimeouts()
 	return c, nil
 }

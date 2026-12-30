@@ -23,7 +23,7 @@ var (
 )
 
 // Clear 清掉全部的記錄，換下來的舊檔直接刪掉。
-func Clear(path string) error { return wipe(path, func([]byte) bool { return true }) }
+func Clear(path string) error { return wipe(path, nil) }
 
 // Remove 清掉符合的連線，其他的留著。
 func Remove(path string, here Here, f Filter) error {
@@ -33,7 +33,7 @@ func Remove(path string, here Here, f Filter) error {
 	})
 }
 
-// wipe 清掉 drop 說要清的那幾行。清的時候 Caddy 可能剛好換了新檔，所以要做到沒有新的舊檔為止。
+// wipe 清掉 drop 說要清的那幾行，nil 是全部。清的時候 Caddy 可能剛好換了新檔，所以要做到沒有新的舊檔為止。
 func wipe(path string, drop func(line []byte) bool) error {
 	wiping.Lock()
 	defer wiping.Unlock()
@@ -76,7 +76,7 @@ func blank(path string, drop func(line []byte) bool) error {
 	_, err = lines(f, func(line []byte) error {
 		start := at
 		at += int64(len(line))
-		if empty(line) || !drop(line) {
+		if empty(line) || (drop != nil && !drop(line)) {
 			return nil
 		}
 		_, err := f.WriteAt(bytes.Repeat([]byte{' '}, len(line)-1), start)
@@ -91,46 +91,48 @@ func empty(line []byte) bool { return line[0] == ' ' || line[0] == '\n' }
 // rewrite 重寫一個換下來的舊檔，都清掉的話就刪除。name 不含 .gz。
 func rewrite(name string, drop func(line []byte) bool) error {
 	path := settled(name)
-	in, err := open(path)
-	if errors.Is(err, fs.ErrNotExist) { // 太舊，Caddy 剛好刪掉了
-		return nil
+	if drop == nil { // 不用先讀，壞掉的才刪得掉
+		return discard(name, name+".gz")
 	}
-	if err != nil {
-		return err
-	}
-	defer in.Close()
 	var kept bytes.Buffer
 	z := gzip.NewWriter(&kept)
-	left, dropped := 0, 0
-	if _, err := lines(in, func(line []byte) error {
+	left, gone, dropped := 0, 0, false
+	if _, err := read(path, 0, func(line []byte) error {
 		if empty(line) {
+			gone++
 			return nil
 		}
 		if drop(line) {
-			dropped++
+			dropped, gone = true, gone+1
 			return nil
 		}
 		left++
 		_, err := z.Write(line)
 		return err
-	}); err != nil {
+	}); errors.Is(err, fs.ErrNotExist) { // 太舊，Caddy 剛好刪掉了
+		return nil
+	} else if err != nil {
 		return err
 	}
-	if dropped == 0 && left > 0 {
+	if gone == 0 || (!dropped && left > 0) { // 整個都讀不出來，或沒有要清的
 		return nil
+	}
+	if left == 0 {
+		return discard(name, name+".gz")
 	}
 	if err := z.Close(); err != nil {
 		return err
 	}
-	var failed error
-	if left > 0 {
-		failed = fsutil.WriteFile(name+".gz", kept.Bytes(), 0o600)
+	if err := fsutil.WriteFile(name+".gz", kept.Bytes(), 0o600); err != nil {
+		return err
 	}
-	for _, old := range []string{name, name + ".gz"} { // 壓縮到一半的也要刪
-		if failed == nil && (left == 0 || old == name) {
-			if err := os.Remove(old); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				failed = err
-			}
+	return discard(name)
+}
+
+func discard(files ...string) (failed error) {
+	for _, file := range files {
+		if err := os.Remove(file); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			failed = errors.Join(failed, err)
 		}
 	}
 	return failed

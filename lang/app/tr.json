@@ -654,5 +654,6 @@
   "檔案過大，上限為 {most} 條指令": "Dosya çok büyük. En fazla {most} yönerge olabilir",
   "無法儲存選擇的語言：{why}": "Seçilen dil saklanamadı: {why}",
   "{what}已由「{other}」使用": "{what} zaten “{other}” tarafından kullanılıyor",
-  "{name}.localhost 已由{folder}使用": "{name}.localhost zaten {folder} tarafından kullanılıyor"
+  "{name}.localhost 已由{folder}使用": "{name}.localhost zaten {folder} tarafından kullanılıyor",
+  "記錄檔 {file} 已損毀，略過無法讀取的部分：{why}": "Günlük dosyası {file} bozuk. Okunamayan bölüm atlandı: {why}"
 }

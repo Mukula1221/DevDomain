@@ -126,3 +126,15 @@ func TestRemoveWaitsForCompression(t *testing.T) {
 		t.Errorf("剩下 %s", got)
 	}
 }
+
+func TestRemoveDropsBlankOldFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "access.log")
+	write(t, path, at(1, "/a1"))
+	remove(t, path, Filter{Search: "/a"}) // 抹成空白，還留在目前的檔案
+	old := roll(t, path, 2, true)
+	write(t, path, at(3, "/b1"))
+	remove(t, path, Filter{Search: "/a"})
+	if _, err := os.Stat(old + ".gz"); !os.IsNotExist(err) {
+		t.Errorf("整個都空白的舊檔不用留著：%v", err)
+	}
+}

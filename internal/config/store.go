@@ -124,6 +124,7 @@ func (s *Store) Load() (Config, error) {
 	if err := json.Unmarshal(b, &c); err != nil {
 		return Config{}, lang.T("{what}（{why}）", ErrBroken, err)
 	}
+	c.fitTimeouts()
 	return c, nil
 }
 
@@ -235,6 +236,7 @@ func (s *Store) readEntry(id string) (entryFile, error) {
 	if err := json.Unmarshal(b, &e); err != nil {
 		return entryFile{}, lang.T("這筆變更紀錄已損毀：{why}", err)
 	}
+	e.Config.fitTimeouts()
 	return e, nil
 }
 

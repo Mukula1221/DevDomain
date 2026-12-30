@@ -1,6 +1,8 @@
 package config
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -178,6 +180,50 @@ func TestOldLabels(t *testing.T) {
 		}
 		if got := text.String(); got != label {
 			t.Errorf("%q 用原文說變成 %q", label, got)
+		}
+	}
+}
+
+// 0.26.0 開始有上下限。以前存得進去的值不換的話，每次存檔都會被擋下來，連別的網域也不能改
+func TestOldTimeoutsStillSave(t *testing.T) {
+	for _, x := range []struct{ dial, retry, wantDial, wantRetry string }{
+		{"48h", "2s", "24h", "2s"},
+		{"0s", "30d", "3s", "24h"}, // Caddy 把 0 當成預設的 3 秒
+		{"", "0.5ms", "3s", "1ms"},
+		{"1ms", "24h", "1ms", "24h"},
+	} {
+		s := openStore(t)
+		old := NewSite()
+		old.ID, old.Domains, old.Targets = "old", []string{"old.localhost"}, []string{"localhost:1"}
+		old.Options.DialTimeout, old.Options.RetryAfter = x.dial, x.retry
+		save(t, s, "舊版存的", func(c *Config) { c.Sites = []Site{old} })
+		c, err := s.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		entries, err := s.History()
+		if err != nil {
+			t.Fatal(err)
+		}
+		past, err := s.At(entries[0].ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := json.Marshal(Config{Schema: SchemaVersion, Settings: DefaultSettings(), Sites: []Site{old}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		shared, err := Decode(bytes.NewReader(b))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for from, got := range map[string]Config{"設定檔": c, "變更紀錄": past, "匯入的檔案": shared} {
+			if o := got.Sites[0].Options; o.DialTimeout != x.wantDial || o.RetryAfter != x.wantRetry {
+				t.Errorf("%s 的 %s、%s 變成 %s、%s", from, x.dial, x.retry, o.DialTimeout, o.RetryAfter)
+			}
+			if ps := Validate(got, Ports{HTTP: 80, HTTPS: 443}); len(ps) > 0 {
+				t.Errorf("%s：%v", from, ps)
+			}
 		}
 	}
 }

@@ -7,13 +7,17 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
+
+	"devdomain/lang"
 )
 
 // Mark 是讀到哪裡。只看內容，不看是哪個檔案，換檔、壓縮之後才找得回來。
@@ -104,6 +108,48 @@ func lines(r io.Reader, each func(line []byte) error) (done int64, err error) {
 			return done, err
 		}
 	}
+}
+
+// told 是說過壞掉的檔案。畫面每秒讀一次，不能每次都說。
+var told sync.Map
+
+// spoiled 看是不是壓縮過的舊檔壞掉，例如電腦突然斷電。壞掉的讀到哪裡算哪裡，不然其他的也看不到。
+func spoiled(path string, err error) bool {
+	var other *fs.PathError // 沒有權限這種，不是內容壞掉
+	if err == nil || errors.As(err, &other) {
+		return false
+	}
+	name := filepath.Base(strings.TrimSuffix(path, ".gz"))
+	if _, again := told.LoadOrStore(path, true); !again {
+		log.Print(lang.T("記錄檔 {file} 已損毀，略過無法讀取的部分：{why}", name, err).In(lang.Console()))
+	}
+	return true
+}
+
+// read 從 offset 開始，把一個檔案一行一行交給 each。壞掉的舊檔不算錯誤。
+func read(path string, offset int64, each func(line []byte) error) (done int64, err error) {
+	f, err := open(path)
+	if err != nil {
+		if spoiled(path, err) {
+			err = nil
+		}
+		return 0, err
+	}
+	defer f.Close()
+	if _, err = io.CopyN(io.Discard, f, offset); err == nil {
+		var stop error
+		done, err = lines(f, func(line []byte) error {
+			stop = each(line)
+			return stop
+		})
+		if stop != nil {
+			return done, stop
+		}
+	}
+	if spoiled(path, err) {
+		err = nil
+	}
+	return done, err
 }
 
 func timeOf(line []byte) float64 {
@@ -205,7 +251,7 @@ func parseMark(text string) Mark {
 }
 
 // Follow 接著上次的位置，把新的一筆一筆交給 each，包含已經換下來的舊檔。空的 Mark 是從最舊的開始。
-// 回傳讀到哪裡，給下一次用。有檔案壞掉時會跳過，回傳錯誤，位置還是可以用。
+// 回傳讀到哪裡，給下一次用。有檔案打不開時會跳過，回傳錯誤，位置還是可以用。
 func Follow(path string, here Here, from Mark, each func(Request)) (Mark, error) {
 	return follow(path, from, func(line []byte, after float64) float64 {
 		r, ts, ok := here.read(line)
@@ -225,18 +271,7 @@ func follow(path string, from Mark, each func(line []byte, after float64) float6
 	index, offset, after := find(list, from)
 	mark, failed := from, error(nil)
 	for _, file := range list[index:] {
-		f, err := open(file)
-		if errors.Is(err, fs.ErrNotExist) { // 剛好在換檔，下次就會有
-			continue
-		}
-		if err != nil {
-			failed = errors.Join(failed, err)
-			continue
-		}
-		if _, err := io.CopyN(io.Discard, f, offset); err != nil {
-			failed = errors.Join(failed, err)
-		}
-		done, err := lines(f, func(line []byte) error {
+		done, err := read(file, offset, func(line []byte) error {
 			if empty(line) {
 				return nil
 			}
@@ -245,7 +280,9 @@ func follow(path string, from Mark, each func(line []byte, after float64) float6
 			}
 			return nil
 		})
-		f.Close()
+		if errors.Is(err, fs.ErrNotExist) { // 剛好在換檔，下次就會有
+			continue
+		}
 		failed = errors.Join(failed, err)
 		if offset+done > 0 { // 剛換的新檔還是空的，先記著舊檔的結尾
 			mark.Offset = offset + done
@@ -281,16 +318,7 @@ func eachLine(path string, since time.Time, each func(line []byte) error) error 
 		return err
 	}
 	for _, file := range list {
-		f, err := open(file)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		_, err = lines(f, each)
-		f.Close()
-		if err != nil {
+		if _, err := read(file, 0, each); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 	}

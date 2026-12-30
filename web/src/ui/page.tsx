@@ -65,7 +65,7 @@ interface FoldProps {
 
 /** 可以收合的一列，平常收起來。 */
 export function Fold({ title, note, changed = 0, broken = false, children }: FoldProps) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(broken)
   useEffect(() => {
     if (broken) setOpen(true)
   }, [broken])
@@ -94,6 +94,8 @@ interface GroupProps<T> {
   note?: string
   /** 這一組有哪些欄位，用來算改了幾項、有沒有欄位要修改。 */
   keys: readonly (keyof T & string)[]
+  /** 錯誤的欄位名稱跟 keys 不一樣的，例如存的是 passwordHash，後端說的是 password。 */
+  also?: readonly string[]
   values: T
   defaults: T
   /** 錯誤的欄位名稱前面那一段，例如 options. */
@@ -106,9 +108,9 @@ interface GroupProps<T> {
 }
 
 /** 收合的一組設定。網域、port 轉送和「設定」頁都用這個。 */
-export function Group<T extends object>({ title, note, keys, values, defaults, at, errors, names, later = [], children }: GroupProps<T>) {
+export function Group<T extends object>({ title, note, keys, also = [], values, defaults, at, errors, names, later = [], children }: GroupProps<T>) {
   const about = note ?? (names && list(keys.filter((k) => !later.includes(k)).flatMap((k) => names[k] ?? [])))
-  const broken = Object.keys(errors).some((e) => keys.some((k) => e === at + k || e.startsWith(`${at + k}[`)))
+  const broken = Object.keys(errors).some((e) => [...keys, ...also].some((k) => e === at + k || e.startsWith(`${at + k}[`)))
   return (
     <Fold title={title} note={about} changed={keys.filter((k) => !same(values[k], defaults[k])).length} broken={broken}>
       {children}

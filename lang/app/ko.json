@@ -654,5 +654,6 @@
   "檔案過大，上限為 {most} 條指令": "파일이 너무 큽니다. 지시문은 최대 {most}개입니다",
   "無法儲存選擇的語言：{why}": "선택한 언어를 기억하지 못했습니다: {why}",
   "{what}已由「{other}」使用": "{what}은(는) 이미 ‘{other}’에서 사용 중입니다",
-  "{name}.localhost 已由{folder}使用": "{name}.localhost은(는) 이미 {folder}에서 사용 중입니다"
+  "{name}.localhost 已由{folder}使用": "{name}.localhost은(는) 이미 {folder}에서 사용 중입니다",
+  "記錄檔 {file} 已損毀，略過無法讀取的部分：{why}": "로그 파일 {file}이(가) 손상되었습니다. 읽을 수 없는 부분은 건너뛰었습니다: {why}"
 }

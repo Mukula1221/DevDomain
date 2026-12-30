@@ -427,50 +427,15 @@ func (e *Engine) SaveSite(ctx context.Context, in SiteInput) (config.Site, error
 		}
 		site.Options.PasswordHash = hash
 	}
-	adding := site.ID == ""
-	if adding {
-		site.ID, site.Rev = config.NewID(), 0
+	at := atEnd
+	if in.Position != nil {
+		at = *in.Position
 	}
-	named := config.Config{Sites: []config.Site{site}}.Clone()
-	config.Normalize(&named)
-	label := lang.T("修改 {name}", named.Sites[0].Title())
-	if adding {
-		label = lang.T("新增 {name}", named.Sites[0].Title())
-	}
-	if c, err := e.Store.Load(); err == nil { // 讀不出來的話，下面會說明
-		if err := e.checkFolders(ctx, c, named.Sites[0]); err != nil {
-			return site, err
-		}
-		if err := e.checkCert(c, named.Sites[0]); err != nil {
-			return site, err
-		}
-	}
-
-	err := e.Change(ctx, label, func(c *config.Config) error {
-		if adding {
-			at := len(c.Sites)
-			if in.Position != nil {
-				at = min(max(*in.Position, 0), len(c.Sites))
-			}
-			site.Rev = 1
-			c.Sites = slices.Insert(c.Sites, at, site)
-			return nil
-		}
-		i := c.SiteIndex(site.ID)
-		if i < 0 {
-			return ErrGone
-		}
-		if c.Sites[i].Rev != site.Rev {
-			return ErrStale
-		}
-		site.Rev++
-		c.Sites[i] = site
-		return nil
-	})
+	id, err := save(ctx, e, e.siteEntry(), site, at)
 	if err != nil {
 		return site, err
 	}
-	return e.Site(site.ID)
+	return e.Site(id)
 }
 
 func (e *Engine) Site(key string) (config.Site, error) {

@@ -654,5 +654,6 @@
   "檔案過大，上限為 {most} 條指令": "ファイルが大きすぎます。ディレクティブは {most} 個までです",
   "無法儲存選擇的語言：{why}": "選んだ言語を記憶できません：{why}",
   "{what}已由「{other}」使用": "{what}はすでに「{other}」で使われています",
-  "{name}.localhost 已由{folder}使用": "{name}.localhostはすでに{folder}で使われています"
+  "{name}.localhost 已由{folder}使用": "{name}.localhostはすでに{folder}で使われています",
+  "記錄檔 {file} 已損毀，略過無法讀取的部分：{why}": "ログファイル {file} が壊れています。読み取れない部分は飛ばしました：{why}"
 }

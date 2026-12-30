@@ -109,8 +109,39 @@ type dialing struct {
 func (d dialing) validate(report func(field string, msg *lang.Text)) {
 	oneOf(report, "balance", d.balance, d.balances...)
 	oneOf(report, "verifyTarget", d.verify, VerifyAuto, VerifyOn, VerifyOff)
-	within(report, "dialTimeout", d.dial, "1ms", "24h")
-	within(report, "retryAfter", d.retry, d.retryLeast, "24h")
+	within(report, "dialTimeout", d.dial, shortestDial, longestDial)
+	within(report, "retryAfter", d.retry, d.retryLeast, longestDial)
+}
+
+const shortestDial, longestDial = "1ms", "24h"
+
+// fitTimeouts 把 0.26.0 以前存的時間換成現在允許的。不換的話每次存檔都會被擋下來，連別的網域也不能改。
+func (c *Config) fitTimeouts() {
+	for i := range c.Sites {
+		o := &c.Sites[i].Options
+		o.DialTimeout, o.RetryAfter = fit(o.DialTimeout, DefaultOptions().DialTimeout), fit(o.RetryAfter, DefaultOptions().RetryAfter)
+	}
+}
+
+// fit 的 usual 是空白和 0 的時候用的，Caddy 也把這兩種當成預設值。看不懂的照原樣，存檔時會說是哪一格。
+func fit(value, usual string) string {
+	if value == "" {
+		return usual
+	}
+	d, err := ParseDuration(value)
+	least, _ := ParseDuration(shortestDial)
+	most, _ := ParseDuration(longestDial)
+	switch {
+	case err != nil:
+		return value
+	case d == 0:
+		return usual
+	case d < least:
+		return shortestDial
+	case d > most:
+		return longestDial
+	}
+	return value
 }
 
 func oneOf(report func(field string, msg *lang.Text), field, value string, allowed ...string) {

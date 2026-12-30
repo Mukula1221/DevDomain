@@ -654,5 +654,6 @@
   "檔案過大，上限為 {most} 條指令": "檔案傷大矣，上濟 {most} 條指令",
   "無法儲存選擇的語言：{why}": "揀的語言記袂牢：{why}",
   "{what}已由「{other}」使用": "{what}已經用佇「{other}」",
-  "{name}.localhost 已由{folder}使用": "{name}.localhost 已經用佇{folder}"
+  "{name}.localhost 已由{folder}使用": "{name}.localhost 已經用佇{folder}",
+  "記錄檔 {file} 已損毀，略過無法讀取的部分：{why}": "記錄檔 {file} 歹去矣，讀袂著的部分先跳過：{why}"
 }
