@@ -175,8 +175,12 @@ func (j job) wait(version string) error {
 	defer cancel()
 	var why error
 	for {
-		if why = errors.Join(j.serves(ctx, version), j.recognizes(ctx, version)); why == nil {
+		err := errors.Join(j.serves(ctx, version), j.recognizes(ctx, version))
+		if err == nil {
 			return nil
+		}
+		if why == nil || ctx.Err() == nil { // 問到一半時間到了，前一次問到的才是真正的原因
+			why = err
 		}
 		select {
 		case <-ctx.Done():

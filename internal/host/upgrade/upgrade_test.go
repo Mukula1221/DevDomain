@@ -281,6 +281,26 @@ func TestBrokenVersionIsReplacedByTheOldOne(t *testing.T) {
 	}
 }
 
+// 問到一半時間到了，要說的是前一次問到的原因，不是「等太久」。
+func TestReasonIsNotLostAtTheDeadline(t *testing.T) {
+	defer func(old time.Duration) { liveLimit = old }(liveLimit)
+	liveLimit = time.Second
+	w := newWorld(t)
+	asked := 0
+	ui := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if asked++; asked > 1 {
+			<-r.Context().Done()
+			return
+		}
+		fmt.Fprint(rw, `{"app":{"version":"0.17.0"},"service":{"state":"restarting","message":"port 443 已被其他程式佔用"}}`)
+	}))
+	defer ui.Close()
+	j := job{Dir: w.options.Dir, Port: w.options.Port, UIPort: portOf(t, ui.URL)}
+	if err := j.wait("0.17.0"); err == nil || !strings.Contains(err.Error(), "443") || asked < 2 {
+		t.Errorf("問了 %d 次，得到 %v", asked, err)
+	}
+}
+
 func TestReasonOfAFailedStartIsKept(t *testing.T) {
 	w := newWorld(t)
 	stage := filepath.Join(w.options.Dir, "update", "0.18.0")
