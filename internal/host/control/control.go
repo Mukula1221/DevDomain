@@ -166,10 +166,17 @@ type LogRun struct {
 	Active bool   `json:"active"` // 還在跑，之後還會有新的內容
 }
 
+// LogAt 是某個時間點在跑的那一次。以前的事件只記了專案，用這個找。沒有是空白。
+type LogAt struct {
+	Server string `json:"server"`
+	Run    string `json:"run"`
+}
+
 // Log 是某個 server 有哪幾次的 log，和其中一次的一段內容。
 type Log struct {
 	Runs []LogRun `json:"runs"` // 新的在前面
 	Run  string   `json:"run"`
+	Gone bool     `json:"gone"` // 要看的那一次已經清掉了
 	runner.Chunk
 }
 

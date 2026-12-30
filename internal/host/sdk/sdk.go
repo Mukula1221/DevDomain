@@ -127,6 +127,15 @@ func (e environ) home(more ...string) string {
 func (e environ) folders() []string { return filepath.SplitList(e.get("PATH")) }
 
 // which 找出 PATH 上的工具放在哪個資料夾。
+// Which 在 env 的 PATH 裡找程式，找不到是空白。
+func Which(env []string, name string) string {
+	dir := environ(env).which(name)
+	if dir == "" {
+		return ""
+	}
+	return filepath.Join(dir, name) // Windows 的副檔名 os/exec 會自己補
+}
+
 func (e environ) which(name string) string {
 	for _, dir := range e.folders() {
 		if has(dir, name) {

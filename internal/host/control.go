@@ -8,9 +8,12 @@ import (
 	"path/filepath"
 	"slices"
 
+	"devdomain/internal/config"
 	"devdomain/internal/events"
 	"devdomain/internal/host/control"
+	"devdomain/internal/host/login"
 	"devdomain/internal/host/registry"
+	"devdomain/internal/host/runner"
 	"devdomain/internal/host/scan"
 	"devdomain/internal/host/view"
 	"devdomain/internal/reply"
@@ -149,6 +152,8 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 	})
 	handle("PUT "+control.Path+"settings", func(r *http.Request) error {
 		s := registry.DefaultSettings()
+		entry := a.login()
+		s.Login = a.canLogin() && entry.On()
 		if err := reply.Read(r, &s); err != nil {
 			return err
 		}
@@ -156,6 +161,11 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 		defer signal(a.boxes.wake)
 		if err := a.registry.SaveSettings(s); err != nil {
 			return err
+		}
+		if a.canLogin() && s.Login != entry.On() {
+			if err := entry.Set(s.Login); err != nil {
+				return config.Problems{config.NewProblem("", "host.login", lang.T("無法變更 Windows 的設定：{why}", err))}
+			}
 		}
 		a.diary.project(control.ByWho(r), events.Settings, "", lang.T("修改自動偵測的設定"))
 		return nil
@@ -167,12 +177,23 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 	answer("POST "+control.Path+"start", a.start)
 	answer("POST "+control.Path+"restart", a.restart)
 	handle("POST "+control.Path+"stop", a.stop)
+	handle("POST "+control.Path+"proceed", a.skip)
+	a.serveGroups(answer)
+	a.serveContainers(answer)
+	a.serveStacks(answer)
+	answer("POST "+control.Path+"check/{what}", a.check)
+	answer("GET "+control.Path+"ignored", a.ignored)
 	handle("DELETE "+control.Path+"failure/{id}", func(r *http.Request) error {
+		if j, ok := a.runner.Job(r.PathValue("id")); ok && j.Failed { // 沒有在跑的沒有「停止」可以按，關閉就是不要了
+			a.memory.goneJobs([]runner.Job{j})
+		}
 		a.runner.Clear(r.PathValue("id"))
 		a.syncJobs()
+		a.proceed() // 後面的可能在等這一個
 		return nil
 	})
 	answer("GET "+control.Path+"log", a.log)
+	answer("GET "+control.Path+"log/at", a.logAt)
 	answer("POST "+control.Path+"locate", func(r *http.Request) (any, error) {
 		var b struct{ Folder string }
 		if err := reply.Read(r, &b); err != nil {
@@ -256,11 +277,22 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 	})
 }
 
+// login 是登入 Windows 時要執行的那一項。
+func (a *agent) login() login.Entry {
+	return login.For(a.o.LoginKey, filepath.Join(a.o.Dir, "devdomain-host.exe"), a.o.Container)
+}
+
+// canLogin 整體測試時不能動使用者的。
+func (a *agent) canLogin() bool { return login.Supported && (a.o.Only == "" || a.o.LoginKey != "") }
+
 func (a *agent) state() view.State {
 	latest := a.runner.Latest()
 	a.view.RLock()
 	defer a.view.RUnlock()
-	s := view.State{Version: a.o.Version, Elevated: scan.Elevated(), Started: a.started, Port: a.o.Port, HTTPSPort: a.o.HTTPSPort, UIPort: a.o.UIPort, Update: a.upgrade.State(), Shares: a.shares.List(), State: a.registry.State()}
+	s := view.State{Version: a.o.Version, Elevated: scan.Elevated(), Started: a.started, Port: a.o.Port, HTTPSPort: a.o.HTTPSPort, UIPort: a.o.UIPort, Update: a.upgrade.State(), Shares: a.shares.List(), Stacks: a.stackNews(), State: a.registry.State()}
+	if s.CanLogin = a.canLogin(); s.CanLogin {
+		s.Settings.Login = a.login().On()
+	}
 	if newer := a.newer.Load(); newer != nil {
 		s.Update.Newer = *newer
 	}
@@ -318,6 +350,7 @@ func (a *agent) forget(id string, servers []string) error {
 			a.runner.Clear(j.ID)
 		}
 	}
+	a.memory.gone(func(k kept) bool { return k.Project == id && (len(servers) == 0 || slices.Contains(servers, k.Server)) })
 	a.syncJobs()
 	for _, folder := range logs {
 		if err := os.RemoveAll(filepath.Join(a.o.Path("logs"), folder)); err != nil {

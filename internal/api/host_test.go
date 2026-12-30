@@ -102,6 +102,17 @@ func TestHostProgram(t *testing.T) {
 		t.Errorf("別的網站不能操作：%d", w.Code)
 	}
 
+	// 查資料的也要擋：網址裡寫別台電腦的資料夾，這台電腦就會連過去
+	seen.Store("")
+	for _, site := range []string{"cross-site", "same-site"} {
+		if w := c.send("GET", "/api/host/stacks/look?folder=x", nil, "Sec-Fetch-Site", site); w.Code != http.StatusForbidden || seen.Load() != "" {
+			t.Errorf("%s 不能讀：%d，轉達了 %q", site, w.Code, seen.Load())
+		}
+	}
+	for _, site := range []string{"same-origin", "none"} {
+		c.want(c.send("GET", "/api/host/log?project=a", nil, "Sec-Fetch-Site", site), 200, nil)
+	}
+
 	program.Close()
 	start = time.Now()
 	c.want(c.send("GET", "/api/state", nil), 200, &view)

@@ -141,7 +141,7 @@ func (a *App) list(ctx context.Context, args []string) error {
 		return nil
 	}
 	reach, projects := a.Engine.Reach(ctx, c), a.projects(ctx, c)
-	rows, colors := [][]string{{a.t("狀態"), a.t("網域"), a.t("目標"), a.t("名稱")}}, []string{term.Bold}
+	rows, colors := [][]string{{a.t("狀態"), a.t("網域"), a.t("目標"), a.t("說明")}}, []string{term.Bold}
 	for _, s := range c.Sites {
 		paused := c.Paused || s.Paused
 		state, color := stateOf(s.Action, paused, reach, projects)

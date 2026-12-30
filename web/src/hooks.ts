@@ -1,10 +1,10 @@
-import { type RefObject, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { copyText } from './lib/browser'
 import { catchUp, fresh, isDirty, land, sent } from './lib/draft'
 import { t } from './lib/lang'
 import { api, type LogPage } from './lib/api'
 import { Live, type Row } from './lib/live'
-import { errorsFrom, type FieldErrors, messageOf } from './lib/problems'
+import { errorsFrom, type FieldErrors, messageOf, worthSaying } from './lib/problems'
 import { useSearch, useUnsaved } from './router'
 import { useApp } from './state'
 
@@ -78,6 +78,17 @@ export function useEditFocus(form: RefObject<HTMLFormElement | null>) {
   }, [edit, form])
 }
 
+/** 搜尋時點的那一列，捲到看得到的地方。網址是 ?find=，列上寫 data-find。ready 是清單讀好了。 */
+export function useFoundRow(ready = true) {
+  const find = new URLSearchParams(useSearch()).get('find')
+  useEffect(() => {
+    if (!ready || !find) return
+    const row = [...document.querySelectorAll<HTMLElement>('[data-find]')].find((e) => e.dataset.find === find)
+    row?.scrollIntoView({ block: 'center' })
+    row?.focus({ preventScroll: true })
+  }, [ready, find])
+}
+
 /** 表單的草稿。別的地方改了：這裡沒在編輯就跟著更新，正在編輯就先不動。離開之前有沒存的會先問。
  * follow 是正在編輯時，要把哪些新的內容併進草稿。 */
 export function useDraft<T extends object>(saved: T, within?: string, follow?: (draft: T, before: T, after: T) => T) {
@@ -102,39 +113,87 @@ export function useDraft<T extends object>(saved: T, within?: string, follow?: (
   }
 }
 
-/** 送出表單：處理中、欄位的錯誤、成功之後的通知。沒有欄位可以標的錯誤放在 other。ids 是在改哪幾個網域和專案。shown 是現在看到哪一部分，換了會再找一次有錯的欄位。 */
-export function useSubmit(ids = [''], shown = '') {
+/** 填到一半停下來時檢查一次。 */
+interface Checking {
+  /** 填了什麼，變了才重新檢查。undefined 是還不能檢查。 */
+  value: unknown
+  /** 送去檢查，有問題時跟儲存一樣丟出錯誤。分成兩邊存的，兩個都問。 */
+  ask: () => Promise<unknown>[]
+  /** 不用等使用者改，一開始就要標的欄位。 */
+  always?: string[]
+  /** 換成另一個就當作剛打開，例如換了檔案，欄位也跟著換。 */
+  from?: string
+}
+
+/** 打字停下來多久才檢查。 */
+const PAUSE = 400
+
+/** 現在填的有哪些問題。first 是剛打開時就有的。 */
+function useChecked(ids: string[], checking: Checking | undefined) {
+  const key = checking?.value === undefined ? '' : JSON.stringify(checking.value)
+  const settled = useSettled(key, PAUSE)
+  const [found, setFound] = useState<{ now: FieldErrors; first: FieldErrors }>({ now: {}, first: {} })
+  const from = checking?.from ?? ''
+  const asked = useRef<string>(undefined)
+  const ask = useEffectEvent(async () => {
+    const answers = await Promise.allSettled(checking!.ask())
+    const wrong = answers.flatMap((a) => (a.status === 'rejected' ? [errorsFrom(a.reason, ids)] : []))
+    return wrong.includes(null) ? undefined : (Object.assign({}, ...wrong) as FieldErrors) // 連不到這種不是欄位的問題，這次不算
+  })
+  useEffect(() => {
+    if (!settled) return
+    let left = false
+    void ask().then((now) => {
+      if (left || !now) return
+      const known = asked.current === from
+      asked.current = from
+      setFound((old) => ({ now, first: known ? old.first : now }))
+    })
+    return () => {
+      left = true
+    }
+  }, [settled, from])
+  return { key, ...found }
+}
+
+/** 送出表單：處理中、欄位的錯誤、成功之後的通知。沒有欄位可以標的錯誤放在 other。ids 是在改哪幾個網域和專案。
+ * checking 是填的時候就檢查，沒有給就等送出才知道。shown 是現在看到哪一部分，換了會再找一次有錯的欄位。 */
+export function useSubmit(ids = [''], checking?: Checking, shown = '') {
   const [busy, setBusy] = useState(false)
-  const [errors, setErrors] = useState<FieldErrors>({})
+  // key 是送出時填了什麼。改過之後，送出時的錯誤就不準了
+  const [failed, setFailed] = useState<{ errors: FieldErrors; key: string }>()
   const form = useRef<HTMLFormElement>(null)
   const working = useRef(false) // 連點兩次時，畫面還來不及換成處理中
+  const { key, now, first } = useChecked(ids, checking)
+  const stale = checking !== undefined && failed !== undefined && failed.key !== key
+  const errors = failed && !stale ? failed.errors : failed ? now : worthSaying(now, first, checking?.always)
 
   // 錯誤可能在畫面外，或收合的區塊裡，直接帶使用者過去
   useEffect(() => {
-    if (Object.keys(errors).length === 0) return
+    if (!failed) return
     const timer = window.setTimeout(() => {
       const bad = form.current?.querySelector<HTMLElement>('[aria-invalid], .form-error')
       bad?.scrollIntoView({ block: 'center' })
       bad?.focus()
     }, 50)
     return () => window.clearTimeout(timer)
-  }, [errors, shown])
+  }, [failed, shown])
 
   const submit = async (work: () => Promise<unknown>) => {
     if (working.current) return
     working.current = true
     setBusy(true)
-    setErrors({})
+    setFailed(undefined)
     try {
       await work()
     } catch (e) {
-      setErrors(errorsFrom(e, ids) ?? { other: messageOf(e) })
+      setFailed({ errors: errorsFrom(e, ids) ?? { other: messageOf(e) }, key })
     } finally {
       working.current = false
       setBusy(false)
     }
   }
-  return { form, busy, errors, submit, clear: () => setErrors({}) }
+  return { form, busy, errors, failed: failed?.errors, submit, clear: () => setFailed(undefined) }
 }
 
 const REST = 1000

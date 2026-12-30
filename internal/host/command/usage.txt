@@ -8,5 +8,15 @@
   server add <資料夾> [參數=值 ...]   將資料夾加入清單，以便由 DevDomain 啟動。參數有 command、name、port
   server edit <專案> [參數=值 ...]    修改專案設定。不加參數時列出目前的值
   server rm <專案>                    從清單移除未執行的專案
+  group                               列出專案群組和啟動順序
+  group start <群組>                  依序啟動，並等待就緒
+  group stop <群組>                   停止群組，包含裡面的 container。其他群組仍在使用的不會停止
+  group set <群組> <步驟> ...         新增或修改群組。一個參數是一步，同一步以逗號分隔，例如 group set 網站 container:db api.shop shop
+  group rm <群組>                     刪除群組，專案不受影響
+  container                           列出 container，包含未執行的
+  container start|stop|restart|logs <名稱>  啟動、停止、重新啟動，或顯示 log
+  container add <檔案> [參數=值 ...]  從 compose 檔或 Dockerfile 建立並啟動。參數有 name、port、services、engine，大寫的是檔案裡的變數
+  container build <名稱>              重新建置並啟動
+  container rm <名稱>                 刪除未執行的 container，volume 仍保留
   run [--as 專案] <指令>              在目前的終端機啟動，使用可用的 port，並加入專案
   未指定分支時為主資料夾。start、stop、restart、logs、rm 加上 --only api 只處理其中一個伺服器

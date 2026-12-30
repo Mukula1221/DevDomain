@@ -75,7 +75,7 @@
       {{else if eq $page "unreachable"}}
       {{$targets := replace "、" (index $words "、" | default "、") $target}}
       <h1>{{if contains "、" $target}}{{template "t" (list $words "{target} 都沒有回應" "{target}" $targets)}}{{else}}{{template "t" (list $words "{target} 沒有回應" "{target}" $targets)}}{{end}}</h1>
-      <p id="closed">{{template "t" (list $words "網域設定正常，但伺服器尚未啟動。啟動後網頁會自動開啟。")}}</p>
+      <p id="closed">{{if $detail}}{{template "t" (list $words "{detail}。" "{detail}" $detail)}} {{template "t" (list $words "啟動 container 後，網頁會自動開啟。")}}{{else}}{{template "t" (list $words "網域設定正常，但伺服器尚未啟動。啟動後網頁會自動開啟。")}}{{end}}</p>
       <p id="unreached" hidden>{{template "t" (list $words "伺服器執行中，但 DevDomain 無法連線。")}} {{if $listen}}{{template "t" (list $words "請加上 {option} 重新啟動伺服器，例如 {example}。" "{option}" (printf "<code>--host %s</code>" $listen) "{example}" (printf "<code>npm run dev -- --host %s</code>" $listen))}}{{else}}{{template "t" (list $words "請在 DevDomain 資料夾執行 {command}。" "{command}" $up)}}{{end}}</p>
       {{else if eq $page "signin"}}
       <h1>{{template "t" (list $words "登入服務沒有回應")}}</h1>
@@ -100,6 +100,7 @@
       <p>{{if $cmd}}{{template "t" (list $words "使用 {command} 將 auto 設為 on 後，網頁會自動開啟。" "{command}" (printf "<code>%s server edit</code>" ($run | html)))}}{{else}}{{template "t" (list $words "在 DevDomain 按「恢復」後，網頁會自動開啟。")}}{{end}}</p>
       {{else if eq $page "starting"}}
       <h1>{{template "t" (list $words "{host} 正在啟動" "{host}" $host)}}</h1>
+      {{if $detail}}<p>{{$detail}}</p>{{end}}
       <p>{{template "t" (list $words "啟動完成後，網頁會自動開啟。")}}</p>
       {{else if or (eq $page "away") (eq $page "untrusted")}}
       <h1>{{template "t" (list $words "無法連線到其他主機")}}</h1>

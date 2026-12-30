@@ -1,4 +1,4 @@
-import { Play, Search } from 'lucide-react'
+import { Play } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
 import { useLive, useLog, useNow, useSettled } from '../hooks'
 import { api } from '../lib/api'
@@ -13,7 +13,7 @@ import { clock } from '../lib/time'
 import type { MessageEntry } from '../lib/types'
 import { useRemembered } from '../preferences'
 import { useApp } from '../state'
-import { Button, PauseIcon } from '../ui/controls'
+import { Button, PauseIcon, SearchBox } from '../ui/controls'
 import { Empty, Loading } from '../ui/page'
 import { Marks } from './capture'
 import { ClearButton } from './clear'
@@ -125,10 +125,7 @@ interface ToolbarProps {
 export function LogToolbar({ live, onLive, query, onQuery, children, extra }: ToolbarProps) {
   return (
     <div className="toolbar">
-      <label className="search">
-        <Search aria-hidden="true" />
-        <input type="search" aria-label={t('搜尋記錄')} placeholder={t('搜尋')} value={query} onChange={(e) => onQuery(e.target.value)} />
-      </label>
+      <SearchBox label={t('搜尋記錄')} value={query} onChange={onQuery} />
       {children}
       <span className="grow" />
       {extra}

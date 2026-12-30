@@ -113,14 +113,14 @@ export function Banners({ cert }: { cert: boolean }) {
       {error && (
         <Banner tone="bad">
           {error.message}
-          {error.code === 'broken' && <Link to="/settings/backup">{t('開啟變更紀錄')}</Link>}
+          {error.code === 'broken' && <Link className="btn btn-plain btn-small" to="/settings/backup">{t('開啟變更紀錄')}</Link>}
         </Banner>
       )}
       <OwnRelease />
       {!host.enabled && alone === '' && (
         <Banner tone="info" onClose={() => hideAlone('1')}>
           <span>{t('連接這台電腦後，會自動顯示專案，並可在此啟動。')}</span>
-          <Link to="/help">{t('連接方式')}</Link>
+          <Link className="btn btn-plain btn-small" to="/help">{t('連接方式')}</Link>
         </Banner>
       )}
       {host.enabled && !host.online && !upgrading && (
@@ -139,7 +139,7 @@ export function Banners({ cert }: { cert: boolean }) {
       {cert && trusted === false && (
         <Banner tone="info">
           <span>{t('這個瀏覽器尚未信任憑證，開啟網域時會顯示警告。')}</span>
-          <Link to="/settings/cert">{t('立即處理')}</Link>
+          <Link className="btn btn-plain btn-small" to="/settings/cert">{t('立即處理')}</Link>
         </Banner>
       )}
       {service.notice && (

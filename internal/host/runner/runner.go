@@ -8,7 +8,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -23,8 +22,10 @@ type Spec struct {
 	Command               string
 	Env                   []string // 另外加的環境變數
 	Port                  int      // 給它用的 port
-	Log                   string   // log 放在哪個資料夾
-	Note                  string   // 加在 log 第一行後面，例如用了哪個版本、是誰啟動的
+	Log                   string   // log 放在哪個資料夾，空白是不記
+	Note                  string   // 加在 log 寫「執行」的那一行後面，例如用了哪個版本、是誰啟動的
+	Group                 string   // 從哪個群組啟動的，空白是不用等別人
+	Turn                  int      // 第幾次啟動，看 NextTurn
 }
 
 func (s Spec) same(x Spec) bool {
@@ -42,9 +43,10 @@ type Limits struct {
 type Job struct {
 	Spec
 	ID       string
-	Run      string // log 是哪一次
-	PID      int    // 包在 server 外面的 hold，server 在它底下
-	Began    time.Time
+	Run      string    // log 是哪一次
+	PID      int       // 包在 server 外面的 hold，server 在它底下
+	Began    time.Time // 排隊中的是開始排隊的時間
+	Waiting  bool      // 還沒執行，在準備或等別人
 	Stopping bool
 	Failed   bool
 	Ready    bool // 曾經打得開
@@ -55,11 +57,12 @@ type Job struct {
 
 type job struct {
 	Job
-	wait time.Duration
-	hold io.Closer // hold 的標準輸入，關掉就會停
-	log  *logFile
-	last string // 停止時 log 的最後一行
-	done chan struct{}
+	limits Limits
+	hold   io.Closer // hold 的標準輸入，關掉就會停。沒有在執行東西時是 nil
+	pid    int       // hold 的 PID，準備時執行的指令也算
+	log    *logFile
+	last   string // 停止時 log 的最後一行
+	done   chan struct{}
 }
 
 type Runner struct {
@@ -70,6 +73,7 @@ type Runner struct {
 
 	mu     sync.Mutex
 	jobs   []*job
+	turn   int
 	logs   map[string]*logFile // 這次開起來之後寫過的，讀到一半的人才接得下去
 	closed bool
 }
@@ -92,93 +96,72 @@ const failureLines = 8
 
 // Start 啟動一個 server，不會等到它準備好。
 func (r *Runner) Start(s Spec, l Limits) (Job, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.closed {
-		return Job{}, errClosed
-	}
-	if slices.ContainsFunc(r.jobs, func(j *job) bool { return !j.Failed && j.same(s) }) {
-		return Job{}, lang.T("已啟動")
-	}
-	if info, err := os.Stat(s.Folder); err != nil || !info.IsDir() {
-		return Job{}, lang.T("找不到資料夾{folder}", s.Folder)
-	}
-	env, err := Environment()
+	j, err := r.Queue(s, l)
 	if err != nil {
 		return Job{}, err
+	}
+	started, err := r.run(j.ID, s.Command, s.Env, s.Port)
+	if err != nil {
+		r.Stop(j.ID)
+	}
+	return started, err
+}
+
+// spawn 用 hold 包著執行一行指令。呼叫前要先拿到鎖。
+func (r *Runner) spawn(j *job, folder, command string, extra []string) (*exec.Cmd, *os.File, error) {
+	env, err := Environment()
+	if err != nil {
+		return nil, nil, err
 	}
 	exe, err := os.Executable()
 	if err != nil {
-		return Job{}, err
+		return nil, nil, err
 	}
-	copy := s.Copy
-	if copy == "" {
-		copy = "main"
-	}
-	log, err := create(s.Log, copy, l, func(path string) bool {
-		return slices.ContainsFunc(r.jobs, func(j *job) bool { return !j.Failed && j.log.path == path })
-	})
-	if err != nil {
-		return Job{}, lang.T("無法建立 log：{why}", err)
-	}
-	started := false
-	defer func() {
-		if !started {
-			log.finish("")
-		}
-	}()
-	if err := log.note(lang.Sentences(r.speaks(), r.say(lang.T("在{folder}執行{command}", s.Folder, s.Command)), s.Note)); err != nil {
-		return Job{}, lang.T("無法寫入 log：{why}", err)
-	}
-	log.header = log.size
-
-	cmd := exec.Command(exe, "hold", l.Wait.String(), s.Command)
-	cmd.Dir, cmd.Env = s.Folder, append(env, s.Env...)
+	cmd := exec.Command(exe, "hold", j.limits.Wait.String(), command)
+	cmd.Dir, cmd.Env = folder, append(env, extra...)
 	Hide(cmd)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		return Job{}, err
+		return nil, nil, err
 	}
 	out, in, err := os.Pipe()
 	if err != nil {
-		return Job{}, err
+		return nil, nil, err
 	}
 	cmd.Stdout, cmd.Stderr = in, in
 	err = cmd.Start()
 	in.Close()
 	if err != nil {
 		out.Close()
-		return Job{}, lang.T("無法啟動：{why}", err)
+		return nil, nil, lang.T("無法啟動：{why}", err)
 	}
-	started = true
-	run := strings.TrimSuffix(filepath.Base(log.path), ".log")
-	j := &job{Job: Job{Spec: s, ID: rand.Text()[:10], Run: run, PID: cmd.Process.Pid, Began: time.Now()}, wait: l.Wait, hold: stdin, log: log, done: make(chan struct{})}
-	r.forgetFailed(s)
-	r.jobs = append(r.jobs, j)
-	r.logs[log.path] = log
-	go r.watch(j, cmd, out)
-	return j.Job, nil
+	j.hold, j.pid = stdin, cmd.Process.Pid
+	return cmd, out, nil
 }
 
-// watch 記下印出來的內容，等到 server 結束。
-func (r *Runner) watch(j *job, cmd *exec.Cmd, out *os.File) {
+// collect 記下印出來的內容，等到結束。
+func (j *job) collect(cmd *exec.Cmd, out *os.File) {
 	copied := make(chan struct{})
 	go func() {
 		io.Copy(j.log, out)
 		io.Copy(io.Discard, out) // 寫不進檔案時也要繼續讀，不然 server 會卡住
 		close(copied)
 	}()
-	cmd.Wait() // 結束代碼不是 0 也會回傳錯誤，下面看代碼就好
+	cmd.Wait() // 結束代碼不是 0 也會回傳錯誤，看代碼就好
 	select {
 	case <-copied:
 	case <-time.After(time.Second): // 有些工具會留下背景程式，它們沒關掉輸出就等不到結尾
 	}
 	out.Close()
+}
 
+// watch 記下印出來的內容，等到 server 結束。
+func (r *Runner) watch(j *job, cmd *exec.Cmd, out *os.File) {
+	j.collect(cmd, out)
 	r.mu.Lock()
 	last := j.last
 	if j.Stopping {
-		r.jobs = slices.DeleteFunc(r.jobs, func(x *job) bool { return x == j })
+		r.remove(j)
 	} else {
 		j.Failed, j.Code, j.Lines = true, ExitCode(cmd.ProcessState), j.log.tail(failureLines)
 		last = r.say(lang.T("已自行結束，結束代碼{code}", j.Code))
@@ -203,8 +186,14 @@ func (r *Runner) Print(project, copy, server, text string) {
 	}
 }
 
-func (r *Runner) forgetFailed(s Spec) {
+func (r *Runner) remove(j *job) {
+	r.jobs = slices.DeleteFunc(r.jobs, func(x *job) bool { return x == j })
+}
+
+// forgetFailed 拿掉同一個 server 上次的失敗，回傳剩下幾個。
+func (r *Runner) forgetFailed(s Spec) int {
 	r.jobs = slices.DeleteFunc(r.jobs, func(j *job) bool { return j.Failed && j.same(s) })
+	return len(r.jobs)
 }
 
 // Fail 記下一次還沒開始就知道會失敗的啟動。
@@ -225,10 +214,16 @@ func (r *Runner) StopWith(why *lang.Text, ids ...string) {
 	last := r.say(why)
 	r.mu.Lock()
 	var stopping []*job
-	for _, j := range r.jobs {
+	for _, j := range slices.Clone(r.jobs) {
 		if slices.Contains(ids, j.ID) && !j.Failed {
 			stopping = append(stopping, j)
-			if !j.Stopping {
+			switch {
+			case j.Stopping:
+			case j.hold == nil: // 還在排隊，沒有東西要等
+				r.remove(j)
+				j.log.finish(last)
+				close(j.done)
+			default:
 				j.Stopping, j.last = true, last
 				j.hold.Close()
 			}
@@ -241,8 +236,8 @@ func (r *Runner) StopWith(why *lang.Text, ids ...string) {
 	for _, j := range stopping {
 		select {
 		case <-j.done:
-		case <-time.After(j.wait + 5*time.Second): // hold 自己會處理時間到的情況，這裡是怕連它都卡住
-			scan.Kill(j.PID)
+		case <-time.After(j.limits.Wait + 5*time.Second): // hold 自己會處理時間到的情況，這裡是怕連它都卡住
+			scan.Kill(j.pid)
 			<-j.done
 		}
 	}
@@ -268,6 +263,32 @@ func (r *Runner) Clear(id string) {
 	r.jobs = slices.DeleteFunc(r.jobs, func(j *job) bool { return j.ID == id && j.Failed })
 }
 
+// Done 把排隊中、不用執行程式的拿掉，後面的就不用再等它。
+func (r *Runner) Done(id string) {
+	r.mu.Lock()
+	j := r.queued(id)
+	if j != nil {
+		r.remove(j)
+	}
+	r.mu.Unlock()
+	if j != nil {
+		j.log.finish("")
+		r.changed()
+		close(j.done)
+	}
+}
+
+// Job 找一次啟動。
+func (r *Runner) Job(id string) (Job, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	i := slices.IndexFunc(r.jobs, func(j *job) bool { return j.ID == id })
+	if i < 0 {
+		return Job{}, false
+	}
+	return r.jobs[i].Job, true
+}
+
 func (r *Runner) Jobs() []Job {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -290,7 +311,7 @@ func (r *Runner) Latest() map[[3]string]string {
 	r.mu.Unlock()
 	out := map[[3]string]string{}
 	for _, j := range starting {
-		if last := j.log.tail(1); len(last) > 0 {
+		if last := unstamped(j.log.tail(1)); len(last) > 0 {
 			out[[3]string{j.Project, j.Copy, j.Server}] = last[0]
 		}
 	}

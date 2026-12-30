@@ -365,7 +365,7 @@ export function PortForm({ forward: saved }: { forward: Forward }) {
   const [swapping, setSwapping] = useState<{ made: Forward; other: Forward } | null>(null)
   const adding = saved.id === ''
   const { draft, dirty, set, stored, discard } = useDraft(saved, undefined, keepForward)
-  const { form, busy, errors, submit, clear } = useSubmit([saved.id])
+  const { form, busy, errors, submit, clear } = useSubmit([saved.id], { value: draft, ask: () => [api.check('forward', draft)] })
   useEffect(() => {
     if (adding) form.current?.querySelector('input')?.focus({ preventScroll: true })
   }, [adding, form])
@@ -533,7 +533,7 @@ export function PortsPage({ id, tab }: { id: string; tab: PortTab }) {
       <div className="body">
         <Empty>
           {t('可能已刪除。')}
-          <Link to="/ports">{t('回到 port 轉送')}</Link>
+          <Link className="btn btn-plain" to="/ports">{t('回到 port 轉送')}</Link>
         </Empty>
       </div>
     </>

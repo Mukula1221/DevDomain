@@ -32,6 +32,11 @@ describe('左邊的清單', () => {
     expect(itemOfHost(top, 'api.shop.localhost')!.key).toBe('s-shop-api')
   })
 
+  it('兩個網域都接到同一個伺服器時，只有第一個代表整個專案', () => {
+    const { own: top } = itemsOf(app([own('shop'), own('store')], [up]))
+    expect(top.map((i) => [i.key, i.whole, i.project!.servers.length])).toEqual([['x', true, 2], ['s-store', false, 1]])
+  })
+
   it('開好的通知，寫的是使用者取的那個網域', () => {
     const items = Object.values(itemsOf(app([own('my-shop'), own('shop-api', { server: 'api' })], [up]))).flat().filter((i) => 'key' in i)
     expect([['web'], ['api'], ['web', 'api']].map((servers) => itemStarted(items, 'x', servers)!.domain)).toEqual(['my-shop.localhost', 'shop-api.localhost', 'my-shop.localhost'])
@@ -100,7 +105,7 @@ describe('左邊的清單', () => {
   })
 
   it('專案的狀態先寫正在變的，再寫壞掉的', () => {
-    const failure = { job: 'j', copy: 'main', title: '主資料夾', path: 'api', ran: false, code: 1, lines: [], log: true }
+    const failure = { job: 'j', copy: 'main', title: '主資料夾', path: 'api', ran: false, code: 1, lines: [], log: true, fix: '' as const }
     const main = copy('main', { web: [3000] })
     const status = (over: Partial<Project>) => Object.values(projectStatus(project(over))).join(' ')
     expect(status({ copies: [main], failures: [failure] })).toBe('bad api 啟動失敗')

@@ -2,6 +2,7 @@
 package caddyfile
 
 import (
+	"cmp"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -289,7 +290,7 @@ func renderSite(w *writer, s config.Site, allPaused bool, env Env) {
 		return
 	}
 	w.p("")
-	w.p("# %s", strings.Join(strings.Fields(s.Title()), " "))
+	w.p("# %s", strings.Join(strings.Fields(cmp.Or(s.Name, s.Title())), " "))
 	env.site = s.ID
 	switch s.Options.HTTPS {
 	case config.HTTPSOff:

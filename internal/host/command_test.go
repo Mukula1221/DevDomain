@@ -248,3 +248,81 @@ func TestListJSON(t *testing.T) {
 	}
 	k.want(2, []string{"server", "--nope"}, "沒有「server --nope」這個指令")
 }
+
+// container 和 compose 專案寫成 container:名稱，不會跟同名的專案弄混。
+func TestGroupCommandContainers(t *testing.T) {
+	root, main, _ := shop(t)
+	file := filepath.Join(main, "compose.yaml")
+	k, change, _ := docked(t, nil, root,
+		crate{Name: "shop-db", State: "exited", File: file, Project: "shop", Service: "db"},
+		crate{Name: "shop-cache", State: "exited"})
+	k.addShop(main)
+	k.want(0, []string{"group", "set", "網站", "container:shop, container:shop-cache", "shop"}, "container（shop）、container（shop-cache） → shop 的 web、shop 的 api")
+	k.want(0, []string{"group", "start", "網站"}, "已啟動 container（shop）", "已啟動 container（shop-cache）", "shop 的 web 已就緒")
+	k.want(0, []string{"group", "stop", "網站"}, "已停止群組")
+	if x := k.supply("shop"); x.State != "stopped" || x.File != file || x.Name != "" {
+		t.Errorf("得到 %+v", x)
+	}
+	change(func(all map[string]*crate) { all["shop-cache"].Broken = "port is already allocated" })
+	k.want(1, []string{"group", "start", "網站"}, "container shop-cache 啟動失敗：Error response from daemon: port is already allocated", "shop 的 web 尚未啟動，container（shop-cache）啟動失敗")
+	k.want(0, []string{"group", "stop", "網站"})
+	k.want(0, []string{"group", "set", "只選一個", "container:shop-db"}, "container（shop-db）")
+	k.want(1, []string{"group", "set", "x", "container:nope"}, "找不到 container nope")
+	k.want(1, []string{"group", "set", "x", "container:shop,container:shop-db"}, "shop-db 重複")
+}
+
+func TestGroupCommand(t *testing.T) {
+	k, ids := site(t)
+	k.want(0, []string{"group"}, "尚無群組")
+	k.want(0, []string{"group", "set", "網站", "auth", "api.shop", "shop"}, "已儲存群組", "auth → shop 的 api → shop 的 web")
+	k.want(0, []string{"group"}, "網站", "auth → shop 的 api → shop 的 web", "○ 未執行")
+	k.want(0, []string{"group", "start", "網站"}, "auth 已就緒", "shop 的 api 已就緒", "shop 的 web 已就緒：https://shop.localhost")
+	k.want(0, []string{"group"}, "● 執行中")
+	k.want(1, []string{"group", "start", "網站"}, "都已在執行")
+	k.want(0, []string{"group", "set", "後台", "auth"}, "已儲存")
+	k.run("group", "start", "後台")
+	k.want(0, []string{"group", "stop", "網站"}, "已停止群組", "auth 仍由後台使用，未停止")
+	k.want(0, []string{"group", "stop", "後台"}, "已停止群組")
+
+	k.change("auth", func(p *registry.Project) { p.Servers[0].Command = "echo cannot connect&& exit 3" })
+	begin := time.Now()
+	k.want(1, []string{"group", "start", "網站"}, "auth 啟動失敗（結束代碼 3）", "cannot connect", "shop 的 api 尚未啟動", "shop 的 web 尚未啟動")
+	if took := time.Since(begin); took > 15*time.Second {
+		t.Errorf("前一步失敗就不用再等，等了 %v", took)
+	}
+	k.want(0, []string{"group", "stop", "網站"})
+
+	k.want(0, []string{"group", "set", "網站", "auth,shop"}, "auth、shop 的 web、shop 的 api")
+	if n := len(k.state().Groups); n != 2 {
+		t.Errorf("同樣的名稱是修改，現在有 %d 個", n)
+	}
+	k.want(0, []string{"server", "edit", "shop", "install=on", "files=/.env,/Licenses/", "group=網站"}, "已修改")
+	out := k.want(0, []string{"server", "edit", "shop"}, "/.env,/Licenses/", "網站")
+	if strings.Contains(out, "with") {
+		t.Errorf("with 換成 group 了：\n%s", out)
+	}
+	for _, p := range k.state().Projects {
+		if p.ID == ids["shop"] && (!p.Install || p.Files != "/.env\n/Licenses/") {
+			t.Errorf("存成 %v %q", p.Install, p.Files)
+		}
+	}
+	k.want(1, []string{"server", "edit", "shop", "files=../secret"}, "僅能指定專案裡的檔案")
+	k.want(1, []string{"group", "set", "x", "nope"}, "找不到「nope」")
+	k.want(1, []string{"group", "set", "x", "nope.shop"}, "web、api")
+	k.want(1, []string{"group", "start", "nope"}, "找不到「nope」這個群組。目前有：網站、後台")
+	k.want(2, []string{"group", "set", "x"}, "用法")
+	k.want(2, []string{"group", "nope"}, "用法")
+	k.want(0, []string{"group", "rm", "網站"}, "已刪除群組")
+	if n := len(k.state().Groups); n != 1 {
+		t.Errorf("剩 %d 個", n)
+	}
+}
+
+// 選了群組的專案用 server start 時，前一步失敗也要馬上說，不能一直等。
+func TestStartCommandStuck(t *testing.T) {
+	k, ids := site(t)
+	k.change("auth", func(p *registry.Project) { p.Servers[0].Command = "echo cannot connect&& exit 3" })
+	g := k.group("網站", steps(ids["auth"], map[string]int{".": 1}), steps(ids["shop"], map[string]int{"api": 2, "web": 2}))
+	k.change("shop", func(p *registry.Project) { p.Group = g })
+	k.want(1, []string{"server", "start", "shop"}, "也一起啟動：auth", "web 尚未啟動，auth 啟動失敗")
+}

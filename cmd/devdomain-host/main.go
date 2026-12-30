@@ -11,6 +11,7 @@ import (
 	"devdomain/internal/host"
 	"devdomain/internal/host/command"
 	"devdomain/internal/host/control"
+	"devdomain/internal/host/login"
 	"devdomain/internal/host/runner"
 	"devdomain/internal/host/upgrade"
 	"devdomain/lang"
@@ -49,6 +50,11 @@ func main() {
 		err = host.Start(o)
 	case "stop":
 		err = host.Stop(o)
+	case login.Command: // 登入 Windows 時執行。可能要等很久，所以自己不做別的事
+		if len(os.Args) > 2 {
+			o.Container = os.Args[2]
+		}
+		err = host.Login(context.Background(), o)
 	case "version":
 		fmt.Println(version)
 	case "run":

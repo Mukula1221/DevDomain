@@ -3,8 +3,10 @@
 package tray
 
 import (
+	"os"
 	"os/exec"
 	"runtime"
+	"strings"
 
 	"devdomain/lang"
 )
@@ -32,6 +34,18 @@ func Open(target string) error {
 	name := "xdg-open"
 	if runtime.GOOS == "darwin" {
 		name = "open"
+	} else if os.Getenv("WSL_DISTRO_NAME") != "" { // 檔案總管和瀏覽器都在 Windows 上
+		name = "explorer.exe"
+		if _, err := exec.LookPath(name); err != nil { // 使用者可能設定了不要帶 Windows 的 PATH
+			name = "/mnt/c/Windows/explorer.exe"
+		}
+		if strings.HasPrefix(target, "/") {
+			out, err := exec.Command("wslpath", "-w", target).Output()
+			if err != nil {
+				return err
+			}
+			target = strings.TrimSpace(string(out))
+		}
 	}
 	cmd := exec.Command(name, target)
 	if err := cmd.Start(); err != nil {

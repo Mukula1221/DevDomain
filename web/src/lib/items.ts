@@ -1,3 +1,4 @@
+import { idOf } from './crates'
 import { list, t } from './lang'
 import { copyDomain, hostOf, mainServer, missing, narrow, openPort, runningServer, serverDomain, serverTitle } from './projects'
 import { dials, hasFolder, isLocalTarget, isOnComputer, localPorts, siteUrl } from './sites'
@@ -29,6 +30,8 @@ export interface Item extends Status {
   /** 代表整個專案，不用再列自動的網域。 */
   whole: boolean
   container?: Container
+  /** 伺服器自動有的網域，左邊的清單上沒有自己的一列。改了設定才會存成一筆。 */
+  derived?: true
 }
 
 export interface Items {
@@ -134,7 +137,8 @@ function actionStatus(action: Action, reach: Record<string, Reach>, projects: Pr
 function projectOf(site: Site, projects: Project[], sites: Site[]): { project?: Project; whole: boolean } {
   const project = site.type === 'project' ? projects.find((p) => p.id === site.project) : undefined
   if (!project?.servers.some((s) => s.path === site.server)) return { whole: false }
-  if (mainServer(project)?.path !== site.server) return { project: narrow(project, [site.server]), whole: false }
+  const first = sites.find((s) => s.type === 'project' && s.project === project.id && s.server === site.server)
+  if (mainServer(project)?.path !== site.server || first!.id !== site.id) return { project: narrow(project, [site.server]), whole: false }
   // 其他 server 也有自己的網域時，各管各的
   const rest = project.servers.map((s) => s.path).filter((path) => path === site.server || !sites.some((s) => s.type === 'project' && s.project === project.id && s.server === path))
   return { project: rest.length < project.servers.length ? narrow(project, rest) : project, whole: true }
@@ -183,12 +187,28 @@ export function itemsOf(state: AppState): Items & { stray: Stray[] } {
   const boxes = (host.state?.containers ?? []).filter((c) => !done.has(c.port)).map((container): Item => {
     const { name, engine, domain, port } = container
     return {
-      key: `c-${engine}-${name}`, whole: false, path: `/container/${name}`, domain: domain || name, url: domain ? secureUrl(domain, app.httpsPort) : '', hint: port > 0 ? `:${port}` : '', container,
+      key: `c-${engine}-${name}`, whole: false, path: `/container/${idOf({ engine, name })}`, domain: domain || name, url: domain ? secureUrl(domain, app.httpsPort) : '', hint: port > 0 ? `:${port}` : '', container,
       ...(config?.paused ? paused() : boxStatus(container, own)),
     }
   })
   return { own, auto, boxes, stray }
 }
+
+/** 專案的伺服器自動有的網域。已經有人用同一個名稱時是那一筆。id 是專案的編號和伺服器，中間用冒號。 */
+export function serverPage(id: string, { app, config, host }: AppState, own: Item[]): Item | undefined {
+  const at = id.indexOf(':')
+  const project = at > 0 ? host.state?.projects.find((p) => p.id === id.slice(0, at)) : undefined
+  const server = project?.servers.find((s) => s.path === decodeURIComponent(id.slice(at + 1)))
+  if (!project || !server) return undefined
+  const domain = serverDomain(project, server)
+  const alone = narrow(project, [server.path])
+  return (
+    own.find((i) => i.site!.domains.includes(domain)) ??
+    { key: `${project.id}:${server.path}`, whole: false, path: serverPath(project, server), domain, url: secureUrl(domain, app.httpsPort), hint: hintOf(alone), project: alone, derived: true, ...(config?.paused || project.off ? paused() : serverStatus(project, server)) }
+  )
+}
+
+export const serverPath = (project: Project, server: ProjectServer) => `/auto/${project.id}:${encodeURIComponent(server.path)}`
 
 /** 在跑的會排前面，但是頁面開著時順序不變。不然按下「啟動」的瞬間，滑鼠底下會變成別的專案。 */
 export function steady(old: Item[], fresh: Item[]): Item[] {
@@ -215,8 +235,11 @@ export const shortName = (domain: string) => domain.replace(/\.localhost$/, '')
 /** 畫面上怎麼稱呼。整個專案用專案的名稱，不一定跟網域一樣。 */
 export const nameOf = (item: Item) => (item.path.startsWith('/project/') ? item.project!.name : shortName(item.domain))
 
+/** 使用者寫的說明。代表整個專案的是專案的，其他是網域自己的。 */
+export const noteOf = (item: Item): string => (item.path.startsWith('/project/') ? item.project!.note : item.site?.name) ?? ''
+
 export const matches = (item: Item, words: string) =>
-  [item.domain, item.container?.name, item.container?.image, item.site?.name, ...(item.site?.domains ?? []), item.hint, item.project?.name, item.project?.title, ...(item.project?.folders ?? []).flatMap((f) => [f.title, f.branch])].join(' ').toLowerCase().includes(words)
+  [item.domain, item.container?.name, item.container?.image, item.site?.name, item.project?.note, ...(item.site?.domains ?? []), item.hint, item.project?.name, item.project?.title, ...(item.project?.folders ?? []).flatMap((f) => [f.title, f.branch])].join(' ').toLowerCase().includes(words)
 
 export const ownsHost = (site: Site, host: string) => site.domains.some((d) => d === host || (d.startsWith('*.') && host.endsWith(d.slice(1))))
 
@@ -240,7 +263,7 @@ export function powerOf(project: Project): 'start' | 'stop' | null {
 /** 還有目標沒檢查過，或有 server 正在啟動。畫面要問得勤一點，狀態才會早點出來。 */
 export function isSettling(state: AppState): boolean {
   const projects = state.host.state?.projects ?? []
-  if (projects.some((p) => p.copies.some((c) => c.servers.some((s) => s.state !== 'running')))) return true
+  if (projects.some((p) => p.copies.some((c) => c.servers.some((s) => s.state !== 'running' && !s.stuck)))) return true // 等使用者處理的不會自己變
   if (!state.config || state.config.paused) return false
   const asked = (a: Action) => [...(dials(a) ? a.targets : []), ...(hasFolder(a) && state.host.online && isOnComputer(a.folder) ? [a.folder] : [])]
   return state.config.sites.some((s) => !s.paused && [s, ...s.rules].flatMap(asked).some((what) => !state.reach[what]))

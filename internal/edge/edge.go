@@ -51,8 +51,15 @@ type Plan struct {
 	Forwards []config.Forward `json:"forwards"`
 	Recent   int              `json:"recent"` // 每筆轉送留幾條最近的連線
 	Mail     Mail             `json:"mail"`
-	Grace    string           `json:"grace"` // 中斷連線時最多等多久
-	Certs    map[string]Cert  `json:"certs"` // 收 TLS 用的，用網域找。沒有填網域的是空白
+	Grace    string           `json:"grace"`  // 中斷連線時最多等多久
+	Certs    map[string]Cert  `json:"certs"`  // 收 TLS 用的，用網域找。沒有填網域的是空白
+	Linked   []Linked         `json:"linked"` // 每次都要送，沒有就是空的。nil 是舊版送的，不知道有沒有
+}
+
+// Linked 是有網域指到的伺服器。
+type Linked struct {
+	Project string `json:"project"`
+	Server  string `json:"server"`
 }
 
 // Revision 用來比對兩邊是不是同一份。
@@ -234,6 +241,13 @@ var hasV6 = sync.OnceValue(func() bool {
 	}
 	return err == nil
 })
+
+// Linked 是有網域指到的伺服器。還沒有收到過是 nil，這時不能當成沒有。
+func (e *Edge) Linked() []Linked {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.plan.Linked
+}
 
 // State 是現在的狀況，給畫面和指令看。
 type State struct {

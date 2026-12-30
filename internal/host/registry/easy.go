@@ -69,6 +69,35 @@ func (r *Registry) Failed(at At) (lines []string, failed bool) {
 	return slices.Clone(r.jobs[i].Lines), true
 }
 
+// WaitingFor 說明這一份在等誰。沒有在等別人是 nil。
+func (r *Registry) WaitingFor(at At) *lang.Text {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	i := slices.IndexFunc(r.jobs, func(j Job) bool {
+		return j.Waiting && len(j.For) > 0 && j.Project == at.Project && j.Copy == at.Copy && j.Server == at.Server
+	})
+	if i < 0 {
+		return nil
+	}
+	names := r.names(at.Project, r.jobs[i].For)
+	if r.jobs[i].Stuck {
+		return lang.T("{names}啟動失敗，等待重試", names)
+	}
+	return lang.T("等待{names}就緒", names)
+}
+
+// names 是從某個專案的角度，怎麼稱呼這幾個 server。
+func (r *Registry) names(from string, list []At) (out lang.Words) {
+	for _, x := range list {
+		if x.Project == from && from != "" {
+			out = append(out, r.titleIn(x.Project, x.Server))
+		} else {
+			out = append(out, r.call(x.Project, "", x.Server))
+		}
+	}
+	return out
+}
+
 // Wakes 是有人打開這一份的網頁時，要不要把它開起來。上次沒有啟動成功的不用再試，不然會一直重來。
 func (r *Registry) Wakes(at At) bool {
 	if _, failed := r.Failed(at); failed {
@@ -105,17 +134,20 @@ func (r *Registry) Idles() map[string]string {
 	return out
 }
 
-// Lean 是哪些專案會一起啟動 id，也就是可能會用到它的。
+// Lean 是哪些專案會跟 id 一起啟動，也就是可能會用到它的。
 func (r *Registry) Lean(id string) (on []string) {
 	r.mu.RLock()
 	var all []string
+	open := slices.DeleteFunc(slices.Clone(r.data.Groups), func(g Group) bool { return !r.opened[g.ID] || !g.has(id) })
 	for _, p := range r.data.Projects {
 		if p.ID != id {
 			all = append(all, p.ID)
 		}
 	}
 	r.mu.RUnlock()
-	return slices.DeleteFunc(all, func(other string) bool { return !slices.Contains(r.Together(other), id) })
+	return slices.DeleteFunc(all, func(other string) bool {
+		return !slices.Contains(r.Together(other), id) && !slices.ContainsFunc(open, func(g Group) bool { return g.has(other) })
+	})
 }
 
 // OnPort 是開在這個 port 的伺服器屬於誰，不是專案的是空的。

@@ -12,7 +12,7 @@ const LIKE_CHINESE = ['nan-TW', 'ja']
 const PARTS = ['web', 'app', 'page', 'cli']
 
 // 指令的輸出和給 AI 看的。同一句別的地方也有用到時，算在 app
-const FOR_CLI = /^(cmd|internal\/(cli|app|assistant|mcp|term)|internal\/host\/(command|advise|background|host|upgrade\/log)\b)/
+const FOR_CLI = /^(cmd|internal\/(cli|app|assistant|mcp|term)|internal\/host\/(command|advise|background|host|listen|upgrade\/log)\b)/
 
 const cjk = /[\u3400-\u9fff]/
 const marks = /[，。、：；（）「」？！　]/ // 全形標點也是中文，別的語言有自己的

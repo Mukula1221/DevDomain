@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"devdomain/lang"
@@ -55,27 +56,61 @@ func files(path string, since time.Time) ([]string, error) {
 }
 
 // open 打開記錄檔，壓縮過的會解開。剛列出來就壓縮好的，改開壓好的那個。
-func open(path string) (io.ReadCloser, error) {
+func open(path string, m *Meter) (io.ReadCloser, error) {
 	f, err := os.Open(path)
 	if errors.Is(err, fs.ErrNotExist) && !strings.HasSuffix(path, ".gz") {
 		if f, again := os.Open(path + ".gz"); again == nil {
-			return unzip(f)
+			return unzip(metered{f, m})
 		}
 	}
-	if err != nil || !strings.HasSuffix(path, ".gz") {
-		return f, err
+	if err != nil {
+		return nil, err
 	}
-	return unzip(f)
+	if !strings.HasSuffix(path, ".gz") {
+		return metered{f, m}, nil
+	}
+	return unzip(metered{f, m})
+}
+
+// Meter 記下讀了多少，匯出要很久時畫面才有進度。nil 是不用記。
+type Meter struct{ done, total atomic.Int64 }
+
+// At 是讀了幾個 byte、一共有幾個。
+func (m *Meter) At() (done, total int64) { return min(m.done.Load(), m.total.Load()), m.total.Load() }
+
+func (m *Meter) expect(list []string) {
+	if m == nil {
+		return
+	}
+	for _, file := range list {
+		if info, err := os.Stat(file); err == nil {
+			m.total.Add(info.Size())
+		}
+	}
+}
+
+// metered 是一邊讀一邊記。壓縮過的記壓縮後的大小，跟檔案的大小才對得起來。
+type metered struct {
+	*os.File
+	meter *Meter
+}
+
+func (f metered) Read(p []byte) (int, error) {
+	n, err := f.File.Read(p)
+	if f.meter != nil {
+		f.meter.done.Add(int64(n))
+	}
+	return n, err
 }
 
 type zipped struct {
 	*gzip.Reader
-	file *os.File
+	file io.Closer
 }
 
 func (z zipped) Close() error { return z.file.Close() }
 
-func unzip(f *os.File) (io.ReadCloser, error) {
+func unzip(f io.ReadCloser) (io.ReadCloser, error) {
 	z, err := gzip.NewReader(f)
 	if err != nil {
 		f.Close()
@@ -127,8 +162,8 @@ func spoiled(path string, err error) bool {
 }
 
 // read 從 offset 開始，把一個檔案一行一行交給 each。壞掉的舊檔不算錯誤。
-func read(path string, offset int64, each func(line []byte) error) (done int64, err error) {
-	f, err := open(path)
+func read(path string, offset int64, m *Meter, each func(line []byte) error) (done int64, err error) {
+	f, err := open(path, m)
 	if err != nil {
 		if spoiled(path, err) {
 			err = nil
@@ -167,7 +202,7 @@ var errEnough = errors.New("enough")
 
 // holds 是 path 的這個位置前面，是不是上次讀到的那一筆。
 func holds(path string, m Mark) bool {
-	f, err := open(path)
+	f, err := open(path, nil)
 	if err != nil {
 		return false
 	}
@@ -198,7 +233,7 @@ func holds(path string, m Mark) bool {
 
 // first 是檔案裡第一筆的時間。沒有是 0。
 func first(path string) (ts float64) {
-	f, err := open(path)
+	f, err := open(path, nil)
 	if err != nil {
 		return 0
 	}
@@ -271,7 +306,7 @@ func follow(path string, from Mark, each func(line []byte, after float64) float6
 	index, offset, after := find(list, from)
 	mark, failed := from, error(nil)
 	for _, file := range list[index:] {
-		done, err := read(file, offset, func(line []byte) error {
+		done, err := read(file, offset, nil, func(line []byte) error {
 			if empty(line) {
 				return nil
 			}
@@ -294,7 +329,12 @@ func follow(path string, from Mark, each func(line []byte, after float64) float6
 
 // Each 把 since 之後的一筆一筆交給 each，包含已經換下來的舊檔。each 回傳錯誤就停。
 func Each(path string, here Here, since time.Time, each func(Request) error) error {
-	return eachLine(path, since, func(line []byte) error {
+	return (*Meter)(nil).Each(path, here, since, each)
+}
+
+// Each 跟上面的一樣，一邊讀一邊記下進度。
+func (m *Meter) Each(path string, here Here, since time.Time, each func(Request) error) error {
+	return m.eachLine(path, since, func(line []byte) error {
 		if r, _, ok := here.read(line); ok && !r.Time.Before(since) {
 			return each(r)
 		}
@@ -303,22 +343,23 @@ func Each(path string, here Here, since time.Time, each func(Request) error) err
 }
 
 // EachMessage 跟 Each 一樣，給 Caddy 自己的訊息用。
-func EachMessage(path string, since time.Time, each func(Message) error) error {
-	return eachLine(path, since, func(line []byte) error {
-		if m, _, ok := readMessage(line); ok && !m.Time.Before(since) {
-			return each(m)
+func (m *Meter) EachMessage(path string, since time.Time, each func(Message) error) error {
+	return m.eachLine(path, since, func(line []byte) error {
+		if x, _, ok := readMessage(line); ok && !x.Time.Before(since) {
+			return each(x)
 		}
 		return nil
 	})
 }
 
-func eachLine(path string, since time.Time, each func(line []byte) error) error {
+func (m *Meter) eachLine(path string, since time.Time, each func(line []byte) error) error {
 	list, err := files(path, since)
 	if err != nil {
 		return err
 	}
+	m.expect(list)
 	for _, file := range list {
-		if _, err := read(file, 0, each); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if _, err := read(file, 0, m, each); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 	}

@@ -71,15 +71,16 @@ function Running({ now, onStop }: { now: NonNullable<BenchView['running']>; onSt
 export function BenchForm({ hosts, start, onStarted }: { hosts: string[]; start: BenchInput; onStarted: () => void }) {
   const { state } = useApp()
   const [draft, setDraft] = useState(start)
-  const { form, busy, errors, submit } = useSubmit()
+  const number = (n: number) => (Number.isNaN(n) ? 0 : n) // 清空就是沒有填
+  const safe = isSafe(draft.method)
+  const plan = { ...draft, clients: number(draft.clients), count: number(draft.count), rate: number(draft.rate), body: safe ? '' : draft.body }
+  const { form, busy, errors, submit } = useSubmit([''], { value: plan, ask: () => [api.check('bench', plan)] })
   const set = (part: Partial<BenchInput>) => setDraft((d) => ({ ...d, ...part }))
   const err = (name: string) => errors[`bench.${name}`]
-  const safe = isSafe(draft.method)
-  const number = (n: number) => (Number.isNaN(n) ? 0 : n) // 清空就是沒有填
   const go = (e: FormEvent) => {
     e.preventDefault()
     void submit(async () => {
-      await api.startBench({ ...draft, clients: number(draft.clients), count: number(draft.count), rate: number(draft.rate), body: safe ? '' : draft.body })
+      await api.startBench(plan)
       onStarted()
     })
   }

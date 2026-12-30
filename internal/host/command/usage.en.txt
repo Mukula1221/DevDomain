@@ -8,5 +8,15 @@ Projects (auto-detected servers):
   server add <folder> [name=value ...]            Add a folder to the list so DevDomain can start it. Settings: command, name, port
   server edit <project> [name=value ...]          Change project settings. Without settings, list the current values
   server rm <project>                             Remove a project that isn't running from the list
+  group                                           List project groups and their start order
+  group start <group>                             Start in order and wait until everything opens
+  group stop <group>                              Stop a group, including its containers. Ones another group still uses keep running
+  group set <group> <step> ...                    Add or change a group. Each argument is one step, commas join servers in the same step, e.g. group set site container:db api.shop shop
+  group rm <group>                                Delete a group. Its projects stay
+  container                                       List containers, including stopped ones
+  container start|stop|restart|logs <name>        Start, stop or restart a container, or show its log
+  container add <file> [option=value ...]         Create and start from a compose file or Dockerfile. Options: name, port, services, engine. Uppercase names are variables in the file
+  container build <name>                          Rebuild and start
+  container rm <name>                             Delete a stopped container. Its volumes are kept
   run [--as project] <command>                    Run in this terminal on a free port and connect it to its project
   Without a branch, the main folder is used. Add --only api to start, stop, restart, logs or rm for just one server

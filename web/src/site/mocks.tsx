@@ -73,11 +73,11 @@ function MockFields({ value: m, error, onChange }: MockFieldsProps) {
 /** 把看到的回應存成網域的假回應，放在最前面，才不會被別的先回答。 */
 export function SaveMock({ detail, content, home, onClose }: { detail: CaptureDetail; content: Uint8Array; home: Site; onClose: () => void }) {
   const { refresh, notify } = useApp()
-  const { form, busy, errors, submit } = useSubmit([home.id])
   const [mock, setMock] = useState(() => mockFrom(detail, content))
+  const site = { ...home, options: { ...home.options, mocks: [mock, ...home.options.mocks] } }
+  const { form, busy, errors, submit } = useSubmit([home.id], { value: mock, ask: () => [api.check('site', { site })] })
   const save = () =>
     submit(async () => {
-      const site = { ...home, options: { ...home.options, mocks: [mock, ...home.options.mocks] } }
       const saved = home.id ? await api.updateSite({ site }) : await api.createSite({ site })
       await refresh()
       notify(t('已存成假回應'), 'ok', { label: t('開啟設定'), run: () => navigate(`/site/${saved.id}/try`) })

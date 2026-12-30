@@ -135,7 +135,8 @@ func launchPort(folder string) int {
 	return 0
 }
 
-var skipFolders = []string{"node_modules", "bin", "obj", "dist", "build", "out", "vendor", "target", "coverage"}
+// SkipFolders 裡面是套件或編譯出來的東西。
+var SkipFolders = []string{"node_modules", "bin", "obj", "dist", "build", "out", "vendor", "target", "coverage"}
 
 // HasFront 看專案裡有沒有前端。
 func HasFront(root string) bool {
@@ -179,7 +180,7 @@ func search(root string, look func(dir string) bool) bool {
 			}
 			entries, _ := os.ReadDir(dir) // 讀不到就當作裡面沒有
 			for _, e := range entries {
-				if e.IsDir() && !strings.HasPrefix(e.Name(), ".") && !slices.Contains(skipFolders, e.Name()) {
+				if e.IsDir() && !strings.HasPrefix(e.Name(), ".") && !slices.Contains(SkipFolders, e.Name()) {
 					next = append(next, filepath.Join(dir, e.Name()))
 				}
 			}

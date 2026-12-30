@@ -73,7 +73,7 @@ export function captureFacts({ origin, network, mirror, replaced }: CaptureDetai
           {origin.same === null ? t('比較中') : origin.same ? t('內容相同') : t('內容不同')}
           {t('，')}
           {t('原為{status}，{time}', origin.status || t('中斷'), duration(origin.millis))}{' '}
-          <button type="button" className="text-btn" onClick={onOrigin}>
+          <button type="button" className="btn btn-plain btn-small" onClick={onOrigin}>
             {t('檢視原請求')}
           </button>
         </>
@@ -106,7 +106,7 @@ export function NotKept({ host }: { host: string }) {
       ) : (
         <>
           {' '}
-          <button type="button" className="text-btn" disabled={isBusy('watch')} onClick={() => void run('watch', () => api.watchCaptures(of, true))}>
+          <button type="button" className="btn btn-plain btn-small" disabled={isBusy('watch')} onClick={() => void run('watch', () => api.watchCaptures(of, true))}>
             {t('記錄完整內容')}
           </button>
         </>

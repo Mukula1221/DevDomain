@@ -43,6 +43,7 @@ type Server struct {
 	bench    benchJob
 	hostSeen atomic.Bool // 上次問的時候，devdomain-host 有沒有開著
 	prefs    sync.Mutex  // 一次只改一個偏好，不然後面的會蓋掉前面的
+	exports  sync.Map    // 正在匯出的讀到哪裡，用 ticket 找
 	routes   []string    // 要登入的，測試會一個一個試
 }
 
@@ -84,6 +85,7 @@ func (s *Server) Handler() http.Handler {
 	handle("POST /api/sites/{id}/{action}", s.siteAction)
 	handle("PUT /api/sites/order", s.reorder)
 	handle("POST /api/preview", s.preview)
+	handle("POST /api/check/{what}", s.checkInput)
 	handle("PUT /api/settings", s.saveSettings)
 	handle("POST /api/alerts/test", s.testAlert)
 	handle("GET /api/bench", s.getBench)

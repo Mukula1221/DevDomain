@@ -90,5 +90,9 @@ jobs:
         run: ./devdomain.sh up --build && ./devdomain.sh server && ./devdomain.sh down
       - name: 整體測試
         run: node test/e2e.mjs
+      - name: 每一種 Linux 的憑證清單
+        run: node test/trust.mjs
+      - name: 用 podman 執行
+        run: node test/podman.mjs "$(docker compose config --images)"
       - name: 只用 docker run
         run: node test/image.mjs "$(docker compose config --images)"

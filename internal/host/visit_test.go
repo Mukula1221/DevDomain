@@ -155,6 +155,9 @@ func TestRest(t *testing.T) {
 			t.Fatal("太久沒有人用要停掉")
 		}
 	}
+	if left := a.memory.data.Servers; len(left) != 0 {
+		t.Errorf("閒置停掉的下次不用恢復，得到 %+v", left)
+	}
 	run := runner.Runs(log)[0]
 	if c, err := a.runner.Read(log, run.ID, 0, 64<<10); err != nil || !strings.Contains(c.Text, "閒置 1m，已自動停止") {
 		t.Errorf("log 要說是為什麼停的：%s %v", c.Text, err)
@@ -186,4 +189,34 @@ func TestConsoleGoesToLog(t *testing.T) {
 	if strings.Contains(read("api"), "瀏覽器") {
 		t.Error("只寫進那個網頁的伺服器")
 	}
+}
+
+// 打開還在等前一步的網域，要看得出在等誰。
+func TestVisitWhileWaiting(t *testing.T) {
+	k, ids := site(t)
+	k.change("auth", func(p *registry.Project) { p.Servers[0].Command = "echo cannot connect&& exit 3" })
+	g := k.group("網站", steps(ids["auth"], map[string]int{".": 1}), steps(ids["shop"], map[string]int{"api": 2, "web": 3}))
+	k.change("shop", func(p *registry.Project) { p.Wake, p.Group = true, g })
+	detail := func() (page, text string) {
+		req, _ := http.NewRequest("GET", "http://127.0.0.1:"+strconv.Itoa(k.o.Port)+"/", nil)
+		req.Host = "shop.localhost"
+		req.Header.Set("Sec-Fetch-Dest", "document")
+		req.Header.Set("Accept-Language", "zh-TW")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.Header.Get(gate.PageHeader), res.Header.Get(gate.DetailHeader)
+	}
+	if page, _ := detail(); page != "starting" {
+		t.Fatalf("打開網址會照順序啟動，得到 %q", page)
+	}
+	k.until("說 auth 失敗", 10*time.Second, func() bool {
+		page, text := detail()
+		return page == "starting" && text == "auth 啟動失敗，等待重試"
+	})
+	k.change("auth", func(p *registry.Project) { p.Servers[0].Command = gated("auth", filepath.Join(t.TempDir(), "never")) })
+	k.send("POST", "start", map[string]any{"project": ids["auth"], "servers": []string{"."}})
+	k.until("說在等誰", 10*time.Second, func() bool { _, text := detail(); return text == "等待 auth、api 就緒" })
 }

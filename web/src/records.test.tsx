@@ -98,9 +98,17 @@ describe('事件', () => {
 
   it('點了到那個專案或網域，已經刪掉的不能點。有問題的不是只有顏色不一樣', () => {
     const html = renderToStaticMarkup(<EventTable rows={[event({ project: 'x', kind: 'crash', bad: true }), event({ id: 2, site: 's-nas', text: '修改 nas.localhost' }), event({ id: 3, project: 'gone', kind: '以後才有的', text: '移除專案 old' }), event({ id: 4, site: 'db', text: '修改 port 轉送' })]} />)
-    expect([...html.matchAll(/<a href="([^"]+)">([^<]+)/g)].map((m) => [m[1], m[2]])).toEqual([['/project/x', '啟動 shop 的 web'], ['/site/s-nas', '修改 nas.localhost'], ['/ports/db', '修改 port 轉送']])
+    expect([...html.matchAll(/<a [^>]*href="([^"]+)"[^>]*>([^<]+)/g)].map((m) => [m[1], m[2]])).toEqual([['/project/x/log?at=2026-12-29T14%3A03%3A05', '啟動 shop 的 web'], ['/site/s-nas', '修改 nas.localhost'], ['/ports/db', '修改 port 轉送']])
     expect(html).toContain('移除專案 old')
     expect(html.match(/錯誤/g)).toHaveLength(1)
     expect(html).toContain('12/29 14:03:05')
+  })
+
+  it('失敗的到那一次的 log，沒有執行到的和平常的到專案，container 的到那一列', () => {
+    const to = (over: Partial<EventEntry>) => renderToStaticMarkup(<EventTable rows={[event({ project: 'x', ...over })]} />).match(/href="([^"]+)"/)?.[1]?.replaceAll('&amp;', '&')
+    expect(to({ kind: 'fail', bad: true, server: 'web', run: '20261231-080000.000_main' })).toBe('/project/x/log?server=web&run=20261231-080000.000_main')
+    expect(to({ kind: 'fail', bad: true, server: 'web' })).toBe('/project/x')
+    expect(to({ kind: 'start' })).toBe('/project/x')
+    expect(to({ kind: 'start', project: '', crate: 'docker-shop-db' })).toBe('/containers?find=docker-shop-db')
   })
 })

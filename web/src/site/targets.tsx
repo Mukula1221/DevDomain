@@ -22,7 +22,7 @@ export function Targets({ site }: { site: Site }) {
   return (
     <>
       <p className="fine">
-        {t('負載平衡：{how}', how ?? '')} <Link to={tabPath({ path: `/site/${site.id}` }, 'settings')}>{t('變更設定')}</Link>
+        {t('負載平衡：{how}', how ?? '')} <Link className="btn btn-plain btn-small" to={tabPath({ path: `/site/${site.id}` }, 'settings')}>{t('變更設定')}</Link>
       </p>
       {groups.map(({ action, rule }) => {
         const active = activeTargets(action)

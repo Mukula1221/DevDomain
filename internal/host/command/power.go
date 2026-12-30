@@ -134,29 +134,34 @@ func (c *command) launch(action string, p registry.ProjectState, key, title stri
 		c.state, err = c.client.State(context.Background())
 		return c.state, err
 	}
+	var stuck []string
 	p, failures, err := view.Follow(look, p.ID, key, got.Started, func(p registry.ProjectState, path, state string) {
 		name := p.ServerTitle(view.ServerOf(p, path))
-		if state == "running" {
+		switch state {
+		case "running":
 			c.say("{name}已就緒：{address}", name, c.state.Address(p, key, view.ServerOf(p, path)))
-		} else {
+		case view.Stuck:
+			stuck = append(stuck, c.t("{name}尚未啟動，{names}啟動失敗", name, view.At(p, key, path).For))
+		default:
 			c.say("{name}已停止", name)
 		}
 	})
 	if err != nil {
 		return err
 	}
-	if len(failures) > 0 {
+	if len(failures)+len(stuck) > 0 {
 		var why []string
 		for _, f := range failures {
-			why = append(why, c.explain(p, f))
+			why = append(why, c.explain(p, view.Headline(p, f), f))
 		}
+		why = append(why, stuck...)
 		return errors.New(strings.Join(why, "\n\n"))
 	}
 	return nil
 }
 
-func (c *command) explain(p registry.ProjectState, f registry.Failure) string {
-	text := c.t("{what}：", view.Headline(p, f))
+func (c *command) explain(p registry.ProjectState, headline *lang.Text, f registry.Failure) string {
+	text := c.t("{what}：", headline)
 	for _, line := range f.Lines {
 		text += "\n  " + line
 	}

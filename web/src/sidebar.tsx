@@ -1,14 +1,19 @@
-import { Activity, Cable, ChevronRight, CircleHelp, LayoutDashboard, Mail, Palette, Play, Plus, Power as PowerIcon, RotateCw, Search, Settings, Stethoscope } from 'lucide-react'
+import { Activity, Cable, ChevronRight, CircleHelp, Container, LayoutDashboard, Mail, Palette, Play, Plus, Power as PowerIcon, RotateCw, Search, Settings, Stethoscope } from 'lucide-react'
 import { type CSSProperties, type DragEvent, type HTMLAttributes, type KeyboardEvent, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { api } from './lib/api'
+import { crateMatches } from './lib/bundles'
+import { crateLink, whereIs } from './lib/crates'
 import { troubled } from './lib/edge'
 import { type Group, looseTitle, moved, orderOf } from './lib/groups'
-import { type Item, matches, shortName, type Stray } from './lib/items'
+import { type Item, matches, noteOf, shortName, type Stray } from './lib/items'
 import { t } from './lib/lang'
-import type { AppState } from './lib/types'
+import { groupStatus, statesOf } from './lib/project-groups'
+import type { AppState, ProjectGroup } from './lib/types'
 import { countRunning } from './lib/zones'
 import { useRemembered } from './preferences'
 import { Link, navigate } from './router'
+import { useCrates } from './site/crates'
+import { QuickGroup } from './site/group-power'
 import { QuickPower, usePauseAll, useStopAll } from './site/power'
 import { useApp } from './state'
 import { Appearance } from './ui/appearance'
@@ -48,7 +53,7 @@ interface RowProps {
 function Row({ item, name, current, inside, dot = true }: RowProps) {
   return (
     <div className="entry">
-      <Link to={item.path} className="item" aria-current={current ? 'page' : undefined} title={item.site?.name || undefined} draggable={false}>
+      <Link to={item.path} className="item" aria-current={current ? 'page' : undefined} title={noteOf(item) || undefined} draggable={false}>
         {dot && <Dot tone={item.tone} label={item.text} />}
         <span className="item-name">{name}</span>
         {!inside && item.hint && <small>{item.hint}</small>}
@@ -123,6 +128,47 @@ function GroupRow({ group: { item, domains: all }, domains, folded, onFold, curr
   )
 }
 
+interface TeamRowProps {
+  team: ProjectGroup
+  folded: boolean
+  onFold: (folded: boolean) => void
+  currentPath: string
+}
+
+/** 一個群組，下面是裡面的專案。 */
+function TeamRow({ team, folded, onFold, currentPath }: TeamRowProps) {
+  const { state, groups } = useApp()
+  const projects = state!.host.state!.projects
+  const { tone, text } = groupStatus(team, projects)
+  const inside = [...new Set(statesOf(team, projects).flat().flatMap((m) => (m.supply ? [] : m.project)))].flatMap((id) => groups.find((g) => g.item.project!.id === id)?.item ?? [])
+  const path = `/group/${team.id}`
+  return (
+    <li className="group">
+      {inside.length > 0 && (
+        <button type="button" className="fold" aria-expanded={!folded} aria-label={t('{name}的專案', team.name)} onClick={() => onFold(!folded)}>
+          <ChevronRight />
+        </button>
+      )}
+      <div className="entry">
+        <Link to={path} className="item" aria-current={currentPath === path || currentPath === `${path}/settings` ? 'page' : undefined} title={team.note || undefined} draggable={false}>
+          <Dot tone={tone} label={text} />
+          <span className="item-name">{team.name}</span>
+        </Link>
+        <QuickGroup group={team} />
+      </div>
+      {!folded && inside.length > 0 && (
+        <ul>
+          {inside.map((item) => (
+            <li key={item.key}>
+              <Row item={item} name={item.project!.name} current={false} inside />
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  )
+}
+
 function StrayRow({ stray, current }: { stray: Stray; current: boolean }) {
   return (
     <Link to={stray.path} className="item" aria-current={current ? 'page' : undefined} title={stray.command}>
@@ -132,6 +178,15 @@ function StrayRow({ stray, current }: { stray: Stray; current: boolean }) {
     </Link>
   )
 }
+
+/** 平常不在清單上，搜尋才找得到的。點了到它在的那一頁。 */
+const Found = ({ to, on, name, note }: { to: string; on: boolean; name: string; note?: string }) => (
+  <Link to={to} className="item">
+    <Dot tone={on ? 'on' : 'off'} label={on ? t('執行中') : t('未執行')} />
+    <span className="item-name">{name}</span>
+    {note && <small>{note}</small>}
+  </Link>
+)
 
 function StatusMenu() {
   const { state, groups, loose, boxes, offline, run, isBusy } = useApp()
@@ -179,7 +234,8 @@ function useSearchKey(focus: () => void) {
   }, [])
 }
 
-const pages = () => [
+const pages = (local: boolean) => [
+  ...(local ? [{ to: '/containers', title: t('Containers｜頁面的名稱'), icon: <Container /> }] : []),
   { to: '/ports', title: t('Port 轉送'), icon: <Cable /> },
   { to: '/mail', title: t('信件'), icon: <Mail /> },
   { to: '/logs', title: t('記錄'), icon: <Activity /> },
@@ -199,6 +255,7 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
   const { groups, loose, boxes, stray, state } = useApp()
   const [query, setQuery] = useState('')
   const [remembered, remember] = useRemembered('unfolded', '')
+  const [openTeams, rememberTeams] = useRemembered('unfolded-groups', '')
   const [choosing, setChoosing] = useState(false)
   const search = useRef<HTMLInputElement>(null)
   const root = useRef<HTMLElement>(null)
@@ -211,10 +268,15 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
   const shownLoose = loose.filter(found)
   const shownBoxes = boxes.filter(found)
   const shownStray = stray.filter((s) => !words || `localhost:${s.port} ${s.command}`.toLowerCase().includes(words))
-  const none = words !== '' && shownGroups.length + shownLoose.length + shownBoxes.length + shownStray.length === 0
+  const { found: listed } = useCrates({ on: words !== '' && (state?.host.online ?? false) })
+  const shownCrates = crateMatches(listed?.containers ?? [], boxes, words)
+  const teams = state?.host.state?.groups ?? []
+  const shownTeams = teams.filter((g) => g.name.toLowerCase().includes(words))
+  const none = words !== '' && shownGroups.length + shownLoose.length + shownBoxes.length + shownStray.length + shownCrates.length + shownTeams.length === 0
   const unfolded = remembered.split(',')
   // 不在清單上的專案順便拿掉，記的東西才不會越來越多
   const unfold = (id: string, on: boolean) => remember(groups.map((g) => g.item.project!.id).filter((x) => (x === id ? on : unfolded.includes(x))).join())
+  const unfoldTeam = (id: string, on: boolean) => rememberTeams(teams.map((g) => g.id).filter((x) => (x === id ? on : openTeams.split(',').includes(x))).join())
   const order = orderOf({ groups, loose })
   const sort = useSort(order, order.length - loose.length, words === '')
   const closed = state ? troubled(state.config?.forwards, state.edge) : 0
@@ -239,7 +301,7 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
         <Link to="/" className="brand">
           <Brand />
         </Link>
-        <Link to="/new" className="icon-btn" title={t('新增專案或網域')} aria-label={t('新增專案或網域')} aria-current={page === 'new' ? 'page' : undefined}>
+        <Link to="/new" className="icon-btn" title={t('新增')} aria-label={t('新增')} aria-current={page === 'new' ? 'page' : undefined}>
           <Plus />
         </Link>
       </div>
@@ -268,6 +330,16 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
         </nav>
       )}
       <nav className="lists" aria-label={t('專案和網域')} onKeyDown={onKeyDown}>
+        {shownTeams.length > 0 && (
+          <section>
+            <h2>{t('群組')}</h2>
+            <ul className="groups">
+              {shownTeams.map((g) => (
+                <TeamRow key={g.id} team={g} folded={!openTeams.split(',').includes(g.id)} onFold={(on) => unfoldTeam(g.id, !on)} currentPath={currentPath} />
+              ))}
+            </ul>
+          </section>
+        )}
         {shownGroups.length > 0 && (
           <section>
             <h2>{t('專案｜標題，好幾個')}</h2>
@@ -291,13 +363,18 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
             </ul>
           </section>
         )}
-        {shownBoxes.length > 0 && (
+        {shownBoxes.length + shownCrates.length > 0 && (
           <section>
-            <h2>container</h2>
+            <h2>{t('container｜標題，好幾個')}</h2>
             <ul>
               {shownBoxes.map((item) => (
                 <li key={item.key} style={rowName(item)}>
                   <Row item={item} name={shortName(item.domain)} current={item.path === currentPath} />
+                </li>
+              ))}
+              {shownCrates.map((c) => (
+                <li key={`${c.engine} ${c.name}`}>
+                  <Found to={crateLink(c)} on={c.state !== 'stopped'} name={c.name} note={whereIs(c.engine)} />
                 </li>
               ))}
             </ul>
@@ -320,7 +397,7 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
       </nav>
       <div className="side-bottom">
         <nav className="pages" aria-label={t('其他頁面')}>
-          {pages().map((p) => (
+          {pages(state?.host.enabled ?? false).map((p) => (
             <Link key={p.to} to={p.to} aria-current={p.to === `/${page}` ? 'page' : undefined}>
               {p.icon}
               {p.title}

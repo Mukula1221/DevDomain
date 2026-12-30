@@ -25,11 +25,12 @@ interface Target {
 interface Reading {
   runs: ServerRun[] | null
   run: string
+  gone: boolean
   text: string
   error: string
 }
 
-const blank: Reading = { runs: null, run: '', text: '', error: '' }
+const blank: Reading = { runs: null, run: '', gone: false, text: '', error: '' }
 
 /** 每秒接著上次的位置往下讀。沒有指定是哪一次時，重新啟動過會自動換成新的。 */
 function useServerLog({ project, server, copy }: Target, chosen: string, live: boolean): Reading {
@@ -56,7 +57,7 @@ function useServerLog({ project, server, copy }: Target, chosen: string, live: b
           }
           const goesOn = asked.next > 0 && part.from === asked.next
           at.current = { run: part.run, next: part.next }
-          setReading((old) => ({ runs: part.runs, run: part.run, text: goesOn ? (old.text + part.text).slice(-KEEP) : part.text, error: '' }))
+          setReading((old) => ({ runs: part.runs, run: part.run, gone: part.gone, text: goesOn ? (old.text + part.text).slice(-KEEP) : part.text, error: '' }))
         } catch (e) {
           setReading((old) => ({ ...old, runs: old.runs ?? [], error: messageOf(e) }))
         }
@@ -67,7 +68,8 @@ function useServerLog({ project, server, copy }: Target, chosen: string, live: b
   return reading
 }
 
-function Console({ text, words, run }: { text: string; words: string; run: string }) {
+/** 停在最新的一行，可以只看有某個字的。run 換了就回到最後面。 */
+export function Console({ text, words, run, label = t('伺服器 log') }: { text: string; words: string; run: string; label?: string }) {
   const box = useRef<HTMLDivElement>(null)
   const atEnd = useRef(true)
   const lines = useMemo(() => text.replace(/\n$/, '').split('\n').filter((l) => !words || l.toLowerCase().includes(words)), [text, words])
@@ -87,7 +89,7 @@ function Console({ text, words, run }: { text: string; words: string; run: strin
       ref={box}
       tabIndex={0}
       role="log"
-      aria-label={t('伺服器 log')}
+      aria-label={label}
       onScroll={(e) => {
         const el = e.currentTarget
         atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
@@ -105,14 +107,31 @@ function Console({ text, words, run }: { text: string; words: string; run: strin
 /** 從 DevDomain 啟動的 server 印出來的內容。 */
 export function ServerLog({ project }: { project: Project }) {
   const search = useSearch()
+  const at = new URLSearchParams(search).get('at')
+  const [found, setFound] = useState<{ server: string; run: string }>()
+  useEffect(() => {
+    let left = false
+    if (at) api.host.logAt(project.id, at).then((got) => left || setFound(got), () => left || setFound({ server: '', run: '' })) // 問不到就看最新的
+    return () => {
+      left = true
+    }
+  }, [project.id, at])
+  if (!at) return <LogOf key={search} project={project} asked={new URLSearchParams(search)} />
+  return found ? <LogOf key={search} project={project} asked={new URLSearchParams({ ...found, run: found.run || CLEARED })} /> : <Loading />
+}
+
+/** 找不到是哪一次時，當成已經清除。 */
+const CLEARED = 'cleared'
+
+function LogOf({ project, asked }: { project: Project; asked: URLSearchParams }) {
   const power = usePower(project)
-  const [server, setServer] = useState(() => new URLSearchParams(search).get('server') || (project.failures[0]?.path ?? mainServer(project)?.path ?? ''))
-  const [run, setRun] = useState('')
+  const [server, setServer] = useState(() => asked.get('server') || (project.failures[0]?.path ?? mainServer(project)?.path ?? ''))
+  const [run, setRun] = useState(() => asked.get('run') ?? '')
   const [live, setLive] = useState(true)
   const [query, setQuery] = useState('')
-  const [copy, setCopy] = useState(() => new URLSearchParams(search).get('copy') ?? project.failures[0]?.copy ?? '')
+  const [copy, setCopy] = useState(() => asked.get('copy') ?? (asked.has('run') ? '' : (project.failures[0]?.copy ?? '')))
   const reading = useServerLog({ project: project.id, server, copy }, run, live)
-  const { runs, text, error } = reading
+  const { runs, gone, text, error } = reading
   return (
     <>
       <LogToolbar live={live} onLive={setLive} query={query} onQuery={setQuery}>
@@ -131,8 +150,8 @@ export function ServerLog({ project }: { project: Project }) {
         {runs && runs.length > 0 && (
           <Select
             aria-label={t('啟動紀錄')}
-            value={reading.run}
-            options={runs.map((r) => [r.id, r.active ? t('{when} {copy}（執行中）', dateTime(r.started), r.title) : `${dateTime(r.started)} ${r.title}`] as const)}
+            value={gone ? '' : reading.run}
+            options={[...(gone ? [['', t('已清除｜那一次的 log')] as const] : []), ...runs.map((r) => [r.id, r.active ? t('{when} {copy}（執行中）', dateTime(r.started), r.title) : `${dateTime(r.started)} ${r.title}`] as const)]}
             onChange={setRun}
           />
         )}
@@ -146,6 +165,8 @@ export function ServerLog({ project }: { project: Project }) {
           <p>{t('尚無 log。僅包含由 DevDomain 啟動的伺服器。')}</p>
           {!project.off && <StartMissing project={project} power={power} />}
         </Empty>
+      ) : gone ? (
+        <Empty>{t('這次的 log 已清除。')}</Empty>
       ) : (
         <Console text={text} words={query.trim().toLowerCase()} run={reading.run} />
       )}

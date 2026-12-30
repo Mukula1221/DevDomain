@@ -271,15 +271,15 @@ func WriteEvents(w io.Writer, f Format, c lang.Code, each func(func(events.Entry
 }
 
 // WriteMessages 是 Caddy 自己的訊息。
-func WriteMessages(w io.Writer, f Format, c lang.Code, path string, filter accesslog.Filter) error {
+func WriteMessages(w io.Writer, f Format, c lang.Code, path string, filter accesslog.Filter, m *accesslog.Meter) error {
 	hide := newHider()
 	return writeNotes(w, f, c, lang.T("Caddy 訊息"), messageColumns, func(add func(note) error) error {
-		return accesslog.EachMessage(path, filter.Since, func(m accesslog.Message) error {
-			if !filter.MatchMessage(m) {
+		return m.EachMessage(path, filter.Since, func(x accesslog.Message) error {
+			if !filter.MatchMessage(x) {
 				return nil
 			}
-			m.Text = hide.text(m.Text)
-			return add(messageNote(m))
+			x.Text = hide.text(x.Text)
+			return add(messageNote(x))
 		})
 	})
 }

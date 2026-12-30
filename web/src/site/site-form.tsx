@@ -14,7 +14,7 @@ import { isSplit, splits } from '../lib/targets'
 import type { Options, Site } from '../lib/types'
 import { navigate } from '../router'
 import { useApp } from '../state'
-import { Button, CheckField, CodeInput, Field, Segmented, Select, Text, TextField } from '../ui/controls'
+import { Button, CheckField, CodeInput, Field, NoteField, Segmented, Select, Text, TextField } from '../ui/controls'
 import { HeaderList, TextList } from '../ui/lists'
 import { Copyable, Dialog } from '../ui/overlay'
 import { Form, Group } from '../ui/page'
@@ -249,10 +249,11 @@ export function SiteForm({ site: saved, adding = false, tools = false, onCreated
   // 密碼只有要換的時候才填，跟網域分開記
   const { draft, dirty, set, stored, discard } = useDraft({ site: saved, password: '', launch: noLaunch }, undefined, keepUp)
   const { site, password, launch } = draft
-  const { form, busy, errors: found, submit, clear } = useSubmit([saved.id])
+  const port = adding ? 0 : launchPort(site, state!.host)
+  const joins = port > 0 && launch.folder.trim() !== '' // 選了資料夾的，會先加成專案
+  const { form, busy, errors: found, submit, clear } = useSubmit([saved.id], { value: draft, ask: () => [api.check('site', { site, password: password || undefined }), ...(joins ? [api.host.check('add', { ...launch, port })] : [])] })
   const errors = withHidden(found, tools)
   const [previewing, setPreviewing] = useState(false)
-  const port = adding ? 0 : launchPort(site, state!.host)
   const look = useLook(port > 0 ? launch.folder : '')
   useEditFocus(form)
   useEffect(() => {
@@ -262,7 +263,7 @@ export function SiteForm({ site: saved, adding = false, tools = false, onCreated
   const save = () =>
     submit(async () => {
       // 選了資料夾，就先加進專案，網域改接到那個伺服器
-      const added = port > 0 && launch.folder.trim() ? await api.host.add({ ...launch, port }) : undefined
+      const added = joins ? await api.host.add({ ...launch, port }) : undefined
       const next: Site = added ? { ...site, type: 'project', project: added.project, server: added.server } : site
       const changed = adding || password !== '' || !same(next, saved) // 自動的網域沒有改就不用多存一筆
       const body = { site: next, password: password || undefined }
@@ -299,7 +300,7 @@ export function SiteForm({ site: saved, adding = false, tools = false, onCreated
               </>
             )}
           </Field>
-          <TextField wide label={t('名稱')} tip={t('顯示於標題下方，可用於搜尋。')} error={errors.name} value={site.name} placeholder={t('選填')} onChange={(name) => change({ name })} />
+          <NoteField value={site.name} error={errors.name} onChange={(name) => change({ name })} />
         </div>
       </section>
       <section>

@@ -31,6 +31,14 @@ func self(label string) string {
 	return "HOST_HELPER=given HOST_LABEL=" + label + " '" + os.Args[0] + "'"
 }
 
+// gated 跟 self 一樣，但是有 gate 這個檔案之後才會開好。
+func gated(label, gate string) string {
+	if runtime.GOOS == "windows" {
+		return `set HOST_GATE=` + gate + `&& ` + self(label)
+	}
+	return "HOST_GATE='" + gate + "' " + self(label)
+}
+
 // usualPort 挑一個當成平常的 port。避開系統臨時分配的範圍，不然會被測試自己的連線借走。
 func usualPort(t *testing.T) int {
 	t.Helper()
@@ -68,6 +76,20 @@ func (k *kit) send(method, path string, body any) {
 	if err := control.Local(k.o).Call(k.t.Context(), method, path, body, nil); err != nil {
 		k.t.Fatalf("%s %s：%v", method, path, err)
 	}
+}
+
+func (k *kit) ask(method, path string, body, into any) error {
+	return control.Local(k.o).Call(k.t.Context(), method, path, body, into)
+}
+
+// serverLog 是主資料夾的某個伺服器最近一次的 log。
+func (k *kit) serverLog(project, server string) string {
+	k.t.Helper()
+	var log control.Log
+	if err := k.ask("GET", "log?project="+project+"&server="+server+"&copy=main", nil, &log); err != nil {
+		k.t.Fatal(err)
+	}
+	return log.Text
 }
 
 func (k *kit) shop() registry.ProjectState { k.t.Helper(); return k.state().Projects[0] }
@@ -425,8 +447,9 @@ func TestLaunchTogether(t *testing.T) {
 		k.send("PUT", "project", p)
 	}
 	set("shop", func(p *registry.Project) { p.Servers[0].Port, p.Servers[0].Command = usualPort(t), self("shop") })
-	k.want(0, []string{"server", "edit", "shop", "with=search"}, "已修改")
-	k.want(1, []string{"server", "edit", "shop", "with=nope"}, "找不到「nope」這個專案")
+	k.group("搜尋", steps(project("shop").ID, nil), steps(project("search").ID, nil))
+	k.want(0, []string{"server", "edit", "shop", "group=搜尋"}, "已修改")
+	k.want(1, []string{"server", "edit", "shop", "group=nope"}, "找不到「nope」這個群組")
 
 	k.want(0, []string{"server", "start", "shop"}, "已就緒", "search 未一起啟動：尚未設定伺服器的啟動指令", "請使用 devdomain server edit search 填寫啟動指令")
 	k.send("POST", "stop", map[string]any{"project": project("shop").ID})

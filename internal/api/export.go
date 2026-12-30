@@ -47,6 +47,27 @@ func download(w http.ResponseWriter, r *http.Request, f export.Format, what stri
 	panic(http.ErrAbortHandler)
 }
 
+// meter 記下這次匯出讀到哪裡。畫面在網址上放一個 ticket，再用同一個來問。沒有放就不用記。
+func (s *Server) meter(r *http.Request) (m *accesslog.Meter, done func()) {
+	ticket := r.URL.Query().Get("ticket")
+	if ticket == "" || len(ticket) > 64 {
+		return nil, func() {}
+	}
+	m = &accesslog.Meter{}
+	s.exports.Store(ticket, m)
+	return m, func() { s.exports.Delete(ticket) }
+}
+
+// exportProgress 是某一次匯出讀到哪裡。total 是 0 代表不知道，或已經匯出完了。
+func (s *Server) exportProgress(w http.ResponseWriter, r *http.Request) error {
+	out := map[string]int64{"done": 0, "total": 0}
+	if m, ok := s.exports.Load(r.PathValue("ticket")); ok {
+		out["done"], out["total"] = m.(*accesslog.Meter).At()
+	}
+	reply.JSON(w, http.StatusOK, out)
+	return nil
+}
+
 // formatOf 是網址上選的格式，沒寫就用 CSV。以前沒有寫格式的網址，下載到的要一樣。
 func formatOf(r *http.Request, all []export.Format) (export.Format, error) {
 	name := r.URL.Query().Get("format")
@@ -85,6 +106,9 @@ func (s *Server) exportLogs(w http.ResponseWriter, r *http.Request) error {
 	if asked, err := counting(w, r, func() (int, error) { return export.Count(f, from) }); asked {
 		return err
 	}
+	var done func()
+	from.Meter, done = s.meter(r)
+	defer done()
 	return download(w, r, f, "requests", func(out io.Writer) error { return export.Write(out, f, from) })
 }
 
@@ -103,8 +127,10 @@ func (s *Server) exportMessages(w http.ResponseWriter, r *http.Request) error {
 	}); asked {
 		return err
 	}
+	m, done := s.meter(r)
+	defer done()
 	return download(w, r, f, "caddy", func(out io.Writer) error {
-		return export.WriteMessages(out, f, s.speaks(r), s.Engine.RuntimeLog(), filter)
+		return export.WriteMessages(out, f, s.speaks(r), s.Engine.RuntimeLog(), filter, m)
 	})
 }
 

@@ -123,4 +123,4 @@ WSL 用鏡像網路時，Windows 的清單裡沒有 container 對外開的 port�
 - 網站在 container 裡面會自己轉到 https 的，會一直轉不完。〔Claude 定〕用標籤 `devdomain.port=443` 指定 https 的那個 port。
 - 對外的 port 是隨機的（例如 `-p 80`），存成網域之後，container 重開換了 port 就要自己改。〔Claude 定〕
 - container 的網域沒有「記下完整內容」，也沒有假回應、快取這些設定。〔Claude 定〕按「存成網域」之後就有。
-- 不能從 DevDomain 啟動或停掉 container，也看不到它的 log。〔Claude 定〕
+- 啟動、停掉 container 和看 log 在 0.27.0 加上，寫在 [2026-12-30-devdomain-start-design.md](2026-12-30-devdomain-start-design.md)。

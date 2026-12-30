@@ -1,3 +1,4 @@
+import { idOf } from './crates'
 import { isWhole, type Item, itemOfHost } from './items'
 import { localPorts } from './sites'
 
@@ -11,10 +12,14 @@ export type DomainTab = (typeof domainTabs)[number]
 export const containerTabs = ['status', 'requests', 'bench'] as const
 export type ContainerTab = (typeof containerTabs)[number]
 
+/** 群組頁的分頁。 */
+export const groupTabs = ['status', 'settings'] as const
+export type GroupTab = (typeof groupTabs)[number]
+
 export const portTabs = ['status', 'settings'] as const
 export type PortTab = (typeof portTabs)[number]
 
-export const sections = ['look', 'auto', 'alerts', 'cert', 'password', 'version', 'backup', 'advanced'] as const
+export const sections = ['look', 'auto', 'start', 'alerts', 'cert', 'password', 'version', 'backup', 'advanced'] as const
 export type Section = (typeof sections)[number]
 
 /** 「說明」頁的分類，第一個是打開就看到的。 */
@@ -28,12 +33,15 @@ export type LogView = (typeof logViews)[number]
 /** 現在在哪一頁。 */
 export type Place =
   | { page: 'home' | 'overview' | 'new' }
+  /** id 是要修改哪一個從檔案建立的，空白是清單。 */
+  | { page: 'containers'; id: string }
   | { page: 'help'; topic: HelpTopic }
   /** view 是 null 就打開上次看的那一個。 */
   | { page: 'logs'; view: LogView | null }
   /** site 是存過的網域，auto 是專案自動的網域。 */
   | { page: 'site' | 'auto'; id: string; tab: DomainTab }
   | { page: 'project'; id: string; tab: Tab }
+  | { page: 'group'; id: string; tab: GroupTab }
   /** id 是 container 的名稱。 */
   | { page: 'container'; id: string; tab: ContainerTab }
   | { page: 'server'; port: number }
@@ -53,6 +61,8 @@ export function parsePlace(path: string): Place {
       return id ? { page, id, tab: oneOf(domainTabs, rest) } : { page: 'home' }
     case 'project':
       return id ? { page, id, tab: oneOf(tabs, rest) } : { page: 'home' }
+    case 'group':
+      return id ? { page, id, tab: oneOf(groupTabs, rest) } : { page: 'home' }
     case 'container':
       return id ? { page, id, tab: oneOf(containerTabs, rest) } : { page: 'home' }
     case 'server':
@@ -67,6 +77,8 @@ export function parsePlace(path: string): Place {
       return { page, view: logViews.find((v) => v === id) ?? null }
     case 'help':
       return { page, topic: oneOf(helpTopics, id) }
+    case 'containers':
+      return { page, id }
     case 'overview':
     case 'new':
       return { page }
@@ -79,7 +91,7 @@ export const tabPath = ({ path }: Pick<Item, 'path'>, tab: Tab | DomainTab) => (
 
 /** 打開的是哪一個網域。before 是剛才打開的：自動的網域存起來之後網址會變，還是同一個。 */
 export function itemAt(place: Place, items: Item[], before: string | null): Item | undefined {
-  if (place.page === 'container') return items.find((i) => i.container?.name === place.id)
+  if (place.page === 'container') return items.find((i) => i.container && idOf(i.container) === place.id)
   if (place.page !== 'site' && place.page !== 'auto') return undefined
   return items.find((i) => (place.page === 'site' ? i.site?.id === place.id : isWhole(i, place.id))) ?? items.find((i) => i.key === before)
 }

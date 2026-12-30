@@ -5,10 +5,8 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"net"
 	"net/http"
 	"os"
-	"strconv"
 	"time"
 
 	"devdomain/internal/host/control"
@@ -29,19 +27,15 @@ func Serve(ctx context.Context, o control.Options) error {
 	if err := os.MkdirAll(o.Dir, 0o755); err != nil {
 		return err
 	}
-	var listeners []net.Listener
+	listeners, err := listen(&o)
+	if err != nil {
+		return err
+	}
 	defer func() {
 		for _, l := range listeners {
 			l.Close()
 		}
 	}()
-	for _, host := range o.Listen {
-		l, err := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(o.Port)))
-		if err != nil {
-			return lang.T("無法使用 port {port}，可能已有另一個執行個體：{why}", o.Port, err)
-		}
-		listeners = append(listeners, l)
-	}
 	token, err := o.ReadToken(true)
 	if err != nil {
 		return lang.T("無法讀取 token：{why}", err)
@@ -60,10 +54,12 @@ func Serve(ctx context.Context, o control.Options) error {
 	}
 	defer a.edge.Close()
 	defer a.shares.Close()
+	defer a.linuxes.close()
 	// 開始回應之前就要寫好，不然別人連得到，卻不知道開在哪個 port
 	if err := o.WriteInfo(); err != nil {
 		return err
 	}
+	last := a.recall()
 	server := &http.Server{Handler: a.handler(token, quit), ReadHeaderTimeout: time.Minute}
 	for _, l := range listeners {
 		go server.Serve(l)
@@ -76,9 +72,13 @@ func Serve(ctx context.Context, o control.Options) error {
 	c := showIcon(ctx, o)
 	go c.watch(a.ended, a.upgraded)
 	go c.deliver(a.mail)
+	go c.welcome(a.restored)
 	a.upgrade.Check()
 	go a.upgrade.Resume()
 	go a.watchBoxes()
+	go a.watchStock()
+	go a.tidy()
+	go a.reopen(last)
 	a.run()
 	a.shares.Close()
 	a.runner.Close() // 這些 server 沒有視窗，留著會找不到地方關

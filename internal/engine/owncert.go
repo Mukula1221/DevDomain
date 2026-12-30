@@ -230,18 +230,27 @@ var localEndings = []string{".localhost", ".test", ".internal", ".home.arpa"}
 
 // IssueFor 簽一張給別的程式用的憑證。這台電腦信任 DevDomain 的根憑證，所以不能簽真的網站，不然可以拿來冒充。
 func (e *Engine) IssueFor(ctx context.Context, names []string, lifetime string) (Issued, []string, error) {
-	c, err := e.Store.Load()
+	clean, long, err := e.issuable(ctx, names, lifetime)
 	if err != nil {
 		return Issued{}, nil, err
+	}
+	got, err := e.Issue(clean, long)
+	return got, clean, err
+}
+
+// issuable 看這些名稱和效期能不能簽，回傳整理過的。
+func (e *Engine) issuable(ctx context.Context, names []string, lifetime string) (clean []string, long time.Duration, err error) {
+	c, err := e.Store.Load()
+	if err != nil {
+		return nil, 0, err
 	}
 	if lifetime == "" {
 		lifetime = c.Settings.DownloadLifetime
 	}
-	long, err := config.ParseDuration(lifetime)
+	long, err = config.ParseDuration(lifetime)
 	if err != nil || long < time.Hour || long > 825*24*time.Hour {
-		return Issued{}, nil, config.Problems{config.NewProblem("", "lifetime", lang.T("必須介於{min}到{max}", "1h", "825d"))}
+		return nil, 0, config.Problems{config.NewProblem("", "lifetime", lang.T("必須介於{min}到{max}", "1h", "825d"))}
 	}
-	var clean []string
 	var mine []view.Address
 	for _, name := range names {
 		if name = strings.TrimSpace(name); name == "" {
@@ -253,7 +262,7 @@ func (e *Engine) IssueFor(ctx context.Context, names []string, lifetime string) 
 					mine = e.computerAddresses(ctx, c.Settings)
 				}
 				if !slices.ContainsFunc(mine, func(a view.Address) bool { return a.IP == ip.String() }) {
-					return Issued{}, nil, badName(lang.T("{address}不是這台電腦的位址", name))
+					return nil, 0, badName(lang.T("{address}不是這台電腦的位址", name))
 				}
 			}
 			clean = append(clean, ip.String())
@@ -261,23 +270,22 @@ func (e *Engine) IssueFor(ctx context.Context, names []string, lifetime string) 
 		}
 		d, err := config.NormalizeDomain(name)
 		if err != nil {
-			return Issued{}, nil, badName(lang.Wrap(err))
+			return nil, 0, badName(lang.Wrap(err))
 		}
 		if d == config.ReservedDomain || (d != "localhost" && !slices.ContainsFunc(localEndings, func(x string) bool { return strings.HasSuffix(d, x) })) {
-			return Issued{}, nil, badName(lang.T("無法簽發{name}。僅支援{endings}結尾的網域，和這台電腦的位址", d, lang.Join(localEndings)))
+			return nil, 0, badName(lang.T("無法簽發{name}。僅支援{endings}結尾的網域，和這台電腦的位址", d, lang.Join(localEndings)))
 		}
 		if !slices.Contains(clean, d) {
 			clean = append(clean, d)
 		}
 	}
 	if len(clean) == 0 {
-		return Issued{}, nil, badName(lang.T("尚未填寫名稱"))
+		return nil, 0, badName(lang.T("尚未填寫名稱"))
 	}
 	if len(clean) > mostNames {
-		return Issued{}, nil, badName(lang.T("一張憑證最多{most}個名稱", mostNames))
+		return nil, 0, badName(lang.T("一張憑證最多{most}個名稱", mostNames))
 	}
-	got, err := e.Issue(clean, long)
-	return got, clean, err
+	return clean, long, nil
 }
 
 func badName(why *lang.Text) error { return config.Problems{config.NewProblem("", "names", why)} }

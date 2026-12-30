@@ -40,20 +40,24 @@ export function useUnsaved(dirty: boolean, within?: string) {
 
 interface LinkProps {
   to: string
+  /** 不留在上一頁的紀錄裡，例如清單裡一個一個點著看。 */
+  replace?: boolean
   children: ReactNode
   className?: string
   title?: string
   ref?: Ref<HTMLAnchorElement>
   'aria-current'?: 'page'
   'aria-label'?: string
+  'data-find'?: string
   draggable?: boolean
+  'data-follows'?: true
 }
 
-export function Link({ to, children, ...rest }: LinkProps) {
+export function Link({ to, replace, children, ...rest }: LinkProps) {
   const go = (e: MouseEvent) => {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return
     e.preventDefault()
-    navigate(to)
+    navigate(to, { replace })
   }
   return (
     <a href={to} onClick={go} {...rest}>

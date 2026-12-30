@@ -30,6 +30,11 @@ type Job struct {
 	Code                  int
 	Lines                 []string
 	Why                   error // 還沒開始就知道會失敗的原因
+
+	Waiting bool   // 還沒執行，在準備或等別人
+	Group   string // 從哪個群組啟動的
+	For     []At   // 在等誰
+	Stuck   bool   // 在等的有啟動失敗的，要使用者處理
 }
 
 // SetJobs 換成最新的狀態。
@@ -56,6 +61,14 @@ func (r *Registry) up(id, copy string) bool {
 	return starting || r.alive(id, copy)
 }
 
+// Up 是某個 server 有沒有在跑，正在啟動的也算。
+func (r *Registry) Up(at At) bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	_, starting := r.job(at.Project, at.Copy, at.Server)
+	return starting || slices.ContainsFunc(r.of(at.Project), func(x Running) bool { return x.Place.Copy == at.Copy && x.Place.Server == at.Server })
+}
+
 // Start 是啟動一個 server 需要知道的事。
 type Start struct {
 	project.Place
@@ -63,9 +76,12 @@ type Start struct {
 	Title   *lang.Text
 	Folder  string // server 的資料夾
 	Command string
-	Env     string // 使用者自己填的環境變數
-	Usual   int    // 平常的 port
-	Log     string // log 放在哪裡，相對於放 log 的資料夾
+	Env     string   // 使用者自己填的環境變數
+	Usual   int      // 平常的 port
+	Log     string   // log 放在哪裡，相對於放 log 的資料夾
+	Install bool     // 缺少套件時先安裝
+	Problem error    // 不能啟動的原因
+	Files   []string // 主資料夾裡要複製過來的檔案
 }
 
 // Glance 是一個專案現在的樣子，給事件比對前後用。不讀專案的資料夾，每秒都可以問。
@@ -115,6 +131,13 @@ func (r *Registry) Glance() (list []Glance, enough, settle time.Duration) {
 func (r *Registry) Call(id, copy, server string) *lang.Text {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
+	return r.call(id, copy, server)
+}
+
+func (r *Registry) call(id, copy, server string) *lang.Text {
+	if id == "" { // 群組裡的 container
+		return lang.T("container（{name}）", FromRef(server).Title()) // 常常跟專案同名
+	}
 	name := lang.Raw(server)
 	if i := r.index(id); i >= 0 {
 		p := r.data.Projects[i]
@@ -127,6 +150,26 @@ func (r *Registry) Call(id, copy, server string) *lang.Text {
 		return lang.T("{what}（{why}）", name, copy)
 	}
 	return name
+}
+
+// CallFrom 是從某個專案的角度稱呼一個 server，同一個專案的不用寫專案名稱。
+func (r *Registry) CallFrom(from, id, server string) *lang.Text {
+	if from != id || id == "" {
+		return r.Call(id, "", server)
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.titleIn(id, server)
+}
+
+func (r *Registry) titleIn(id, server string) *lang.Text {
+	if i := r.index(id); i >= 0 {
+		p := r.data.Projects[i]
+		if j := p.server(server); j >= 0 {
+			return p.ServerTitle(p.Servers[j])
+		}
+	}
+	return lang.Raw(server)
 }
 
 // ServerTitle 是伺服器的稱呼。只有一個就叫伺服器，有好幾個時用資料夾名稱，一樣的寫完整的路徑。
@@ -153,6 +196,7 @@ func (p Project) folderName(s Server) string {
 // 不能啟動、但是到專案的設定改了就會好的原因。
 const (
 	NoCommand      = "no-command"       // 從專案的檔案猜不出怎麼啟動，使用者也沒有填
+	NoPackages     = "no-packages"      // 尚未安裝套件，可以幫忙裝
 	NothingToStart = "nothing-to-start" // 每個 server 都設成不要一起啟動
 	Paused         = "paused"           // 使用者暫停了這個專案
 )
@@ -165,6 +209,39 @@ func (e Unlisted) In(c lang.Code) string { return lang.T("{name}不在清單中"
 
 // Plan 決定要啟動哪些 server。沒有指定就是這一份還沒開的，不含使用者說不要一起啟動的。
 func (r *Registry) Plan(id, copy string, servers []string) ([]Start, error) {
+	all, err := r.PlanAll(id, copy, servers)
+	if err != nil {
+		return nil, err
+	}
+	var out []Start
+	var reasons []error
+	var unknown lang.Words
+	for _, s := range all {
+		var told *reply.Error
+		switch {
+		case s.Problem == nil:
+			out = append(out, s)
+		case errors.As(s.Problem, &told) && told.Code == NoCommand:
+			unknown = append(unknown, s.Title)
+		case !slices.Contains(reasons, s.Problem): // 整個專案的資料夾不見時，每個伺服器的原因是同一個
+			reasons = append(reasons, s.Problem)
+		}
+	}
+	if len(unknown) > 0 {
+		reasons = append(reasons, noCommand(id, unknown))
+	}
+	if skipped := errors.Join(reasons...); len(out) == 0 || (skipped != nil && len(servers) > 0) {
+		return nil, skipped
+	}
+	return out, nil
+}
+
+func noCommand(id string, servers lang.Words) error {
+	return reply.New(NoCommand, id, lang.T("尚未設定{servers}的啟動指令", servers))
+}
+
+// PlanAll 跟 Plan 一樣，但是不能啟動的也列出來，原因寫在 Problem。
+func (r *Registry) PlanAll(id, copy string, servers []string) ([]Start, error) {
 	copy = CopyName(copy)
 	p, wanted, err := r.wanted(id, copy, servers)
 	if err != nil {
@@ -172,36 +249,28 @@ func (r *Registry) Plan(id, copy string, servers []string) ([]Start, error) {
 	}
 	// 下面要讀檔案，不能佔著鎖
 	copies := project.Copies(p.Folder)
-	i := slices.IndexFunc(copies, func(c project.Place) bool { return c.Copy == copy })
-	if i < 0 {
-		return nil, lang.T("找不到{name}的資料夾，可能已移動或刪除", cmp.Or(copy, p.Name))
+	place := project.Place{Copy: copy}
+	var gone error
+	if i := slices.IndexFunc(copies, func(c project.Place) bool { return c.Copy == copy }); i >= 0 {
+		place = copies[i]
+	} else {
+		gone = lang.T("找不到{name}的資料夾，可能已移動或刪除", cmp.Or(copy, p.Name))
 	}
-	root := copies[i].Root
 	var out []Start
-	var skipped error
-	var unknown lang.Words
 	for _, s := range wanted {
-		folder := filepath.Join(root, filepath.FromSlash(s.Path))
-		start := Start{Place: copies[i], Project: id, Title: p.ServerTitle(s), Folder: folder, Command: s.Command, Env: s.Env, Usual: s.Port, Log: logFolder(p, s.Path)}
+		folder := filepath.Join(place.Root, filepath.FromSlash(s.Path))
+		start := Start{Place: place, Project: id, Title: p.ServerTitle(s), Folder: folder, Command: s.Command, Env: s.Env, Usual: s.Port, Log: logFolder(p, s.Path), Install: p.Install, Files: strings.FieldsFunc(p.Files, func(r rune) bool { return r == '\n' })}
 		start.Server = s.Path
-		if info, err := os.Stat(folder); err != nil || !info.IsDir() {
-			skipped = errors.Join(skipped, lang.T("{root}中沒有資料夾{path}", root, s.Path))
-			continue
-		}
-		if start.Command == "" {
-			start.Command = project.Command(folder, root)
-		}
-		if start.Command == "" {
-			unknown = append(unknown, start.Title)
-			continue
+		if gone != nil {
+			start.Problem = gone
+		} else if info, err := os.Stat(folder); err != nil || !info.IsDir() {
+			start.Problem = lang.T("{root}中沒有資料夾{path}", place.Root, s.Path)
+		} else if start.Command == "" {
+			if start.Command = project.Command(folder, place.Root); start.Command == "" {
+				start.Problem = noCommand(id, lang.Words{start.Title})
+			}
 		}
 		out = append(out, start)
-	}
-	if len(unknown) > 0 {
-		skipped = errors.Join(skipped, reply.New(NoCommand, id, lang.T("尚未設定{servers}的啟動指令", unknown)))
-	}
-	if len(out) == 0 || (skipped != nil && len(servers) > 0) {
-		return nil, skipped
 	}
 	return out, nil
 }
@@ -246,21 +315,19 @@ func (r *Registry) wanted(id, copy string, servers []string) (Project, []Server,
 	return p, nil, reply.New(NothingToStart, id, lang.T("{name}沒有要一起啟動的伺服器", p.Name))
 }
 
-// Together 是啟動這個專案時，還要一起啟動哪些。對方也有設定的話，一路算下去。
+// Together 是啟動這個專案時，還要一起啟動哪些，也就是同一個群組的其他專案。
 func (r *Registry) Together(id string) []string {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	all := []string{id}
-	for i := 0; i < len(all); i++ {
-		if at := r.index(all[i]); at >= 0 {
-			for _, next := range r.data.Projects[at].With {
-				if !slices.Contains(all, next) {
-					all = append(all, next)
-				}
-			}
+	g, ok := r.Group(r.GroupOf(id))
+	if !ok {
+		return nil
+	}
+	var out []string
+	for _, m := range g.Members {
+		if m.Project != id {
+			out = append(out, m.Project)
 		}
 	}
-	return all[1:]
+	return out
 }
 
 // Usual 是不是某個專案平常的 port。這種 port 不能拿來當臨時的。

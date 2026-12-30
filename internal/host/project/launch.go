@@ -108,6 +108,26 @@ func NotInstalled(folder, root, command string) *lang.Text {
 	return lang.T("尚未安裝套件。請在{where}執行{install}，再重新啟動。", where, install)
 }
 
+// Installer 是照 lockfile 安裝套件的指令，和要在哪個資料夾執行。沒有 lockfile 是 false，那種安裝會在專案裡多出一個檔案。
+func Installer(folder, root string) (command, where string, ok bool) {
+	where, ok = Upward(folder, root, func(dir string) bool {
+		switch {
+		case exists(dir, "pnpm-lock.yaml"):
+			command = "pnpm install --frozen-lockfile"
+		case exists(dir, "yarn.lock") && exists(dir, ".yarnrc.yml"): // yarn 2 以後的設定檔
+			command = "yarn install --immutable"
+		case exists(dir, "yarn.lock"):
+			command = "yarn install --frozen-lockfile"
+		case exists(dir, "bun.lock", "bun.lockb"):
+			command = "bun install --frozen-lockfile"
+		case exists(dir, "package-lock.json"):
+			command = "npm ci"
+		}
+		return command != ""
+	})
+	return command, where, ok
+}
+
 // 路徑有空白時會用引號包起來，整段算一個字。
 var wordPattern = regexp.MustCompile(`"[^"]*"\S*|'[^']*'\S*|\S+`)
 

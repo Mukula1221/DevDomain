@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"devdomain/internal/config"
 	"devdomain/internal/host/control"
+	"devdomain/internal/host/login"
 	"devdomain/internal/host/view"
 	"devdomain/lang"
 )
@@ -66,6 +68,23 @@ func Start(o control.Options) error {
 		case <-time.After(50 * time.Millisecond):
 		}
 	}
+}
+
+// loginLook 是登入之後，多久看一次 docker 或 podman 開好了沒有。
+const loginLook = 10 * time.Second
+
+// Login 等 docker 或 podman 開好，再把 DevDomain 打開。
+func Login(ctx context.Context, o control.Options) error {
+	engine := login.Wait(ctx, o.Engines, o.Container, loginLook, login.For(o.LoginKey, "", o.Container).On)
+	if engine == "" {
+		return nil
+	}
+	log, err := os.OpenFile(o.Path("devdomain-host.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	defer log.Close()
+	return login.Open(filepath.Dir(o.Dir), engine, o.Container, log)
 }
 
 func lastLine(file string) string {

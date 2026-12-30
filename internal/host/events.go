@@ -170,15 +170,22 @@ func (d *diary) ended(jobs []runner.Job) {
 }
 
 func (d *diary) failed(by string, j runner.Job) {
+	if j.Project == "" { // 群組裡的 container
+		n := registry.FromRef(j.Server)
+		d.note(by, events.Event{Kind: events.Failed, Bad: true, Crate: n.Key(), Say: lang.T("container {name}啟動失敗：{why}", n.Title(), j.Why)})
+		return
+	}
 	server := d.call(placeOf(j))
+	e := events.Event{Kind: events.Failed, Bad: true, Project: j.Project, Server: j.Server, Run: j.Run}
 	switch {
 	case j.Why != nil:
-		d.project(by, events.Failed, j.Project, lang.T("{server}啟動失敗：{why}", server, j.Why))
+		e.Say = lang.T("{server}啟動失敗：{why}", server, j.Why)
 	case j.Ready:
-		d.project(by, events.Crashed, j.Project, lang.T("{server}異常停止（結束代碼{code}）", server, j.Code))
+		e.Kind, e.Say = events.Crashed, lang.T("{server}異常停止（結束代碼{code}）", server, j.Code)
 	default:
-		d.project(by, events.Failed, j.Project, lang.T("{server}啟動失敗（結束代碼{code}）", server, j.Code))
+		e.Say = lang.T("{server}啟動失敗（結束代碼{code}）", server, j.Code)
 	}
+	d.note(by, e)
 }
 
 func (d *diary) ready(j runner.Job) {

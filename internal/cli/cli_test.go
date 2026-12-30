@@ -107,10 +107,10 @@ func TestEverydayCommands(t *testing.T) {
 	if n := len(s.site("shop").Rules); n != 0 {
 		t.Errorf("還有 %d 條規則", n)
 	}
-	contains(t, s.ok("rm", "shop"), "已刪除 購物網站")
+	contains(t, s.ok("rm", "shop"), "已刪除 shop.localhost")
 	s.ok("restore", "2")
 	contains(t, s.ok("list"), "https://shop.localhost")
-	contains(t, s.ok("history"), "刪除 購物網站", "還原到", "（目前）")
+	contains(t, s.ok("history"), "刪除 shop.localhost", "還原到", "（目前）")
 	contains(t, s.ok("restart"), "已重新啟動")
 	contains(t, s.ok("cert"), "BEGIN CERTIFICATE")
 	contains(t, s.ok("cert", "--info"), "DevDomain Local CA", "SHA-1")

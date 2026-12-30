@@ -1,7 +1,7 @@
 import type { Group, Lists } from './groups'
 import type { Item, Items } from './items'
 import { missing } from './projects'
-import type { Failure, Project } from './types'
+import type { Failure, Project, ProjectGroup } from './types'
 
 /** 要處理的一件事：沒有開成功，或平常的 port 被佔住。 */
 export interface Trouble {
@@ -51,12 +51,9 @@ export function needsCommand({ tone, project }: Item): boolean {
   return need.length > 0 && !need.some((s) => s.command !== '' || Boolean(project!.guesses[s.path]))
 }
 
-/** 啟動這個專案時，會順便開起來的其他專案。對方也有設定的話，一路算下去，跟背景程式一樣。 */
-function together(id: string, projects: Project[]): Project[] {
-  const all = projects.filter((p) => p.id === id)
-  for (const p of all) all.push(...projects.filter((o) => p.with.includes(o.id) && !all.includes(o)))
-  return all.slice(1)
-}
+/** 啟動這個專案時，會順便開起來的其他專案，也就是同一個群組的。 */
+const together = ({ id, group }: Project, groups: ProjectGroup[]): string[] =>
+  groups.find((g) => g.id === group)?.members.map((m) => m.project).filter((other) => other !== id) ?? []
 
 export interface Launch {
   project: string
@@ -67,11 +64,11 @@ export interface Launch {
 const waits = (project: Project) => missing(project).length > 0 || (project.copies.length === 0 && project.servers.some((s) => !s.away))
 
 /** 要分別啟動哪些專案。已經會順便開起來的不能再啟動一次，不然會說已經在跑了。啟動不了的也照樣送出去，背景程式會說明原因。 */
-export function launches(items: Item[], projects: Project[]): Launch[] {
+export function launches(items: Item[], groups: ProjectGroup[]): Launch[] {
   const along = new Set<string>()
   return items.flatMap(({ project }) => {
     if (!project || along.has(project.id) || !waits(project)) return []
-    for (const other of together(project.id, projects)) along.add(other.id)
+    for (const other of together(project, groups)) along.add(other)
     return [{ project: project.id, copy: project.now }]
   })
 }

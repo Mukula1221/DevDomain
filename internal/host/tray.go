@@ -92,6 +92,33 @@ func (c *corner) watch(ended <-chan struct{}, upgraded <-chan view.Upgrade) {
 	}
 }
 
+// welcome 在恢復上次執行中的伺服器之後跳一則通知。
+func (c *corner) welcome(news <-chan restored) {
+	for {
+		select {
+		case <-c.ctx.Done():
+			return
+		case got := <-news:
+			title := c.say("已恢復{n}個伺服器", got.Ready)
+			switch {
+			case len(got.Failed) > 0 && got.Waiting > 0:
+				title = c.say("已恢復{n}個伺服器，{failed}個失敗，{waiting}個等待中", got.Ready, len(got.Failed), got.Waiting)
+			case len(got.Failed) > 0:
+				title = c.say("已恢復{n}個伺服器，{failed}個失敗", got.Ready, len(got.Failed))
+			}
+			text := ""
+			if len(got.Failed) > 0 {
+				text = c.say("{server}啟動失敗", lang.Join(got.Failed))
+			}
+			var click func()
+			if c.o.UIPort != 0 {
+				click = c.home
+			}
+			c.icon.Notify(title, text, click)
+		}
+	}
+}
+
 // versions 打開看得到版本的那一頁。cmd 版沒有管理畫面可以打開。
 func (c *corner) versions() func() {
 	if c.o.UIPort == 0 {
@@ -165,7 +192,7 @@ func (c *corner) items() []tray.Item {
 	if err != nil || c.closing.Load() || c.ctx.Err() != nil {
 		return []tray.Item{{Text: c.say("正在關閉")}}
 	}
-	return menuOf(s, actions{home: c.home, quit: c.quit, open: c.open, start: c.start, update: c.update, lang: c.own()})
+	return menuOf(s, actions{home: c.home, quit: c.quit, open: c.open, start: c.start, startGroup: c.startGroup, stopGroup: c.stopGroup, update: c.update, lang: c.own()})
 }
 
 // primary 是左鍵要做的事。cmd 版沒有管理畫面，正在關掉時打開也沒用，改成跳清單。
@@ -225,6 +252,54 @@ func (c *corner) start(p registry.ProjectState) {
 	}
 }
 
+// startGroup 照順序啟動群組，全部好了，或有失敗的跳通知。
+func (c *corner) startGroup(g registry.GroupState) {
+	failed := func(why string) { c.icon.Notify(c.say("{server}啟動失敗", g.Name), why, c.home) }
+	if err := c.client.In(c.own()).Call(c.ctx, "POST", "group/"+g.ID+"/start", nil, nil); err != nil {
+		failed(lang.Say(c.own(), err))
+		return
+	}
+	for {
+		s, err := c.state()
+		if err != nil { // 正在關掉
+			return
+		}
+		busy := false
+		var wrong lang.Words
+		for _, p := range s.Projects {
+			if !slices.ContainsFunc(g.Members, func(m registry.Member) bool { return m.Project == p.ID }) {
+				continue
+			}
+			for _, x := range serversIn(p, p.Now) {
+				busy = busy || (x.State == "starting" && !x.Stuck)
+			}
+			for _, f := range p.Failures {
+				wrong = append(wrong, lang.T("{name}：{what}", p.Name, view.Headline(p, f)))
+			}
+		}
+		switch {
+		case busy:
+		case len(wrong) > 0:
+			failed(wrong.In(c.own()))
+			return
+		default:
+			c.icon.Notify(c.say("{name}已就緒", g.Name), "", c.home)
+			return
+		}
+		select {
+		case <-c.ctx.Done():
+			return
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+}
+
+func (c *corner) stopGroup(g registry.GroupState) {
+	if err := c.client.In(c.own()).Call(c.ctx, "POST", "group/"+g.ID+"/stop", nil, nil); err != nil {
+		c.icon.Notify(c.say("無法停止{name}", g.Name), lang.Say(c.own(), err), c.home)
+	}
+}
+
 // reason 是啟動失敗的通知要寫什麼。
 func (c *corner) reason(p registry.ProjectState, failures []registry.Failure) string {
 	if f := failures[0]; len(failures) == 1 && len(f.Lines) == 1 && f.Code == 0 { // 還沒執行就知道原因
@@ -268,6 +343,8 @@ type actions struct {
 	home, quit func()
 	open       func(url string)
 	start      func(registry.ProjectState)
+	startGroup func(registry.GroupState)
+	stopGroup  func(registry.GroupState)
 	update     func(version string)
 	lang       lang.Code
 }
@@ -306,8 +383,30 @@ func menuOf(s view.State, do actions) []tray.Item {
 	if len(active) > 0 {
 		block(append([]tray.Item{{Text: do.say("執行中的專案")}}, active...)...)
 	}
-	if len(idle) > 0 {
-		block(tray.Item{Text: do.say("啟動專案"), Icon: tray.Play, More: idle})
+	lacks := func(g registry.GroupState) bool {
+		return slices.ContainsFunc(g.Containers, func(x registry.SupplyState) bool {
+			return !x.Waiting && (x.State == "stopped" || x.State == registry.Gone)
+		}) || slices.ContainsFunc(s.Projects, func(p registry.ProjectState) bool {
+			return !p.Off && len(p.Missing) > 0 && slices.ContainsFunc(g.Members, func(m registry.Member) bool { return m.Project == p.ID })
+		})
+	}
+	var start, stop []tray.Item
+	for _, g := range s.Groups {
+		if lacks(g) {
+			start = append(start, tray.Item{Text: g.Name, Do: func() { do.startGroup(g) }})
+		}
+		if g.Open {
+			stop = append(stop, tray.Item{Text: g.Name, Do: func() { do.stopGroup(g) }})
+		}
+	}
+	var power []tray.Item
+	for _, x := range []tray.Item{{Text: do.say("啟動群組"), Icon: tray.Play, More: start}, {Text: do.say("停止群組"), Icon: tray.Stop, More: stop}, {Text: do.say("啟動專案"), Icon: tray.Play, More: idle}} {
+		if len(x.More) > 0 {
+			power = append(power, x)
+		}
+	}
+	if len(power) > 0 {
+		block(power...)
 	}
 	last := []tray.Item{{Text: do.say("關閉 DevDomain"), Icon: tray.Power, Do: do.quit}}
 	switch u := s.Update; {

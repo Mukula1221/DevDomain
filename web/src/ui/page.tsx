@@ -26,17 +26,27 @@ export function Dot({ tone, label }: { tone: Status['tone']; label?: string }) {
 
 export const Loading = () => <div className="skeleton" role="status" aria-label={t('讀取中')} />
 
+/** 使用者寫的說明。line 是清單上的，只留一行，滑過去看全部。 */
+export const About = ({ text = '', line }: { text?: string; line?: boolean }) =>
+  text && (
+    <p className="about" data-line={line || undefined} dir="auto" title={line ? text : undefined}>
+      {text}
+    </p>
+  )
+
 export const Empty = ({ children }: { children: ReactNode }) => <div className="empty">{children}</div>
 
 interface HeadProps {
   title: ReactNode
+  /** 使用者寫的說明。 */
+  note?: string
   /** 標題下面那一行。 */
   below?: ReactNode
   children?: ReactNode
 }
 
 /** 每一頁最上面：標題、狀態、右邊的動作。手機寬度時左邊那一欄看不到，所以有返回。 */
-export function Head({ title, below, children }: HeadProps) {
+export function Head({ title, note, below, children }: HeadProps) {
   return (
     <header className="head">
       <Link to="/" className="back">
@@ -45,6 +55,7 @@ export function Head({ title, below, children }: HeadProps) {
       </Link>
       <div className="head-title">
         <h1>{title}</h1>
+        <About text={note} />
         {below}
       </div>
       {children && <div className="head-actions">{children}</div>}

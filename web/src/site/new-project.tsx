@@ -11,8 +11,8 @@ import { LaunchFields, useLook } from './launch-fields'
 /** 網域填到一半時新增專案，加好就用它。網址由正在填的那一頁決定，這裡不問。 */
 export function NewProjectDialog({ onClose, onAdded }: { onClose: () => void; onAdded: (added: Added) => void }) {
   const { refresh } = useApp()
-  const { form, busy, errors, submit } = useSubmit()
   const [draft, setDraft] = useState(noLaunch)
+  const { form, busy, errors, submit } = useSubmit([''], { value: draft, ask: () => [api.host.check('add', { ...draft, port: 0 })] })
   const look = useLook(draft.folder)
   const { found } = look
   const add = () =>

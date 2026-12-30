@@ -1,7 +1,8 @@
 import { X } from 'lucide-react'
-import { type KeyboardEvent, type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useCopy } from '../hooks'
 import { t } from '../lib/lang'
+import { DownloadToast, useDownloads } from '../site/downloads'
 import type { useSubmit } from '../hooks'
 import { useApp } from '../state'
 import { Button, IconButton } from './controls'
@@ -191,11 +192,29 @@ interface MenuProps {
   disabled?: boolean
 }
 
+/** 打開之後要不要往上。下面放不下的話，整頁會被撐長，多出一條滾動條。上面也放不下就照舊往下。 */
+export const opensUp = (at: { top: number; bottom: number }, height: number, bottom: number): boolean => at.bottom + height > bottom && at.top - height > 0
+
+/** 打開的那一塊跟按鈕中間空多少。 */
+const APART = 8
+
+function useUpward(open: boolean, root: RefObject<HTMLDivElement | null>, always = false): boolean {
+  const [up, setUp] = useState(false)
+  useLayoutEffect(() => {
+    const [button, box] = [root.current?.firstElementChild, root.current?.lastElementChild]
+    if (!open || !button || !box || button === box) return
+    const page = root.current!.closest('main, dialog')?.getBoundingClientRect().bottom ?? Infinity
+    setUp(opensUp(button.getBoundingClientRect(), box.getBoundingClientRect().height + APART, Math.min(window.innerHeight, page)))
+  }, [open, root])
+  return always || up
+}
+
 export function Menu({ label, children, items, className = 'icon-btn', up, align = 'end', disabled }: MenuProps) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const id = useId()
   const groups = items.filter((g) => g.length > 0)
+  const upward = useUpward(open, root, up)
 
   useEffect(() => {
     if (!open) return
@@ -236,7 +255,7 @@ export function Menu({ label, children, items, className = 'icon-btn', up, align
         {children}
       </button>
       {open && (
-        <div role="menu" id={id} aria-label={label} data-up={up || undefined} data-align={align} onKeyDown={onKeyDown}>
+        <div role="menu" id={id} aria-label={label} data-up={upward || undefined} data-align={align} onKeyDown={onKeyDown}>
           {groups.map((group, i) => (
             <div role="group" key={i}>
               {group.map((item) => (
@@ -278,6 +297,7 @@ export function Popover({ label, button, children }: PopoverProps) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const id = useId()
+  const upward = useUpward(open, root)
   useEffect(() => {
     if (!open) return
     root.current?.querySelector<HTMLElement>('.panel :is(select, input)')?.focus()
@@ -305,7 +325,7 @@ export function Popover({ label, button, children }: PopoverProps) {
         {button}
       </Button>
       {open && (
-        <div className="panel" role="dialog" id={id} aria-label={label}>
+        <div className="panel" role="dialog" id={id} aria-label={label} data-up={upward || undefined}>
           {children(close)}
         </div>
       )}
@@ -315,18 +335,24 @@ export function Popover({ label, button, children }: PopoverProps) {
 
 export function Toasts() {
   const { toasts, dismiss } = useApp()
+  const { jobs, hide } = useDownloads()
   const box = useRef<HTMLDivElement>(null)
-  const shown = useRef(0)
+  const shown = useRef(new Set<string>())
+  // 進度一直在變，只看有哪幾個
+  const keys = [...toasts.map((x) => `${x.id}${x.tone}`), ...jobs.map((s) => s.id)].join()
   // 有新的，或有開著的視窗時重新打開，才會疊在視窗上面。平常不重開，不然改一個字也會再跳一次
   useEffect(() => {
-    const newest = Math.max(0, ...toasts.map((x) => x.id))
-    const again = newest > shown.current || document.querySelector('dialog[open]') !== null
-    if (again || toasts.length === 0) box.current?.hidePopover()
-    if (again && toasts.length > 0) box.current?.showPopover()
-    shown.current = Math.max(newest, shown.current)
-  }, [toasts])
+    const now = keys.split(',').filter(Boolean).map((key) => key.replace(/^(\d+)(ok|bad|busy)$/, '$1'))
+    const again = now.some((key) => !shown.current.has(key)) || document.querySelector('dialog[open]') !== null
+    if (again || now.length === 0) box.current?.hidePopover()
+    if (again && now.length > 0) box.current?.showPopover()
+    shown.current = new Set(now)
+  }, [keys])
   return (
     <div className="toasts" role="status" aria-live="polite" popover="manual" ref={box}>
+      {jobs.map((stack) => (
+        <DownloadToast key={stack.id} stack={stack} onHide={() => hide(stack.id)} />
+      ))}
       {toasts.map((toast) => (
         <div key={toast.id} className="toast" data-tone={toast.tone}>
           {toast.tone === 'busy' && <i className="spin" aria-hidden="true" />}
@@ -347,6 +373,7 @@ export function Toasts() {
               <X />
             </IconButton>
           )}
+          {toast.progress && <progress max={1} value={toast.progress.total > 0 ? toast.progress.done / toast.progress.total : undefined} aria-label={toast.text} />}
         </div>
       ))}
     </div>

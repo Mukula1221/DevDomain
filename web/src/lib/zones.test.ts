@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { api, app, copy, project, site, started, web } from './fixtures'
+import { api, app, copy, project, projectGroup, site, started, web } from './fixtures'
 import { groupsOf } from './groups'
 import { itemsOf, nameOf } from './items'
 import { reasonOf } from './log'
-import type { AppState, Failure, Site } from './types'
+import type { AppState, Failure, ProjectGroup, Site } from './types'
 import { countRunning, launches, type Line, needsCommand, zonesOf } from './zones'
 
 const own = (name: string, over: Partial<Site> = {}) => site(name, { type: 'project', project: 'x', server: 'web', ...over })
-const failure = (over: Partial<Failure> = {}): Failure => ({ job: 'j1', copy: 'main', title: '主資料夾', path: 'web', ran: false, code: 1, lines: [], log: true, ...over })
+const failure = (over: Partial<Failure> = {}): Failure => ({ job: 'j1', copy: 'main', title: '主資料夾', path: 'web', ran: false, code: 1, lines: [], log: true, fix: '', ...over })
 const away = { ...web, remote: 'https://test.example.com', away: true }
 const pause = (state: AppState): AppState => ({ ...state, config: { ...state.config!, paused: true } })
 
@@ -54,7 +54,8 @@ describe('總覽分成專案和網域', () => {
 
 describe('從總覽啟動', () => {
   const items = (state: AppState) => { const { projects, sites } = zonesOf(lists(state)); return [...projects, ...sites].filter((r) => !r.up).map((r) => r.item) }
-  const plan = (state: AppState) => launches(items(state), state.host.state!.projects).map((l) => `${l.project} ${l.copy}`)
+  const plan = (state: AppState, groups: ProjectGroup[] = []) => launches(items(state), groups).map((l) => `${l.project} ${l.copy}`)
+  const grouped = (...ids: string[]) => [projectGroup('', Object.fromEntries(ids.map((id) => [id, { web: 1, api: 1 }])))]
   const idle = (id: string, over = {}) => project({ id, name: id, missing: ['web', 'api'], ...over })
 
   it('不知道怎麼啟動的，寫出來要先填指令', () => {
@@ -73,7 +74,7 @@ describe('從總覽啟動', () => {
   it('暫停中的專案，恢復之後還沒開的 server 也要啟動', () => {
     const off = { off: true, missing: [] } // 暫停中的，背景程式不會列出缺哪些
     expect(plan(app([], [idle('a', off), idle('b', { ...off, copies: [copy('main', { web: [3000], api: [5000] })] }), idle('c', { ...off, servers: [away] })]))).toEqual(['a main']) // b 都在跑了，c 用別台主機，只要恢復
-    expect(plan(app([], [idle('a', { with: ['b'] }), idle('b', off)]))).toEqual(['a main']) // b 先恢復，a 就會順便開起來
+    expect(plan(app([], [idle('a', { group: 'g' }), idle('b', off)]), grouped('a', 'b'))).toEqual(['a main']) // b 先恢復，a 就會順便開起來
     expect(plan(app([site('hello', { type: 'respond', paused: true })]))).toEqual([]) // 只要恢復
   })
 
@@ -83,8 +84,9 @@ describe('從總覽啟動', () => {
   })
 
   it('會被一起啟動的專案開起來的，不再啟動一次', () => {
-    expect(plan(app([], [idle('a', { with: ['b'] }), idle('b', { with: ['c'] }), idle('c'), idle('d')]))).toEqual(['a main', 'd main'])
-    expect(plan(app([], [idle('a', { with: ['b'] }), idle('b', { with: ['a'] })]))).toEqual(['a main']) // 互相設定也不會兩個都不開
+    expect(plan(app([], [idle('a', { group: 'g' }), idle('b'), idle('c'), idle('d')]), grouped('a', 'b', 'c'))).toEqual(['a main', 'd main'])
+    expect(plan(app([], [idle('a', { group: 'g' }), idle('b', { group: 'g' })]), grouped('a', 'b'))).toEqual(['a main']) // 選了同一個群組也不會兩個都不開
+    expect(plan(app([], [idle('a'), idle('b')]), grouped('a', 'b'))).toEqual(['a main', 'b main']) // 在群組裡，但是沒有選一起啟動
   })
 })
 

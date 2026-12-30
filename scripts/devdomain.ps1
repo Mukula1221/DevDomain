@@ -101,9 +101,15 @@ filter ConvertTo-Line {
     $line -replace '\x1b\[[0-9;]*m', ''
 }
 
+# 先換到這個資料夾，才會讀這裡的 .env。podman-compose 不認得 --project-directory
 function Invoke-Compose {
-    & $engine compose --project-directory $root -f (Join-Path $root 'compose.yaml') @args 2>&1 | ConvertTo-Line |
-        Where-Object { $_.Trim() -and $_ -notmatch 'Executing external compose provider|^System\.Management\.Automation' }
+    Push-Location -LiteralPath $root
+    try {
+        & $engine compose -f (Join-Path $root 'compose.yaml') @args 2>&1 | ConvertTo-Line |
+            Where-Object { $_.Trim() -and $_ -notmatch 'Executing external compose provider|^System\.Management\.Automation' }
+    } finally {
+        Pop-Location
+    }
 }
 
 function Get-RestartCount { return [int]"$(& $engine inspect -f '{{.RestartCount}}' $name 2>$null)" }
@@ -396,6 +402,8 @@ This removes:
         foreach ($image in @(& $engine images --format '{{.Repository}}:{{.Tag}}' | Where-Object { $_ -match '(^|/)devdomain:\d' })) { & $engine rmi $image 2>&1 | Out-Null }
     }
     if ([IO.File]::Exists((Get-ShortcutPath))) { [IO.File]::Delete((Get-ShortcutPath)) }
+    # 登入 Windows 時開啟。名稱跟 internal/host/login 一樣
+    Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name ([IO.Path]::GetFileNameWithoutExtension((Get-ShortcutPath))) -ErrorAction SilentlyContinue
     if ($name -eq 'devdomain' -and (Test-OurCommand)) { [IO.File]::Delete((Get-CommandPath)) }
     if ([IO.Directory]::Exists($hostDir)) {
         try { [IO.Directory]::Delete($hostDir, $true) }
@@ -541,15 +549,16 @@ try {
     elseif ($command -eq 'install') { Install-DevDomain }
     elseif ($command -eq 'uninstall') { Uninstall-DevDomain $rest }
     elseif ($command -eq 'launch') {
-        $holding = $true
+        $quiet = $rest -contains '--quiet' # 登入 Windows 時由 devdomain-host 執行，沒有視窗
+        $holding = -not $quiet
         if (-not (Test-Engine)) { Stop-WithMessage (Get-EngineFix) }
         if (-not (Test-Running)) { Start-DevDomain @() }
         elseif ([IO.File]::Exists($hostExe)) { Start-HostProgram } # container 會自己恢復，背景程式不會
-        Open-Page
+        if (-not $quiet) { Open-Page }
     }
     elseif ($command -eq 'doctor') { Test-Everything; if ($script:wrong) { $code = 1 } }
     elseif ($command -eq 'trust') { Add-Trust }
-    elseif ($command -in 'server', 'run', 'upgrade') {
+    elseif ($command -in 'server', 'group', 'container', 'run', 'upgrade') {
         if (-not [IO.File]::Exists($hostExe)) { Stop-WithMessage (T '找不到 devdomain-host。請先執行 devdomain up。' 'devdomain-host isn''t here yet. Run devdomain up first.') }
         $env:DEVDOMAIN_HOST_DIR = $hostDir
         & $hostExe @native

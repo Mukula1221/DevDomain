@@ -156,14 +156,20 @@ a.btn-quiet:hover {
   opacity: 0.5;
   cursor: default;
 }
-.text-btn {
-  padding: 0 2px;
-  border: 0;
-  background: none;
-  color: var(--brand);
-  font-weight: 500;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+
+.note-input {
+  display: grid;
+  gap: 3px;
+}
+.note-input textarea {
+  resize: vertical;
+}
+.note-input small {
+  justify-self: end;
+  font-variant-numeric: tabular-nums;
+}
+.note-input small[data-over] {
+  color: var(--bad);
 }
 
 .input {
@@ -303,6 +309,10 @@ a.btn-quiet:hover {
 }
 .fields + .fields {
   margin-top: 14px;
+}
+.fields > p {
+  max-width: none;
+  padding: 12px 16px;
 }
 .fields > * + *,
 .section > .field {
@@ -463,6 +473,17 @@ a.btn-quiet:hover {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 22px;
+}
+
+/* 一組勾選框，上面有一句說明 */
+.plain {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.plain legend {
+  margin-bottom: 6px;
+  padding: 0;
 }
 
 .segmented {
@@ -739,6 +760,7 @@ a.btn-quiet:hover {
 .dialog {
   width: min(500px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
+  overflow: hidden;
   padding: 0;
   border: 1px solid light-dark(transparent, var(--rule));
   border-radius: 16px;
@@ -772,7 +794,7 @@ a.btn-quiet:hover {
 .dialog-body {
   display: flex;
   flex-direction: column;
-  max-height: inherit;
+  max-height: calc(100dvh - 34px); /* 少 2px 是外框上下的邊線，一樣高的話外框也會多一條滾動條 */
 }
 .dialog header,
 .dialog footer {
@@ -890,6 +912,10 @@ a.btn-quiet:hover {
   box-shadow: var(--shadow-high);
   animation: pop 0.1s ease-out;
 }
+.panel[data-up] {
+  top: auto;
+  bottom: calc(100% + 5px);
+}
 .panel footer {
   display: flex;
   justify-content: space-between;
@@ -975,6 +1001,23 @@ body:has(.save-bar[data-show]) .toasts {
 .toast > span {
   margin-inline-end: 8px;
   overflow-wrap: anywhere;
+  white-space: pre-line; /* 好幾個原因時一行一個 */
+}
+/* 有進度的：文字和按鈕一列，進度條在下面用整個寬度 */
+.toast:has(progress) {
+  flex-wrap: wrap;
+  width: 400px;
+}
+.toast:has(progress) > span {
+  flex: 1;
+}
+.toast > :is(progress, .pulls) {
+  flex-basis: 100%;
+  margin-block: 2px 10px;
+  margin-inline-end: 12px;
+}
+.toast > button {
+  flex: none; /* 文字很長時只縮文字，按鈕縮了字會跑到框外 */
 }
 .toast > button:not(.icon-btn) {
   padding: 3px 12px;
@@ -1036,10 +1079,43 @@ body:has(.save-bar[data-show]) .toasts {
 .banner[data-tone='ok'] {
   background: color-mix(in srgb, var(--ok) 13%, transparent);
 }
+/* 瀏覽器自己畫的，深色時底色會是很亮的白色 */
 progress {
+  appearance: none;
   width: 200px;
+  height: 6px;
   margin-inline-end: 7px;
-  accent-color: var(--brand-fill);
+  overflow: hidden;
+  border: 0;
+  border-radius: 99px;
+  background: var(--rule-strong);
+}
+progress::-webkit-progress-bar {
+  background: none;
+}
+progress::-webkit-progress-value {
+  border-radius: 99px;
+  background: var(--brand-fill);
+}
+progress::-moz-progress-bar {
+  border-radius: 99px;
+  background: var(--brand-fill);
+}
+/* 還不知道做了多少 */
+progress:indeterminate {
+  background: linear-gradient(90deg, transparent, var(--brand-fill), transparent) no-repeat 0 / 40% 100% var(--rule-strong);
+  animation: slide 1.4s linear infinite;
+}
+progress:indeterminate::-moz-progress-bar {
+  background: none;
+}
+@keyframes slide {
+  from {
+    background-position-x: -67%;
+  }
+  to {
+    background-position-x: 167%;
+  }
 }
 
 /* 外觀 */

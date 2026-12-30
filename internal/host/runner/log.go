@@ -141,6 +141,9 @@ func (l *logFile) print(text string) error {
 
 // note 加一行 DevDomain 自己的說明。
 func (l *logFile) note(text string) error {
+	if l == nil { // 不記 log 的
+		return nil
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.append([]byte("[" + time.Now().Format(lineLayout) + "] " + text + "\n"))
@@ -148,6 +151,9 @@ func (l *logFile) note(text string) error {
 
 // finish 寫完最後一行就關掉檔案。
 func (l *logFile) finish(last string) error {
+	if l == nil {
+		return nil
+	}
 	var err error
 	if last != "" {
 		err = l.note(last)
@@ -202,6 +208,9 @@ const maxLine = 300
 
 // tail 是 server 自己印出來的最後幾行，不含空行。
 func (l *logFile) tail(count int) []string {
+	if l == nil {
+		return nil
+	}
 	c := l.read(0, 8<<10)
 	text := c.Text
 	if c.From < l.header {

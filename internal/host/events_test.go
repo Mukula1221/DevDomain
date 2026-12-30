@@ -3,6 +3,7 @@ package host
 import (
 	"net/http"
 	"net/netip"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -88,11 +89,46 @@ func TestServerEvents(t *testing.T) {
 	k.as(events.Web, "POST", "start", map[string]any{"project": p.ID, "copy": "main", "servers": []string{"api"}})
 	k.until("說明失敗", 10*time.Second, func() bool { return len(k.shop().Failures) == 1 })
 	at = k.wantHappened(at, "start web 啟動 shop 的 api", "!fail shop 的 api 啟動失敗（結束代碼 3）")
+	failed := k.lastEvent()
+	if failed.Server != "api" || !strings.HasSuffix(failed.Run, "_main") {
+		t.Errorf("要記是哪個伺服器的哪一次，得到 %q %q", failed.Server, failed.Run)
+	}
+	k.lookBack(p.ID, failed)
 	k.edit(func(p *registry.Project) { p.Servers[0].Command = "npm run dev" })
 	k.as(events.Web, "POST", "start", web)
 	lines, _ = k.happened(at)
 	if len(lines) != 2 || !strings.HasPrefix(lines[1], "!fail web shop 的 web 啟動失敗：") || !strings.Contains(lines[1], "npm install") {
 		t.Errorf("還沒執行就知道會失敗的，要說原因：%v", lines)
+	}
+}
+
+// lastEvent 是最後一件事。
+func (k *kit) lastEvent() events.Entry {
+	k.t.Helper()
+	var got control.Events
+	if err := control.Local(k.o).Call(k.t.Context(), http.MethodGet, "events?after=0", nil, &got); err != nil || len(got.Entries) == 0 {
+		k.t.Fatal(err)
+	}
+	return got.Entries[len(got.Entries)-1]
+}
+
+// lookBack 從事件找得到那一次的 log，只知道時間也可以。清掉了要說。
+func (k *kit) lookBack(project string, e events.Entry) {
+	k.t.Helper()
+	var log control.Log
+	q := url.Values{"project": {project}, "server": {e.Server}, "run": {e.Run}}
+	if err := k.ask("GET", "log?"+q.Encode(), nil, &log); err != nil || log.Gone || log.Run != e.Run || !strings.Contains(log.Text, "cannot compile") {
+		k.t.Errorf("那一次的 log 是 %+v %v", log, err)
+	}
+	q.Set("run", "20200101-000000.000_main")
+	if err := k.ask("GET", "log?"+q.Encode(), nil, &log); err != nil || !log.Gone || len(log.Runs) == 0 {
+		k.t.Errorf("清掉的要說，也要列出其他次：%+v %v", log, err)
+	}
+	for at, want := range map[time.Time]string{e.At: e.Run, e.At.Add(-time.Hour): ""} {
+		var got control.LogAt
+		if err := k.ask("GET", "log/at?"+url.Values{"project": {project}, "at": {at.Format(time.RFC3339Nano)}}.Encode(), nil, &got); err != nil || got.Run != want {
+			k.t.Errorf("%v 那時候是 %q，得到 %+v %v", at, want, got, err)
+		}
 	}
 }
 

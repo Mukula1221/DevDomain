@@ -6,14 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"net/netip"
-	"os/exec"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
 	"devdomain/internal/host/project"
-	"devdomain/internal/host/runner"
 	"devdomain/lang"
 )
 
@@ -32,7 +30,7 @@ type Port struct {
 
 type Container struct {
 	ID, Name, Image string
-	Engine          string // docker 或 podman
+	Engine          string // docker 或 podman，在 WSL 裡的看 wsl 套件
 	Ports           []Port // 照裡面的 port 從小到大
 
 	project, service string // compose 檔裡的名稱
@@ -49,16 +47,11 @@ const format = `[{{json .ID}},{{json .Names}},{{json .Image}},{{json .Ports}}` +
 
 // List 問一個指令現在有哪些在跑的 container。不要的已經拿掉了。
 func List(ctx context.Context, program string) ([]Container, error) {
-	cmd := exec.CommandContext(ctx, program, "ps", "--no-trunc", "--format", format)
-	runner.Hide(cmd)
-	out, err := cmd.Output()
-	if errors.Is(err, exec.ErrNotFound) {
-		return nil, ErrMissing
-	}
+	out, err := call(ctx, program, "ps", "--no-trunc", "--format", format)
 	if err != nil {
 		return nil, err
 	}
-	return parse(program, string(out))
+	return parse(program, out)
 }
 
 func parse(program, text string) ([]Container, error) {

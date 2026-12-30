@@ -88,6 +88,12 @@ func (c *command) run(args []string) error {
 	if len(args) > 0 && args[0] == "upgrade" {
 		return c.upgrade(args[1:])
 	}
+	if len(args) > 0 && args[0] == "group" {
+		return c.group(args[1:])
+	}
+	if len(args) > 0 && args[0] == "container" {
+		return c.container(args[1:])
+	}
 	if len(args) == 0 || args[0] != "server" {
 		return term.Usage(nil)
 	}
@@ -326,11 +332,13 @@ func (c *command) edit(state registry.ProjectState, args []string) error {
 		{"name", p.Name, setText(&p.Name), c.t("網域名稱，不含 .localhost")},
 		{"redirect", word(p.Redirect), onOff(&p.Redirect), c.t("從瀏覽器開啟固定 port 時，自動轉址到 https 網域")},
 		{"auto", word(auto), onOff(&auto), c.t("自動偵測，off 代表暫停")},
-		{"with", view.Join(p.With, c.nameOf).In(c.lang), c.setWith(&p.With), c.t("一起啟動的專案，以逗號分隔")},
+		{"group", c.groupName(p.Group), c.setGroup(&p.Group), c.t("一起啟動的群組。留空代表只啟動自己")},
 		{"wake", word(p.Wake), onOff(&p.Wake), c.t("開啟網址時自動啟動")},
 		{"idle", p.Idle, setText(&p.Idle), c.t("閒置後自動停止的時間，例如 30m。留空代表不停止")},
 		{"console", word(p.Console), onOff(&p.Console), c.t("將瀏覽器錯誤寫入 log")},
 		{"badge", word(p.Badge), onOff(&p.Badge), c.t("在網頁角落顯示分支名稱")},
+		{"install", word(p.Install), onOff(&p.Install), c.t("缺少套件時自動安裝")},
+		{"files", strings.ReplaceAll(p.Files, "\n", ","), func(v string) error { p.Files = strings.ReplaceAll(v, ",", "\n"); return nil }, c.t("複製到新分支的檔案，以逗號分隔，寫法跟 .gitignore 一樣")},
 	}
 	for i := range p.Servers {
 		s := &p.Servers[i]
@@ -441,17 +449,22 @@ func (c *command) nameOf(id string) string {
 	return id
 }
 
-func (c *command) setWith(into *[]string) func(string) error {
-	return func(value string) error {
-		ids := []string{}
-		for name := range strings.FieldsFuncSeq(value, func(r rune) bool { return r == ',' || r == '、' || r == ' ' }) { // i18n-ignore 使用者打的
-			i := slices.IndexFunc(c.state.Projects, func(p registry.ProjectState) bool { return p.Name == strings.ToLower(name) })
-			if i < 0 {
-				return lang.T("找不到「{name}」這個專案", name)
-			}
-			ids = append(ids, c.state.Projects[i].ID)
+func (c *command) groupName(id string) string {
+	if i := slices.IndexFunc(c.state.Groups, func(g registry.GroupState) bool { return g.ID == id }); i >= 0 {
+		return c.state.Groups[i].Name
+	}
+	return ""
+}
+
+func (c *command) setGroup(into *string) func(string) error {
+	return func(name string) error {
+		i := slices.IndexFunc(c.state.Groups, func(g registry.GroupState) bool { return g.Name == name })
+		if name != "" && i < 0 {
+			return lang.T("找不到「{name}」這個群組", name)
 		}
-		*into = ids
+		if *into = ""; i >= 0 {
+			*into = c.state.Groups[i].ID
+		}
 		return nil
 	}
 }

@@ -9,11 +9,8 @@
   color: var(--bad);
 }
 
-.note {
-  max-width: 82ch;
-}
-/* 提醒跟著下面的清單，不用隔太遠 */
-.note + * {
+/* 好幾個提醒放在一起，跟下面的清單也不用隔太遠 */
+.body > .failure:is([data-tone='warn'], [data-tone='info']) + * {
   margin-top: -14px;
 }
 
@@ -32,6 +29,48 @@
 }
 .failure header b {
   color: var(--bad);
+}
+/* 不是錯誤的提醒，排法一樣，顏色不同 */
+.failure[data-tone='warn'] {
+  --tone: var(--warn);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+}
+.failure[data-tone='info'] {
+  --tone: var(--brand);
+  background: var(--brand-soft);
+}
+.failure[data-tone] header {
+  padding-inline-start: 46px;
+}
+.failure[data-tone] header > svg {
+  flex: none;
+  align-self: flex-start;
+  margin-block-start: 7px;
+  margin-inline-start: -28px;
+  width: 18px;
+  height: 18px;
+  color: var(--tone);
+}
+.failure[data-tone] header > div {
+  flex: 1 1 200px;
+  padding-block: 4px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.failure .names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-block: 8px 4px;
+  font-weight: 400;
+}
+.failure .names span {
+  padding: 1px 10px;
+  border: 1px solid color-mix(in srgb, var(--tone) 28%, transparent);
+  border-radius: 99px;
+  background: var(--raised);
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
 }
 .failure .icon-btn {
   width: 32px;
@@ -58,6 +97,7 @@
 }
 
 .rows,
+.crates > li,
 .branches {
   border: 1px solid var(--rule);
   border-radius: 12px;
@@ -72,6 +112,9 @@
 :is(.rows, .branches) > li:last-child {
   border-end-start-radius: 11px;
   border-end-end-radius: 11px;
+}
+:is(.crates, .branches) + .rows {
+  margin-top: 12px;
 }
 /* 圓點或勾選框、名稱、說明、按鈕。每一列用同樣的寬度，說明才會從同一個地方開始 */
 .rows {
@@ -145,6 +188,10 @@
   font-size: 13.5px;
   white-space: nowrap;
 }
+/* 沒有選單時留著位置，按鈕才對得齊，也不會左右跳 */
+.blank {
+  visibility: hidden;
+}
 .row-actions {
   position: relative;
   flex: none;
@@ -163,6 +210,20 @@
     grid-column: 2 / -1;
   }
   .row-text:empty {
+    display: none;
+  }
+}
+/* 不夠寬時，專案移到下一行 */
+@media (max-width: 1200px) {
+  .crates {
+    grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+  .crate-users {
+    grid-row: 2;
+    grid-column: 2 / -1;
+    margin-block: 3px 5px;
+  }
+  .crate-users:empty {
     display: none;
   }
 }
@@ -228,7 +289,7 @@
   flex-wrap: wrap;
   gap: 6px;
 }
-.addresses a {
+.addresses :is(a, .port) {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -241,6 +302,12 @@
   font-size: 13.5px;
   text-decoration: none;
   overflow-wrap: anywhere;
+}
+.addresses .port {
+  padding-inline: 11px;
+}
+.addresses ~ :is(small, .btn) {
+  align-self: center;
 }
 .addresses a:hover {
   border-color: var(--brand);
@@ -262,6 +329,14 @@
   color: var(--ink-soft);
   font-weight: 400;
 }
+/* 會跟著啟動的專案，container 停著時也要看得出來 */
+.branches .branch-text .users a[data-follows] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.branches .branch-text .users a[data-follows] svg {
+  color: var(--brand);
+}
 .addresses small {
   margin-inline-start: 6px;
 }
@@ -280,7 +355,427 @@
   padding-block: 3px;
 }
 .branch-servers .branch-text {
+  align-items: center;
   padding-inline-start: 10px;
+}
+/* 群組頁一塊只有一個伺服器，不用再往裡面縮 */
+.branch-servers.flat {
+  margin-inline-start: 0;
+}
+
+/* Containers 的入口：一個 compose 專案一張卡片，裡面用方塊排 */
+
+.crate-cards {
+  display: grid;
+  grid-template-columns: 28px auto minmax(0, 1fr) auto auto;
+  gap: 16px 12px;
+}
+/* 每張卡片用同樣的欄寬，數字才對得齊 */
+.crate-card {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+}
+.crate-card > * {
+  grid-column: 1 / -1;
+}
+.crate-card > header {
+  position: relative;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  padding: 13px 12px 13px 10px;
+  border-radius: 13px;
+  background: var(--zone);
+}
+.crate-card > header:not(:last-child) {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+.crate-card > :is(.pulls, .failure) {
+  margin: 12px 14px;
+}
+.crate-card > .pulls {
+  max-width: 560px;
+}
+.crate-card .fold {
+  position: relative;
+  z-index: 1;
+  justify-self: center;
+}
+.crate-main {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.crate-main > b {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 16px;
+}
+.crate-main > b .state {
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.crate-main > small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.crate-icon {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+.crate-icon svg {
+  width: 21px;
+  height: 21px;
+}
+.crate-icon[data-tone='off'] {
+  background: var(--hover);
+  color: var(--ink-soft);
+}
+.crate-icon .dot {
+  position: absolute;
+  inset-block-end: -3px;
+  inset-inline-end: -3px;
+  outline: 2.5px solid var(--ground);
+}
+.crate-icon .dot[data-tone='off'] {
+  background: var(--ground);
+}
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(3, 72px);
+  font-variant-numeric: tabular-nums;
+}
+.numbers dt {
+  color: var(--ink-soft);
+  font-size: 12.5px;
+}
+.numbers dd {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.crate-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+  gap: 10px;
+  padding: 0;
+  list-style: none;
+}
+.crate-card > .crate-tiles {
+  padding: 12px;
+}
+.crate-tile {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  align-content: start;
+  gap: 9px 11px;
+  padding: 11px 8px 11px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 11px;
+}
+.crate-tile:hover {
+  border-color: var(--brand);
+}
+.crate-tile .crate-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+}
+.crate-tile .crate-icon svg {
+  width: 17px;
+  height: 17px;
+}
+.tile-name {
+  display: grid;
+  min-width: 0;
+}
+.tile-name > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 整張都點得到，裡面的按鈕和網址要在上面 */
+.tile-name a,
+.crate-main > b > a {
+  color: inherit;
+  text-decoration: none;
+}
+.tile-name a::after,
+.crate-card > header > .crate-main > b > a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.crate-card > header > .crate-main > b > a:hover {
+  color: var(--brand);
+}
+.crate-card .addresses :is(a, .port),
+.crate-tile .addresses a {
+  position: relative;
+  z-index: 1;
+}
+.crate-tile > .about {
+  grid-column: 1 / -1;
+}
+.tile-foot {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.tile-foot:empty {
+  display: none;
+}
+.measure {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.measure svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Containers 的詳細：左邊清單，右邊是選到的那一個 */
+
+.crate-split {
+  display: grid;
+  grid-template-columns: minmax(230px, 320px) minmax(0, 1fr);
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+}
+.crate-split > nav {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 12px;
+  border-inline-end: 1px solid var(--rule);
+  border-start-start-radius: 13px;
+  border-end-start-radius: 13px;
+  background: var(--zone);
+}
+.crate-split > nav .search {
+  width: 100%;
+}
+.crate-split > nav .search input {
+  background: var(--ground);
+}
+.crate-split > .empty {
+  align-self: start;
+}
+.crate-tree,
+.crate-tree ul {
+  display: grid;
+  gap: 1px;
+  padding: 0;
+  list-style: none;
+}
+.crate-tree > li + li {
+  margin-top: 8px;
+}
+.crate-tree ul {
+  padding-inline-start: 28px;
+}
+.crate-branch {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+}
+.crate-tree .fold {
+  position: static;
+}
+.crate-tree .item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 34px;
+  padding-inline: 9px 11px;
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+.crate-tree .item > :is(b, span:not(.dot)) {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.crate-tree a.item:hover {
+  background: var(--hover);
+}
+.crate-tree .item[aria-current] {
+  background: var(--pick);
+  box-shadow: var(--shadow-low);
+}
+.crate-pane {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+  min-width: 0;
+  padding: 20px 22px 24px;
+}
+.crate-pane > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 14px;
+}
+.crate-pane > header .crate-main {
+  flex: 1 1 220px;
+}
+.crate-pane h2 {
+  overflow-wrap: anywhere;
+}
+.meters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 12px;
+}
+.meters > div {
+  display: grid;
+  min-height: 98px;
+  align-content: start;
+  padding: 11px 14px 0;
+  border: 1px solid var(--rule);
+  border-radius: 11px;
+  overflow: hidden;
+}
+.meters b {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.trend {
+  width: calc(100% + 28px);
+  height: 40px;
+  margin-inline: -14px;
+}
+.trend path {
+  fill: none;
+  stroke: var(--brand);
+  stroke-width: 1.6;
+  vector-effect: non-scaling-stroke;
+}
+.trend .fill {
+  fill: var(--brand-soft);
+  stroke: none;
+}
+.crate-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 14px 24px;
+}
+.crate-facts [data-wide] {
+  grid-column: 1 / -1;
+}
+.crate-facts dt {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+.crate-facts dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+}
+.last-log {
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  border-radius: 11px;
+}
+.last-log > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 4px;
+  padding-inline: 14px 6px;
+  background: var(--zone);
+}
+.last-log .console {
+  height: auto;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+@media (max-width: 1100px) {
+  .crate-cards {
+    grid-template-columns: 28px auto minmax(0, 1fr) auto;
+  }
+  .numbers {
+    grid-row: 2;
+    grid-column: 3 / -1;
+    margin-inline: 0;
+  }
+}
+/* 手機寬度放不下兩欄，只留選到的那一個。返回在頁面最上面 */
+@media (max-width: 760px) {
+  .crate-split {
+    grid-template-columns: minmax(0, 1fr);
+    border: 0;
+  }
+  .crate-split > nav {
+    display: none;
+  }
+  .crate-pane {
+    padding: 0;
+  }
+  .crate-cards {
+    grid-template-columns: 28px minmax(0, 1fr);
+    column-gap: 8px;
+  }
+  .crate-card > header > .crate-icon {
+    display: none;
+  }
+  .crate-card > header > :is(.numbers, .row-actions) {
+    grid-row: auto;
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
+/* 指到另一個專案、群組、網域的標籤 */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-block: 1px;
+  padding-inline: 8px 11px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 14px;
+  background: var(--ground);
+  color: var(--ink-soft);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.tag:hover {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+.tag svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
 }
 
 .chip {
@@ -1058,6 +1553,30 @@
     grid-column: 2 / -1;
     padding-inline-start: 0;
   }
+  /* 網址移到名稱下面，按鈕在最下面 */
+  .crates {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+  .crates .row-actions {
+    grid-row: 4;
+    grid-column: 2;
+    justify-content: flex-start;
+    margin-block: 4px;
+  }
+  .crate-head .crate-name {
+    grid-column: 2;
+  }
+  .crate-at {
+    grid-row: 2;
+    grid-column: 2 / -1;
+    margin-block: 3px;
+  }
+  .crate-at:empty {
+    display: none;
+  }
+  .crates ul .crate-users {
+    grid-row: 3;
+  }
   .failure .grow {
     flex-basis: 100%;
   }
@@ -1162,4 +1681,360 @@ button.chip svg {
 }
 .token > .connect {
   margin-top: 22px;
+}
+/* 總覽每一區的標題，右邊可以放一個按鈕 */
+.zone-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 32px;
+  margin-bottom: 8px;
+}
+/* 專案頁最上面：按「啟動」會一起啟動的 */
+.together {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  color: var(--ink-soft);
+}
+.together b {
+  color: var(--ink);
+}
+/* 群組的名稱不是連結，順序太長時先縮短 */
+.bundles .row-name::after {
+  content: none;
+}
+.bundles .row-text > .state {
+  flex: none;
+}
+/* 群組的說明在每一項的下面 */
+.bundles .row-text:has(> .members) {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.bundles .row-text > .members ~ .about {
+  flex-basis: 100%;
+}
+/* 清單和訊息裡的名稱：點得過去，但是不用看起來像連結 */
+.name-link {
+  color: inherit;
+  text-decoration: none;
+}
+.name-link:hover {
+  color: var(--brand);
+  text-decoration: underline;
+}
+a.member:hover {
+  border-color: var(--brand);
+}
+/* 還缺什麼，旁邊是可以按的 */
+.lacks {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--warn);
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.lacks svg {
+  width: 15px;
+  height: 15px;
+}
+.waits {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  color: var(--ink-soft);
+  font-size: 13.5px;
+}
+.waits[data-stuck] {
+  color: var(--bad);
+}
+
+/* 群組的順序：一步一格，伺服器可以在格子之間拖拉 */
+.order {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.order > li {
+  padding-block: 8px 6px;
+  padding-inline: 14px 8px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+}
+.order > li[data-over] {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+.order > .next {
+  display: grid;
+  place-items: center;
+  min-height: 52px;
+  border-style: dashed;
+  color: var(--ink-soft);
+  font-size: 13.5px;
+  text-align: center;
+}
+.order h3 {
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 500;
+}
+.order ul {
+  padding: 0;
+  list-style: none;
+}
+.order ul li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 38px;
+  cursor: grab;
+}
+.order ul svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.order ul li > svg {
+  margin-inline-end: 5px;
+  color: var(--ink-soft);
+}
+/* 群組是什麼，三句話 */
+.points {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 26px;
+  padding: 11px 16px;
+  border-radius: 10px;
+  background: var(--zone);
+  color: var(--ink-soft);
+  font-size: 14px;
+  list-style: none;
+}
+.points li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.points svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--brand);
+}
+.points svg:dir(rtl) {
+  scale: -1 1;
+}
+.group-form {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 30px;
+  align-items: start;
+}
+/* 上面是專案，下面是 container */
+.group-form section > h2:not(:first-child) {
+  margin-top: 24px;
+}
+/* 更新時會換掉哪些 image */
+.images {
+  display: grid;
+  gap: 10px;
+}
+.images > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+}
+/* 正在下載的 image：名稱和大小在上面，進度條在下面 */
+.pulls {
+  display: grid;
+  gap: 10px;
+}
+.pulls > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+.pulls code {
+  overflow-wrap: anywhere;
+}
+.pulls small {
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.pulls progress {
+  flex-basis: 100%;
+  margin: 0;
+}
+.crates > li > .pulls {
+  max-width: 560px;
+}
+.images small {
+  flex-basis: 100%;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+/* compose 專案，裡面的往內縮，跟名稱對齊 */
+.nested {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+}
+.nested > .fold {
+  position: static;
+  margin-block-start: -2px;
+  margin-inline-start: -4px;
+}
+.nested > .checks {
+  grid-column: 2;
+  padding: 2px 0 8px 26px;
+}
+@media (max-width: 760px) {
+  .group-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* 群組裡每個伺服器現在怎樣，一步接一步 */
+.members {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 8px;
+  padding: 0;
+  list-style: none;
+}
+.members li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-height: 0;
+  padding: 0;
+}
+.members li:hover {
+  background: none;
+}
+.members li + li::before {
+  content: '→';
+  color: var(--ink-soft);
+}
+.members li + li:dir(rtl)::before {
+  content: '←';
+}
+.member {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 11px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--ground);
+  color: var(--ink);
+  font-size: 13.5px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.member small {
+  color: var(--ink-soft);
+}
+.member[data-tone='bad'] {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+.member[data-tone='bad'] small {
+  color: inherit;
+}
+.member[data-tone='bad']:hover {
+  text-decoration: underline;
+}
+.member svg {
+  width: 14px;
+  height: 14px;
+}
+.member .dot {
+  margin: 0;
+}
+.order ul span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.files {
+  display: grid;
+}
+
+/* 標題前面寫是專案、網域還是 container */
+.kind {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-end: 6px;
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.kind svg {
+  width: 15px;
+  height: 15px;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  gap: 10px;
+}
+.card {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  height: 100%;
+  padding: 12px 16px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.card:hover {
+  border-color: var(--brand);
+  background: var(--zone);
+}
+.card small {
+  color: var(--ink-soft);
+}
+.card b {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.card b svg {
+  flex: none;
+  align-self: center;
+  width: 15px;
+  height: 15px;
+  color: var(--brand);
+}
+.card b small {
+  font-size: inherit;
+  font-weight: 400;
+}
+.card .dot {
+  align-self: center;
+  margin-inline-start: auto;
+}
+.card .card-state[data-tone='bad'] {
+  color: var(--bad);
 }

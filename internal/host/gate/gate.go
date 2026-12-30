@@ -35,6 +35,8 @@ type Gate struct {
 	Wake func(at registry.At, page bool) bool
 	// Lost 在有人打開不認得的網域，或停掉的 container 時呼叫，可能是剛剛才開的
 	Lost func()
+	// Behind 說明這個 port 是哪個停著的 container 開的，不是的話是 nil
+	Behind func(port int) *lang.Text
 	// Console 在收到網頁裡的錯誤時呼叫
 	Console func(at registry.At, said []Said)
 
@@ -338,6 +340,11 @@ func (g *Gate) fail(w http.ResponseWriter, r *http.Request, err error) {
 	t := tripOf(r.Context())
 	answeredBy(w, t.served()) // 說明是哪一個連不到
 	if t.port != 0 {
+		if g.Behind != nil && isPage(r) {
+			if why := g.Behind(t.port); why != nil {
+				w.Header().Set(DetailHeader, g.say(r, why))
+			}
+		}
 		notice(w, "unreachable", http.StatusBadGateway, g.say(r, lang.T("{targets}沒有回應", fmt.Sprintf("localhost:%d", t.port))))
 		return
 	}
@@ -368,6 +375,9 @@ func (g *Gate) page(w http.ResponseWriter, r *http.Request, host string, route r
 		name, status, text = "off", http.StatusServiceUnavailable, lang.T("{name}已暫停", host)
 	case registry.Starting:
 		name, status, text = "starting", http.StatusServiceUnavailable, lang.T("{name}正在啟動", host)
+		if why := g.registry.WaitingFor(route.Target.At); why != nil {
+			w.Header().Set(DetailHeader, g.say(r, why))
+		}
 	}
 	notice(w, name, status, g.say(r, text))
 }

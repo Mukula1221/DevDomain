@@ -81,7 +81,8 @@ type agent struct {
 	started  int64
 	show     func(folder string) error // 用檔案總管打開
 	choose   func() (string, error)    // 請使用者選一個資料夾
-	choosing sync.Mutex                // 一次只跳一個視窗
+	terminal func(folder, name string, command []string) error
+	choosing sync.Mutex // 一次只跳一個視窗
 
 	upgrade  *upgrade.Upgrader
 	upgraded chan view.Upgrade // 換上新版之後的結果
@@ -89,6 +90,7 @@ type agent struct {
 
 	visits   visits
 	boxes    *boxes
+	linuxes  *linuxes
 	restarts sync.Mutex // 一次只重新啟動一個，不然別人會剛好看到停掉、還沒重開的空檔
 	power    sync.Mutex // 決定要啟動哪些，到真的啟動之前，不能有別人也在做。要同時拿 round 的話，先拿這個
 	round    sync.Mutex // 一次只檢查一輪
@@ -96,7 +98,16 @@ type agent struct {
 	view     sync.RWMutex // 狀態和 port 要一起換好，別人才能看。不然顯示在跑了，平常的 port 卻還沒接上
 	mu       sync.Mutex
 	known    map[int]*entry
-	launched map[int]launched // 用最上層程式的 PID 找
+	launched map[int]launched   // 用最上層程式的 PID 找
+	queue    map[string]*queued // 排隊中的，用 runner 的編號找
+
+	preparing locks // 一個分支或一個套件資料夾，同時只有一個人在準備
+	memory    *memory
+	stock     stock
+	works     works
+	plans     plans
+	restock   chan struct{} // 改了群組裡有哪些 container，馬上再看一次
+	restored  chan restored // 恢復上次執行中的，有結果了
 
 	listening listening
 	unseen    unseen
@@ -106,9 +117,12 @@ func newAgent(ctx context.Context, o control.Options, r *registry.Registry, g *g
 	if real, err := filepath.EvalSymlinks(o.Only); o.Only != "" && err == nil {
 		o.Only = real
 	}
-	a := &agent{ctx: ctx, o: o, registry: r, gate: g, diary: newDiary(o, r), boxes: newBoxes(), wake: make(chan struct{}, 1), ended: make(chan struct{}, 1), upgraded: make(chan view.Upgrade, 1), started: time.Now().UnixNano(), known: map[int]*entry{}, launched: map[int]launched{}}
+	a := &agent{ctx: ctx, o: o, registry: r, gate: g, diary: newDiary(o, r), boxes: newBoxes(), linuxes: newLinuxes(o), wake: make(chan struct{}, 1), ended: make(chan struct{}, 1), upgraded: make(chan view.Upgrade, 1), started: time.Now().UnixNano(), known: map[int]*entry{}, launched: map[int]launched{}, queue: map[string]*queued{}, memory: openMemory(o.Path("reopen.json")), restored: make(chan restored, 1), restock: make(chan struct{}, 1), works: works{all: map[string]*work{}}}
+	a.boxes.heard = a.linuxes.heard
 	a.show, a.choose = tray.Open, func() (string, error) { return tray.Choose(lang.T("選擇資料夾").In(a.own())) }
+	a.terminal = tray.Terminal
 	if o.Only != "" { // 整體測試時，不要在使用者的畫面上跳出視窗
+		a.terminal = func(string, string, []string) error { return nil }
 		a.show, a.choose = func(string) error { return nil }, func() (string, error) { return a.o.Only, nil }
 	}
 	a.runner = runner.New(func() {
@@ -118,6 +132,7 @@ func newAgent(ctx context.Context, o control.Options, r *registry.Registry, g *g
 	})
 	a.runner.Lang = a.own
 	g.Wake, g.Console, g.Lost = a.visit, a.console, func() { signal(a.boxes.wake) }
+	g.Behind = a.behind
 	a.openShares()
 	source, err := release.From(o.Proxy, o.Releases)
 	if err != nil {
@@ -130,7 +145,7 @@ func newAgent(ctx context.Context, o control.Options, r *registry.Registry, g *g
 // ours 是現在從 DevDomain 啟動的 server，更新完要再開起來。
 func (a *agent) ours() (out []upgrade.Running) {
 	for _, j := range a.runner.Jobs() {
-		if j.Failed || j.Stopping {
+		if j.Failed || j.Stopping || j.Project == "" {
 			continue
 		}
 		i := slices.IndexFunc(out, func(r upgrade.Running) bool { return r.Project == j.Project && r.Copy == j.Copy })
@@ -177,6 +192,7 @@ func (a *agent) run() {
 			logf("{why}", message)
 		}
 		failed = message
+		a.proceed()
 		select {
 		case <-a.ctx.Done():
 		case <-a.wake:
@@ -239,6 +255,7 @@ func (a *agent) refresh() error {
 
 	a.mu.Lock()
 	var found, unknown []registry.Running
+	var ready []runner.Job     // 剛剛才打得開的
 	right := map[string]bool{} // 有開在給的 port 上的
 	for pid, e := range a.known {
 		if e.kind == other {
@@ -253,6 +270,7 @@ func (a *agent) refresh() error {
 			if x.Job != "" {
 				if j, first := a.runner.Ready(x.Job); first {
 					a.diary.ready(j)
+					ready = append(ready, j)
 				}
 			}
 		} else if ok {
@@ -268,6 +286,9 @@ func (a *agent) refresh() error {
 	a.mu.Unlock()
 	order := func(x, y registry.Running) int {
 		return cmp.Or(cmp.Compare(x.Process.Started, y.Process.Started), x.Process.PID-y.Process.PID)
+	}
+	for _, j := range ready {
+		a.memory.opened(j)
 	}
 	slices.SortFunc(found, order)
 	slices.SortFunc(unknown, order)

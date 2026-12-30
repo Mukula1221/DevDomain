@@ -21,6 +21,7 @@ const entry = path.join(app, 'devdomain.cmd')
 const log = path.join(work, 'calls.txt')
 const name = 'devdomain-windows-test'
 const shortcut = path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs', `DevDomain ${name}.lnk`)
+const runKey = String.raw`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
 const env = {
   ...process.env, PATH: `${bin};${process.env.PATH}`, DEVDOMAIN_NAME: name, DEVDOMAIN_ENGINE: path.join(bin, 'docker.exe'),
   DEVDOMAIN_LANG: 'zh-TW', // GitHub 的機器是英文的
@@ -161,7 +162,7 @@ try {
 
   const image = /image: \$\{DEVDOMAIN_IMAGE:-([^}]+)\}(\S+)/.exec(fs.readFileSync(path.join(root, 'compose.yaml'), 'utf8')).slice(1).join('')
   /** docker 收到的指令，只留第一個字和會改東西的。 */
-  const did = () => calls('docker').map((c) => c.filter((x) => !x.startsWith('TZ='))).filter(([first]) => ['pull', 'stop', 'run', 'rm', 'start', 'compose'].includes(first)).map((c) => (c[0] === 'compose' ? c.slice(5).join(' ') : c.join(' ')))
+  const did = () => calls('docker').map((c) => c.filter((x) => !x.startsWith('TZ='))).filter(([first]) => ['pull', 'stop', 'run', 'rm', 'start', 'compose'].includes(first)).map((c) => (c[0] === 'compose' ? c.slice(3).join(' ') : c.join(' ')))
   test('沒有 image 時先下載，已經有的不用', () => {
     devdomain('up', { FAKE_NO_IMAGE: '1' })
     assert.deepEqual(did(), [`pull ${image}`, 'up -d'])
@@ -233,8 +234,15 @@ try {
     assert.deepEqual(calls('certutil'), [])
     assert.match(got.stdout, /無法取得目前這一套的憑證/)
   })
+  test('launch --quiet：登入 Windows 時用的，開好就結束，不等按鍵', () => {
+    const got = devdomain('launch --quiet')
+    assert.equal(got.status, 0, got.stdout + got.stderr)
+    assert.ok(!/按 Enter|Press Enter/.test(got.stdout), got.stdout)
+  })
   test('還有別套時，移除只動自己的憑證', () => {
+    spawnSync('reg.exe', ['add', runKey, '/v', `DevDomain ${name}`, '/d', 'none', '/f']) // 登入 Windows 時開啟的那一項
     const got = devdomain('uninstall --yes', others)
+    assert.notEqual(spawnSync('reg.exe', ['query', runKey, '/v', `DevDomain ${name}`]).status, 0, '登入時開啟的也要拿掉')
     assert.equal(got.status, 0, got.stdout + got.stderr)
     assert.deepEqual(calls('certutil'), [], '別套的憑證不能刪') // 這台電腦信任過 DevDomain 的憑證時才測得到
     assert.deepEqual(calls('docker').filter((c) => c[0] === 'rmi'), [], '別套還在用同一個 image')
@@ -244,6 +252,7 @@ try {
   })
 } finally {
   fs.rmSync(shortcut, { force: true })
+  spawnSync('reg.exe', ['delete', runKey, '/v', `DevDomain ${name}`, '/f'])
   fs.rmSync(work, { recursive: true, force: true })
 }
 console.log(failed ? `\n${failed} 項失敗` : '\n全部通過')

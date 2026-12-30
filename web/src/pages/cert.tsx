@@ -47,9 +47,9 @@ function Steps({ os, sha1 }: { os: OS; sha1: string }) {
 /** 資料庫、訊息佇列這些自己收 TLS 的程式，用這裡簽的憑證，這台電腦就會信任。 */
 function IssueCert() {
   const { state, notify } = useApp()
-  const { busy, errors, submit } = useSubmit()
   const [names, setNames] = useState<string[]>([])
   const [lifetime, setLifetime] = useState(state!.config?.settings.downloadLifetime ?? '')
+  const { busy, errors, submit } = useSubmit([''], { value: { names, lifetime }, ask: () => [api.check('issue', { names, lifetime })] })
   const first = names.find((n) => n.trim())?.trim()
   const save = () =>
     submit(async () => {

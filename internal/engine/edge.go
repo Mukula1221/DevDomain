@@ -45,7 +45,7 @@ func (e *Engine) Edge(s config.Settings) *control.Client {
 func (e *Engine) EdgePlan(c config.Config) (p edge.Plan, err error) {
 	s := c.Settings
 	p = edge.Plan{
-		Forwards: c.Forwards, Recent: s.ForwardRecent, Grace: s.GracePeriod, Certs: map[string]edge.Cert{},
+		Forwards: c.Forwards, Recent: s.ForwardRecent, Grace: s.GracePeriod, Certs: map[string]edge.Cert{}, Linked: linked(c),
 		Mail: edge.Mail{On: s.MailOn, Port: s.MailPort, Keep: s.MailKeep, MaxSize: s.MailMaxSize, TLS: s.MailTLS, Notify: s.MailNotify},
 	}
 	need := func(domain string) {
@@ -68,6 +68,19 @@ func (e *Engine) EdgePlan(c config.Config) (p edge.Plan, err error) {
 		need("")
 	}
 	return p, err
+}
+
+// linked 是網域指到哪些伺服器。暫停的也算，之後還會打開。
+func linked(c config.Config) []edge.Linked {
+	out := []edge.Linked{}
+	for _, s := range c.Sites {
+		for _, a := range s.Actions() {
+			if x := (edge.Linked{Project: a.Project, Server: a.Server}); a.Type == config.TypeProject && !slices.Contains(out, x) {
+				out = append(out, x)
+			}
+		}
+	}
+	return out
 }
 
 // edgeLimit 是最多等那一邊多久。

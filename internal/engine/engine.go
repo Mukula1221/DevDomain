@@ -336,7 +336,7 @@ func (e *Engine) commit(ctx context.Context, old, next config.Config, label *lan
 		}
 		return err
 	}
-	if usesEdge(old) || usesEdge(next) {
+	if usesEdge(old) || usesEdge(next) || !slices.Equal(linked(old), linked(next)) {
 		e.tellEdge(ctx, next) // 送不到也算存好了：KeepEdge 會再送，畫面和指令會說還沒生效
 	}
 	e.unshare(ctx, old, next)

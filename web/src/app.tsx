@@ -3,10 +3,13 @@ import { Banners } from './banners'
 import { currentOS } from './lib/browser'
 import { checkAll } from './lib/checks'
 import type { Group } from './lib/groups'
-import { allOf, type Item } from './lib/items'
+import { allOf, type Item, serverPage } from './lib/items'
 import { t, useLang } from './lib/lang'
 import { itemAt, movedTo, parsePlace, type Place, tabPath } from './lib/places'
 import { onAsk } from './lib/route'
+import type { AppState } from './lib/types'
+import { ContainersPage } from './pages/containers'
+import { GroupPage } from './pages/group'
 import { HelpPage } from './pages/help'
 import { Login } from './pages/login'
 import { LogsPage } from './pages/logs'
@@ -26,9 +29,9 @@ import { Discard, Toasts } from './ui/overlay'
 import { Empty, Head, Loading } from './ui/page'
 
 /** 右邊要打開哪一列。記住剛才的，編號換了才找得到。 */
-function useOpenItem(place: Place, items: Item[]): Item | undefined {
+function useOpenItem(place: Place, items: Item[], own: Item[], state: AppState | null): Item | undefined {
   const before = useRef<string | null>(null)
-  const item = itemAt(place, items, before.current)
+  const item = (place.page === 'auto' && state && serverPage(place.id, state, own)) || itemAt(place, items, before.current)
   const key = item?.key
   useEffect(() => {
     if (key) before.current = key
@@ -40,8 +43,9 @@ function useOpenItem(place: Place, items: Item[]): Item | undefined {
 function Page({ place, item, group, empty }: { place: Place; item: Item | undefined; group: Group | undefined; empty: boolean }) {
   const { host } = useApp().state!
   const ofProject = place.page === 'project' || place.page === 'auto'
+  const ofGroup = place.page === 'group'
   const ofContainer = place.page === 'container'
-  const lost = (ofProject || ofContainer) && host.enabled && !host.online // 背景程式停了，專案還在
+  const lost = (ofProject || ofContainer || ofGroup) && host.enabled && !host.online // 背景程式停了，專案還在
   switch (place.page) {
     case 'new':
       return <NewPage />
@@ -53,6 +57,8 @@ function Page({ place, item, group, empty }: { place: Place; item: Item | undefi
       return <SettingsPage section={place.section} />
     case 'help':
       return <HelpPage topic={place.topic} />
+    case 'containers':
+      return <ContainersPage id={place.id} />
     case 'ports':
       return <PortsPage id={place.id} tab={place.tab} />
     case 'mail':
@@ -63,6 +69,11 @@ function Page({ place, item, group, empty }: { place: Place; item: Item | undefi
     case 'project':
       if (group) return <ProjectDetail key={group.item.key} group={group} tab={place.tab} />
       break
+    case 'group': {
+      const team = host.state?.groups.find((g) => g.id === place.id)
+      if (team) return <GroupPage key={team.id} group={team} tab={place.tab} />
+      break
+    }
     case 'container':
       if (item) return <ContainerPage key={item.key} item={item} tab={place.tab} />
       break
@@ -73,11 +84,11 @@ function Page({ place, item, group, empty }: { place: Place; item: Item | undefi
   return (
     <>
       <title>DevDomain</title>
-      <Head title={ofContainer ? t('找不到這個 container') : lost ? t('無法讀取這個專案') : ofProject ? t('找不到這個專案') : t('找不到這個網域')} />
+      <Head title={ofContainer ? t('找不到這個 container') : ofGroup && !lost ? t('找不到這個群組') : lost && ofGroup ? t('無法讀取這個群組') : lost ? t('無法讀取這個專案') : ofProject ? t('找不到這個專案') : t('找不到這個網域')} />
       <div className="body">
         <Empty>
           {lost ? t('背景程式恢復執行後會重新顯示，設定不受影響。') : t('可能已刪除。')}
-          <Link to="/">{t('回到總覽')}</Link>
+          <Link className="btn btn-plain" to="/">{t('回到總覽')}</Link>
         </Empty>
       </div>
     </>
@@ -100,9 +111,9 @@ export function App() {
   const { state, own, auto, boxes, groups, trusted, locked } = useApp()
   const items = useMemo(() => allOf({ own, auto, boxes }), [own, auto, boxes])
   const place = useMemo(() => parsePlace(path), [path])
-  const item = useOpenItem(place, items)
+  const item = useOpenItem(place, items, own, state)
   const group = place.page === 'project' ? groups.find((g) => g.item.path === `/project/${place.id}`) : undefined
-  const here = item && 'tab' in place && place.page !== 'ports' ? tabPath(item, place.tab) : path
+  const here = item && 'tab' in place && place.page !== 'ports' && place.page !== 'group' ? tabPath(item, place.tab) : path
   const moved = state && (movedTo(path, search, items) ?? (here === path ? null : here + search))
   useEffect(() => {
     if (moved) navigate(moved, { replace: true, same: true })
@@ -116,7 +127,7 @@ export function App() {
       <a className="skip" href="#main">
         {t('跳到內容')}
       </a>
-      <Sidebar currentPath={(group?.item ?? item)?.path ?? path} page={place.page} problems={problems} />
+      <Sidebar currentPath={item?.derived ? `/project/${item.project!.id}` : ((group?.item ?? item)?.path ?? path)} page={place.page} problems={problems} />
       <main id="main" tabIndex={-1}>
         <Banners cert={item !== undefined || group !== undefined || place.page === 'new' || (first && !empty)} />
         {state ? <Page place={place} item={item} group={group} empty={empty} /> : <Loading />}

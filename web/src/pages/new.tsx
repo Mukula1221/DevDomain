@@ -7,8 +7,10 @@ import { decodeServer, mainServer, serverOptions } from '../lib/projects'
 import { completeDomain, proposedDomain } from '../lib/sites'
 import type { Site } from '../lib/types'
 import { Link, navigate, useSearch } from '../router'
+import { GroupForm } from '../site/group-form'
 import { LaunchFields, useLook } from '../site/launch-fields'
 import { useStart } from '../site/power'
+import { NewStack, useStackFiles } from '../site/stack-form'
 import { HostsHelp, SiteForm } from '../site/site-form'
 import { useApp } from '../state'
 import { Button, Field, Segmented, Select, Text } from '../ui/controls'
@@ -52,11 +54,12 @@ function NewForm({ from, to }: { from: string | null; to: string | null }) {
 /** 選一個資料夾，之後就能從 DevDomain 啟動。port 是已經開在哪裡，0 是還沒開。to 是要加到哪個專案，先填好它的資料夾，就會列出裡面可以啟動的。 */
 function NewProject({ port, to }: { port: number; to: string | null }) {
   const { state, own, stray, refresh } = useApp()
-  const { form, busy, errors, submit } = useSubmit()
   const start = useStart()
   const [draft, setDraft] = useState(() => ({ ...noLaunch, folder: state!.host.state?.projects.find((p) => p.id === to)?.folder ?? '', name: '' }))
+  const { form, busy, errors, submit } = useSubmit([''], { value: draft, ask: () => [api.host.check('add', { ...draft, port })] })
   const look = useLook(draft.folder)
   const { found } = look
+  const stacks = useStackFiles(found?.project === '' ? draft.folder : '').got?.files ?? []
   const open = stray.some((s) => s.port === port)
   const domain = found?.project === '' ? proposedDomain(found, draft.name) : ''
   const taken = own.find((i) => i.site!.domains.includes(domain))
@@ -92,16 +95,25 @@ function NewProject({ port, to }: { port: number; to: string | null }) {
           {found.known ? t('已在清單中，網址為{url}。', `https://${found.domain}.localhost`) : t('將加入{name}，網址為{url}。', found.name, `https://${found.domain}.localhost`)}
         </p>
       )}
+      {stacks.length > 0 && (
+        <p>
+          {rich('資料夾裡有{file}。<a>建立 container</a>', { file: stacks[0]!.name, a: (text) => <Link to={`/new?${new URLSearchParams({ kind: 'container', folder: draft.folder })}`}>{text}</Link> })}
+        </p>
+      )}
     </Form>
   )
 }
 
-/** 新增專案或網域。?from= 是要複製哪一個網域，?port= 是哪個還沒有網域的 server，?project= 是要替哪個專案加網域，?add= 是要替哪個專案加伺服器。 */
+type Kind = 'project' | 'site' | 'group' | 'container'
+const kinds: readonly Kind[] = ['project', 'site', 'group', 'container']
+
+/** 新增專案、網域、群組或 container。?kind= 是先打開哪一個，?from= 是要複製哪一個網域，?port= 是哪個還沒有網域的 server，?project= 是要替哪個專案加網域，?add= 是要替哪個專案加伺服器。 */
 export function NewPage() {
   const search = new URLSearchParams(useSearch())
   const { host } = useApp().state!
-  const [from, to] = [search.get('from'), search.get('project')]
-  const [kind, setKind] = useState<'project' | 'site'>(from || to || search.get('kind') === 'site' ? 'site' : 'project')
+  const asked = kinds.find((k) => k === search.get('kind'))
+  const [from, to] = [asked === 'group' ? null : search.get('from'), search.get('project')]
+  const [kind, setKind] = useState<Kind>(from || to ? 'site' : (asked ?? 'project'))
   const shown = host.online ? kind : 'site' // 沒有背景程式就不能啟動
   return (
     <>
@@ -115,11 +127,17 @@ export function NewPage() {
             options={[
               ['project', t('專案')],
               ['site', t('網域')],
+              ['group', t('群組｜一個')],
+              ['container', t('Container｜一個')],
             ]}
             onChange={setKind}
           />
         )}
-        {shown === 'project' ? <NewProject port={Number(search.get('port'))} to={search.get('add')} /> : <NewForm key={from ?? to} from={from} to={to} />}
+        {shown === 'group' ? (
+          <GroupForm first={(search.get('with') ?? '').split(',').filter(Boolean)} from={search.get('from') ?? undefined} container={search.get('container') ?? undefined} />
+        ) : shown === 'container' ? (
+          <NewStack folder={search.get('folder') ?? ''} />
+        ) : shown === 'project' ? <NewProject port={Number(search.get('port'))} to={search.get('add')} /> : <NewForm key={from ?? to} from={from} to={to} />}
       </div>
     </>
   )
@@ -128,8 +146,9 @@ export function NewPage() {
 /** 認不出專案的 server：取一個網域，或指定是哪個專案的。 */
 export function StrayPage({ port }: { port: number }) {
   const { state, stray, refresh, notify, run, isBusy } = useApp()
-  const { form, busy, errors, submit } = useSubmit()
   const [domain, setDomain] = useState('')
+  const site = { ...structuredClone(state!.defaults.site), domains: [domain], targets: [`localhost:${port}`] }
+  const { form, busy, errors, submit } = useSubmit([''], { value: domain, ask: () => [api.check('site', { site })] })
   const server = stray.find((s) => s.port === port)
   if (!server)
     return (
@@ -143,7 +162,7 @@ export function StrayPage({ port }: { port: number }) {
   const projects = state!.host.state!.projects
   const add = () =>
     submit(async () => {
-      const saved = await api.createSite({ site: { ...structuredClone(state!.defaults.site), domains: [domain], targets: [`localhost:${port}`] } })
+      const saved = await api.createSite({ site })
       await refresh()
       notify(t('已新增{domain}', domain))
       opened(saved)

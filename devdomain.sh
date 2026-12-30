@@ -50,8 +50,9 @@ engine_fix() {
   fi
 }
 
+# 先換到這個資料夾，才會讀這裡的 .env。podman-compose 不認得 --project-directory
 compose() {
-  "$engine" compose --project-directory "$root" -f "$root/compose.yaml" "$@"
+  (cd "$root" && "$engine" compose -f "$root/compose.yaml" "$@")
 }
 
 # compose.yaml 寫的版本。想從別的地方下載 image 時，用環境變數或 .env 的 DEVDOMAIN_IMAGE 換
@@ -151,10 +152,12 @@ start_host() {
   DEVDOMAIN_RELEASES=$(planned DEVDOMAIN_RELEASES '')
   DEVDOMAIN_IMAGE=$(planned DEVDOMAIN_IMAGE '')
   export DEVDOMAIN_HOST_PORT DEVDOMAIN_HTTPS_PORT DEVDOMAIN_UI_PORT DEVDOMAIN_ENGINE DEVDOMAIN_NAME DEVDOMAIN_PROXY DEVDOMAIN_RELEASES DEVDOMAIN_IMAGE
-  # Linux 上直接裝的 Docker，container 只連得到橋接網路的位址，連不到 127.0.0.1。
-  if [ "$DEVDOMAIN_HOST_OS" = linux ] && [ "$engine" = docker ]; then
-    bridge=$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}' 2>/dev/null)
-    [ -z "$bridge" ] || export DEVDOMAIN_HOST_LISTEN="127.0.0.1,$bridge"
+  # 直接裝在 Linux 上時，container 連不到這台電腦的 127.0.0.1，要多開一個它連得到的位址
+  if [ "$DEVDOMAIN_HOST_OS" = linux ]; then
+    back=$("$engine" exec "$name" sed -n 's/[[:space:]].*host\.docker\.internal.*//p' /etc/hosts 2>/dev/null | head -1)
+    # 一般使用者執行的 podman，只連得到對外的位址。self 是開在那裡，但是只接受自己連進來的
+    [ "$("$engine" info -f '{{.Host.Security.Rootless}}' 2>/dev/null)" != true ] || back=self
+    [ -z "$back" ] || export DEVDOMAIN_HOST_LISTEN="127.0.0.1,$back"
   fi
   if [ "$new" != "$(hash_of "$host_exe")" ]; then
     if [ -x "$host_exe" ]; then
@@ -326,6 +329,9 @@ doctor() {
   if command -v curl >/dev/null 2>&1; then
     https=$(setting DEVDOMAIN_HTTPS_PORT 443)
     if curl -s -o /dev/null --resolve "devdomain.localhost:$https:127.0.0.1" "https://devdomain.localhost:$https/"; then good "$(t '這台電腦已信任憑證' 'This computer trusts the certificate')"; else bad "$(t '這台電腦尚未信任憑證' "This computer doesn't trust the certificate yet")" "$(t '請執行 ./devdomain.sh trust。' 'Run ./devdomain.sh trust.')"; fi
+    if curl_exe=$(windows curl.exe); then # 自己簽的憑證查不到有沒有被撤銷
+      if "$curl_exe" -s -o NUL --ssl-no-revoke --resolve "devdomain.localhost:$https:127.0.0.1" "https://devdomain.localhost:$https/"; then good "$(t 'Windows 已信任憑證' 'Windows trusts the certificate')"; else bad "$(t 'Windows 尚未信任憑證，或連不到這個 WSL' "Windows doesn't trust the certificate yet, or can't reach this WSL")" "$(t '請執行 ./devdomain.sh trust。' 'Run ./devdomain.sh trust.')"; fi
+    fi
   fi
   if [ ! -x "$host_exe" ]; then
     bad "$(t '無法自動偵測專案' "Projects won't be detected automatically")" "$(t '請執行 ./devdomain.sh up。' 'Run ./devdomain.sh up.')"
@@ -342,8 +348,20 @@ DevDomain is at $(page_url). The Help page has more checks."
   [ "$wrong" = 0 ]
 }
 
+# 在 WSL 裡，瀏覽器在 Windows 上。印出某個 Windows 程式的位置，不是 WSL 或找不到時什麼都不印
+windows() {
+  [ -n "${WSL_DISTRO_NAME:-}" ] || return 1
+  command -v "$1" 2>/dev/null && return
+  for dir in /mnt/c/Windows/System32 /mnt/c/Windows; do # 使用者可能設定了不要帶 Windows 的 PATH
+    [ -x "$dir/$1" ] && echo "$dir/$1" && return
+  done
+  return 1
+}
+
 open_url() {
-  if command -v open >/dev/null 2>&1; then
+  if explorer=$(windows explorer.exe); then
+    "$explorer" "$1" || true # 打開了也會回傳 1
+  elif command -v open >/dev/null 2>&1; then
     open "$1"
   elif command -v xdg-open >/dev/null 2>&1; then
     xdg-open "$1"
@@ -358,13 +376,27 @@ root_cert() {
   "$engine" exec "$name" devdomain cert >"$cert" || die "$(t '無法取得根憑證。請先執行 ./devdomain.sh up。' "Couldn't get the root certificate. Run ./devdomain.sh up first.")"
 }
 
+# 每一種 Linux 放憑證的資料夾和更新的指令不一樣。印出要放在哪裡、要執行什麼
+system_store() {
+  while read -r dir update; do
+    [ -d "$dir" ] && command -v "$update" >/dev/null 2>&1 && echo "$dir/$name-root.crt $update" && return
+  done <<'X'
+/etc/pki/ca-trust/source/anchors update-ca-trust
+/etc/ca-certificates/trust-source/anchors update-ca-trust
+/etc/pki/trust/anchors update-ca-certificates
+X
+  # Debian、Ubuntu 和 Alpine。資料夾不一定已經建立
+  command -v update-ca-certificates >/dev/null 2>&1 && echo "/usr/local/share/ca-certificates/$name-root.crt update-ca-certificates"
+}
+
 as_root() {
   if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi
 }
 
 # Chrome 和 Firefox 在 Linux 上用自己的憑證清單，不看系統的。
 nss_databases() {
-  for dir in "$HOME/.pki/nssdb" "$HOME/snap/chromium/current/.pki/nssdb" "$HOME"/.mozilla/firefox/*/ "$HOME"/snap/firefox/common/.mozilla/firefox/*/; do
+  for dir in "$HOME/.pki/nssdb" "$HOME/snap/chromium/current/.pki/nssdb" "$HOME"/.mozilla/firefox/*/ "$HOME"/snap/firefox/common/.mozilla/firefox/*/ \
+    "${XDG_CONFIG_HOME:-$HOME/.config}"/mozilla/firefox/*/ "$HOME"/.var/app/org.mozilla.firefox/.mozilla/firefox/*/ "$HOME"/.var/app/org.mozilla.firefox/config/mozilla/firefox/*/; do
     [ -f "${dir%/}/cert9.db" ] && printf '%s\n' "${dir%/}"
   done
 }
@@ -375,10 +407,9 @@ trust() {
     t 'macOS 會要求輸入登入密碼。' 'macOS will ask for your login password.'
     security add-trusted-cert -r trustRoot -k "$HOME/Library/Keychains/login.keychain-db" "$cert" || die "$(t '憑證未加入。' "The certificate wasn't added.")"
   else
-    if command -v update-ca-certificates >/dev/null 2>&1; then
-      as_root install -D -m 644 "$cert" "/usr/local/share/ca-certificates/$name-root.crt" && as_root update-ca-certificates || die "$(t '憑證未加入系統清單。' "It wasn't added to the system's list.")"
-    elif command -v update-ca-trust >/dev/null 2>&1; then
-      as_root install -D -m 644 "$cert" "/etc/pki/ca-trust/source/anchors/$name-root.crt" && as_root update-ca-trust || die "$(t '憑證未加入系統清單。' "It wasn't added to the system's list.")"
+    store=$(system_store)
+    if [ -n "$store" ]; then
+      as_root install -D -m 644 "$cert" "${store% *}" && as_root "${store##* }" || die "$(t '憑證未加入系統清單。' "It wasn't added to the system's list.")"
     else
       t '無法辨識這個 Linux 的憑證清單，請手動加入根憑證。' "Couldn't find this Linux system's certificate store. Add the root certificate yourself."
     fi
@@ -388,7 +419,11 @@ trust() {
         certutil -d "sql:$db" -A -t 'C,,' -n "$label" -i "$cert" && t "已加入瀏覽器清單：$db" "Added to the browser's list: $db"
       done
     else
-      t 'Chrome 和 Firefox 需另外設定：請安裝 certutil（Ubuntu 的套件名稱為 libnss3-tools），再重新執行。' 'Chrome and Firefox need one more step: install certutil (the libnss3-tools package on Ubuntu), then run this again.'
+      [ -n "${WSL_DISTRO_NAME:-}" ] || t 'Chrome 和 Firefox 需另外設定：請安裝 certutil（Ubuntu 的套件名稱為 libnss3-tools），再重新執行。' 'Chrome and Firefox need one more step: install certutil (the libnss3-tools package on Ubuntu), then run this again.'
+    fi
+    if certutil_exe=$(windows certutil.exe); then
+      t 'Windows 會詢問是否安裝憑證，請選「是」。' 'Windows will ask whether to install the certificate. Choose Yes.'
+      "$certutil_exe" -user -addstore Root "$(wslpath -w "$cert")" >/dev/null || die "$(t '憑證未加入 Windows 的清單，因此 Windows 的瀏覽器會顯示警告。' "It wasn't added to Windows, so browsers on Windows will show a warning.")"
     fi
   fi
   t '完成。如果開啟網域時仍顯示警告，請關閉所有瀏覽器視窗後重新開啟。' 'Done. If a domain still shows a warning, close every browser window and open it again.'
@@ -410,14 +445,21 @@ untrust() {
     done
     [ -n "$found" ] || die "$(t '這台電腦未信任 DevDomain 的憑證。' "This computer doesn't trust a DevDomain certificate.")"
   else
-    if [ -f "/usr/local/share/ca-certificates/$name-root.crt" ]; then
-      as_root rm -f "/usr/local/share/ca-certificates/$name-root.crt" && as_root update-ca-certificates --fresh
-    fi
-    if [ -f "/etc/pki/ca-trust/source/anchors/$name-root.crt" ]; then
-      as_root rm -f "/etc/pki/ca-trust/source/anchors/$name-root.crt" && as_root update-ca-trust
+    store=$(system_store)
+    if [ -n "$store" ] && [ -f "${store% *}" ]; then
+      fresh=
+      [ "${store##* }" != update-ca-certificates ] || fresh=--fresh
+      # shellcheck disable=SC2086
+      as_root rm -f "${store% *}" && as_root "${store##* }" $fresh
     fi
     if command -v certutil >/dev/null 2>&1; then
       nss_databases | while IFS= read -r db; do certutil -d "sql:$db" -D -n "$label" >/dev/null 2>&1; done
+    fi
+    if certutil_exe=$(windows certutil.exe); then
+      root_cert
+      # 用指紋找，才不會刪到直接裝在 Windows 上的那一套
+      sha=$(sed '/CERTIFICATE/d' "$cert" | base64 -d | sha1sum | cut -d' ' -f1)
+      "$certutil_exe" -user -delstore Root "$sha" >/dev/null 2>&1
     fi
   fi
   t '已移除。' 'Removed.'
@@ -522,7 +564,7 @@ case $command in
     ;;
   doctor) doctor ;;
   trust) trust ;;
-  server | run | upgrade)
+  server | group | container | run | upgrade)
     [ -x "$host_exe" ] || die "$(t '找不到 devdomain-host。請先執行 ./devdomain.sh up。' "devdomain-host isn't here yet. Run ./devdomain.sh up first.")"
     exec "$host_exe" "$@" # 換成 devdomain-host，停止通知才送得到
     ;;

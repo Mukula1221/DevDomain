@@ -35,6 +35,17 @@ Docker 或 Podman，其中一個就好，而且要能用 `compose`。Docker Desk
 podman machine start
 ```
 
+### 可以用在哪些環境
+
+| 環境 | 說明 |
+|---|---|
+| Windows | 專案在 Windows 的磁碟機時用這個。[WSL 裡的 container](#wsl-裡的-container) 也看得到 |
+| WSL | 專案在 WSL 裡時，在 WSL 的終端機安裝。瀏覽器照樣用 Windows 的 |
+| Linux | Docker 和 Podman 都可以。Ubuntu、Debian、Fedora、Arch、openSUSE、Alpine 的憑證會自動加好 |
+| macOS | 有自動測試，還沒有在真的 Mac 上完整用過 |
+
+專案放在哪裡，DevDomain 就裝在哪裡。Windows 和 WSL 不要同時開，兩邊會搶同一個 port。
+
 ## 開始用
 
 1. 打開終端機，執行一行指令。會下載大約 60 MB，裝好會自己打開管理畫面。
@@ -47,7 +58,7 @@ podman machine start
 
    Windows 會問要不要安裝憑證，按「是」，不需要系統管理員權限。
 
-   **macOS 和 Linux**：
+   **macOS、Linux 和 WSL**：
 
    ```sh
    curl -fsSL https://github.com/Mukula1221/DevDomain/releases/latest/download/install.sh | sh
@@ -55,7 +66,7 @@ podman machine start
 
 2. 照平常的方式把專案的伺服器開起來，Visual Studio、`npm run dev` 都可以。專案會自己出現在管理畫面左邊，按「開啟」就能用 https 看。
 
-Windows 裝在 `%LOCALAPPDATA%\Programs\DevDomain`，macOS 和 Linux 裝在 `~/.local/share/devdomain`。要換地方的話，先設定環境變數 `DEVDOMAIN_FOLDER`。
+Windows 裝在 `%LOCALAPPDATA%\Programs\DevDomain`，macOS 和 Linux 裝在 `~/.local/share/devdomain`。要換地方的話，先設定環境變數 `DEVDOMAIN_FOLDER`。在 WSL 裡安裝時，Windows 也會問要不要安裝憑證，一樣按「是」。
 
 **不想用一行指令**，可以自己下載：到 [Releases](../../releases) 下載 `DevDomain-版本號.zip`，解壓縮到一個不會搬走的資料夾。Windows 雙擊 `install.cmd`，其他系統執行 `./devdomain.sh install`。雙擊時 Windows 可能會警告這個檔案來自網路，按「其他資訊」再按「仍要執行」，或直接按「執行」。
 
@@ -96,8 +107,9 @@ Port 轉送和信件也能用，但是要另外開放 port，例如收信加上 
 |---|---|
 | 開啟 DevDomain | 開啟管理畫面 |
 | 執行中的專案 | 開啟專案的網域。右邊寫目前使用哪一份 |
+| 啟動群組、停止群組 | 照順序啟動一個[群組](#一次啟動好幾個專案)，或把它停掉。有群組時才有 |
 | 啟動專案 | 把還沒開的伺服器開起來，好了會跳通知 |
-| 更新到 0.26.1 | 有新版時才有，會先問一次 |
+| 更新到 0.27.0 | 有新版時才有，會先問一次 |
 | 關閉 DevDomain | 跟 `.\devdomain down` 一樣，會先問一次 |
 
 Windows 11 會先把新的圖示收在 `^` 裡，拖出來就會一直顯示。不想看到圖示的話，在 Windows 的「設定 → 個人化 → 工作列」關掉。
@@ -115,23 +127,30 @@ macOS 和 Linux 沒有圖示，管理畫面的網址 <https://devdomain.localhos
 | 哪一區 | 有什麼 |
 |---|---|
 | 需要處理 | 專案啟動失敗、異常停止，或 port 被佔用。旁邊可以重試、看 log |
+| 群組 | [常常一起開的專案](#一次啟動好幾個專案)，按一次「啟動」照順序全部開好。啟動之後寫出每個伺服器是執行中、啟動失敗還是等待中，失敗的點了到 log |
 | 專案 | 寫出主資料夾的位置。在跑的再寫開在哪個 port，或有幾個分支在跑，可以打開、停止。「停止」是整個專案一起停，有不是從 DevDomain 啟動的會先問 |
 | 沒有專案的網域 | 只知道要接到哪裡的，可以打開、暫停。目標連不到時會寫是哪一個沒有回應，網址還是接著，對方開好就會通 |
 
-沒在跑的專案右邊是「啟動」，暫停中的網域右邊是「恢復」。也可以勾選幾個，按「啟動已勾選的」一次全部開起來。勾過的會記住，每天要開的那一組只要勾一次。
+沒在跑的專案右邊是「啟動」，暫停中的網域右邊是「恢復」。也可以勾選幾個，按「啟動已勾選的」一次全部開起來。勾過的會記住，每天要開的那一組只要勾一次。要排先後順序的話，用[群組](#一次啟動好幾個專案)。
 
 專案寫「尚未填寫啟動指令」的話，點那幾個字去填，之後就能從 DevDomain 啟動。
 
-左邊也分成這兩區，圓點是現在的狀態，綠色是在跑。展開專案看得到有哪些網域，展開過的會記住。
+左邊的清單先是群組，再來是專案和沒有專案的網域，圓點是現在的狀態，綠色是在跑。展開專案看得到有哪些網域，展開過的會記住。
 
 點專案，右邊是整個專案：
 
 | 分頁 | 看得到 |
 |---|---|
-| 狀態 | 每個分支在不在跑、哪些網址會打開它、啟動失敗的原因 |
+| 狀態 | 每個分支在不在跑、哪些網址會打開它、啟動失敗的原因、會一起啟動的群組。下面列出這個專案的網域，點了會到它的設定 |
 | log | 伺服器印出來的內容。從 DevDomain 啟動的才有 |
 | 連線 | 誰打開過哪個網址、接到哪個目標、狀態碼、花多久。點一列看詳細，也可以[記錄完整內容](#看請求的完整內容) |
-| 設定 | 名稱、有哪些網域、每個伺服器的 port 和啟動指令、要一起啟動哪些專案 |
+| 設定 | 名稱、有哪些網域、每個伺服器的 port 和啟動指令、一起啟動的群組、新的分支要複製哪些檔案 |
+
+標題前面寫著現在看的是專案、網域還是 container。
+
+**專案、群組、網域和 container 都可以寫一段說明**，最多 100 個字。前三種在「設定」填，container 在「更多操作」按「編輯說明」。標題下面看得到全部，清單上放不下的用「…」表示，滑過去看全部。給 AI 用的專案清單也有。
+
+**填表單時停下來就會檢查**，不用按「儲存」才知道哪裡要改。密碼、port 有沒有被佔用和 Caddy 的語法，儲存時才檢查。
 
 點網域，看到的是那個網域的[設定](#網域的設定)和連線。啟動、停止和 log 都在專案裡面。不是每天會按的，例如暫停網域、打開資料夾、刪除，在標題旁邊的「更多操作」。
 
@@ -179,9 +198,9 @@ macOS 和 Linux 沒有圖示，管理畫面的網址 <https://devdomain.localhos
 
 **剛開好的伺服器要等 3 秒左右才會出現。** DevDomain 要連過去才知道是不是網站，太早連會干擾只接一次連線的程式，例如測試。開在平常的 port，或從 DevDomain 啟動的不用等。
 
-**看過的專案會一直留在清單上。** 跑超過 10 秒就會記住，停掉、重開機、更新 DevDomain 都還在。不要的話，在「更多操作」按「刪除」，之後又開了伺服器會重新出現。專案資料夾刪掉或移走時，會顯示「找不到資料夾」，旁邊可以直接刪除。
+**看過的專案會一直留在清單上。** 跑超過 10 秒就會記住，停掉、重開機、更新 DevDomain 都還在。不要的話，在「更多操作」按「刪除」，之後又開了伺服器會重新出現。專案資料夾刪掉或移走時，會顯示「找不到資料夾」，旁邊可以直接刪除。只有某個伺服器的資料夾刪掉，而且從來沒有設定過、也沒有網域指到的，過一兩分鐘會自動從清單拿掉。
 
-**跑測試時開的伺服器不會列出來**，例如放在 `test`、`tests` 資料夾裡的，或用到 xUnit、NUnit、MSTest 的專案。真的要列出來的話，用 `devdomain run` 開一次。
+**跑測試時開的伺服器不會列出來**，例如放在 `test`、`tests` 資料夾裡的，或用到 xUnit、NUnit、MSTest 的專案，還有名稱是 `XXX.Tests` 的程式。真的要列出來的話，用 `devdomain run` 開一次。
 
 **「說明」頁寫「有伺服器開放給整個網路」**，代表伺服器開在所有位址，同一個網路的人也連得到。啟動時加上 `--host 127.0.0.1`（Next.js 是 `-H 127.0.0.1`），就只有這台電腦能連，網域照樣能用。
 
@@ -263,7 +282,7 @@ macOS 和 Linux 沒有圖示，管理畫面的網址 <https://devdomain.localhos
 - **啟動分支**：在「狀態」按那個分支的「啟動」。別的分支還在跑時，平常的網址不會動，要換的話按「改用這個分支」。專案有好幾個伺服器時，按旁邊的箭頭可以只開其中一個。兩個分支可以同時開，DevDomain 會給每個伺服器一個空的 port。
 - **看 log**：在「log」分頁。自己開的伺服器，log 在它自己的視窗裡。
 - **啟動指令**：自動判斷，`package.json` 用 `npm run dev`，ASP.NET Core 用 `dotnet run`。其他的在「設定」填，用 `{port}` 代表 port，例如 `python app.py --port {port}`。
-- **SDK 和 Node 的版本**：照專案寫的自動挑，只影響這一次啟動，不會改專案的檔案。用了哪個版本寫在伺服器 log 的第一行。
+- **SDK 和 Node 的版本**：照專案寫的自動挑，只影響這一次啟動，不會改專案的檔案。用了哪個版本寫在伺服器 log 的開頭。
 
   | 專案 | 看哪個檔案 | 從哪裡挑 |
   |---|---|---|
@@ -273,7 +292,7 @@ macOS 和 Linux 沒有圖示，管理畫面的網址 <https://devdomain.localhos
 
 - **環境變數**：在「設定」的「進階」填，一行一個，例如 `JAVA_HOME=C:\jdk-21`。Java、PHP、Ruby 可以這樣指定版本。要加資料夾到 PATH 的話，寫 `PATH=C:\jdk-21\bin;%PATH%`，自己填了 PATH 就不會再自動挑版本。會用文字檔存在這台電腦，不要放密碼。
 - **其中一個固定用 Visual Studio 開**：在專案的「設定」把那個伺服器的「啟動專案時一起啟動」關掉。
-- **常常要一起開的專案**：在「設定」勾選「一起啟動的專案」，按一次「啟動」就全部開好。要一次停掉的話，按左下角的狀態，再按「停止全部伺服器」。
+- **常常要一起開的專案**：放進同一個[群組](#一次啟動好幾個專案)。要一次停掉全部的話，按左下角的狀態，再按「停止全部伺服器」。
 - **打開網址就自動啟動**：在「設定」的「開發時」勾「開啟網址時自動啟動」。伺服器沒在跑的時候打開 `https://shop.localhost`，會自己開起來，好了就顯示。啟動失敗時，網頁會寫最後幾行 log，不會一直重試。
 - **沒有人用就停掉**：在「閒置後自動停止」填 `30m` 這種時間，省記憶體。還有網頁開著就不會停。停掉時，log 的最後一行會寫原因。
 - **瀏覽器的錯誤也看得到**：勾「將瀏覽器錯誤寫入 log」之後，網頁裡的錯誤會跟伺服器印的東西放在一起，前面寫 `[瀏覽器]`。AI 工具看 log 時也看得到。
@@ -298,6 +317,41 @@ devdomain run 'node -e \"console.log(1)\"'
 
 在 cmd 裡，外面那一層也用雙引號。
 
+### 一次啟動好幾個專案
+
+常常一起開的專案可以放進同一個群組，按一次「啟動」就照順序全部開好。按左上角的 + 選「群組」，勾選專案和 container，再把每一項拖到要在第幾步，或按「上移」「下移」。例如 `auth` 在第 1 步，`shop` 的 `api` 在第 2 步，`shop` 的 `web` 在第 3 步。
+
+- **順序由你排**，DevDomain 不會猜哪個是前端、哪個是後端。同一步的一起開，前一步都就緒了才開下一步。
+- **不會互相等。** 只會等前面幾步的，所以怎麼排都不會卡住。
+- **前面的啟動失敗時**，後面的會停下來等，並寫出在等誰。修好按「重試」，後面的會自己接著開。不想等的話，按「直接啟動」。
+- **同一個專案可以放進好幾個群組**，在每個群組的順序可以不一樣。停止群組時，別的群組還在用的不會停。
+- **資料庫也可以放進來**，例如把整個 compose 放在第 1 步，伺服器會等它就緒。看[啟動和停止 container](#啟動和停止-container)。
+- **從專案啟動時也開整個群組**：在專案的「設定」選「一起啟動的群組」，還沒加入的會放在那個群組的最後一步。用網址自動啟動和 AI 工具啟動時也一樣。
+
+群組存好之後會出現在左邊的清單，旁邊可以直接啟動和停止。點名稱看得到每一步現在怎樣，失敗的可以重試和看 log，順序在「設定」分頁改。有一個啟動失敗時，群組的圓點是紅色。
+
+等了 2 分鐘還沒就緒，就先開下一步，並在 log 寫一行。時間在左下角「設定」的「啟動 → 群組和新的分支」改。
+
+以前在專案的「設定」勾選過要一起啟動哪些專案的，更新之後會自動換成群組，全部放在第 1 步。
+
+### 準備新的分支
+
+新的 worktree 沒有 `.env`，也沒有 `node_modules`，所以開不起來。在專案「設定」的「開發時」可以選：
+
+- **複製到新分支的檔案**：一行一個，例如 `.env`，寫法跟 `.gitignore` 一樣，也可以按「挑選檔案」。啟動新的分支時，會先從主資料夾複製過去。只複製 git 忽略的檔案，分支裡已經有的不會蓋掉。
+- **缺少時自動安裝**：沒有 `node_modules` 時，先安裝套件再啟動。每個分支各裝一份。專案要有 lockfile，例如 `package-lock.json`，沒有的話照舊顯示要執行什麼指令。沒有勾選時，也可以在啟動失敗的訊息按「安裝並啟動」，只裝這一次。
+
+專案裡有 `.worktreeinclude` 的話會一起照做，不用另外設定。Claude Code 建立 worktree 時也認得這個檔案。
+
+要複製的檔案超過 100 MB 時不會複製，也不會啟動。上限在左下角「設定」的「啟動 → 群組和新的分支」改。
+
+### 恢復上次的伺服器
+
+在左下角「設定」的「啟動」勾選：
+
+- **恢復上次執行中的伺服器**：打開 DevDomain 時，把上次在跑的伺服器開回來，網址也接到原本的分支。自己按過「停止」的不會恢復。
+- **登入 Windows 時開啟 DevDomain**：電腦重開機之後不用自己打開。會等 Docker 或 Podman 開好才啟動，不會幫你打開 Docker 或 Podman。macOS 和 Linux 沒有這一項。
+
 ## 給 AI 工具用
 
 DevDomain 有 MCP server，讓 Claude Code、Codex、VS Code 這類 AI 工具直接查專案、看 log、啟動和停止伺服器。AI 不用自己挑 port，也不會動到你正在看的畫面。
@@ -315,6 +369,7 @@ claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
 - **AI 看得到程式寄出的信**，例如請它註冊一個帳號，確認有寄出驗證信。要先在「信件」按「開始收信」。AI 不能刪信。
 - **只停得了從 DevDomain 啟動的伺服器。** 你從 Visual Studio 開的不會動到。
 - **可以看請求的完整內容**，但是要你先勾選「記錄完整內容」，AI 不能自己打開。
+- **要一起開的也會開**：專案選了一起啟動的群組，AI 啟動時會連群組裡的專案和 container 一起開。AI 不能單獨啟動或停止 container。
 - **切換要先問你。** 要換掉網址接到哪一份時，Claude Code 每次都會問。別的工具照它自己的規則。
 - **請 AI 開的伺服器會留著**，等你說停才停。
 - **只能啟動清單上的專案。** 新專案第一次，AI 會照 DevDomain 給的指令，用 `devdomain run` 開。開過一次就會記住。
@@ -387,7 +442,7 @@ claude mcp add --transport http --scope user devdomain http://127.0.0.1:8900/mcp
 - **只看有對外開 port、而且是網站的。** 開了好幾個 port 時，用 container 裡面最小的那一個網站。資料庫不會列出來。
 - **跟專案或自己新增的網域撞名時**，那兩個優先。
 - **想改設定的話**，點左邊「container」裡的那一列，按「存成網域」，就變成自己新增的網域。
-- **停掉的會留在清單上 10 分鐘。** DevDomain 不會啟動或停掉 container，要在你自己的終端機做。
+- **自己在終端機停掉的會留在清單上 10 分鐘。** 從 DevDomain 停掉的會一直留著，隨時可以再啟動。
 
 名稱和 port 可以用標籤指定：
 
@@ -402,6 +457,62 @@ services:
 ```
 
 每 10 秒看一次，可以在同一頁改。停掉的留多久、docker 多久沒有回答就放棄，是 `host\projects.json` 的 `containerKeep`（`10m`）和 `containerWait`（`10s`）。cmd 版要打開的話，也是在那裡把 `containers` 改成 `true`。要先執行 `.\devdomain down` 再改。
+
+## 啟動和停止 container
+
+左下角的「Containers」列出 Docker 和 Podman 裡全部的 container，停掉的也有。資料庫這種不是網站的，也可以啟動、停止、重新啟動和看 log。上面可以搜尋，也可以只看執行中或未執行的。DevDomain 自己也會列出來，但是只能看 log。
+
+- **一個 compose 專案一張卡片**，可以整組啟動和停止，寫出幾個在執行、用了多少 CPU 和記憶體。不是用 compose 開的放在最下面。
+- **點一個 container，或卡片的標題**，會打開詳細的畫面：左邊換別的看，右邊是用量的變化、網址、volume 和最新的 log。用量只在這一頁開著時才問，不會存起來。
+- **寫出網域和 port**，例如 `https://web.shop.localhost` 和 `localhost:5433`。像網站、還沒有網域的，在「更多操作」按「建立網域」就有。
+- **寫出在哪些群組裡**，點了會到那個群組。還沒加過的在「更多操作」按「加到群組」。
+- **「更多操作」**還可以開啟終端機（直接進到 container 裡面）、複製連線的位址和打開 compose 檔的資料夾。
+- **停掉的可以刪除。** 刪除時會列出它的 volume（存資料的地方），要一起刪的自己勾選，預設都不勾。別的 container 也在用的不能選。
+
+要先開 container，好了才開伺服器，就把它們放進同一個[群組](#一次啟動好幾個專案)。在「Containers」頁按「加到群組」，或在群組的「設定」勾選：
+
+- **可以選整個 compose**，也可以按左邊的箭頭展開，只選其中幾個。
+- **勾選之後排在最前面**，可以再拖到別的步驟。群組裡只有 container 也可以。
+- **啟動失敗時**，後面的伺服器會等著，並寫出原因。修好按「重試」，或在別的地方把它打開，後面的會自己接著開。
+- **停止群組時 container 也一起停**，不管是從哪裡打開的。別的開著的群組還在用的不會停。
+
+網域接到的 container 停著時，「總覽」和打不開的提示頁會寫出是哪一個，在「總覽」可以直接啟動。
+
+有健康檢查的 container，會等到檢查通過。`docker compose down` 刪掉的，下次啟動群組時會照原本的 compose 檔重新建立，旁邊有 `compose.override.yaml` 的話也會一起讀。在「Containers」頁按「啟動」只是把現有的開起來，不會套用改過的 compose 檔。
+
+只停止專案時，container 會繼續跑，因為好幾個專案常常共用一個資料庫。DevDomain 不會自己刪除 container、image 和 volume。
+
+### 從 compose 檔或 Dockerfile 建立
+
+按左上角的 + 選「Container」，再選資料夾，DevDomain 會列出裡面的 compose 檔和 Dockerfile。檔案裡已經寫好的不用再填，只問檔案裡沒有的，看得出來的會先填好：
+
+| 檔案 | 要填什麼 |
+|---|---|
+| compose 檔 | 名稱、要啟動哪些服務、檔案裡用 `${變數}` 留空的值。`.env`、電腦的環境變數或檔案裡已經有值的，收在「已有值的變數」，不用填 |
+| Dockerfile | 名稱、port、環境變數、要保留的資料夾。「進階」可以改建置的資料夾、階段和參數 |
+
+- **port** 寫 `3000` 時，由電腦挑一個沒有人用的。寫 `8080:3000` 就固定用 8080。都只有這台電腦連得到。
+- **port 被佔用時**不會新增，會寫出是哪個 container 或程式在用。
+- **同一個檔案新增過了**，會寫出是清單上的哪一個，按「開啟設定」就能修改。要用同一個檔案再開一組，按「另外新增一組」，換一個名稱和 port。
+- **保留的資料夾**寫 `/data` 會存在 volume，寫 `./src:/app/src` 是用電腦上的資料夾。
+- **建置的時候**看得到最新的一行，可以看完整的 log，也可以按「停止」。失敗的列在「總覽」的「需要處理」，可以重試。
+- **檔案或設定改過**會寫出來，按「套用」才會重新建立。程式改了要按「更多操作」的「重新建置」。
+- **下載新版 image** 也在「更多操作」，下載完會用新的重新建立 container，volume 的資料會留著。按下去會先列出要換掉哪些。資料庫最好在檔案裡寫明版本，例如 `postgres:18`，不然換到新的大版本後，可能開不了原本的資料。下載時看得到正在下載哪一個 image 和進度，可以按「取消」，原本的 container 照舊執行。
+- **container 刪掉之後**還是留在清單上，按「啟動」就重新建立。不要了就按「從清單移除」，已經建立的 container 不受影響。
+- **填的值會取代 `.env` 裡同名的**，電腦的環境變數有同名的也一樣，但是只有從 DevDomain 啟動時才用。不會修改 `.env`，在終端機執行 `docker compose up` 時還是用 `.env` 的。
+- **填的內容用純文字存在 `host` 資料夾**，密碼請放在 `.env`。
+
+要有 `docker compose`，podman 要另外裝 compose。建置最多等 30 分鐘、往下找 2 層資料夾、專案或 container 超過 8 個才有搜尋，是 `host\projects.json` 的 `buildWait`（`30m`）、`lookDepth`（`2`）和 `searchFrom`（`8`）。要先執行 `.\devdomain down` 再改。
+
+### WSL 裡的 container
+
+Docker 或 Podman 裝在 WSL 裡、沒有用 Docker Desktop 時，Windows 上的 DevDomain 一樣能啟動和停止裡面的 container，網站也自動有網域。後面會寫在哪個 WSL，指令寫成 `shop-db@Ubuntu`。
+
+- **關著的 WSL 不會被打開。** 要用裡面的 container 時，在「Containers」頁最下面按那個 WSL 的「啟動」。
+- **WSL 沒有人用時，大約 15 秒會自己關掉**，container 也會跟著停。從 DevDomain 啟動的，或已經自動有網域的，會讓 WSL 保持開著，全部停掉就放開。
+- **專案裡的 compose 檔**也能用 WSL 裡的 Docker 開。
+
+這部分在 Windows 和 Linux 的 podman、Linux 的 docker 和 WSL 裡的 docker 實際驗證過，Docker Desktop 還沒有。
 
 ## 記錄
 
@@ -697,6 +808,12 @@ cmd 版不能記錄完整內容，[假回應、模擬網路和其他](#假回應
 .\devdomain server edit shop           # 列出這個專案可以改的參數
 .\devdomain server edit shop wake=on idle=30m # 打開網址時自動啟動，30 分鐘沒有人用就停掉
 .\devdomain server rm shop             # 從清單移除沒有在跑的專案
+.\devdomain group                      # 列出群組和啟動順序
+.\devdomain group start my-site        # 照順序啟動群組。stop 是停止
+.\devdomain group set my-site container:db api.shop shop # 一個參數是一步，同一步用逗號分開。compose 專案或 container 前面加 container:。rm 是刪除
+.\devdomain container                  # 列出 container
+.\devdomain container start shop-db    # 啟動 container，也可以用 stop、restart、logs。rm 是刪除停掉的
+.\devdomain container add .\Dockerfile name=shop-web port=3000 # 從 compose 檔或 Dockerfile 建立。build 是重新建置
 .\devdomain run npm run dev            # 在目前的終端機啟動，並接上專案
 .\devdomain check                      # 檢查每個目標，說明怎麼修
 .\devdomain history                    # 變更紀錄
@@ -797,7 +914,7 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 
 **改用別的分支時說 port 被佔住。** 伺服器只開在 `127.0.0.1` 時，DevDomain 接不過來，要先停掉佔住的那一份。「總覽」和「狀態」都有「停止佔用的程式」可以按。
 
-**按「啟動」說還沒安裝套件。** 新的 worktree 沒有 `node_modules`，照說明在那個資料夾執行一次，再按「重試」。
+**按「啟動」說還沒安裝套件。** 新的 worktree 沒有 `node_modules`，照說明在那個資料夾執行一次，再按「重試」。不想每次自己裝的話，在專案的「設定」勾選「缺少時自動安裝」，[說明在這裡](#準備新的分支)。
 
 **按「啟動」說這個專案要某個版本。** 這台電腦沒有專案要的 SDK 或 Node。照說明裝好，再按「重試」。想用現在的版本試試看的話，用 `devdomain run` 開，或把 `.nvmrc`、`global.json` 改成你有的版本。
 
@@ -817,7 +934,7 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 
 **用 `curl` 連會出錯。** Windows 內建的 `curl` 會去查憑證有沒有被撤銷，但是自己簽的憑證查不到。加上 `--ssl-no-revoke` 就可以。
 
-**電腦重開機之後，網域打不開，圖示也不見了。** 先開 Docker 或 Podman（Podman 用 `podman machine start`），再從開始功能表打開「DevDomain」，或執行 `.\devdomain up`。設定和憑證都還在，從 DevDomain 啟動的伺服器要再按一次「啟動」。
+**電腦重開機之後，網域打不開，圖示也不見了。** 先開 Docker 或 Podman（Podman 用 `podman machine start`），再從開始功能表打開「DevDomain」，或執行 `.\devdomain up`。設定和憑證都還在。伺服器要再按一次「啟動」，或打開[恢復上次的伺服器](#恢復上次的伺服器)。那裡也可以選登入 Windows 時自己打開。
 
 **Node 程式找不到 `api.localhost`。** 認得 `.localhost` 的是瀏覽器，不是 Windows。在 Windows 上，Node 程式要連本機網域的話，要在 hosts 檔加一行 `127.0.0.1 api.localhost`，需要系統管理員權限。比較簡單的做法是讓程式直接連 `http://localhost:5000`。
 
@@ -851,7 +968,7 @@ web/              網頁介面（React）
 pages/            「已暫停」「沒有回應」這類提示頁
 scripts/          Windows 指令的實際內容
 tools/            檢查版本號和翻譯、打包、產生 Release 的說明和更新用的說明檔
-test/             對真的 container 跑的整體測試，image 的測試，還有 Windows 和 Linux 的指令入口
+test/             對真的 container 跑的整體測試，image 的測試，還有 Windows 和 Linux 的指令入口、憑證、podman
 docs/superpowers/ 設計文件和實作計畫
 ```
 
@@ -891,7 +1008,7 @@ node test/linux.mjs
 只用 `docker run` 開 image 的測試。用的是別的 port，不會動到正在用的那一套：
 
 ```powershell
-node test/image.mjs ghcr.io/mukula1221/devdomain:0.26.1
+node test/image.mjs ghcr.io/mukula1221/devdomain:0.27.0
 ```
 
 推上 GitHub 之後，每次都會自動跑上面的測試。推 `v0.5.0` 這種標籤會自動建立 image、打包並建立 Release，步驟在 [CONTRIBUTING.md](CONTRIBUTING.md)。每一版改了什麼在 [CHANGELOG.md](CHANGELOG.md)。

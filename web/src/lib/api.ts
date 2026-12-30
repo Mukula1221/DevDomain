@@ -1,6 +1,6 @@
 import type { Forward, ForwardDetail, MailDetail, MailList } from './edge'
 import { t } from './lang'
-import type { Added, BenchInput, BenchView, Capture, CaptureDetail, CapturedMessage, Config, ErrorBody, EventEntry, ForeignPlan, HistoryEntry, HostSettings, Imported, LogEntry, MessageEntry, OwnCert, Preferences, Project, Proposal, Replayed, ServerLogPart, Settings, ShareAddress, ShareLink, Site, StatsRange, StatsReport } from './types'
+import type { Added, BenchInput, BenchView, Capture, CaptureDetail, CapturedMessage, Config, ErrorBody, EventEntry, ForeignPlan, HistoryEntry, HostSettings, Imported, LogEntry, MessageEntry, OwnCert, Preferences, Progress, Containers, CrateVolume, Need, Project, Proposal, Replayed, SavedGroup, ServerLogPart, Settings, ShareAddress, ShareLink, Site, Stack, StackFile, StackImage, StackRead, StatsRange, StatsReport, Usage } from './types'
 
 /** 後端回報的錯誤。problems 有值時，代表某些欄位要修改。 */
 export class ApiError extends Error {
@@ -93,6 +93,8 @@ export const api = {
   /** ids 是新的順序。 */
   reorder: (ids: string[]) => json<unknown>('PUT', '/api/sites/order', { ids }),
   preview: async (body: SiteBody) => (await json<{ caddyfile: string }>('POST', '/api/preview', body)).caddyfile,
+  /** 只看填的對不對，不會存。 */
+  check: (what: 'site' | 'settings' | 'forward' | 'bench' | 'issue', body: unknown) => post(`/api/check/${what}`, body),
   saveSettings: (settings: Settings) => json<unknown>('PUT', '/api/settings', settings),
   bench: () => json<BenchView>('GET', '/api/bench'),
   startBench: (plan: BenchInput) => post('/api/bench', plan),
@@ -111,6 +113,8 @@ export const api = {
   events: page<EventEntry>('/api/events'),
   /** 只清除符合的，query 空白是全部。 */
   clearLogs: (query: string) => json<unknown>('DELETE', `/api/logs?${query}`),
+  /** 這次匯出讀到哪裡。total 是 0 代表不知道。 */
+  exported: (ticket: string) => json<Progress>('GET', `/api/exports/${ticket}`),
   /** 下載這個網址會有幾筆。 */
   countOf: async (url: string) => (await json<{ count: number }>('GET', `${url}&count=1`)).count,
   clearMessages: () => json<unknown>('DELETE', '/api/messages'),
@@ -182,11 +186,51 @@ export const api = {
     /** 沒寫 servers 就是整個專案。 */
     forget: (id: string, servers: string[] = []) => json<unknown>('DELETE', `/api/host/project/${id}?${new URLSearchParams(servers.map((s) => ['server', s]))}`),
     /** 沒寫 servers 就是這一份缺的全部。use 是開好之後切換過去。 */
-    start: (what: { project: string; copy: string; servers?: string[]; use?: boolean; together?: boolean }) => json<{ started: string[]; skipped: ErrorBody[] }>('POST', '/api/host/start', what),
+    start: (what: { project: string; copy: string; servers?: string[]; use?: boolean; install?: boolean; together?: boolean }) => json<{ started: string[]; skipped: ErrorBody[] }>('POST', '/api/host/start', what),
     restart: (what: { project: string; copy: string; servers?: string[] }) => post('/api/host/restart', what),
     /** ours 是只停從 DevDomain 啟動的，all 是每個專案都停。 */
     stop: (what: { pid: number } | { project: string; copy: string; servers?: string[]; ours?: boolean } | { all: true }) => post('/api/host/stop', what),
+    /** 等待中的不等前面的，直接啟動。 */
+    proceed: (what: { project: string; copy: string; servers: string[] }) => post('/api/host/proceed', what),
+    saveGroup: (group: SavedGroup) => json<{ id: string }>('POST', '/api/host/group', group),
+    dropGroup: (id: string) => json<unknown>('DELETE', `/api/host/group/${id}`),
+    startGroup: (id: string) => json<{ skipped: ErrorBody[] }>('POST', `/api/host/group/${id}/start`, {}),
+    /** kept 是別的群組還在用，所以留著的專案。 */
+    stopGroup: (id: string) => json<{ kept: { project: string; group: string }[] }>('POST', `/api/host/group/${id}/stop`, {}),
+    /** 主資料夾裡 git 沒有收的檔案，資料夾後面有 /。 */
+    ignored: (project: string) => json<{ files: string[] }>('GET', `/api/host/ignored?${new URLSearchParams({ project })}`),
+    /** 全部的 container，停掉的也算。engines 是問得到的 docker、podman，asleep 是關著的 WSL。 */
+    containers: () => json<Containers>('GET', '/api/host/containers'),
+    /** 打開一個 WSL，才看得到裡面有哪些。 */
+    wake: (distro: string) => json<Containers>('GET', `/api/host/containers?${new URLSearchParams({ wake: distro })}`),
+    container: (action: 'start' | 'stop' | 'restart', { engine, name, file, project, service }: Need) => post(`/api/host/container/${action}`, { engine, name, file, project, service }),
+    /** 正在執行的用了多少 CPU 和記憶體。 */
+    usages: async () => (await json<{ usages: Usage[] }>('GET', '/api/host/containers/usage')).usages,
+    /** 改 container 的說明，空白是拿掉。 */
+    saveNote: ({ engine, name, file, project, service }: Need, note: string) => json<unknown>('PUT', '/api/host/container/note', { engine, name, file, project, service, note }),
+    /** 只看填的對不對，不會存。 */
+    check: (what: 'project' | 'group' | 'add' | 'settings' | 'stack', body: unknown) => post(`/api/host/check/${what}`, body),
+    containerLog: (engine: string, name: string) => json<{ text: string }>('GET', `/api/host/container/log?${new URLSearchParams({ engine, name })}`),
+    /** 資料夾裡的 compose 檔和 Dockerfile。 */
+    stackFiles: (folder: string) => json<{ files: StackFile[] }>('GET', `/api/host/stacks/look?${new URLSearchParams({ folder })}`),
+    readStack: (what: { engine: string; file: string; folder: string }) => json<StackRead>('GET', `/api/host/stacks/read?${new URLSearchParams(what)}`),
+    stack: (id: string) => json<Stack>('GET', `/api/host/stack/${id}`),
+    stackImages: (id: string) => json<{ images: StackImage[] }>('GET', `/api/host/stack/${id}/images`),
+    stackLog: (id: string) => json<{ text: string }>('GET', `/api/host/stack/${id}/log`),
+    saveStack: (stack: Stack) => json<{ id: string; need: Need }>('POST', '/api/host/stack', stack),
+    actStack: (id: string, action: 'create' | 'apply' | 'build' | 'pull' | 'cancel' | 'dismiss' | 'folder') => post(`/api/host/stack/${id}/${action}`, {}),
+    dropStack: (id: string) => json<unknown>('DELETE', `/api/host/stack/${id}`),
+    /** 刪除之前先看有哪些 volume。 */
+    volumes: ({ engine, name, file, project }: Pick<Need, 'engine' | 'name' | 'file' | 'project'>) => json<{ volumes: CrateVolume[] }>('GET', `/api/host/container/volumes?${new URLSearchParams({ engine, name, file, project })}`),
+    removeContainer: ({ engine, name, file, project }: Need, volumes: string[]) => post('/api/host/container/remove', { engine, name, file, project, volumes }),
+    /** 在電腦上開一個終端機，進到 container 裡面。 */
+    containerTerminal: ({ engine, name }: Need) => post('/api/host/container/terminal', { engine, name }),
+    /** 打開 compose 檔在的資料夾。 */
+    containerFolder: ({ engine, name, file, project }: Need) => post('/api/host/container/folder', { engine, name, file, project }),
+    /** 專案資料夾裡的 compose 檔。 */
     clearFailure: (job: string) => json<unknown>('DELETE', `/api/host/failure/${job}`),
+    /** 某個時間點在跑的是哪一次，沒有是空白。 */
+    logAt: (project: string, at: string) => json<{ server: string; run: string }>('GET', `/api/host/log/at?${new URLSearchParams({ project, at })}`),
     log: ({ after, ...what }: { project: string; server: string; copy: string; run: string; after: number }) => json<ServerLogPart>('GET', `/api/host/log?${new URLSearchParams({ ...what, after: `${after}` })}`),
     /** 手機可能連得到的位址。 */
     sharing: () => json<{ addresses: ShareAddress[] }>('GET', '/api/host/share'),

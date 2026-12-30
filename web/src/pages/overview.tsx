@@ -1,28 +1,33 @@
-import { ExternalLink, Play, Square } from 'lucide-react'
-import { useMemo } from 'react'
+import { ExternalLink, Play, Square, TriangleAlert } from 'lucide-react'
+import { type ReactNode, useMemo } from 'react'
+import { useFoundRow } from '../hooks'
 import { certTroubles } from '../lib/certs'
 import { looseTitle } from '../lib/groups'
-import { type Item, nameOf } from '../lib/items'
+import { type Item, nameOf, noteOf } from '../lib/items'
 import { rich, t } from '../lib/lang'
 import { whereText } from '../lib/projects'
+import { waitText } from '../lib/project-groups'
 import { shareKey, sharesOf } from '../lib/share'
 import { describeAction } from '../lib/sites'
 import type { Project, Site } from '../lib/types'
 import { launches, type Line, needsCommand, type Trouble, zonesOf } from '../lib/zones'
 import { useRemembered } from '../preferences'
 import { Link } from '../router'
+import { CrateActions, useStopped } from '../site/crates'
+import { AddGroup, GroupZone } from '../site/groups'
 import { PauseButton, StartMissing, StopButton, switchKey, usePauseAll, usePower, useStart, useStopAll, useSwitch } from '../site/power'
 import { Alarm, FailureNote, FreePort } from '../site/status'
+import { StackNote } from '../site/stack-note'
 import { useApp } from '../state'
 import { Button, OpenButton, PauseIcon } from '../ui/controls'
-import { Dot, Head } from '../ui/page'
+import { About, Dot, Head } from '../ui/page'
 
 function TroubleNote({ item, failure, conflict }: Trouble) {
   const project = item.project!
   if (failure) return <FailureNote item={item} project={project} failure={failure} brief />
   const { port, by } = conflict!
   return (
-    <Alarm title={rich('{name}的{port}被{by}佔用，無法接管', { name: <Link to={item.path}>{nameOf(item)}</Link>, port, by })}>
+    <Alarm title={rich('{name}的{port}被{by}佔用，無法接管', { name: <Link className="name-link" to={item.path}>{nameOf(item)}</Link>, port, by })}>
       <span className="grow" />
       <FreePort project={project} conflict={conflict!} className="btn btn-plain btn-small" />
     </Alarm>
@@ -53,9 +58,12 @@ function UpRow({ line }: { line: Line }) {
   const { project, site, tone } = item
   const name = nameOf(item)
   const shown = tone === 'moving' || tone === 'bad' // 在跑的看圓點就知道
-  const log = project?.copies.flatMap((c) => c.servers).find((s) => s.line)?.line
+  const servers = project?.copies.flatMap((c) => c.servers) ?? []
+  const waits = servers.find((s) => s.for)
+  const log = waits ? '' : servers.find((s) => s.line)?.line
   const folder = project?.folder ?? (site!.type === 'files' && !item.wrong ? describeAction(site!) : '')
-  const where = project ? whereText(project) : item.wrong ? item.text : folder ? '' : describeAction(site!)
+  const { crate, look } = useStopped(item)
+  const where = project ? whereText(project) : crate ? t('container {name}未執行', crate.name) : item.wrong ? item.text : folder ? '' : describeAction(site!)
   return (
     <li>
       <Dot tone={tone} label={shown ? undefined : item.text} />
@@ -64,12 +72,14 @@ function UpRow({ line }: { line: Line }) {
       </Link>
       <div className="row-text">
         {shared && <span className="chip">{t('分享中')}</span>}
-        {tone !== 'moving' && !log && <Folder path={folder} />}
+        <About text={noteOf(item)} line />
+        {tone !== 'moving' && !log && !waits && <Folder path={folder} />}
         {shown && (
           <span className="state" data-tone={tone}>
             {item.text}
           </span>
         )}
+        {waits && <span className="waits" data-stuck={waits.stuck || undefined}>{waitText(waits)}</span>}
         {log ? <code title={log}>{log}</code> : !shown && where && <small title={where}>{where}</small>}
       </div>
       <div className="row-actions">
@@ -78,6 +88,7 @@ function UpRow({ line }: { line: Line }) {
           {t('開啟')}
         </OpenButton>
         {project ? <ProjectActions line={line} project={project} /> : <PauseButton item={item} name={name} />}
+        {crate && <CrateActions small need={crate} state={crate.state} onDone={look} />}
       </div>
     </li>
   )
@@ -92,7 +103,7 @@ function useLaunch() {
     const awake: Line[] = []
     for (const line of lines) if (line.item.tone !== 'paused' || (await flip(line.item, true, sitesOf(line)))) awake.push(line)
     // 一個一個送，前一個順便開起來的，後面才不會重複
-    for (const { project, copy } of launches(awake.map((l) => l.item), state!.host.state?.projects ?? [])) await start(project, copy)
+    for (const { project, copy } of launches(awake.map((l) => l.item), state!.host.state?.groups ?? [])) await start(project, copy)
   }
 }
 
@@ -122,6 +133,7 @@ function DownRow({ line, picked, locked, onPick }: DownRowProps) {
         {name}
       </Link>
       <div className="row-text">
+        <About text={noteOf(item)} line />
         <Folder path={project?.folder} />
         {tone === 'bad' ? (
           <span className="state" data-tone={tone}>
@@ -130,7 +142,17 @@ function DownRow({ line, picked, locked, onPick }: DownRowProps) {
         ) : (
           (tone === 'paused' || project?.gone) && <small>{text}</small>
         )}
-        {needsCommand(item) && <Link to={`${item.path}/settings?edit=command`}>{t('尚未填寫啟動指令')}</Link>}
+        {needsCommand(item) && (
+          <>
+            <span className="lacks">
+              <TriangleAlert aria-hidden="true" />
+              {t('尚未填寫啟動指令')}
+            </span>
+            <Link className="btn btn-plain btn-small" to={`${item.path}/settings?edit=command`} aria-label={t('填寫{name}的啟動指令', name)}>
+              {t('填寫')}
+            </Link>
+          </>
+        )}
       </div>
       <div className="row-actions">
         <Button className="btn-small" aria-label={project ? t('啟動{name}', name) : t('恢復{name}', name)} busy={busy} disabled={locked} onClick={() => launch([line])}>
@@ -142,7 +164,7 @@ function DownRow({ line, picked, locked, onPick }: DownRowProps) {
   )
 }
 
-/** 一個 container。開和關都在使用者自己的終端機。 */
+/** 一個 container。 */
 function BoxRow({ item }: { item: Item }) {
   const { state } = useApp()
   const { tone, text, url, path, container } = item
@@ -164,6 +186,7 @@ function BoxRow({ item }: { item: Item }) {
             {t('開啟')}
           </OpenButton>
         )}
+        <CrateActions small need={{ engine: container!.engine, name: container!.name, file: '', project: '', service: '' }} state={container!.running ? 'running' : 'stopped'} />
       </div>
     </li>
   )
@@ -172,6 +195,7 @@ function BoxRow({ item }: { item: Item }) {
 /** 打開 DevDomain 看到的第一頁。專案和沒有專案的網域分成兩區，沒有東西的那一區不顯示。勾過的會記住，每天要開的通常是同一組。 */
 export function OverviewPage() {
   const { state, groups, loose, boxes, run, isBusy } = useApp()
+  useFoundRow()
   const launch = useLaunch()
   const stopAll = useStopAll()
   const pauseAll = usePauseAll()
@@ -187,10 +211,17 @@ export function OverviewPage() {
   const certs = certTroubles(state!, Date.now())
   // 已經不在清單上的順便拿掉，記的東西才不會越來越多
   const pick = (key: string, on: boolean) => save(all.map(keyOf).filter((k) => (k === key ? on : picked.includes(k))).join())
-  const zone = (title: string, lines: Line[]) =>
+  const bundles = state!.host.state?.groups ?? []
+  const stuck = (state!.host.state?.stacks ?? []).filter((s) => s.wrong)
+  // 勾選的也可能是網域，群組只能放專案
+  const members = projects.filter((l) => picked.includes(keyOf(l))).map(keyOf)
+  const zone = (title: string, lines: Line[], more?: ReactNode) =>
     lines.length > 0 && (
       <section>
-        <h2>{title}</h2>
+        <header className="zone-head">
+          <h2>{title}</h2>
+          {more}
+        </header>
         <ul className="rows">
           {lines.map((line) =>
             line.up ? (
@@ -223,26 +254,35 @@ export function OverviewPage() {
         {stopAll.dialog}
       </Head>
       <div className="body">
-        {troubles.length + certs.length > 0 && (
+        {troubles.length + certs.length + stuck.length > 0 && (
           <section>
             <h2>{t('需要處理')}</h2>
             <div className="alarms">
               {troubles.map((t) => (
                 <TroubleNote {...t} key={t.key} />
               ))}
+              {stuck.map((s) => (
+                <StackNote key={s.id} stack={s} />
+              ))}
               {certs.map(({ site, text }) => (
-                <Alarm key={site.id} title={rich('{name}：{what}', { name: <Link to={`/site/${site.id}`}>{site.name || site.domains[0]}</Link>, what: text })}>
+                <Alarm key={site.id} title={rich('{name}：{what}', { name: <Link className="name-link" to={`/site/${site.id}`}>{site.domains[0]}</Link>, what: text })}>
                   {null}
                 </Alarm>
               ))}
             </div>
           </section>
         )}
-        {zone(t('專案｜標題，好幾個'), projects)}
+        <GroupZone groups={bundles} picked={members} />
+        {zone(t('專案｜標題，好幾個'), projects, bundles.length === 0 && <AddGroup projects={members} />)}
         {zone(looseTitle({ groups }), sites)}
         {boxes.length > 0 && (
           <section>
-            <h2>container</h2>
+            <header className="zone-head">
+              <h2>{t('container｜標題，好幾個')}</h2>
+              <Link to="/containers" className="btn btn-quiet btn-small">
+                {t('檢視全部')}
+              </Link>
+            </header>
             <ul className="rows">
               {boxes.map((item) => (
                 <BoxRow key={item.key} item={item} />

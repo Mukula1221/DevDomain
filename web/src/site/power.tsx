@@ -15,6 +15,8 @@ interface StartOptions {
   servers?: string[]
   /** 開好之後，專案的網址改接到這一份。 */
   use?: boolean
+  /** 先安裝套件，只有這一次。 */
+  install?: boolean
 }
 
 /** 啟動專案的某一份，開好之後通知。 */
@@ -49,10 +51,12 @@ export function usePower(project: Project) {
     busy: acting && isBusy(key),
     blocked: isBusy(key) || resting,
     /** 別的分支還在用專案的網址時不搶，要用「改用這個分支」換。 */
-    start: (copy = project.now, servers?: string[]) => act(() => launch(project.id, copy, { servers, use: copy !== project.now && isIdle(project) })),
+    start: (copy = project.now, servers?: string[], install?: boolean) => act(() => launch(project.id, copy, { servers, use: copy !== project.now && isIdle(project), install })),
     /** ours 是只停從 DevDomain 啟動的。 */
     stop: (copies: ProjectCopy[], { servers, ours, done }: { servers?: string[]; ours?: boolean; done?: string } = {}) =>
       act(() => run(key, () => Promise.all(copies.map((c) => api.host.stop({ project: project.id, copy: c.key, servers, ours }))), { done })),
+    /** 等待中的不等前面的。 */
+    proceed: (copy: string, servers: string[]) => act(() => run(key, () => api.host.proceed({ project: project.id, copy, servers }))),
     restart: () => act(() => run(key, () => api.host.restart({ project: project.id, copy: project.now }))),
     use: (copy: string, title: string) => act(() => run(key, () => api.host.use(project.id, copy), { done: t('已切換到{title}，請重新整理已開啟的頁面', title) })),
   }

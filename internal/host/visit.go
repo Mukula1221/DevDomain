@@ -74,9 +74,9 @@ func (a *agent) wakeUp(at registry.At) {
 		a.syncJobs()
 		return
 	}
-	others, _, _ := a.together(at.Project)
-	a.launch(others, by, false)
-	a.launch(list, by, false)
+	others, _, _ := a.gather(a.registry.Together(at.Project))
+	a.along(&by, a.registry.GroupOf(at.Project))
+	a.launch(append(others, list...), by, false)
 	a.apply()
 }
 
@@ -98,6 +98,9 @@ func (a *agent) rest(now time.Time) {
 		if limits[at.Project] == "" || err != nil { // 只有手動改檔案才會寫錯
 			continue
 		}
+		if slices.ContainsFunc(jobs, func(j runner.Job) bool { return j.Waiting }) { // 安裝套件可能比時間限制還久
+			continue
+		}
 		last, busy := a.lastUsed(at, jobs, running)
 		if busy || now.Sub(last) < limit || !claim(&a.visits.mu, &a.visits.resting, at) {
 			continue
@@ -108,6 +111,7 @@ func (a *agent) rest(now time.Time) {
 		}
 		go func() { // 停下來要等一陣子，不能卡住檢查
 			defer free(&a.visits.mu, a.visits.resting, at)
+			a.memory.goneJobs(jobs)
 			a.runner.StopWith(lang.T("閒置{time}，已自動停止", limits[at.Project]), ids...)
 			for _, j := range jobs {
 				a.diary.project(events.Self, events.Stopped, j.Project, lang.T("停止{server}，已閒置{time}", a.diary.call(placeOf(j)), limits[at.Project]))

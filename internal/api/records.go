@@ -13,6 +13,7 @@ import (
 func (s *Server) records(handle func(pattern string, h func(w http.ResponseWriter, r *http.Request) error)) {
 	handle("GET /api/logs", s.getLogs)
 	handle("GET /api/logs/export", s.exportLogs)
+	handle("GET /api/exports/{ticket}", s.exportProgress)
 	handle("DELETE /api/logs", s.clearLogs)
 	handle("GET /api/messages", s.getMessages)
 	handle("GET /api/messages/export", s.exportMessages)

@@ -97,7 +97,7 @@ func rewrite(name string, drop func(line []byte) bool) error {
 	var kept bytes.Buffer
 	z := gzip.NewWriter(&kept)
 	left, gone, dropped := 0, 0, false
-	if _, err := read(path, 0, func(line []byte) error {
+	if _, err := read(path, 0, nil, func(line []byte) error {
 		if empty(line) {
 			gone++
 			return nil

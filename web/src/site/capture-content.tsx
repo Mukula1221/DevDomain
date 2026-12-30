@@ -126,7 +126,7 @@ export function HeaderTable({ title, lines, changed }: { title: string; lines: C
                   {h.secret && !open.has(i) ? (
                     <>
                       {hidden}{' '}
-                      <button type="button" className="text-btn" aria-label={t('顯示{name}', h.name)} onClick={() => setOpen(new Set(open).add(i))}>
+                      <button type="button" className="btn btn-plain btn-small" aria-label={t('顯示{name}', h.name)} onClick={() => setOpen(new Set(open).add(i))}>
                         {t('顯示')}
                       </button>
                     </>

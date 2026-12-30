@@ -35,6 +35,17 @@ Docker or Podman, either one, with `compose` available. Docker Desktop and Podma
 podman machine start
 ```
 
+### Where it runs
+
+| System | Notes |
+|---|---|
+| Windows | For projects on a Windows drive. It also sees [containers inside WSL](#containers-inside-wsl) |
+| WSL | For projects inside WSL. Install from the WSL terminal, and keep using your browser on Windows |
+| Linux | With Docker or Podman. The certificate is added automatically on Ubuntu, Debian, Fedora, Arch, openSUSE and Alpine |
+| macOS | Has automated tests, but hasn't been fully used on a real Mac yet |
+
+Install DevDomain where your projects are. Don't run it on Windows and in WSL at the same time, because both use the same ports.
+
 ## Get started
 
 1. Open a terminal and run one line. It downloads about 60 MB and opens the DevDomain page when it's done.
@@ -47,7 +58,7 @@ podman machine start
 
    Windows asks whether to install a certificate. Click “Yes”. You don't need administrator rights.
 
-   **macOS and Linux**:
+   **macOS, Linux and WSL**:
 
    ```sh
    curl -fsSL https://github.com/Mukula1221/DevDomain/releases/latest/download/install.sh | sh
@@ -55,7 +66,7 @@ podman machine start
 
 2. Start your project's server the way you usually do, for example with Visual Studio or `npm run dev`. The project appears on the left of the DevDomain page by itself. Click “Open” to see it over https.
 
-It is installed in `%LOCALAPPDATA%\Programs\DevDomain` on Windows and in `~/.local/share/devdomain` on macOS and Linux. To install it somewhere else, set the environment variable `DEVDOMAIN_FOLDER` first.
+It is installed in `%LOCALAPPDATA%\Programs\DevDomain` on Windows and in `~/.local/share/devdomain` on macOS and Linux. To install it somewhere else, set the environment variable `DEVDOMAIN_FOLDER` first. When you install it in WSL, Windows also asks whether to install a certificate. Click “Yes” there too.
 
 **If you'd rather not run a line from the web**, download `DevDomain-<version>.zip` from [Releases](../../../releases) and extract it to a folder you won't move. On Windows, double-click `install.cmd`. On other systems, run `./devdomain.sh install`. When you double-click it, Windows may warn that the file came from the internet. Click “More info”, then “Run anyway”, or just “Run”.
 
@@ -96,8 +107,9 @@ On Windows, an icon appears near the clock after `.\devdomain up`. Click it to o
 |---|---|
 | Open DevDomain | Opens the DevDomain page |
 | Running projects | Opens a project's domain. The copy in use is shown on the right |
+| Start a group, Stop a group | Starts a [group](#starting-several-projects-at-once) in order, or stops it. Only there when you have groups |
 | Start a project | Starts the servers that aren't running yet and notifies you when they're ready |
-| Update to 0.26.1 | Only there when a new version is out. Asks first |
+| Update to 0.27.0 | Only there when a new version is out. Asks first |
 | Close DevDomain | Same as `.\devdomain down`. Asks first |
 
 Windows 11 puts new icons under `^` at first. Drag the icon out to keep it visible. If you don't want the icon, turn it off in Windows under Settings → Personalization → Taskbar.
@@ -115,23 +127,30 @@ The first thing you see is “Overview”. Projects and domains without a projec
 | Section | What's in it |
 |---|---|
 | “Needs attention” | Projects that failed to start or stopped on their own, and ports taken by something else. You can try again or read the log right there |
+| “Groups” | [Projects you often use together](#starting-several-projects-at-once). One click on “Start” starts them all in order. Once started, it says for each server whether it is running, failed or waiting. Click a failed one to open its log |
 | “Projects” | The location of the main folder. For running projects, also the port, or how many branches are running. You can open and stop them. Stopping stops the whole project, and asks first if some of it wasn't started from DevDomain |
 | “Domains without a project” | Domains that only know where they lead. You can open and pause them. If a target can't be reached, it says which one isn't responding. The address stays connected and works again once the target is up |
 
-Projects that aren't running have a “Start” button, and paused domains have “Resume”. You can also select several and click “Start selected” to start them all at once. Your selection is remembered, so you only need to select your daily set once.
+Projects that aren't running have a “Start” button, and paused domains have “Resume”. You can also select several and click “Start selected” to start them all at once. Your selection is remembered, so you only need to select your daily set once. If they have to start in a certain order, use a [group](#starting-several-projects-at-once).
 
 If a project says “No start command yet”, click those words to enter one. After that you can start it from DevDomain.
 
-The list on the left has the same two sections. The dot shows the current status, and green means running. Expand a project to see its domains. What you expanded is remembered.
+The list on the left shows groups first, then projects and domains without a project. The dot shows the current status, and green means running. Expand a project to see its domains. What you expanded is remembered.
 
 Click a project to see all of it on the right:
 
 | Tab | What it shows |
 |---|---|
-| “Status” | Whether each branch is running, which addresses open it, and why a start failed |
+| “Status” | Whether each branch is running, which addresses open it, why a start failed, and the group it starts with. Below are the project's domains. Click one to go to its settings |
 | “Log” | What the servers print. Only servers started from DevDomain have a log |
 | “Requests” | Who opened which address, which target it went to, the status code, and how long it took. Click a row for details. It can also [record the full content](#seeing-the-full-content-of-requests) |
-| “Settings” | The name, the domains, the port and start command of each server, and which projects start together |
+| “Settings” | The name, the domains, the port and start command of each server, the group it starts with, and the files to copy to new branches |
+
+The label before the title says whether this is a project, a domain or a container.
+
+**Projects, groups, domains and containers can each have a description** of up to 100 characters. Fill it in under “Settings” for the first three, or choose “Edit description” in “More actions” for a container. All of it is shown below the title. Lists cut off what doesn't fit, and you can hover to read the rest. The project list for AI tools includes it too.
+
+**Forms are checked as soon as you stop typing**, so you don't have to click “Save” to find out what's wrong. Passwords, ports already in use and Caddy syntax are only checked when you save.
 
 Click a domain to see its [settings](#domain-settings) and requests. Starting, stopping and logs are on the project. Things you don't do every day, such as pausing a domain, opening the folder or deleting, are under “More actions” next to the title.
 
@@ -179,9 +198,9 @@ If a project has several servers, the one with the website gets `shop.localhost`
 
 **A new server takes about 3 seconds to appear.** DevDomain has to connect to it to find out whether it's a website, and connecting too early would disturb programs that only accept one connection, such as tests. Servers on their usual port, or started from DevDomain, appear right away.
 
-**Projects stay in the list once they've been seen.** A project is remembered after running for more than 10 seconds, and it's still there after you stop it, restart the computer or update DevDomain. To remove it, click “Delete” under “More actions”. It appears again if you start its server later. If the project folder is deleted or moved, “Folder not found” is shown and you can delete the project right there.
+**Projects stay in the list once they've been seen.** A project is remembered after running for more than 10 seconds, and it's still there after you stop it, restart the computer or update DevDomain. To remove it, click “Delete” under “More actions”. It appears again if you start its server later. If the project folder is deleted or moved, “Folder not found” is shown and you can delete the project right there. If only one server's folder is deleted, you never set anything for that server and no domain points to it, it leaves the list by itself after a minute or two.
 
-**Servers started by tests aren't listed**, such as those in `test` or `tests` folders, or projects that use xUnit, NUnit or MSTest. If you do want one listed, start it once with `devdomain run`.
+**Servers started by tests aren't listed**, such as those in `test` or `tests` folders, projects that use xUnit, NUnit or MSTest, or programs named like `XXX.Tests`. If you do want one listed, start it once with `devdomain run`.
 
 **If “Help” says “Some servers are open to the whole network”**, a server is listening on every address and other people on the same network can connect to it. Start it with `--host 127.0.0.1` (`-H 127.0.0.1` for Next.js) so only this computer can connect. The domains keep working.
 
@@ -263,7 +282,7 @@ Once a project has run, or you've [added it yourself](#adding-a-project-yourself
 - **Start a branch**: click “Start” for that branch in “Status”. If another branch is still running, the usual address stays with it. Click “Use this branch” to switch. If the project has several servers, use the arrow next to the button to start just one. Two branches can run at the same time, because DevDomain gives every server a free port.
 - **Read the log**: on the “Log” tab. If you started a server yourself, its log is in its own window.
 - **Start command**: detected automatically. Projects with a `package.json` use `npm run dev`, and ASP.NET Core uses `dotnet run`. For others, enter it in “Settings”, with `{port}` where the port goes, for example `python app.py --port {port}`.
-- **SDK and Node versions**: chosen automatically to match the project, only for that run and without changing the project's files. The version used is on the first line of the server log.
+- **SDK and Node versions**: chosen automatically to match the project, only for that run and without changing the project's files. The version used is at the top of the server log.
 
   | Project | Looks at | Chooses from |
   |---|---|---|
@@ -273,7 +292,7 @@ Once a project has run, or you've [added it yourself](#adding-a-project-yourself
 
 - **Environment variables**: enter them under “Advanced” in “Settings”, one per line, such as `JAVA_HOME=C:\jdk-21`. This is how you choose a version for Java, PHP or Ruby. To add a folder to PATH, write `PATH=C:\jdk-21\bin;%PATH%`. If you set PATH yourself, versions are no longer chosen automatically. They're stored as plain text on this computer, so don't put passwords there.
 - **Always run one of them in Visual Studio**: in the project's “Settings”, turn off “Start together with the project” for that server.
-- **Projects you often use together**: select them under “Projects to start together” in “Settings”, and one click on “Start” starts them all. To stop everything, click the status at the bottom left, then “Stop all servers”.
+- **Projects you often use together**: put them in a [group](#starting-several-projects-at-once). To stop everything, click the status at the bottom left, then “Stop all servers”.
 - **Start when the URL is opened**: under “While developing” in “Settings”, check “Start automatically when the URL is opened”. If you open `https://shop.localhost` while the server isn't running, it starts by itself and the page appears once it's ready. If it can't start, the page shows the last lines of the log and doesn't keep retrying.
 - **Stop when nobody is using it**: enter a time such as `30m` in “Stop when unused for” to save memory. It won't stop while a page is still open. The last line of the log says why it stopped.
 - **See browser errors too**: check “Write browser errors to the log”. Errors in the page then appear next to what the server prints, marked with `[browser]`. AI tools see them when they read the log.
@@ -298,6 +317,41 @@ devdomain run 'node -e \"console.log(1)\"'
 
 In cmd, use double quotes on the outside too.
 
+### Starting several projects at once
+
+Put projects you often use together in a group, and one click on “Start” starts them all in order. Click + at the top left, choose “Group”, select projects and containers, then drag each item to the step it belongs to, or use “Move up” and “Move down”. For example, `auth` in step 1, the `api` of `shop` in step 2 and the `web` of `shop` in step 3.
+
+- **You set the order.** DevDomain doesn't guess which one is the frontend or the backend. Everything in a step starts together, and a step starts only after everything before it is ready.
+- **Projects can't wait for each other.** They only wait for earlier steps, so no order gets stuck.
+- **If an earlier one fails**, the later ones pause and say what they're waiting for. Fix it and click “Try again”, and the rest carry on by themselves. If you don't want to wait, click “Start now”.
+- **A project can be in several groups**, in a different step in each. Stopping a group leaves what another group still uses.
+- **Databases can go in too.** Put a whole compose project in step 1, for example, and the servers wait until it's ready. See [starting and stopping containers](#starting-and-stopping-containers).
+- **Start the whole group from a project too**: choose a “Group to start with” in the project's “Settings”. If the project isn't in that group yet, it's added to the last step. It also applies when a URL or an AI tool starts the project.
+
+Saved groups appear in the list on the left, where you can start and stop them. Click the name to see how each step is doing, try failed ones again and read their logs. Change the order in “Settings”. If one server fails to start, the dot of the group turns red.
+
+If something isn't ready after 2 minutes, the next step starts anyway and the log says so. Change the time in “Settings” at the bottom left, under “Startup” → “Groups and new branches”.
+
+If you had already chosen projects that start together in a project's “Settings”, they are turned into a group when you update, all in step 1.
+
+### Preparing new branches
+
+A new worktree has no `.env` and no `node_modules`, so it can't start. Under “While developing” in the project's “Settings” you can choose:
+
+- **Files to copy to new branches**: one per line, such as `.env`, written like `.gitignore`. You can also click “Choose files”. They're copied from the main folder before a new branch starts. Only files ignored by git are copied, and files the branch already has are never replaced.
+- **Install when missing**: installs packages first when there is no `node_modules`. Each branch gets its own copy. The project needs a lockfile, such as `package-lock.json`. Without one, you still see the command to run. If you leave this off, you can click “Install and start” in the failure message to install just this once.
+
+If the project has a `.worktreeinclude`, it's followed too, with nothing to set up. Claude Code also reads this file when it creates a worktree.
+
+If the files to copy are larger than 100 MB in total, nothing is copied and the branch doesn't start. Change the limit in “Settings” at the bottom left, under “Startup” → “Groups and new branches”.
+
+### Bringing back the last servers
+
+Under “Startup” in “Settings” at the bottom left, you can select:
+
+- **Bring back the servers that were running**: when DevDomain opens, the servers that were running start again, and each address leads to the same branch as before. Servers you stopped yourself stay stopped.
+- **Open DevDomain when I sign in to Windows**: you don't have to open it yourself after a restart. It waits until Docker or Podman is open, and never opens them for you. macOS and Linux don't have this option.
+
 ## Using it with AI tools
 
 DevDomain has an MCP server, so AI tools such as Claude Code, Codex and VS Code can look up projects, read logs, and start and stop servers. The AI doesn't have to pick ports, and it doesn't touch the page you're looking at.
@@ -315,6 +369,7 @@ Then start a new conversation and ask the AI to “list the DevDomain projects�
 - **The AI can read the mail your app sends.** For example, ask it to sign up for an account and check that the confirmation email was sent. Click “Start receiving mail” under “Mail” first. The AI can't delete mail.
 - **It can only stop servers started from DevDomain.** It doesn't touch the ones you run in Visual Studio.
 - **It can read the full content of requests**, but only after you turn on “Record full content”. The AI can't turn it on.
+- **Whatever starts together still does**: if the project has a group to start with, the projects and containers in it start for the AI too. The AI can't start or stop containers by themselves.
 - **It has to ask before switching.** Claude Code asks you every time before it changes which copy an address leads to. Other tools follow their own rules.
 - **Servers you asked it to start keep running** until you tell it to stop them.
 - **It can only start projects in the list.** For a new project, the AI starts it once with `devdomain run`, following the instructions from DevDomain. After that, the project is remembered.
@@ -387,7 +442,7 @@ Websites opened with docker or podman can get an https domain too. First turn on
 - **Only containers with a published port that serves a website are listed.** With several ports, the website on the lowest port inside the container is used. Databases aren't listed.
 - **If a project or a domain you added has the same name**, that one wins.
 - **To change its settings**, click the container on the left and click “Save as a domain”. It then becomes a domain you added yourself.
-- **Stopped containers stay in the list for 10 minutes.** DevDomain never starts or stops containers. Do that in your own terminal.
+- **Containers you stop in a terminal stay in the list for 10 minutes.** Ones you stop from DevDomain stay, so you can start them again at any time.
 
 Labels set the name and the port:
 
@@ -402,6 +457,62 @@ services:
 ```
 
 DevDomain looks every 10 seconds, which you can change on the same page. How long stopped containers stay and how long to wait for docker are `containerKeep` (`10m`) and `containerWait` (`10s`) in `host\projects.json`. In the cmd version, set `containers` to `true` there. Run `.\devdomain down` before you change them.
+
+## Starting and stopping containers
+
+“Containers” at the bottom left lists every container in Docker and Podman, including stopped ones. Containers that aren't websites, such as databases, can be started, stopped and restarted too, and you can read their logs. You can search at the top, or show only running or stopped ones. DevDomain itself is listed too, but you can only read its log.
+
+- **Each compose project is one card**, which you can start and stop as a whole. It shows how many containers are running and how much CPU and memory they use. Containers not opened with compose are at the bottom.
+- **Click a container, or the title of a card**, to see its details. Pick another one on the left. On the right are the changes in usage, addresses, volumes and the latest log. Usage is only read while this page is open, and isn't stored.
+- **Domains and ports are shown**, such as `https://web.shop.localhost` and `localhost:5433`. If something looks like a website and has no domain yet, choose “Create domain” in “More actions”.
+- **The groups it's in are shown**, and clicking one takes you there. If it's in none yet, choose “Add to groups” in “More actions”.
+- **“More actions”** can also open a terminal inside the container, copy its address and open the folder of the compose file.
+- **Stopped containers can be deleted.** The volumes that hold their data are listed, and you choose which to delete too. None are selected at first, and ones used by another container can't be selected.
+
+To start containers first and the servers once they're ready, put them in the same [group](#starting-several-projects-at-once). Click “Add to groups” on the “Containers” page, or select them in the group's “Settings”:
+
+- **You can select a whole compose project**, or expand it with the arrow on the left and select only some.
+- **What you select goes first.** You can drag it to another step. A group can also hold only containers.
+- **If one fails to start**, the servers after it wait and you see why. Fix it and click “Try again”, or start it somewhere else, and the rest carry on by themselves.
+- **Stopping the group stops its containers too**, no matter where they were started. Ones that another running group uses keep running.
+
+When a domain leads to a container that is stopped, “Overview” and the page shown instead say which one. You can start it right there in “Overview”.
+
+A container with a health check counts as ready once the check passes. If `docker compose down` removed it, it's created again from the same compose file the next time the group starts, together with `compose.override.yaml` if there is one. “Start” on the “Containers” page only starts what already exists, and doesn't apply changes to the compose file.
+
+Stopping only a project leaves containers running, because several projects often share one database. DevDomain never deletes containers, images or volumes by itself.
+
+### Creating from a compose file or Dockerfile
+
+Click + at the top left, choose “Container”, then choose a folder. DevDomain lists the compose files and Dockerfiles in it. You don't fill in what the file already says. It only asks for what's missing, and fills in what it can read from the file:
+
+| File | What to fill in |
+|---|---|
+| Compose file | The name, which services to start, and the values left as `${VARIABLE}` in the file. Ones that already have a value in `.env`, your computer's environment variables or the file itself are under “Variables that already have a value”, so you can skip them |
+| Dockerfile | The name, port, environment variables and folders to keep. “Advanced” has the build folder, stage and arguments |
+
+- **Port**: with `3000`, a free port is chosen for you. With `8080:3000` it's always 8080. Only this computer can connect.
+- **If a port is already in use**, nothing is added, and you see which container or program is using it.
+- **If you already added the file**, you see which one it is in the list. Click “Open settings” to change it. To run a second set from the same file, click “Add another set” and use a different name and ports.
+- **Folders to keep**: `/data` is kept in a volume. `./src:/app/src` uses a folder on your computer.
+- **While building**, you see the latest line, can read the full log and can click “Stop”. Failures are listed under “Needs attention” in “Overview”, where you can try again.
+- **When the files or settings change**, it says so, and nothing is recreated until you click “Apply”. After changing your code, choose “Rebuild” in “More actions”.
+- **“Download the latest image”** is in “More actions” too. The containers are recreated from the new images, and data in volumes is kept. You first see which images it affects. Set a version for databases in the file, such as `postgres:18`. Otherwise a new major version may not be able to open your existing data. While it downloads, you see which image it's on and how far it is. Click “Cancel” to stop, and the containers keep running as they were.
+- **After you delete the container**, it stays in the list and “Start” creates it again. To get rid of it, choose “Remove from list”, which leaves the container alone.
+- **Values you fill in replace the same names in `.env`**, and in your computer's environment variables, but only when you start from DevDomain. `.env` isn't changed, so running `docker compose up` in a terminal still uses it.
+- **What you fill in is stored as plain text** in the `host` folder, so put passwords in `.env`.
+
+This needs `docker compose`. With podman, install compose separately. Building may take up to 30 minutes, folders are searched 2 levels down, and lists of more than 8 projects or containers can be searched. These are `buildWait` (`30m`), `lookDepth` (`2`) and `searchFrom` (`8`) in `host\projects.json`. Run `.\devdomain down` before you change them.
+
+### Containers inside WSL
+
+If Docker or Podman is installed inside WSL, without Docker Desktop, DevDomain on Windows can still start and stop the containers there, and websites get a domain too. The WSL they're in is shown next to them, and commands write it as `shop-db@Ubuntu`.
+
+- **A closed WSL isn't opened.** To use a container in it, click “Start” next to that WSL at the bottom of the “Containers” page.
+- **WSL closes by itself after about 15 seconds without use**, and its containers stop with it. Ones you start from DevDomain, or that already have a domain, keep WSL open until they have all stopped.
+- **A compose file in the project** can be started with the Docker inside WSL too.
+
+This was tested with podman on Windows and Linux, docker on Linux and docker inside WSL, but not yet with Docker Desktop.
 
 ## Activity
 
@@ -697,6 +808,12 @@ The command line version can't record the full content of requests, and [mock re
 .\devdomain server edit shop           # List what can be changed for this project
 .\devdomain server edit shop wake=on idle=30m # Start when the URL is opened, stop after 30 minutes without use
 .\devdomain server rm shop             # Remove a project that isn't running from the list
+.\devdomain group                      # List groups and their start order
+.\devdomain group start my-site        # Start a group in order. stop stops it
+.\devdomain group set my-site container:db api.shop shop # One argument per step, commas within a step. Put container: before a compose project or container. rm deletes it
+.\devdomain container                  # List containers
+.\devdomain container start shop-db    # Start a container. stop, restart and logs work too. rm deletes a stopped one
+.\devdomain container add .\Dockerfile name=shop-web port=3000 # Create from a compose file or Dockerfile. build rebuilds it
 .\devdomain run npm run dev            # Start in this terminal and connect it to its project
 .\devdomain check                      # Check every target and explain how to fix it
 .\devdomain history                    # Change history
@@ -797,7 +914,7 @@ It asks first, then removes the settings, the certificate, the image, the Start 
 
 **Switching branches says the port is in use.** If a server only listens on `127.0.0.1`, DevDomain can't take its port over until that server is stopped. “Stop the other server” is on both “Overview” and “Status”.
 
-**“Start” says packages aren't installed.** A new worktree has no `node_modules`. Run the command shown once in that folder, then click “Try again”.
+**“Start” says packages aren't installed.** A new worktree has no `node_modules`. Run the command shown once in that folder, then click “Try again”. To have it done for you, select “Install when missing” in the project's “Settings”. [More about this](#preparing-new-branches).
 
 **“Start” asks for a certain version.** This computer doesn't have the SDK or Node version the project needs. Install it as described, then click “Try again”. To try it with the version you have, start it with `devdomain run`, or change `.nvmrc` or `global.json` to a version you have.
 
@@ -817,7 +934,7 @@ It asks first, then removes the settings, the certificate, the image, the Start 
 
 **`curl` shows an error.** The `curl` built into Windows checks whether certificates have been revoked, which can't be looked up for a self-signed one. Add `--ssl-no-revoke`.
 
-**After restarting the computer, domains don't open and the icon is gone.** Open Docker or Podman first (for Podman, `podman machine start`), then open DevDomain from the Start menu or run `.\devdomain up`. Your settings and certificate are still there. Servers started from DevDomain have to be started again.
+**After restarting the computer, domains don't open and the icon is gone.** Open Docker or Podman first (for Podman, `podman machine start`), then open DevDomain from the Start menu or run `.\devdomain up`. Your settings and certificate are still there. Start your servers again, or turn on [bringing back the last servers](#bringing-back-the-last-servers). You can also have DevDomain open when you sign in to Windows there.
 
 **A Node program can't find `api.localhost`.** Browsers know `.localhost`, but Windows doesn't. For a Node program on Windows to reach a local domain, add a line `127.0.0.1 api.localhost` to the hosts file, which needs administrator rights. It's simpler to have the program use `http://localhost:5000`.
 

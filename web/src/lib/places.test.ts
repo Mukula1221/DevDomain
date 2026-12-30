@@ -28,6 +28,9 @@ describe('現在在哪一頁', () => {
     ['/logs/nope', { page: 'logs', view: null }],
     ['/settings', { page: 'settings', section: 'look' }],
     ['/settings/cert', { page: 'settings', section: 'cert' }],
+    ['/settings/start', { page: 'settings', section: 'start' }],
+    ['/containers', { page: 'containers', id: '' }],
+    ['/containers/abc', { page: 'containers', id: 'abc' }],
     ['/ports', { page: 'ports', id: '', tab: 'status' }],
     ['/ports/new', { page: 'ports', id: 'new', tab: 'status' }],
     ['/ports/a1', { page: 'ports', id: 'a1', tab: 'status' }],
@@ -63,6 +66,10 @@ describe('打開的是哪一列', () => {
     expect(find('/site/gone', 'gone')).toBeUndefined()
     expect(find('/logs', 'y')).toBeUndefined()
   })
+})
+
+it('群組有自己的一頁', () => {
+  expect([parsePlace('/group/g'), parsePlace('/group/g/settings'), parsePlace('/group')]).toEqual([{ page: 'group', id: 'g', tab: 'status' }, { page: 'group', id: 'g', tab: 'settings' }, { page: 'home' }])
 })
 
 describe('舊的網址轉到新的位置', () => {

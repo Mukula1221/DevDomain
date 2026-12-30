@@ -7,7 +7,7 @@ import { t, useLang } from './lib/lang'
 import { poll } from './lib/poll'
 import { fixOf, messageOf } from './lib/problems'
 import { serverTitle } from './lib/projects'
-import type { AppState, ErrorBody } from './lib/types'
+import type { AppState, ErrorBody, Progress, StackState } from './lib/types'
 import { animate, hasUnsaved, navigate } from './router'
 
 interface ToastAction {
@@ -21,6 +21,8 @@ export interface Toast {
   /** busy 是還在處理，不會自己消失。 */
   tone: 'ok' | 'bad' | 'busy'
   action?: ToastAction
+  /** 等比較久時才有。 */
+  progress?: Progress
 }
 
 /** 還在處理的都留著，其他的只留最近兩個。 */
@@ -88,15 +90,45 @@ export function linkOf(error: ErrorBody): ToastAction | undefined {
 
 const SLOW = 2500
 const FAST = 600
+/** 匯出超過這麼久才顯示進度條，平常一下就好了，會一閃就不見。 */
+const LONG = 1000
 /** 換上新版最多等多久，再久就是真的壞了。 */
 const SWITCHING = 10 * 60_000
+
+/** 後端讀完就不記了，剩下的是傳過來，進度條留在最後。 */
+export const further = (old: Progress | undefined, now: Progress): Progress => (now.total === 0 && old?.total ? { done: old.total, total: old.total } : now)
+
+/** 匯出很久時，一直問讀到哪裡。回傳的用來停止。 */
+function watchExport(ticket: string, tell: (progress: Progress) => void): () => void {
+  let stop = () => {}
+  const timer = window.setTimeout(() => {
+    tell({ done: 0, total: 0 })
+    stop = poll(async () => {
+      try {
+        tell(await api.exported(ticket))
+      } catch {
+        // 這次問失敗就等下一次，匯出本身出錯時會另外說
+      }
+      return FAST
+    })
+  }, LONG)
+  return () => {
+    window.clearTimeout(timer)
+    stop()
+  }
+}
 
 /** 正在下載、切換、重新啟動，或有 server 正在啟動時，問得勤一點，進度才會動。 */
 function pollDelay(state: AppState | null): number {
   if (!state) return FAST
   const updating = [state.update, state.host.state?.update].some((u) => u && ['downloading', 'pulling', 'switching'].includes(u.step))
-  return updating || isSettling(state) || state.service.state !== 'running' ? FAST : SLOW
+  const working = state.host.state?.stacks?.some((s) => s.doing)
+  return updating || working || isSettling(state) || state.service.state !== 'running' ? FAST : SLOW
 }
+
+/** 剛換上新版 image 的。取消的不會走到 renew，失敗的畫面上會有原因。 */
+const renewed = (old: AppState | null, now: AppState): StackState[] =>
+  (old?.host.state?.stacks ?? []).filter((s) => s.doing === 'renew' && now.host.online && !now.host.state?.stacks?.some((x) => x.id === s.id))
 
 /** 開好的說一聲，還在啟動的留著。失敗的不用說，畫面上會有原因。 */
 function settle(waiting: Launch[], { state, own, auto }: View, ready: (name: string, url: string) => void): Launch[] {
@@ -205,12 +237,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
         window.setTimeout(() => dismiss(id), time)
       }
       setToasts((all) => [...roomIn(all), { id, text: saying, tone: 'busy', action: { label: t('取消'), run: () => stop.abort() } }])
+      const ticket = `${Date.now()}-${Math.random().toString(36).slice(2)}`
+      const watching = watchExport(ticket, (progress) => setToasts((all) => all.map((x) => (x.id === id ? { ...x, progress: further(x.progress, progress) } : x))))
       try {
-        const { name, body } = await api.file(path, stop.signal)
+        const { name, body } = await api.file(`${path}&ticket=${ticket}`, stop.signal)
         saveFile(name, body)
         end(t('已匯出{name}', name), 'ok', 4000)
       } catch (e) {
         if (!stop.signal.aborted) end(t('匯出失敗：{why}', messageOf(e)), 'bad', 9000)
+      } finally {
+        watching()
       }
     },
     [dismiss],
@@ -224,6 +260,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (text === latest.current.text) return // 沒有變就不用重畫
       const state = JSON.parse(text) as AppState
       const old = latest.current.view
+      for (const { name } of renewed(old.state, state)) notify(t('{name}已更新', name))
       const lists = itemsOf(state)
       const auto = steady(old.auto, lists.auto)
       const next = { state, ...lists, auto, ...groupsOf({ own: lists.own, auto }, state) }

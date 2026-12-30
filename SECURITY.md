@@ -24,10 +24,20 @@
 - 匯入 nginx 和 Caddy 的設定檔時，會先列出要加進什麼，包含照原樣放進去的 Caddyfile 指令，按了才加。檔案裡引用的其他檔案和環境變數都不會讀。`{env.…}` 和 `{file.…}` 執行時會讀 container 裡面的內容，不加進來。
 - 管理畫面可以用檔案總管打開專案的資料夾，只能打開清單上的專案，不能指定其他位置。
 - 新增專案和接到資料夾時，只收這台電腦的磁碟機上的資料夾。網路上的資料夾不會去讀，免得 Windows 把登入資訊送出去。AI 工具不能新增專案，也不能指定啟動指令。
-- 打開「自動為 container 建立網域」之後，`devdomain-host` 會定時執行 `docker ps` 和 `podman ps`，只看名稱、image、port 和幾個標籤。不連 docker 的 socket，也不會啟動、停掉或改 container。對外開的 port 會連過去問是不是網站，資料庫常用的 port 不會連。預設不打開。
+- 打開「自動為 container 建立網域」之後，`devdomain-host` 會定時執行 `docker ps` 和 `podman ps`，只看名稱、image、port 和幾個標籤。對外開的 port 會連過去問是不是網站，資料庫常用的 port 不會連。預設不打開。沒有打開時，用到 container 的功能才會執行這兩個指令。能對 container 做什麼，寫在下面操作 container 的那一段。
 - Docker 直接裝在 Linux 上時，`devdomain-host` 還會開在 Docker 的橋接網路，這台電腦的其他 container 也連得到開發中的網站。
 - container 不是用 root 跑，檔案系統唯讀，也沒有任何特殊權限。
 - 只用 `docker run` 開的時候，port 開給誰是由那行指令決定的。README 的指令只開給這台電腦。拿掉 `127.0.0.1:` 的話，同一個網路的人都打得開管理畫面，不要這樣寫。
+
+## 操作 container
+
+- 打得開管理畫面的人，可以啟動、停止、重新啟動和刪除這台電腦上的 container，看 log、開終端機，也可以從 compose 檔或 Dockerfile 建立新的。不只從 DevDomain 建立的，`docker` 和 `podman` 指令列得出來的都可以，包含 WSL 裡的。管理畫面設了密碼，就要登入才能操作。
+- 實際操作的是背景程式 `devdomain-host`，用你的身分執行 `docker` 或 `podman` 指令，跟你自己在終端機執行一樣。DevDomain 的 container 沒有接上 Docker 或 Podman 的 socket，不能直接控制別的 container，要帶 token 請 `devdomain-host` 做。
+- 在 DevDomain 裡不能停止、重新啟動或刪除 DevDomain 自己的 container。
+- 只能刪除停掉的 container。volume 要你勾選才會一起刪，別的 container 也在用的刪不掉。
+- 從 compose 檔或 Dockerfile 建立，等於允許執行檔案裡寫的指令。compose 檔還可以讓 container 讀寫這台電腦的資料夾，不要用來路不明的檔案。
+- compose 檔的變數，只把名稱、預設值和有沒有值送到管理畫面，不會送 `.env` 裡的值。你在 DevDomain 填的值用純文字存在 `host` 資料夾，不要填密碼。
+- AI 工具不能單獨啟動、停止、建立或刪除 container。專案有選一起啟動的群組時，AI 啟動專案會連群組裡的 container 一起啟動。看得到自動有網域的 container 的名稱、image、port 和網址，事件裡也有 container 的名稱。
 
 ## 手機預覽
 
@@ -163,10 +173,20 @@ Only the latest version is fixed. Please update first and check whether the prob
 - When you import nginx and Caddy files, everything that would be added is listed first, including Caddyfile directives that are kept as they are. Nothing is added until you confirm. Other files and environment variables the file refers to are never read. `{env.…}` and `{file.…}`, which read from inside the container at run time, are left out.
 - The DevDomain page can open a project's folder in the file manager. It can only open projects in the list, not any other location.
 - Only folders on this computer's drives are accepted for projects and domains. Network folders are never read, so Windows doesn't send your sign-in information to another computer. AI tools can't add projects or set start commands.
-- If you turn on “Give containers a domain too”, `devdomain-host` regularly runs `docker ps` and `podman ps` and reads only names, images, ports and a few labels. It doesn't connect to the docker socket, and it never starts, stops or changes containers. It connects to published ports to ask whether they are websites, but not to ports that databases usually use. This is off by default.
+- If you turn on “Give containers a domain too”, `devdomain-host` regularly runs `docker ps` and `podman ps` and reads only names, images, ports and a few labels. It connects to published ports to ask whether they are websites, but not to ports that databases usually use. This is off by default. While it's off, these commands only run when you use something that involves containers. What can be done to containers is described below, under Controlling containers.
 - If Docker is installed directly on Linux, `devdomain-host` also listens on Docker's bridge network, so other containers on this computer can reach the websites you are developing.
 - The container doesn't run as root. Its file system is read-only and it has no special privileges.
 - When you start it with `docker run` yourself, that command decides who can reach the ports. The one in the README only opens them to this computer. Without `127.0.0.1:`, everyone on the same network can open the DevDomain page, so don't leave it out.
+
+## Controlling containers
+
+- Anyone who can open the DevDomain page can start, stop, restart and delete the containers on this computer, read their logs, open a terminal in them, and create new ones from a compose file or Dockerfile. This isn't limited to containers created in DevDomain. It covers everything the `docker` and `podman` commands list, including containers in WSL. If the page has a password, you have to sign in first.
+- The background program `devdomain-host` does the work. It runs `docker` or `podman` commands as you, just as if you ran them in a terminal. The DevDomain container isn't connected to the Docker or Podman socket, so it can't control other containers directly. It has to ask `devdomain-host`, with the token.
+- DevDomain can't be used to stop, restart or delete its own container.
+- Only stopped containers can be deleted. Volumes are only deleted if you select them, and volumes that other containers use can't be deleted.
+- Creating a container from a compose file or Dockerfile means letting it run the commands in that file. A compose file can also give containers access to folders on this computer, so don't use files you don't trust.
+- For variables in a compose file, the page only receives their names, their defaults and whether they have a value, never the values in `.env`. What you fill in is stored as plain text in the `host` folder, so don't enter passwords.
+- AI tools can't start, stop, create or delete containers on their own. If a project has a group to start with, starting the project also starts the containers in that group. They can see the names, images, ports and addresses of containers that got a domain automatically, and events include container names.
 
 ## Viewing on a phone
 

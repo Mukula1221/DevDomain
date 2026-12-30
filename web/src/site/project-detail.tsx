@@ -5,8 +5,11 @@ import { Dot, Head, Tabs } from '../ui/page'
 import { Bench } from './bench'
 import { Branches } from './branches'
 import { CaptureButton } from './capture-bar'
+import { DomainCards } from './domain-cards'
 import { ActiveFilters } from './filter-fields'
+import { Together } from './groups'
 import { ItemMenu } from './item-menu'
+import { Kind } from './kind'
 import { ServerLog } from './log'
 import { OpenItem } from './power'
 import { ProjectForm } from './project-form'
@@ -26,7 +29,13 @@ export function ProjectDetail({ group, tab: open }: { group: Group; tab: Tab }) 
     <>
       <title>{`${project.name} - DevDomain`}</title>
       <Head
-        title={<span className="domain">{project.name}</span>}
+        title={
+          <>
+            <Kind of="project" />
+            <span className="domain">{project.name}</span>
+          </>
+        }
+        note={project.note}
         below={
           <>
             <p className="status">
@@ -54,7 +63,9 @@ export function ProjectDetail({ group, tab: open }: { group: Group; tab: Tab }) 
               <FailureNote key={f.job} item={item} project={project} failure={f} />
             ))}
             <Notes item={item} project={project} />
+            <Together project={project} />
             <Branches group={group} />
+            <DomainCards project={project} domains={domains} />
           </>
         )}
         {open === 'log' && <ServerLog project={project} />}

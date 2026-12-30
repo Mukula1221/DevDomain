@@ -334,6 +334,14 @@ export interface RunningServer {
   open: boolean
   /** 啟動途中印出來的最新一行。 */
   line: string
+  /** 還沒執行，在準備或等前一步。 */
+  waiting: boolean
+  /** 在等的有啟動失敗的，要使用者處理。 */
+  stuck: boolean
+  /** 從哪個群組啟動的，用 id 記。 */
+  group: string
+  /** 在等誰，已經照語言寫好。空白是在準備。stuck 時只有失敗的。 */
+  for: string
 }
 
 /** 從 DevDomain 啟動，但是自己結束的 server。 */
@@ -347,17 +355,25 @@ export interface Failure {
   code: number
   lines: string[]
   log: boolean
+  /** 可以直接幫忙的：install 是安裝套件，command 是去填啟動指令。 */
+  fix: 'install' | 'command' | ''
 }
 
 export interface Project {
   id: string
   folder: string
   name: string
+  /** 使用者寫的說明。 */
+  note: string
   title: string
   redirect: boolean
   off: boolean
-  /** 啟動時要一起啟動的專案，用 id 記。 */
-  with: string[]
+  /** 啟動時要一起啟動的群組，用 id 記。空白是只啟動自己。 */
+  group: string
+  /** 啟動前缺少套件就先安裝。 */
+  install: boolean
+  /** 要複製到新分支的檔案，一行一個，寫法跟 .gitignore 一樣。 */
+  files: string
   /** 打開網址時自動啟動。 */
   wake: boolean
   /** 多久沒有人用就停掉，例如 30m。空白是不停。 */
@@ -385,6 +401,218 @@ export interface Project {
   only?: string[]
   /** 縮小之前的全部 server。取名稱時要跟其他的比，才知道會不會重複。 */
   all?: ProjectServer[]
+}
+
+/** 一個 container，或整個 compose 檔（name 是空白）。 */
+export interface Need {
+  /** docker 或 podman，在 WSL 裡的是 docker@Ubuntu。 */
+  engine: string
+  name: string
+  /** compose 檔的完整位置，不是用 compose 開的是空白。 */
+  file: string
+  project: string
+  service: string
+}
+
+/** missing 是還沒建立或已經刪掉，空白是還不知道。 */
+export type CrateStatus = 'running' | 'starting' | 'unhealthy' | 'stopped' | 'missing' | ''
+
+export interface NeedState extends Need {
+  title: string
+  image: string
+  state: CrateStatus
+  /** 整個 compose 檔時有幾個。 */
+  count: number
+  ports: number[]
+  /** 使用者寫的說明。 */
+  note: string
+}
+
+/** 群組裡的一個 container，或整個 compose 專案。 */
+export interface Supply extends NeedState {
+  step: number
+  /** 正在啟動，或在等別人。 */
+  waiting: boolean
+  /** 在等誰，空白是正在啟動。 */
+  for: string
+  /** 在等的有啟動失敗的。 */
+  stuck: boolean
+  /** 啟動失敗的原因。 */
+  wrong: string
+  /** 失敗的編號，關掉說明用。 */
+  job: string
+}
+
+export interface Containers {
+  containers: Crate[]
+  engines: string[]
+  asleep: string[]
+  stacks: StackState[]
+  /** 要用到、但是現在問不到的。 */
+  lost: LostEngine[]
+}
+
+/** 一個正在執行的 container 用了多少。 */
+export interface Usage {
+  engine: string
+  name: string
+  /** 百分比，用到兩個核心是 200。 */
+  cpu: number
+  memory: number
+  /** 最多能用多少記憶體，沒有設定的話是整台電腦的。 */
+  limit: number
+}
+
+export interface LostEngine {
+  engine: string
+  /** 沒有回應，清單上還留著上次看到的。 */
+  silent: boolean
+  why: string
+}
+
+/** 啟動時要用的一個 image。 */
+export interface StackImage {
+  /** 空白是從 Dockerfile 建置。 */
+  name: string
+  services: string[]
+  /** 沒有指定版本，每次下載都可能換成新的大版本。 */
+  loose: boolean
+  /** 資料庫這類。 */
+  data: boolean
+}
+
+/** 從 compose 檔或 Dockerfile 建立的，使用者填的內容。 */
+export interface Stack {
+  id: string
+  name: string
+  engine: string
+  /** 選的那個檔案。 */
+  file: string
+  dockerfile: boolean
+  /** compose 檔裡的變數，或 Dockerfile 的建置參數。 */
+  values: Record<string, string>
+  /** 要啟動的服務，空的是平常會啟動的全部。 */
+  services: string[]
+  /** 下面的只有 Dockerfile 才有。 */
+  context: string
+  target: string
+  ports: string
+  env: string
+  envFile: boolean
+  keep: string
+}
+
+/** 做了多少、一共多少。total 是 0 代表不知道。 */
+export interface Progress {
+  done: number
+  total: number
+}
+
+/** 一個 image 下載到哪裡。total 是 0 代表還不知道多大，part 是進度條畫到哪裡。 */
+export interface Pull {
+  name: string
+  done: number
+  total: number
+  part: number
+  ended: boolean
+}
+
+/** 從檔案建立的現在怎樣。 */
+export interface StackState {
+  id: string
+  name: string
+  engine: string
+  /** compose 讀的檔案，跟 container 標籤上的一樣。 */
+  file: string
+  /** 使用者選的檔案。 */
+  source: string
+  dockerfile: boolean
+  /** 可以重新建置。 */
+  builds: boolean
+  /** 正在做什麼，空白是沒有。 */
+  /** renew 是新版下載或建置好了，正在換上去，這時不能取消。 */
+  doing: '' | 'create' | 'apply' | 'build' | 'pull' | 'renew'
+  line: string
+  /** 每個 image 下載到哪裡，沒有在下載是空的。 */
+  pulls: Pull[]
+  /** 上次失敗的原因。 */
+  wrong: string
+  /** 是下載 image 失敗，原本的 container 沒有動到。 */
+  unloaded: boolean
+  /** 檔案改過，還沒套用。 */
+  changed: boolean
+  /** 找不到檔案。 */
+  gone: boolean
+}
+
+/** 資料夾裡找到的檔案。 */
+export interface StackFile {
+  path: string
+  /** 相對於選的資料夾。 */
+  name: string
+  dockerfile: boolean
+}
+
+/** 檔案裡留給人填的一格。 */
+export interface StackArg {
+  name: string
+  default: string
+  required: boolean
+  /** .env 或電腦的環境變數已經有值。 */
+  set: boolean
+}
+
+/** 檔案裡寫了什麼。 */
+export interface StackRead {
+  name: string
+  services?: { name: string; image: string; builds: boolean; profiles: string[] }[]
+  variables?: StackArg[]
+  dockerfile?: { ports: number[]; keep: string[]; stages: string[]; args: StackArg[] }
+  /** 旁邊有 .env。 */
+  envFile?: boolean
+  /** 這個檔案已經新增成哪一項。 */
+  added?: { id: string; name: string } | null
+}
+
+/** docker 或 podman 裡的一個 container，停掉的也算。 */
+export interface Crate extends Need {
+  image: string
+  state: CrateStatus
+  /** 跑完就結束的，例如建立資料表。 */
+  finished: boolean
+  ports: number[]
+  /** 最像網站的那一個 port，沒有是 0。 */
+  web: number
+  /** DevDomain 自己，不能操作。 */
+  own: boolean
+  /** 執行了幾秒，只有大概的。沒在執行是 0。 */
+  up: number
+}
+
+/** container 存資料的地方。 */
+export interface CrateVolume {
+  name: string
+  /** 在 container 裡的哪裡。 */
+  path: string
+  /** 還有哪些別的 container 在用。 */
+  users: string[]
+}
+
+/** 常常一起啟動的一組專案。 */
+export interface ProjectGroup {
+  id: string
+  name: string
+  note: string
+  /** steps 是每個伺服器在第幾步，用 path 找，從 1 開始。 */
+  members: { project: string; steps: Record<string, number> }[]
+  containers: Supply[]
+  /** 啟動過、還沒停止。只有 container 的群組，在跑就算。 */
+  open: boolean
+}
+
+/** 要存的群組。 */
+export interface SavedGroup extends Pick<ProjectGroup, 'id' | 'name' | 'note' | 'members'> {
+  containers: (Need & { step: number })[]
 }
 
 /** docker 或 podman 開的一個網站。 */
@@ -459,6 +687,17 @@ export interface HostSettings {
   /** 這兩個也只能在 projects.json 改。 */
   containerKeep: string
   containerWait: string
+  /** 打開 DevDomain 時恢復上次執行中的伺服器。 */
+  reopen: boolean
+  /** 登入 Windows 時開啟 DevDomain。 */
+  login: boolean
+  startWait: string
+  copySize: string
+  /** 這三個只能在 projects.json 改。 */
+  buildWait: string
+  lookDepth: number
+  /** 要選的專案超過幾個，才有搜尋。 */
+  searchFrom: number
 }
 
 /** 一次啟動留下的 log。 */
@@ -473,6 +712,8 @@ export interface ServerRun {
 export interface ServerLogPart {
   runs: ServerRun[]
   run: string
+  /** 要看的那一次已經清掉了。 */
+  gone: boolean
   /** 跟要求的位置不一樣時，代表接不上，要整段換掉。 */
   from: number
   next: number
@@ -520,11 +761,18 @@ export interface HostState {
   update: UpgradeState
   settings: HostSettings
   shares?: PhoneShare[]
+  /** 從檔案建立的 container 裡，正在處理的和啟動失敗的。 */
+  stacks?: StackState[]
+  /** 可以選登入時開啟 DevDomain。 */
+  canLogin?: boolean
   projects: Project[]
+  groups: ProjectGroup[]
   /** hidden 是看不到在哪個資料夾，通常是用系統管理員身分開的。 */
   unknown: { pid: number; port: number; command: string; hidden: boolean }[]
   /** 沒有打開設定就是空的。 */
   containers: Container[]
+  /** container 的說明，用名稱認。 */
+  notes: (Need & { note: string })[]
 }
 
 export interface AppState {
@@ -831,6 +1079,11 @@ export interface EventEntry {
   bad?: boolean
   project?: string
   site?: string
+  /** 失敗的是哪個伺服器的哪一次啟動。沒有 run 就沒有 log。以前的事件都沒有。 */
+  server?: string
+  run?: string
+  /** 哪個 container，用來找「Container」頁的那一列。 */
+  crate?: string
 }
 
 export interface MessageEntry {

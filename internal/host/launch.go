@@ -7,8 +7,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"devdomain/internal/events"
+	"devdomain/internal/host/containers"
 	"devdomain/internal/host/control"
 	"devdomain/internal/host/project"
 	"devdomain/internal/host/registry"
@@ -34,9 +36,21 @@ func (a *agent) syncJobs() {
 	defer a.syncing.Unlock()
 	jobs := a.runner.Jobs()
 	out := make([]registry.Job, len(jobs))
+	limit, _ := a.registry.StartWait()
+	waitsFor := a.waitsFor(jobs)
 	active := map[string]bool{}
 	for i, j := range jobs {
-		out[i] = registry.Job{ID: j.ID, Project: j.Project, Copy: j.Copy, Server: j.Server, Stopping: j.Stopping, Failed: j.Failed, Ready: j.Ready, Logged: j.Run != "", Code: j.Code, Lines: j.Lines, Why: j.Why}
+		out[i] = registry.Job{ID: j.ID, Project: j.Project, Copy: j.Copy, Server: j.Server, Stopping: j.Stopping, Failed: j.Failed, Ready: j.Ready, Logged: j.Run != "", Code: j.Code, Lines: j.Lines, Why: j.Why, Waiting: j.Waiting, Group: j.Group}
+		if j.Waiting {
+			var waits []runner.Job
+			waits, out[i].Stuck = waitsFor(j, limit)
+			for _, x := range waits {
+				if out[i].Stuck && !x.Failed { // 有失敗的時候只寫失敗的，其他的也是在等它
+					continue
+				}
+				out[i].For = append(out[i].For, registry.At{Project: x.Project, Copy: x.Copy, Server: x.Server})
+			}
+		}
 		active[j.ID] = !j.Failed
 	}
 	a.registry.SetJobs(out)
@@ -45,6 +59,14 @@ func (a *agent) syncJobs() {
 	for pid, l := range a.launched {
 		if l.job != "" && !active[l.job] {
 			delete(a.launched, pid)
+		}
+	}
+	for id, q := range a.queue {
+		if !active[id] {
+			if q.stop != nil {
+				q.stop()
+			}
+			delete(a.queue, id)
 		}
 	}
 	a.mu.Unlock()
@@ -94,8 +116,15 @@ type ready struct {
 }
 
 func (a *agent) prepare(s registry.Start) (out ready) {
-	if why := project.NotInstalled(s.Folder, s.Root, s.Command); why != nil {
+	if s.Problem != nil {
+		out.problem = s.Problem
+		return out
+	}
+	if why := project.NotInstalled(s.Folder, s.Root, s.Command); why != nil && !a.installs(s) {
 		out.problem = why
+		if _, _, ok := project.Installer(s.Folder, s.Root); ok {
+			out.problem = reply.New(registry.NoPackages, "", why)
+		}
 		return out
 	}
 	base, err := runner.Environment()
@@ -108,10 +137,14 @@ func (a *agent) prepare(s registry.Start) (out ready) {
 	return out
 }
 
-// launch 啟動這幾個 server。開不起來的會列在失敗裡，回傳有沒有任何一個開起來。again 是重新啟動。
-func (a *agent) launch(list []registry.Start, c chosen, again bool) (any bool) {
+// launch 啟動這幾個 server，要等別人的先排隊。開不起來的會列在失敗裡，回傳有開起來或在排隊的是哪些專案。again 是重新啟動。
+func (a *agent) launch(list []registry.Start, c chosen, again bool) (up []string) {
 	picked := make([]ready, len(list))
 	for i, s := range list { // 要執行好幾個工具來問版本，不能佔著鎖
+		if c.Install && s.Project == c.Project { // 只裝這一次
+			s.Install = true
+			list[i] = s
+		}
 		picked[i] = a.prepare(s)
 	}
 	a.round.Lock() // 還沒記下是誰開的之前，不能去檢查
@@ -121,13 +154,26 @@ func (a *agent) launch(list []registry.Start, c chosen, again bool) (any bool) {
 	if c.By != "" {
 		note = lang.T("（{client}啟動的）", c.By).In(a.own())
 	}
+	if c.turn == 0 {
+		c.turn = a.runner.NextTurn()
+	}
 	fail := func(spec runner.Spec, why error) {
 		if j := a.runner.Fail(spec, why); a.diary.first(j.ID) {
 			a.diary.failed(c.who, j)
 		}
 	}
+	for _, n := range c.needs {
+		job, err := a.runner.Queue(runner.Spec{Server: n.Ref(), Group: c.group, Turn: c.turn}, runner.Limits{Wait: wait})
+		if err != nil { // 別的群組也在啟動同一個，等那一次就好
+			continue
+		}
+		a.mu.Lock()
+		a.queue[job.ID] = &queued{who: c.who, need: &n}
+		a.mu.Unlock()
+	}
+	var ids []string
 	for i, s := range list {
-		spec := runner.Spec{Project: s.Project, Copy: s.Copy, Server: s.Server, Folder: s.Folder, Log: filepath.Join(a.o.Path("logs"), s.Log), Note: note}
+		spec := runner.Spec{Project: s.Project, Copy: s.Copy, Server: s.Server, Folder: s.Folder, Log: filepath.Join(a.o.Path("logs"), s.Log), Note: note, Group: c.group, Turn: c.turn}
 		if using := picked[i].Using; using != nil {
 			spec.Note = lang.Sentences(a.own(), lang.T("（用{version}）", using).In(a.own()), note)
 		}
@@ -135,31 +181,37 @@ func (a *agent) launch(list []registry.Start, c chosen, again bool) (any bool) {
 			fail(spec, why)
 			continue
 		}
-		port, err := a.freePort()
+		job, err := a.runner.Queue(spec, runner.Limits{Wait: wait, Runs: runs, Size: size})
 		if err != nil {
 			fail(spec, err)
 			continue
 		}
-		line := project.Prepare(s.Folder, s.Command, port, s.Usual)
-		spec.Command, spec.Env, spec.Port = line.Command, append(line.Env, picked[i].Env...), port
-		job, err := a.runner.Start(spec, runner.Limits{Wait: wait, Runs: runs, Size: size})
-		if err != nil {
-			fail(spec, err)
-			continue
-		}
-		if server := a.diary.call(placeOf(job)); again {
-			a.diary.project(c.who, events.Restarted, job.Project, lang.T("重新啟動{server}", server))
-		} else {
-			a.diary.project(c.who, events.Started, job.Project, lang.T("啟動{server}", server))
-		}
-		at, _ := scan.Started(job.PID)
 		a.mu.Lock()
-		a.launched[job.PID] = launched{job.ID, port, at, s.Place}
+		first := a.lacks(s)
+		q := &queued{start: s, env: picked[i].Env, who: c.who, again: again, back: c.back, busy: first.any()}
+		a.queue[job.ID] = q
 		a.mu.Unlock()
-		any = true
+		if first.any() {
+			go a.makeReady(job.ID, q, first)
+		}
+		ids = append(ids, job.ID)
 	}
+	a.takeTurns() // 全部排好才看，不然先排的會以為沒有人要等
 	a.syncJobs()
-	return any
+	for _, id := range ids {
+		if j, ok := a.runner.Job(id); ok && !j.Failed {
+			up = append(up, j.Project)
+		}
+	}
+	return up
+}
+
+// follow 記下 server 是誰開的，之後看到的 port 才認得出來。
+func (a *agent) follow(job runner.Job, place project.Place) {
+	at, _ := scan.Started(job.PID)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.launched[job.PID] = launched{job.ID, job.Port, at, place}
 }
 
 // chosen 是使用者要操作哪一份的哪幾個 server。沒寫 server 就是全部。
@@ -167,8 +219,29 @@ type chosen struct {
 	Project, Copy string
 	Servers       []string
 	By            string // 替使用者操作的 AI 工具。使用者自己操作時是空白
+	Install       bool   // 缺少套件時先安裝，只有這一次
 
-	who string // 記在事件裡的，是誰做的
+	who   string          // 記在事件裡的，是誰做的
+	group string          // 照哪個群組的順序，空白是不用等別人
+	needs []registry.Need // 要一起啟動的 container
+	turn  int             // 第幾次啟動，0 是還沒拿編號
+	back  bool            // 恢復上次執行中的
+}
+
+// along 照群組的順序啟動，還沒開的 container 也一起。
+func (a *agent) along(c *chosen, group string) {
+	g, ok := a.registry.Group(group)
+	if !ok {
+		return
+	}
+	c.group = group
+	a.setOpen(group, true)
+	a.recount(g)
+	for _, x := range g.Containers {
+		if a.registry.StateOf(x.Need).State != containers.Running {
+			c.needs = append(c.needs, x.Need)
+		}
+	}
 }
 
 func (a *agent) stopJobs(c chosen, ids ...string) {
@@ -190,15 +263,19 @@ func (a *agent) jobs(c chosen) (ids, servers []string) {
 	return ids, servers
 }
 
-// together 找出要一起啟動的其他專案。已經在跑的，或是開關關掉的，不用理。
-func (a *agent) together(id string) (list []registry.Start, also []string, skipped []reply.Error) {
+// gather 找出這幾個專案要啟動哪些 server，每個專案用目前使用的那一份。已經在跑的，或是開關關掉的，不用理。
+// 不能啟動的也放在 list 裡，會記成啟動失敗，後面幾步才會等它。
+func (a *agent) gather(ids []string) (list []registry.Start, also []string, skipped []reply.Error) {
 	projects := a.registry.State().Projects
-	for _, other := range a.registry.Together(id) {
-		i := slices.IndexFunc(projects, func(p registry.ProjectState) bool { return p.ID == other })
-		if i < 0 || len(projects[i].Missing) == 0 {
+	for _, id := range ids {
+		i := slices.IndexFunc(projects, func(p registry.ProjectState) bool { return p.ID == id })
+		if i < 0 || projects[i].Off || (len(projects[i].Missing) == 0 && !projects[i].Gone) {
 			continue
 		}
 		p := projects[i]
+		if all, err := a.registry.PlanAll(p.ID, p.Now, nil); err == nil {
+			list = append(list, slices.DeleteFunc(all, func(s registry.Start) bool { return s.Problem == nil })...)
+		}
 		if got, err := a.registry.Plan(p.ID, p.Now, nil); err != nil {
 			_, why, _ := reply.Fail(err)
 			skipped = append(skipped, why.With(lang.T("{name}未一起啟動：{why}", p.Name, err)))
@@ -251,10 +328,10 @@ func (a *agent) start(r *http.Request) (any, error) {
 	var also []string
 	var skipped []reply.Error
 	if b.Together || len(b.Servers) == 0 {
-		others, also, skipped = a.together(b.Project)
+		others, also, skipped = a.gather(a.registry.Together(b.Project))
+		a.along(&b.chosen, a.registry.GroupOf(b.Project))
 	}
-	a.launch(others, b.chosen, false)
-	if a.launch(list, b.chosen, false) && b.Use { // 沒開成功就不切換，原因會列在失敗裡
+	if up := a.launch(append(others, list...), b.chosen, false); b.Use && slices.Contains(up, b.Project) { // 沒開成功就不切換，原因會列在失敗裡
 		if err := a.use(b.Project, b.Copy, b.who); err != nil {
 			return nil, refused(err)
 		}
@@ -288,6 +365,9 @@ func (a *agent) restart(r *http.Request) (any, error) {
 		list, err := a.registry.Plan(b.Project, b.Copy, left)
 		if err != nil {
 			return nil, refused(err)
+		}
+		if len(b.Servers) == 0 {
+			b.group = a.registry.GroupOf(b.Project)
 		}
 		a.launch(list, b, true)
 	}
@@ -357,8 +437,12 @@ func (a *agent) stop(r *http.Request) error {
 // stopNoted 停掉之後記一筆。重新啟動的不用，會記成重新啟動。
 func (a *agent) stopNoted(c chosen, ids ...string) {
 	jobs := slices.DeleteFunc(a.runner.Jobs(), func(j runner.Job) bool { return j.Failed || !slices.Contains(ids, j.ID) })
+	a.memory.goneJobs(jobs)
 	a.stopJobs(c, ids...)
 	for _, j := range jobs {
+		if j.Project == "" { // container 還沒開好就取消，沒有停掉什麼
+			continue
+		}
 		a.diary.project(c.who, events.Stopped, j.Project, lang.T("停止{server}", a.diary.call(placeOf(j))))
 	}
 }
@@ -372,6 +456,7 @@ func (a *agent) use(id, copy, by string) error {
 	if g := a.now(id); g.Now != before.Now {
 		a.diary.project(by, events.Switched, id, lang.T("{name}改用{copy}", g.Name, registry.CopyTitle(g.Now)))
 	}
+	a.memory.chose(id, registry.CopyName(copy))
 	a.diary.seen(id)
 	return nil
 }
@@ -406,12 +491,37 @@ func (a *agent) log(r *http.Request) (any, error) {
 		}
 		out.Runs = append(out.Runs, control.LogRun{Run: run, Title: registry.CopyTitle(run.Copy).String(), Active: active[run.ID]})
 	}
-	if out.Run == "" {
+	out.Gone = out.Run != "" && !slices.ContainsFunc(out.Runs, func(r control.LogRun) bool { return r.ID == out.Run })
+	if out.Run == "" || out.Gone {
 		return out, nil
 	}
 	after, _ := strconv.ParseInt(q.Get("after"), 10, 64) // 沒寫或看不懂就從最後一段開始
 	if out.Chunk, err = a.runner.Read(folder, out.Run, after, logPart); err != nil {
 		return nil, refused(err)
+	}
+	return out, nil
+}
+
+// logAt 找某個時間點之前最後一次啟動，不管是哪個 server。
+func (a *agent) logAt(r *http.Request) (any, error) {
+	q := r.URL.Query()
+	at, err := time.Parse(time.RFC3339, q.Get("at"))
+	i := slices.IndexFunc(a.registry.State().Projects, func(p registry.ProjectState) bool { return p.ID == q.Get("project") })
+	if err != nil || i < 0 {
+		return control.LogAt{}, nil
+	}
+	var out control.LogAt
+	var began time.Time
+	for _, s := range a.registry.State().Projects[i].Servers {
+		folder, err := a.registry.Logs(q.Get("project"), s.Path)
+		if err != nil {
+			return nil, refused(err)
+		}
+		for _, run := range runner.Runs(filepath.Join(a.o.Path("logs"), folder)) {
+			if !run.Started.After(at) && run.Started.After(began) {
+				out, began = control.LogAt{Server: s.Path, Run: run.ID}, run.Started
+			}
+		}
 	}
 	return out, nil
 }

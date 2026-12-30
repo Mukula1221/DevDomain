@@ -13,6 +13,9 @@ import (
 // 參考了這些套件，或寫明 IsTestProject 的，是 .NET 的測試專案。
 var testPackages = regexp.MustCompile(`(?i)<IsTestProject>\s*true|Include="(?:Microsoft\.NET\.Test\.Sdk|xunit(?:\.v3|\.core)?|NUnit|MSTest(?:\.TestFramework)?|TUnit)"|Sdk="MSTest\.Sdk`)
 
+// testProgram 是照 .NET 慣例取名的測試程式，例如 Shop.App.Tests.exe。編譯好的放到別的資料夾之後，旁邊沒有專案檔可以看。
+var testProgram = regexp.MustCompile(`\.(?:[A-Za-z]*[a-z])?Tests?(?:\.(?:exe|dll))?$`)
+
 // IsTest 是不是跑測試時開起來的程式。測試常常會開假的主機，不是使用者要打開的網站。
 func IsTest(at Place, p scan.Process) bool {
 	if inTests(at.Server) {
@@ -24,6 +27,9 @@ func IsTest(at Place, p scan.Process) bool {
 		}
 	}
 	script := scriptIn(p.Command)
+	if all := words(p.Command); len(all) > 0 && testProgram.MatchString(strings.Trim(all[0], `"'`)) || testProgram.MatchString(script) {
+		return true
+	}
 	if script == "" {
 		return false
 	}

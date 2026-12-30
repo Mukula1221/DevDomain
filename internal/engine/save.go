@@ -45,7 +45,7 @@ func save[T any](ctx context.Context, e *Engine, kind savable[T], x T, at int) (
 			*list = slices.Insert(*list, min(max(at, 0), len(*list)), x)
 			return nil
 		}
-		i := slices.IndexFunc(*list, func(y T) bool { other, _ := kind.mark(&y); return *other == *id })
+		i := kind.find(*list, *id)
 		if i < 0 {
 			return kind.gone
 		}
@@ -56,6 +56,10 @@ func save[T any](ctx context.Context, e *Engine, kind savable[T], x T, at int) (
 		(*list)[i] = x
 		return nil
 	})
+}
+
+func (k savable[T]) find(list []T, id string) int {
+	return slices.IndexFunc(list, func(y T) bool { other, _ := k.mark(&y); return *other == id })
 }
 
 func (e *Engine) siteEntry() savable[config.Site] {

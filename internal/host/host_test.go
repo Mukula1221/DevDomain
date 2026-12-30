@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -40,8 +41,12 @@ func TestMain(m *testing.M) {
 		}
 		return
 	}
-	if len(os.Args) > 1 && os.Args[1] == "ps" {
+	if len(os.Args) > 1 && slices.Contains([]string{"ps", "inspect", "start", "stop", "restart", "logs", "compose", "rm", "volume", "network", "exec", "stats"}, os.Args[1]) {
 		fakeEngine()
+		return
+	}
+	if len(os.Args) > 1 && slices.Contains([]string{"-d", "-l"}, os.Args[1]) {
+		fakeWSL()
 		return
 	}
 	mode := os.Getenv("HOST_HELPER")
@@ -60,6 +65,11 @@ func TestMain(m *testing.M) {
 		}
 		go http.Serve(extra, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "extra") }))
 		time.Sleep(500 * time.Millisecond) // 真正的 server 比較晚開好
+	}
+	for gate := os.Getenv("HOST_GATE"); gate != ""; time.Sleep(50 * time.Millisecond) { // 有這個檔案才開好
+		if _, err := os.Stat(gate); err == nil {
+			break
+		}
 	}
 	port := "0"
 	if mode == "given" || mode == "many" { // 開在 DevDomain 給的 port
@@ -159,6 +169,16 @@ func shop(t *testing.T) (root, main, branch string) {
 type kit struct {
 	t *testing.T
 	o control.Options
+}
+
+func put(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // alive 是程式還在不在。不能用 scan.Started，在 macOS 上不會真的去查。

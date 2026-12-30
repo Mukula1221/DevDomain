@@ -732,6 +732,20 @@ main:focus-visible {
 .scroll {
   overflow-x: auto;
 }
+/* 使用者寫的說明。清單上的只有一行 */
+.about {
+  max-width: none;
+  overflow-wrap: anywhere;
+}
+.about[data-line] {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-size: 13.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .skeleton {
   height: 200px;
   border-radius: 12px;

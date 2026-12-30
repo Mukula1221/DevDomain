@@ -29,12 +29,14 @@ func (s *Server) addCert(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+type issueBody struct {
+	Names    []string
+	Lifetime string
+}
+
 // issueCert 簽一張給別的程式用的，包成 zip。私鑰只給這一次，這裡不留。
 func (s *Server) issueCert(w http.ResponseWriter, r *http.Request) error {
-	var b struct {
-		Names    []string
-		Lifetime string
-	}
+	var b issueBody
 	if err := reply.Read(r, &b); err != nil {
 		return err
 	}

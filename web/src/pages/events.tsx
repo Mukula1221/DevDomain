@@ -29,10 +29,14 @@ export function whoOf(by = ''): string {
 }
 
 /** 點了要去哪裡。已經刪掉的沒有地方可以去。 */
-export function pathOfEvent({ project, site }: EventEntry, { own, groups, state }: Pick<ReturnType<typeof useApp>, 'own' | 'groups' | 'state'>): string | undefined {
+export function pathOfEvent({ project, site, crate, kind, at, server, run }: EventEntry, { own, groups, state }: Pick<ReturnType<typeof useApp>, 'own' | 'groups' | 'state'>): string | undefined {
+  if (crate) return `/containers?${new URLSearchParams({ find: crate })}`
   const forward = site && state?.config?.forwards.find((f) => f.id === site)
   if (forward) return `/ports/${forward.id}`
-  return own.find((i) => i.site?.id === site)?.path ?? groups.find((g) => g.item.project!.id === project)?.item.path
+  const path = own.find((i) => i.site?.id === site)?.path ?? groups.find((g) => g.item.project!.id === project)?.item.path
+  if (!path || !project || (kind !== 'crash' && kind !== 'fail')) return path
+  if (run) return `${path}/log?${new URLSearchParams({ server: server ?? '', run })}`
+  return server === undefined ? `${path}/log?${new URLSearchParams({ at })}` : path // 以前的事件沒有記是哪一次，用時間找
 }
 
 export function EventTable({ rows }: { rows: Row<EventEntry>[] }) {
@@ -60,7 +64,7 @@ export function EventTable({ rows }: { rows: Row<EventEntry>[] }) {
                     <Icon aria-hidden="true" />
                     <span>
                       {e.bad && <span className="sr-only">{t('錯誤｜事件')}</span>}
-                      {to ? <Link to={to}>{e.text}</Link> : e.text}
+                      {to ? <Link className="name-link" to={to}>{e.text}</Link> : e.text}
                       {who && <small>{who}</small>}
                     </span>
                   </span>

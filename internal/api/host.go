@@ -44,6 +44,10 @@ func (s *Server) hostState(r *http.Request, settings config.Settings) hostView {
 }
 
 func (s *Server) hostAction(w http.ResponseWriter, r *http.Request) error {
+	// 只查資料的請求 CrossOriginProtection 不擋。這裡的會去讀網址上寫的資料夾，寫成別台電腦的，Windows 就會連過去並送出登入資料
+	if from := r.Header.Get("Sec-Fetch-Site"); from != "" && from != "same-origin" && from != "none" {
+		return reply.Because(http.StatusForbidden, lang.T("管理畫面只能從 localhost 開啟"))
+	}
 	c, err := s.Engine.Store.Load()
 	if err != nil {
 		return err

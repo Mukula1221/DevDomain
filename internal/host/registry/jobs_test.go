@@ -582,33 +582,18 @@ func TestOpenToNetwork(t *testing.T) {
 }
 
 func TestTogether(t *testing.T) {
-	r := open(t)
-	set(t, r, server("/shop", "", "web", 3000, 1), server("/search", "", "web", 5200, 2), server("/iam", "", "web", 5276, 3), server("/blog", "", "web", 4000, 4))
-	shop, search, iam, blog := id(t, r, "shop"), id(t, r, "search"), id(t, r, "iam"), id(t, r, "blog")
-	with := func(name string, ids ...string) {
-		t.Helper()
-		if err := edit(t, r, name, func(p *Project) { p.With = ids }); err != nil {
-			t.Fatal(err)
-		}
+	r := four(t)
+	shop, auth, blog := id(t, r, "shop"), id(t, r, "auth"), id(t, r, "blog")
+	site := saveGroup(t, r, Group{Name: "網站", Members: []Member{{auth, map[string]int{"web": 1}}, {shop, map[string]int{"web": 2}}}})
+	if got := r.Together(shop); len(got) != 0 {
+		t.Errorf("在群組裡，但是沒有選一起啟動，只開自己，得到 %v", got)
 	}
-	with("shop", search, shop, "沒有這個", search)
-	if got := r.State().project(t, "shop").With; !slices.Equal(got, []string{search}) {
-		t.Errorf("自己、不存在的、重複的都不要留，得到 %v", got)
-	}
-	with("search", iam)
-	with("iam", shop) // 繞一圈也不能卡住
-	if got := r.Together(shop); !slices.Equal(got, []string{search, iam}) {
-		t.Errorf("一起啟動的專案自己還有要一起啟動的，也要算進來，得到 %v", got)
+	join(t, r, "shop", site.ID)
+	if got := r.Together(shop); !slices.Equal(got, []string{auth}) {
+		t.Errorf("得到 %v", got)
 	}
 	if got := r.Together(blog); len(got) != 0 {
 		t.Errorf("沒有設定的得到 %v", got)
-	}
-	set(t, r)
-	if err := r.Forget(search); err != nil {
-		t.Fatal(err)
-	}
-	if got := r.State().project(t, "shop").With; got == nil || len(got) != 0 {
-		t.Errorf("專案移除之後，別人的設定也要拿掉，得到 %v", got)
 	}
 }
 

@@ -1141,6 +1141,80 @@ try {
     await host('server', 'edit', 'desk', 'wake=off', 'idle=', 'console=off', 'badge=off')
   })
 
+  await step('新的分支：啟動前先從主資料夾複製 .env，已經有的不蓋掉', async () => {
+    const env = (folder) => path.join(folder, 'web', '.env')
+    fs.mkdirSync(path.join(desk.main, '.git', 'info'), { recursive: true })
+    fs.appendFileSync(path.join(desk.main, '.git', 'info', 'exclude'), '\n.env\n')
+    fs.writeFileSync(env(desk.main), 'A=main')
+    await host('server', 'edit', 'desk', 'files=.env')
+    for (const wanted of ['A=main', 'A=branch']) {
+      if (wanted === 'A=branch') fs.writeFileSync(env(desk.branch), wanted)
+      assert.match(await host('server', 'start', 'desk', 'fix-cart', '--only', 'web'), /web 已就緒/)
+      assert.equal(fs.readFileSync(env(desk.branch), 'utf8'), wanted)
+      if (wanted === 'A=main') assert.match(await host('server', 'logs', 'desk', 'fix-cart', '--only', 'web'), /從主資料夾複製：web\/\.env/)
+      await host('server', 'stop', 'desk', 'fix-cart')
+    }
+    await host('server', 'edit', 'desk', 'files=')
+  })
+
+  await step('群組：照排好的順序啟動，前一步失敗時後面的等著，修好之後自己接下去', async () => {
+    const broken = path.join(desk.main, 'api', 'broken')
+    fs.writeFileSync(path.join(desk.main, 'api', 'slow.mjs'), "import fs from 'node:fs'\nif (fs.existsSync('broken')) console.log('db is down'), process.exit(4)\nsetTimeout(() => import('./server.mjs'), 1500)\n")
+    await change(([, back]) => (back.command = started('desk-api').replace('server.mjs', 'slow.mjs')))
+    assert.match(await host('group', 'set', 'e2e', 'api.desk', 'desk'), /已儲存群組 e2e/)
+    fs.writeFileSync(broken, '')
+    const failed = await host('group', 'start', 'e2e').then(() => null, (e) => e)
+    assert.equal(failed?.code, 1)
+    assert.match(failed.stderr, /結束代碼 4[^]*db is down/)
+    const web = async () => (await deskNow()).copies.flatMap((c) => c.servers).find((s) => s.path === 'web')
+    assert.deepEqual([(await web()).state, (await web()).waiting, (await web()).stuck], ['starting', true, true], '前面的失敗了，還沒開始')
+    fs.rmSync(broken)
+    await host('server', 'start', 'desk', '--only', 'api')
+    await until('自己接下去', async () => (await states()) === 'main/web=running main/api=running', 10_000)
+    assert.match(await host('group', 'stop', 'e2e'), /已停止群組 e2e/)
+    assert.equal(await states(), '')
+
+    const starting = host('group', 'start', 'e2e')
+    await until('在等後端', async () => (await web())?.waiting && !(await web()).stuck, 5000)
+    await starting
+    assert.equal(await states(), 'main/web=running main/api=running', '兩步都好了指令才結束')
+    await host('group', 'stop', 'e2e')
+    await host('group', 'rm', 'e2e')
+    await change(([, back]) => (back.command = started('desk-api')))
+  })
+
+  await step('專案需要的 container：用 compose 建立，好了才開伺服器，停掉專案不會跟著停', async () => {
+    const image = (await run(engine, ['inspect', '-f', '{{.Config.Image}}', name])).stdout.trim()
+    const file = path.join(desk.main, 'compose.yaml')
+    fs.writeFileSync(file, JSON.stringify({ services: { box: { image, pull_policy: 'never', container_name: box, entrypoint: ['/opt/devdomain/caddy', 'respond', '--listen', ':8080', 'from the box'], ports: [`127.0.0.1:${base + 700}:8080`] } } }))
+    const status = async () => (await run(engine, ['inspect', '-f', '{{.State.Status}}', box])).stdout.trim()
+    try {
+      await host('server', 'edit', 'desk', 'needs=compose.yaml')
+      assert.match(await host('server', 'start', 'desk'), /web 已就緒/)
+      assert.equal(await status(), 'running')
+      assert.match(await host('server', 'logs', 'desk', '--only', 'web'), /啟動 container：compose\.yaml/)
+      await host('server', 'stop', 'desk')
+      assert.equal(await status(), 'running', '別的專案可能還在用')
+      assert.match(await host('container', 'stop', box), /已停止/)
+      assert.equal(await status(), 'exited')
+      const { containers } = (await api('GET', '/api/host/containers')).body
+      const found = containers.find((c) => c.name === box)
+      assert.deepEqual([found?.state, found?.service], ['stopped', 'box'])
+      const { engine: by, file: from, project, service } = found
+      const done = await api('POST', '/api/host/container/start', { engine: by, name: box, file: from, project, service })
+      assert.equal(done.status, 200, JSON.stringify(done.body))
+      assert.equal(await status(), 'running')
+      await run(engine, ['compose', '-f', file, 'down'])
+      await host('server', 'start', 'desk', '--only', 'api')
+      assert.equal(await status(), 'running', '刪掉的要重新建立')
+    } finally {
+      await host('server', 'stop', 'desk').catch(() => {})
+      await host('server', 'edit', 'desk', 'needs=')
+      await run(engine, ['compose', '-f', file, 'down']).catch(() => {})
+      fs.rmSync(file)
+    }
+  })
+
   await step('用指令啟動分支：不會自己切換，加 --use 才會；失敗時說明原因', async () => {
     assert.match(await host('server', 'start', 'desk'), /web 已就緒/)
     fs.writeFileSync(path.join(desk.branch, 'web', 'server.mjs'), serverCode.replace("res.end(label)", "res.end('branch of ' + label)"))
@@ -1525,12 +1599,17 @@ try {
     await api('DELETE', `/api/sites/${saved.id}`)
   })
 
-  await step('強制結束 devdomain-host：從它啟動的 server 跟著收掉，重開之後可以再啟動', async () => {
-    const pids = await Promise.all(['desk.localhost', 'api.desk.localhost'].map(async (d) => Number(await text(at(d, '/pid')))))
-    assert.deepEqual(pids.map(running), [true, true])
+  /** 強制結束 devdomain-host，跟電腦突然關機一樣。 */
+  const kill = () => {
     const listening = windows ? execFileSync('netstat', ['-ano', '-p', 'tcp'], { encoding: 'utf8' }) : execFileSync('sh', ['-c', `ss -ltnp 2>/dev/null || lsof -nP -iTCP:${ports.host} -sTCP:LISTEN`], { encoding: 'utf8' })
     const row = listening.split('\n').find((l) => l.includes(`127.0.0.1:${ports.host} `) && /LISTEN/i.test(l))
     process.kill(Number(windows ? row.trim().split(/\s+/).at(-1) : (row.match(/pid=(\d+)/)?.[1] ?? row.trim().split(/\s+/)[1])), 'SIGKILL')
+  }
+
+  await step('強制結束 devdomain-host：從它啟動的 server 跟著收掉，重開之後可以再啟動', async () => {
+    const pids = await Promise.all(['desk.localhost', 'api.desk.localhost'].map(async (d) => Number(await text(at(d, '/pid')))))
+    assert.deepEqual(pids.map(running), [true, true])
+    kill()
     await until('server 收掉', () => !pids.some(running), 8000)
     await host('start')
     await until('連上', async () => (await state()).host.online)
@@ -1542,6 +1621,61 @@ try {
     await host('start')
     await until('連上', async () => (await state()).host.online)
   })
+
+  await step('恢復：突然關機或正常關閉，再打開都會自己開回來，自己停掉的不會', async () => {
+    const set = async (reopen) => assert.equal((await api('PUT', '/api/host/settings', { ...(await state()).host.state.settings, reopen })).status, 200)
+    const open1 = async () => {
+      await host('start')
+      await until('連上', async () => (await state()).host.online)
+    }
+    await set(true)
+    await act('start', { copy: 'main' })
+    await until('都開好', async () => (await states()) === 'main/web=running main/api=running', 10_000)
+    const pid = Number(await text(at('desk.localhost', '/pid')))
+    kill()
+    await until('server 收掉', () => !running(pid), 8000)
+    await open1()
+    await until('自己開回來', async () => (await states()) === 'main/web=running main/api=running', 20_000)
+    await host('server', 'stop', 'desk', '--only', 'api')
+    await host('stop')
+    await open1()
+    await until('網頁開回來', async () => (await states()) === 'main/web=running', 20_000)
+    await sleep(1500)
+    assert.equal(await states(), 'main/web=running', '自己停掉的不恢復')
+    await set(false)
+    await host('stop')
+    await open1()
+    await sleep(1500)
+    assert.equal(await states(), '', '關掉設定就不恢復')
+  })
+
+  if (windows)
+    await step('登入 Windows 時開啟：不跳出視窗，背景程式自己開起來，登入的那一支結束後還在', async () => {
+      const run1 = String.raw`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
+      const entry = `DevDomain ${name}`
+      fs.mkdirSync(path.join(work, 'scripts'), { recursive: true })
+      for (const file of ['devdomain.cmd', 'scripts/devdomain.ps1', 'compose.yaml']) fs.copyFileSync(path.join(root, file), path.join(work, file))
+      const online = async () => (await state()).host.online
+      // 跟 Windows 登入時一樣用 ShellExecute 開。直接 spawn 的話沒有輸入輸出，conhost 會馬上結束
+      const signIn = () => run('powershell', ['-NoProfile', '-Command', `Start-Process conhost.exe -ArgumentList '--headless','"${program}"','login','${name}'`], { env: hostEnv })
+      await host('stop')
+      await until('停了', async () => !(await online()))
+      await signIn()
+      await sleep(6000)
+      assert.equal(await online(), false, '沒有打開這個設定時不能開')
+      await run('reg.exe', ['add', run1, '/v', entry, '/d', 'e2e', '/f'])
+      try {
+        await signIn()
+        await until('自己開起來', online)
+        await sleep(1500)
+        assert.equal(await online(), true)
+      } finally {
+        await run('reg.exe', ['delete', run1, '/v', entry, '/f'])
+        await host('stop')
+        await host('start') // 換回測試用的環境
+        await until('連上', online)
+      }
+    })
 
   await step('更新到最新版，再換回上一版（真的從 GitHub 下載）', async () => {
     const latest = (await state()).caddy.latest

@@ -70,6 +70,7 @@ type Source struct {
 	Version string // DevDomain 的版本，有些格式要寫是誰產生的
 	Kept    Kept   // 記下的完整內容，HAR 才放得進去。沒有是 nil
 	Lang    lang.Code
+	Meter   *accesslog.Meter // 讀到哪裡，不用知道是 nil
 }
 
 // encoder 一筆一筆寫成某一種格式。
@@ -148,7 +149,7 @@ func (s Source) each(e encoder, f Format) error {
 	if err := e.begin(); err != nil {
 		return err
 	}
-	if err := accesslog.Each(s.Path, s.Here, s.Filter.Since, func(r accesslog.Request) error {
+	if err := s.Meter.Each(s.Path, s.Here, s.Filter.Since, func(r accesslog.Request) error {
 		if x, kept := left[r.UUID]; kept {
 			if delete(left, r.UUID); r.Cut() { // 傳到一半斷線時 Caddy 來不及寫這幾項，中間層知道
 				r.Millis, r.Wait, r.Target, r.Branch, r.By, r.Type = x.Millis, x.Wait, x.Target, x.Branch, x.By, x.Type

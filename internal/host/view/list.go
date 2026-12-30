@@ -6,6 +6,7 @@ import "devdomain/lang"
 
 type Project struct {
 	Name      string      `json:"name"`
+	Note      string      `json:"note,omitempty"` // 使用者寫的說明
 	Folder    string      `json:"folder"`
 	URL       string      `json:"url"`
 	Now       string      `json:"now"`       // url 現在接到哪一份
@@ -70,7 +71,7 @@ func Containers(s State) []Container {
 func List(s State, c lang.Code) []Project {
 	out := []Project{}
 	for _, p := range s.Projects {
-		project := Project{Name: p.Name, Folder: p.Folder, URL: s.ProjectURL(p), Now: p.Now, Paused: p.Off, Copies: []Copy{}, Startable: []Startable{}, Failures: []Failure{}}
+		project := Project{Name: p.Name, Note: p.Note, Folder: p.Folder, URL: s.ProjectURL(p), Now: p.Now, Paused: p.Off, Copies: []Copy{}, Startable: []Startable{}, Failures: []Failure{}}
 		for _, x := range p.Copies {
 			copy := Copy{x.Key, x.Branch, s.CopyURL(x, p.Main()), []Server{}}
 			for _, one := range x.Servers {

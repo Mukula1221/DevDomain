@@ -40,6 +40,6 @@
   "請使用 {command} 檢視 log，修正後重新啟動。": "Consulta el registro con {command}, corrige el problema y vuelve a iniciarlo.",
   "請在 DevDomain 檢視 log，修正後重新啟動。": "Consulta el registro en DevDomain, corrige el problema y vuelve a iniciarlo.",
   "開啟這個網站前必須先向 {target} 驗證。恢復後網頁會自動開啟。": "Antes de abrir este sitio hay que preguntar a {target}. Esta página se abrirá sola cuando vuelva a funcionar.",
-  "啟動 container 後，網頁會自動開啟。": "Inicia el contenedor y esta página se abrirá sola.",
+  "啟動 container 後，網頁會自動開啟。": "Esta página se abrirá sola cuando se inicie el contenedor.",
   "請在專案的「設定」關閉「驗證憑證」。": "Desactiva “Comprobar certificado” en “Configuración” del proyecto para solucionarlo."
 }

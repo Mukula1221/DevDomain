@@ -3,9 +3,9 @@ import { checkAll, openServers } from './checks'
 import type { AppState, Project } from './types'
 
 const project = (name: string, open: boolean): Project => ({
-  id: name, folder: '', name, title: '', redirect: false, off: false, with: [], wake: false, idle: '', console: false, badge: false, now: 'main', picked: false, conflicts: [], failures: [], folders: [], guesses: {}, missing: [], gone: false,
+  id: name, folder: '', name, note: '', title: '', redirect: false, off: false, group: '', install: false, files: '', wake: false, idle: '', console: false, badge: false, now: 'main', picked: false, conflicts: [], failures: [], folders: [], guesses: {}, missing: [], gone: false,
   servers: [{ path: 'web', label: '', front: true, port: 3000, sure: true, command: '', env: '', skip: false, remote: '', away: false, anyCert: false }],
-  copies: [{ key: 'main', title: '主資料夾', branch: '', domain: '', servers: [{ path: 'web', ports: [3000], state: 'running', ours: false, open, line: '' }] }],
+  copies: [{ key: 'main', title: '主資料夾', branch: '', domain: '', servers: [{ path: 'web', ports: [3000], state: 'running', ours: false, open, line: '', waiting: false, stuck: false, group: '', for: '' }] }],
 })
 const fine = {
   app: { version: '0.5.0', hostDetected: true, listenHint: '127.0.0.1' }, service: { state: 'running', message: '' }, caddy: { current: '2.11.9', newer: false, skipped: false }, release: { current: '0.5.0', newer: false, skipped: false },

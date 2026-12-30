@@ -416,7 +416,7 @@ func TestEventsAndMessages(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "caddy.log")
 	caddylog.Append(t, path, `{"level":"warn","ts":1798524185.5,"logger":"tls","msg":"certificate expiring"}`+"\n", `{"level":"info","ts":1798524186,"msg":"ok"}`+"\n")
 	var b bytes.Buffer
-	if err := WriteMessages(&b, syslog, lang.Source, path, accesslog.Filter{}); err != nil {
+	if err := WriteMessages(&b, syslog, lang.Source, path, accesslog.Filter{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if m := rfc5424.FindStringSubmatch(strings.SplitN(b.String(), "\n", 2)[0]); m == nil || m[1] != "132" || m[4] != "caddy" || m[8] != "certificate expiring" {

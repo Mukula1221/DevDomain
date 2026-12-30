@@ -63,7 +63,7 @@ type Config struct {
 type Site struct {
 	ID      string   `json:"id"`
 	Rev     int      `json:"rev"`
-	Name    string   `json:"name"`
+	Name    string   `json:"name"` // 畫面上叫「說明」。0.26.1 以前叫「名稱」，欄位的寫法不改，舊的設定檔才讀得到
 	Domains []string `json:"domains"`
 	Paused  bool     `json:"paused"`
 	Action
@@ -472,9 +472,6 @@ func (c Config) SiteIndex(key string) int {
 
 // Title 是畫面和訊息裡稱呼這筆網域的名字。
 func (s Site) Title() string {
-	if s.Name != "" {
-		return s.Name
-	}
 	if len(s.Domains) > 0 {
 		return s.Domains[0]
 	}

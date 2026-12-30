@@ -1,5 +1,6 @@
 import { BookmarkPlus, ExternalLink, Smartphone } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
+import { splitEngine } from '../lib/crates'
 import { api } from '../lib/api'
 import { type Item, shortName } from '../lib/items'
 import { t } from '../lib/lang'
@@ -10,6 +11,7 @@ import { useApp } from '../state'
 import { Button, OpenButton } from '../ui/controls'
 import { Dot, Head, Tabs } from '../ui/page'
 import { Bench } from './bench'
+import { CrateActions } from './crates'
 import { DomainTitle } from './domain-title'
 import { titles } from './project-detail'
 import { Recent } from './recent'
@@ -21,10 +23,11 @@ const facts = ({ url, container }: Item, { name, image, engine, port, inside }: 
   [t('網域'), container!.domain && <code>{url}</code>],
   ['image', <code key="image">{image}</code>],
   ['port', port > 0 && (port === inside ? port : t('{port}，container 內為 {inside}', port, inside))],
-  [engine, name],
+  [splitEngine(engine)[0], name],
+  ['WSL', splitEngine(engine)[1]],
 ]
 
-/** docker 或 podman 開的一個網站。只能看，要改設定就存成自己新增的網域。 */
+/** docker 或 podman 開的一個網站。要改設定就存成自己新增的網域。 */
 export function ContainerPage({ item, tab: open }: { item: Item; tab: ContainerTab }) {
   const { state, refresh, run, isBusy } = useApp()
   const [sharing, setSharing] = useState(false)
@@ -71,6 +74,7 @@ export function ContainerPage({ item, tab: open }: { item: Item; tab: ContainerT
             </Button>
           </>
         )}
+        <CrateActions need={{ engine: container.engine, name: container.name, file: '', project: '', service: '' }} state={container.running ? 'running' : 'stopped'} />
         {sharing && <ShareDialog item={item} onClose={() => setSharing(false)} />}
       </Head>
       <Tabs label={item.domain} items={containerTabs.filter((tab) => tab === 'status' || domain).map((tab) => ({ to: tabPath(item, tab), title: titles()[tab], current: tab === open }))} />

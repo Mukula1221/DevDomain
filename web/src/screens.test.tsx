@@ -5,13 +5,13 @@ import { describe, expect, it, vi } from 'vitest'
 import { App } from './app'
 import { Banners } from './banners'
 import type { EdgeView, ForwardStatus } from './lib/edge'
-import { api, app, copy, edge, forward, options, project, release, rule, settings, site, started, upgrade, web } from './lib/fixtures'
+import { api, app, copy, container, crate, edge, forward, options, project, projectGroup, release, rule, settings, site, stack, started, supply, upgrade, waiting, web } from './lib/fixtures'
 import { groupsOf } from './lib/groups'
-import { itemsOf } from './lib/items'
+import { itemsOf, serverPage } from './lib/items'
 import { rowOf } from './lib/captures'
 import { hold } from './lib/route'
 import { describeAction } from './lib/sites'
-import type { AppState, CaptureDetail, ErrorPage, ForeignPlan, Found, Project, Settings, Site, UpgradeState } from './lib/types'
+import type { AppState, CaptureDetail, Containers, Crate, ErrorPage, ForeignPlan, Found, Need, Project, ProjectGroup, Settings, Site, StackRead, StackState, UpgradeState } from './lib/types'
 import { Backup, Import } from './pages/backup'
 import { Foreign, rename } from './pages/foreign'
 import { HelpPage } from './pages/help'
@@ -21,20 +21,33 @@ import { NewPage, StrayPage } from './pages/new'
 import { OverviewPage } from './pages/overview'
 import { PortForm, PortsPage, SwapDialog } from './pages/ports'
 import { PasswordSettings } from './pages/password'
-import { Advanced, AlertSettings, AutoSettings, SettingsPage } from './pages/settings'
+import { Advanced, AlertSettings, AutoSettings, SettingsPage, StartSettings } from './pages/settings'
 import { Sidebar } from './sidebar'
 import { ActionFields } from './site/action-fields'
 import { BenchForm } from './site/bench'
 import { Actions, changedAfter, CopyAs, NotKept } from './site/capture'
 import { ContentView, HeaderTable } from './site/capture-content'
+import { ContainerPage } from './site/container'
+import { CrateDetail, CratesView } from './pages/containers'
+import { saveGroupsWith } from './site/add-to-group'
+import { CratePicks } from './site/crate-picks'
+import { ImageList } from './site/stack-note'
+import { ProjectPicks } from './site/project-picks'
+import { VolumePicks } from './site/remove-crates'
+import { AlreadyAdded, StackFields } from './site/stack-form'
+import { filled } from './lib/stacks'
+import { cratesOn } from './site/crates'
 import { Detail } from './site/detail'
 import { ErrorPages } from './site/error-pages'
 import { ExportDialog } from './site/export'
 import { ReplaceFields } from './site/filter-fields'
+import { GroupForm, Steps } from './site/group-form'
+import { GroupPage } from './pages/group'
 import { MockList } from './site/mocks'
 import { NetworkFields } from './site/filter-fields'
 import { SaveMock } from './site/mocks'
 import { NewProjectDialog } from './site/new-project'
+import { FileList, withFiles } from './site/pick-files'
 import { ProjectDetail } from './site/project-detail'
 import { StopAllDialog } from './site/power'
 import { RemoveDialog } from './site/remove'
@@ -46,8 +59,8 @@ import { Advanced as SiteAdvanced, SiteForm, TypePicker, withHidden } from './si
 import { turnInto } from './site/types'
 import { useUpgrade } from './site/upgrade'
 import type { useApp } from './state'
-import { Field, Text } from './ui/controls'
-import { Menu, type MenuItem } from './ui/overlay'
+import { Field, NoteField, Text } from './ui/controls'
+import { Menu, type MenuItem, opensUp } from './ui/overlay'
 
 
 type Shared = ReturnType<typeof useApp>
@@ -257,7 +270,7 @@ const idle = (id: string, over = {}) => project({ id, name: id, missing: ['web']
 const button = (words: string) => open(<OverviewPage />).parts.find((p) => p.type === 'button' && open(p).text.includes(words))!.props
 
 it('總覽分成專案和網域。開著的有兩個按鈕，其他的是勾選框和一個按鈕，不會因為連不到就不見', () => {
-  const failed = { job: 'j', copy: 'main', title: '主資料夾', path: 'web', ran: false, code: 1, lines: ['A.cs: warning CS1', 'CSC : error CS2'], log: true }
+  const failed = { job: 'j', copy: 'main', title: '主資料夾', path: 'web', ran: false, code: 1, lines: ['A.cs: warning CS1', 'CSC : error CS2'], log: true, fix: '' as const }
   fake.view = {}
   given([site('iam'), site('hello', { paused: true }), site('ok', { type: 'respond' })], { reach: { 'localhost:5173': 'refused' } }, [idle('bad', { failures: [failed] }), idle('up', { missing: [], copies: [started(copy('main', {}), 'web')] }), idle('off')])
   const { text, count, menus, parts } = open(<OverviewPage />)
@@ -304,7 +317,7 @@ it('總覽的專案寫出主資料夾，後面是分支和 port。啟動途中�
   const { parts } = open(<OverviewPage />)
   expect(parts.filter((p) => p.props.className === 'row-text').map((p) => open(p).parts.filter((x) => ['code', 'small', 'span', 'a'].includes(x.type as string)).map((x) => `${x.type}=${open(x).text}`).join(' '))).toEqual([
     'code=C:\\work\\shop small=fix-cart　localhost:3006', 'span=啟動中 code=ready in 2s',
-    'code=C:\\work\\blog', 'code=C:\\work\\worker a=尚未填寫啟動指令', 'code=C:\\work\\moved small=找不到資料夾', 'code=C:\\work\\off small=已暫停',
+    'code=C:\\work\\blog', 'code=C:\\work\\worker span=尚未填寫啟動指令 a=填寫', 'code=C:\\work\\moved small=找不到資料夾', 'code=C:\\work\\off small=已暫停',
     'code=C:\\work\\docs',
   ])
 })
@@ -649,7 +662,7 @@ const shop = (over: Partial<Project> = {}) => project({ folder: 'C:\\work\\shop'
 function record() {
   const sent: string[] = []
   ;(fake.shared as Shared).run = async (_, work) => (await work(), true)
-  vi.stubGlobal('fetch', async (url: string, { method, body }: { method: string; body?: string }) => (sent.push([method, url.replace('/api/', ''), body && JSON.stringify(JSON.parse(body))].filter(Boolean).join(' ')), new Response(body && url.endsWith('/sites') ? JSON.stringify({ ...JSON.parse(body).site, id: 'made' }) : '{"started":[],"skipped":[],"waiting":[],"held":[]}')))
+  vi.stubGlobal('fetch', async (url: string, { method, body }: { method: string; body?: string }) => (sent.push([method, url.replace('/api/', ''), body && JSON.stringify(JSON.parse(body))].filter(Boolean).join(' ')), new Response(body && url.endsWith('/sites') ? JSON.stringify({ ...JSON.parse(body).site, id: 'made' }) : '{"started":[],"skipped":[],"waiting":[],"held":[],"kept":[]}')))
   return sent
 }
 
@@ -667,7 +680,7 @@ it('每一種網域的設定都是同一頁', () => {
 it('有「進階」的頁面都先寫「基本」，新增跟修改是同一種版面', () => {
   given([], { edge })
   const plan = { host: 'shop.localhost', path: '/', method: 'GET', clients: 10, time: '10s', count: 0, rate: 0, body: '' }
-  const host = { containers: true, containerEvery: '10s', checkEvery: '1s', keepChoice: '30s', stopWait: '10s', logRuns: 5, logSize: '5MB', askAfter: '3s', rememberAfter: '10s', eventSize: '1MB', eventKeep: 3, containerKeep: '30s', containerWait: '10s' }
+  const host = { containers: true, containerEvery: '10s', checkEvery: '1s', keepChoice: '30s', stopWait: '10s', logRuns: 5, logSize: '5MB', askAfter: '3s', rememberAfter: '10s', eventSize: '1MB', eventKeep: 3, containerKeep: '30s', containerWait: '10s', reopen: false, login: false, startWait: '2m', copySize: '100MB', buildWait: '30m', lookDepth: 2, searchFrom: 8 }
   const heads = (screen: ReactElement) => open(screen).parts.filter((p) => p.type === 'h2').map((p) => open(p).text).join()
   expect(heads(<SiteForm site={site('')} adding />)).toBe('基本,目的地,路徑規則,進階')
   for (const screen of [<PortForm forward={forward({ id: '' })} />, <PortForm forward={forward({})} />, <AutoSettings draft={host} errors={{}} set={() => {}} />, <BenchForm hosts={['shop.localhost']} start={plan} onStarted={() => {}} />]) expect(heads(screen)).toBe('基本,進階')
@@ -1013,7 +1026,7 @@ it('有好幾個伺服器時，在跑的分支下面各有自己的網址和按�
 })
 
 it('沒在跑的分支啟動失敗時，寫在那一列，按鈕不會出現兩次', () => {
-  const failed = { job: 'j', copy: 'fix-cart', title: 'fix-cart', path: 'web', ran: false, code: 1, lines: [], log: true }
+  const failed = { job: 'j', copy: 'fix-cart', title: 'fix-cart', path: 'web', ran: false, code: 1, lines: [], log: true, fix: '' as const }
   given([], {}, [shop({ copies: [started(copy('main', {}), 'web')], failures: [failed] })])
   const { text, count } = inside()
   expect([text.includes('web 啟動失敗'), count('aria-label', '啟動 fix-cart'), count('aria-label', '啟動 web')]).toEqual([true, 1, 0])
@@ -1036,6 +1049,13 @@ it('猜不出怎麼啟動的，說明是哪一個、帶去填啟動指令，每�
   expect([count('href', '/project/x/settings?edit=command'), count('aria-label', '啟動主資料夾'), count('aria-label', '啟動 fix-cart'), count('aria-label', '啟動 api')]).toEqual([1, 1, 1, 1])
   given([], {}, [shop({ guesses: { web: '', api: '' }, copies: [copy('main', { web: [3000], api: [5000] })] })])
   expect(inside().text).not.toContain('還不知道怎麼啟動') // 已經從別的地方開好了
+})
+
+it('好幾個伺服器猜不出怎麼啟動時，標題寫幾個，下面一個一個列', () => {
+  given([], {}, [shop({ guesses: { web: '', api: '' }, missing: ['web', 'api'] })])
+  const { text, parts } = inside()
+  const names = parts.find((p) => p.props.className === 'names')!
+  expect([text.includes('2 個伺服器尚未設定啟動指令。'), open(names).text]).toEqual([true, 'webapi'])
 })
 
 it('不是每天會按的，在專案的「更多操作」和「設定」', () => {
@@ -1418,3 +1438,555 @@ it('通知的網址存過就看不到，不動它就照舊，換地方要重新�
   kinds()[3]!.props.onChange({ target: { checked: true } })
   expect(draft.alertOn).toEqual(['fail', 'caddy', 'down'])
 })
+
+const authOf = (over: Partial<Project> = {}) => project({ id: 'y', name: 'auth', servers: [{ ...web, path: '.' }], guesses: { '.': 'npm start' }, missing: ['.'], ...over })
+const site3 = (over = {}) => projectGroup('網站', { y: { '.': 1 }, x: { api: 2, web: 3 } }, over)
+/** 後端說有這些群組。 */
+const withGroups = (projects: Project[], ...groups: ProjectGroup[]) => {
+  given([], {}, projects)
+  ;(fake.shared as Shared).state!.host.state!.groups = groups
+}
+
+it('總覽的群組寫出順序和現在怎樣，按一次就啟動一整組', async () => {
+  fake.view = { start: 'x' }
+  withGroups([authOf(), shop({ missing: ['web', 'api'] })])
+  expect([open(<OverviewPage />).text.includes('群組網站'), open(<OverviewPage />).text.includes('新增群組')]).toEqual([false, true]) // 沒有群組時只有「新增群組」
+
+  withGroups([authOf(), shop({ missing: ['web', 'api'] })], site3())
+  const sent = record()
+  const idle = open(<OverviewPage />)
+  // 沒有在執行時也一個一個列，都點得過去
+  expect(idle.parts.filter((p) => p.props.className === 'member').map((p) => [open(p).text, p.props.href])).toEqual([['專案（auth）未執行', '/project/y'], ['專案（shop 的 api）未執行', '/project/x'], ['專案（shop 的 web）未執行', '/project/x']])
+  expect([idle.count('aria-label', '啟動群組網站'), idle.count('aria-label', '停止群組網站')]).toEqual([1, 0])
+  await idle.find('aria-label', '啟動群組網站').onClick()
+
+  const up = authOf({ missing: [], copies: [started(copy('main', {}), '.')] })
+  withGroups([up, shop({ copies: [waiting(started(copy('main', {}), 'api'), 'web', { for: 'api' })] })], site3({ open: true }))
+  const again = record()
+  const busy = open(<OverviewPage />)
+  expect(['專案（auth）執行中', '專案（shop 的 api）執行中', '專案（shop 的 web）等待中'].map((what) => busy.text.replaceAll(' ', '').includes(what.replaceAll(' ', '')))).toEqual([true, true, true])
+  expect([busy.count('aria-label', '啟動群組網站'), busy.count('aria-label', '停止群組網站')]).toEqual([0, 1])
+  await busy.find('aria-label', '停止群組網站').onClick()
+  expect([...sent, ...again]).toEqual(['POST host/group/g/start {}', 'POST host/group/g/stop {}'])
+  expect(busy.menus.map((m) => m.label)).toEqual(expect.arrayContaining(['設定', '刪除']))
+})
+
+it('停止群組時，因為別的群組還在用而留著的要說明', async () => {
+  withGroups([authOf()], site3({ open: true }))
+  const told: string[] = []
+  const shared = fake.shared as Shared
+  shared.run = async (_, work) => (await work(), true)
+  shared.notify = (text) => void told.push(text)
+  vi.stubGlobal('fetch', async () => new Response('{"kept":[{"project":"auth","group":"後台"}]}'))
+  await open(<OverviewPage />).find('aria-label', '停止群組網站').onClick()
+  expect(told).toEqual(['已停止「網站」。「後台」還在使用 auth，所以 auth 繼續執行。'])
+})
+
+it('編輯群組：左邊勾選專案，右邊一步一格，最後面的虛線框一直都在', () => {
+  withGroups([authOf(), shop(), project({ id: 'z', name: 'blog', servers: [web] })], site3())
+  const { text, count, find, parts } = open(<GroupForm group={site3()} />)
+  for (const word of ['按一次，全部啟動。', '前一步就緒，才啟動下一步。', '停止時，其他群組使用中的會保留。', '第 1 步', '第 3 步', '拖曳到這裡，新增第 4 步']) expect(text).toContain(word)
+  expect(count('className', 'next')).toBe(1)
+  expect([find('aria-label', '上移專案（auth）').disabled, find('aria-label', '下移專案（auth）').disabled, find('aria-label', '下移專案（shop 的 web）').disabled]).toEqual([true, false, true]) // 自己一個在最前面或最後面，再移也一樣
+  const ticks = parts.filter((p) => p.type === 'input' && p.props.type === 'checkbox').map((p) => p.props.checked)
+  expect(ticks).toEqual([true, true, false])
+  const fresh = open(<GroupForm first={['x']} />)
+  expect([fresh.text.includes('第 1 步'), fresh.text.includes('新增第 2 步'), fresh.count('aria-label', '上移專案（shop 的 web）')]).toEqual([true, true, 1])
+  expect(open(<GroupForm />).text).toContain('請先勾選要啟動的項目')
+  const moved: string[] = []
+  const rows = [{ project: 'x', server: 'web', title: 'shop', step: 1 }, { project: 'y', server: '.', title: 'auth', step: 2 }]
+  open(<Steps rows={rows} onChange={(next) => moved.push(next.map((r) => r.title + r.step).join())} />).find('aria-label', '上移 auth').onClick()
+  expect(moved).toEqual(['shop1,auth1'])
+})
+
+it('新增群組時先放進勾選的專案，從專案的設定過來的，存好之後那個專案就會用這個群組', () => {
+  withGroups([authOf(), shop()])
+  fake.search = '?kind=group&with=x&from=x'
+  const { text, parts } = open(<NewPage />)
+  fake.search = ''
+  expect([text.includes('啟動順序'), parts.filter((p) => p.type === 'input' && p.props.type === 'checkbox').map((p) => p.props.checked)]).toEqual([true, [false, true]])
+})
+
+it('群組頁：寫出每一步是誰，失敗的可以重試和看 log，等待中的可以直接啟動', async () => {
+  const failure = { job: 'j', copy: 'main', title: '主資料夾', path: 'api', ran: false, code: 1, lines: ['port 已被佔用'], log: true, fix: '' as const }
+  const up = authOf({ missing: [], copies: [started(copy('main', {}), '.')] })
+  withGroups([up, shop({ failures: [failure], copies: [waiting(copy('main', {}), 'web', { for: 'shop 的 api', stuck: true })] })], site3({ open: true }))
+  const sent = record()
+  const { text, count, find, parts } = open(<GroupPage group={site3({ open: true })} tab="status" />)
+  for (const word of ['群組', '網站', '1 個啟動失敗', '第 1 步', '第 3 步', 'port 已被佔用', 'shop 的 api 啟動失敗，等待重試']) expect(text).toContain(word)
+  expect([count('aria-label', '停止專案（auth）'), count('aria-label', '停止群組網站')]).toEqual([1, 1])
+  expect(parts.filter((p) => p.type === 'a').map((p) => p.props.href)).toEqual(expect.arrayContaining(['/project/x/log?server=api&copy=main', '/project/y', '/group/g/settings']))
+  await find('aria-label', '直接啟動專案（shop 的 web）').onClick()
+  expect(sent).toEqual(['POST host/proceed {"project":"x","copy":"main","servers":["web"]}'])
+})
+
+it('左邊的清單有「群組」，可以直接啟動和停止，也看得出有沒有失敗', async () => {
+  withGroups([authOf(), shop()], site3(), projectGroup('後台', { y: { '.': 1 } }, { id: 'h', open: true }))
+  const sent = record()
+  const bar = () => open(<Sidebar currentPath="/group/g/settings" page="group" problems={0} />)
+  const { find, count, parts } = bar()
+  expect(parts.filter((p) => p.type === 'h2').map((p) => open(p).text)).toEqual(['群組', '專案'])
+  expect(find('href', '/group/g')['aria-current']).toBe('page')
+  await find('aria-label', '啟動群組網站').onClick()
+  await find('aria-label', '停止群組後台').onClick()
+  expect(sent).toEqual(['POST host/group/g/start {}', 'POST host/group/h/stop {}'])
+  expect(count('href', '/project/y')).toBe(1) // 收起來時，下面的專案不列
+  fake.view = { 'unfolded-groups': 'g' }
+  expect(bar().count('href', '/project/y')).toBe(2)
+  fake.view = {}
+})
+
+it('專案的設定選要一起啟動哪個群組，選了還沒加入的就先加進去', () => {
+  const settingsOf = (...groups: ProjectGroup[]) => {
+    withGroups([shop({ group: groups[0]?.id ?? '' }), authOf()], ...groups)
+    return inside('settings')
+  }
+  const { text, parts } = settingsOf(site3(), projectGroup('後台', { y: { '.': 1 } }, { id: 'h' }))
+  expect([text.includes('一起啟動的群組'), text.includes('一起啟動的專案'), text.includes('編輯群組')]).toEqual([true, false, true])
+  const options = parts.filter((p) => p.type === 'option').map((p) => open(p).text)
+  expect([options.includes('網站'), options.includes('只啟動這個專案'), options.includes('後台')]).toEqual([true, true, true])
+  const none = settingsOf()
+  expect([none.text.includes('新增群組'), none.text.includes('編輯群組')]).toEqual([true, false])
+})
+
+it('在等前一步的伺服器，寫出在等誰，可以直接啟動或改順序', async () => {
+  const draw = (over: object) => {
+    withGroups([shop({ copies: [waiting(copy('main', {}), 'web', over)] }), authOf()], site3({ open: true }))
+    const sent = record()
+    return { ...inside(), sent }
+  }
+  const { text, find, count, sent } = draw({ for: 'auth、api' })
+  expect([text.includes('等待 auth、api 就緒'), text.includes('網站')]).toEqual([true, true])
+  await find('aria-label', '直接啟動 web').onClick()
+  expect(sent).toEqual(['POST host/proceed {"project":"x","copy":"main","servers":["web"]}'])
+  expect(count('aria-label', '停止 web')).toBe(1)
+  expect(draw({ for: 'auth', stuck: true }).text).toContain('auth 啟動失敗，等待重試')
+  expect(draw({ for: '' }).count('aria-label', '直接啟動 web')).toBe(0) // 還在安裝套件，不是在等別人
+})
+
+it('開發時可以設定自動安裝套件，和要複製到新分支的檔案', () => {
+  const draw = (over: Partial<Project>) => {
+    withGroups([shop(over)])
+    return inside('settings')
+  }
+  const { text } = draw({ files: '/.env' })
+  expect([text.includes('缺少時自動安裝'), text.includes('複製到新分支的檔案'), text.includes('挑選檔案')]).toEqual([true, true, true])
+  expect(draw({ guesses: { web: 'dotnet run', api: 'dotnet run' } }).text).not.toContain('缺少時自動安裝') // 不是 npm 這類工具，沒有東西要裝
+})
+
+it('挑選檔案列出 git 沒有收的，加入時是最上層的那一個，已經有的不重複', () => {
+  const added: string[] = []
+  const list = open(<FileList files={['.env', 'Licenses/']} chosen={['.env']} onChange={(next) => added.push(...next)} />)
+  expect(list.text).toBe('.envLicenses/')
+  list.parts.filter((p) => p.type === 'input')[1]!.props.onChange({ target: { checked: true } })
+  expect(added).toEqual(['.env', 'Licenses/'])
+  expect(withFiles('/.env\nnotes', ['.env', 'Licenses/'])).toBe('/.env\nnotes\n/Licenses/')
+  expect(withFiles('', ['web/.env'])).toBe('/web/.env')
+})
+
+it('「啟動」分頁：登入時開啟、恢復上次執行中的，和兩個上限', () => {
+  given([])
+  const draft = { reopen: false, login: false, startWait: '2m', copySize: '100MB' } as never
+  const draw = (canLogin: boolean) => open(<StartSettings draft={draft} canLogin={canLogin} errors={{}} set={() => {}} />)
+  const { text, count } = draw(true)
+  expect([text.includes('登入 Windows 時開啟 DevDomain'), text.includes('恢復上次執行中的伺服器'), count('value', '2m'), count('value', '100MB')]).toEqual([true, true, 1, 1])
+  expect(draw(false).text).not.toContain('登入 Windows') // macOS 和 Linux 沒有
+})
+
+it('啟動失敗的原因是缺少套件或指令時，旁邊就能處理', async () => {
+  const failed = (fix: 'install' | 'command' | '') => {
+    given([], {}, [shop({ failures: [{ job: 'j', copy: 'main', title: '主資料夾', path: 'web', ran: false, code: 0, lines: ['尚未安裝套件'], log: false, fix }] })])
+    return { sent: record(), ...inside() }
+  }
+  const { text, find, sent, parts } = failed('install')
+  expect(text).toContain('安裝並啟動')
+  await parts.find((p) => p.type === 'button' && open(p).text === '安裝並啟動')!.props.onClick()
+  expect(sent[0]).toBe('POST host/start {"project":"x","copy":"main","servers":["web"],"use":false,"install":true}')
+  expect(failed('command').count('href', '/project/x/settings?edit=command')).toBe(1)
+  expect(failed('').text).not.toContain('安裝並啟動')
+  void find
+})
+
+it('專案頁一個網域一張卡片，寫接到哪個伺服器，點了到網域的設定', () => {
+  const mine = site('my-shop', { type: 'project', project: 'x', server: 'web' })
+  given([mine, site('shop-api', { type: 'project', project: 'x', server: 'api', paused: true })], {}, [shop({ copies: [copy('main', { web: [3000] })] })])
+  const { parts } = inside()
+  const cards = parts.filter((p) => p.props.className === 'card').map((p) => [p.props.href, open(p).text])
+  expect(cards).toEqual([['/site/s-my-shop', 'my-shop.localhostweb'], ['/site/s-shop-api', 'shop-api.localhostapi已暫停'], ['/auto/x:web', 'shop.localhostweb'], ['/auto/x:api', 'api.shop.localhostapi']]) // 伺服器自動有的也列，也是到網域的設定
+  given([], {}, [shop()])
+  expect(inside().parts.filter((p) => p.props.className === 'card').map((p) => open(p).text)).toEqual(['shop.localhostweb', 'api.shop.localhostapi'])
+  given([], {}, [shop({ servers: [web] })])
+  expect(inside().parts.filter((p) => p.props.className === 'card').map((p) => [p.props.href, open(p).text])).toEqual([['/auto/x', 'shop.localhost']]) // 只有一個伺服器時不用寫是哪一個
+})
+
+it('伺服器自動有的網域也有自己的設定頁，改了才會存成一筆', async () => {
+  const twin = shop({ copies: [copy('main', { web: [3000] })] })
+  given([site('my-shop', { type: 'project', project: 'x', server: 'web' })], {}, [twin])
+  const { state, own } = fake.shared as Shared
+  const item = serverPage('x:api', state!, own)!
+  expect([item.domain, item.path, item.tone, item.whole]).toEqual(['api.shop.localhost', '/auto/x:api', 'off', false])
+  const { text, menus, count } = open(<Detail item={item} tab="settings" />)
+  expect([text.includes('專案 shop'), text.includes('目的地'), count('value', 'api.shop.localhost')]).toEqual([true, true, 1])
+  expect(menus).toEqual([]) // 還沒有自己的設定，不能暫停和刪除
+  // 已經有設定的，直接到那一頁
+  given([site('mine', { domains: ['api.shop.localhost'] })], {}, [twin])
+  const now = fake.shared as Shared
+  expect(serverPage('x:api', now.state!, now.own)!.path).toBe('/site/s-mine')
+  expect([serverPage('x:none', now.state!, now.own), serverPage('x', now.state!, now.own), serverPage('gone:api', now.state!, now.own)]).toEqual([undefined, undefined, undefined])
+})
+
+it('專案頁寫出會一起啟動的群組和順序，可以直接改', () => {
+  const g = projectGroup('網站', { y: { web: 1 }, x: { web: 2, api: 2 } })
+  const draw = (group: string, groups: ProjectGroup[]) => {
+    withGroups([shop({ group }), project({ id: 'y', name: 'auth', servers: [web] })], ...groups)
+    return open(<ProjectDetail group={(fake.shared as Shared).groups.find((x) => x.item.project!.id === 'x')!} tab="status" />)
+  }
+  const { text, parts } = draw('g', [g])
+  expect([text.includes('一起啟動的群組'), text.includes('專案（auth） → 專案（shop 的 web）、專案（shop 的 api）'), parts.some((p) => p.props.title === '編輯群組')]).toEqual([true, true, true])
+  expect(draw('', [g]).text).not.toContain('一起啟動的群組') // 沒有選就只啟動自己
+  expect(draw('g', [projectGroup('網站', { x: { web: 1, api: 1 } })]).text).not.toContain('一起啟動的群組') // 只剩自己
+})
+
+it('標題寫出是專案、網域還是 container', () => {
+  given([site('hello')], {}, [shop()])
+  const shared = fake.shared as Shared
+  const kindOf = (screen: ReactElement) => open(screen).parts.filter((p) => p.props.className === 'kind').map((p) => open(p).text)
+  expect(kindOf(<ProjectDetail group={shared.groups[0]!} tab="status" />)).toEqual(['專案'])
+  expect(kindOf(<Detail item={shared.own[0]!} tab="settings" />)).toEqual(['網域'])
+  given([], { host: { enabled: true, online: true, state: { projects: [], groups: [], unknown: [], containers: [container('blog')] } } as never })
+  expect(kindOf(<ContainerPage item={(fake.shared as Shared).boxes[0]!} tab="status" />)).toEqual(['container'])
+})
+
+it('container 頁和總覽可以啟動、停止', async () => {
+  const boxes = (running: boolean) => given([], { host: { enabled: true, online: true, state: { projects: [], groups: [], unknown: [], containers: [container('blog', { running })] } } as never })
+  boxes(true)
+  const sent = record()
+  await open(<ContainerPage item={(fake.shared as Shared).boxes[0]!} tab="status" />).find('aria-label', '停止 blog').onClick()
+  boxes(false)
+  const again = record()
+  await open(<OverviewPage />).find('aria-label', '啟動 blog').onClick()
+  expect([...sent, ...again].map((s) => s.split(' {')[0])).toEqual(['POST host/container/stop', 'POST host/container/start'])
+})
+
+it('網域的目標是 container 開的 port 時列出那一個，不用設定', () => {
+  const crates: Crate[] = [
+    crate('web-1', { ports: [8080] }),
+    crate('db-1', { image: 'postgres', ports: [5432] }),
+  ]
+  expect(cratesOn(site('a', { targets: ['localhost:8080'] }), crates).map((c) => c.name)).toEqual(['web-1'])
+  expect(cratesOn(site('a', { targets: ['nas:8080'] }), crates)).toEqual([]) // 別台主機的不是
+})
+
+it('WSL 裡的 container 寫出在哪一個，關著的可以打開', async () => {
+  const inside = crate('db', { engine: 'docker@Ubuntu', image: 'postgres', state: 'stopped', ports: [5432], file: '/home/me/shop/compose.yaml', project: 'shop', service: 'db' })
+  const woken: string[] = []
+  given([], {}, [shop()])
+  record()
+  const list = open(<CratePicks found={found([{ ...inside, engine: 'docker' }, inside], { engines: ['docker', 'docker@Ubuntu'], asleep: ['Debian'] })} wrong="" chosen={[]} onChange={() => {}} onWake={(name) => woken.push(name)} />)
+  expect(list.parts.filter((p) => p.type === 'label').map((p) => open(p).text)).toEqual(['shop', 'shop · WSL Ubuntu']) // 裡外可能同名
+  expect(list.text).toContain('WSL Debian')
+  await list.find('aria-label', '啟動 WSL Debian').onClick()
+  expect(woken).toEqual(['Debian'])
+
+  given([], { host: { enabled: true, online: true, state: { projects: [], groups: [], unknown: [], containers: [container('blog', { engine: 'podman@Ubuntu' })] } } as never })
+  const page = open(<ContainerPage item={(fake.shared as Shared).boxes[0]!} tab="status" />).text
+  expect([page.includes('WSL'), page.includes('Ubuntu'), page.includes('@')]).toEqual([true, true, false])
+})
+
+it('群組頁的 container：看得到狀態和在等誰，可以停止，失敗的可以重試和關掉說明', async () => {
+  const group = projectGroup('網站', { y: { '.': 2 } }, { open: true, containers: [
+    supply('shop-db', 'running', 1, { ports: [5433] }),
+    supply('cache', 'stopped', 1, { wrong: 'port is already allocated', job: 'j' }),
+    supply('', 'stopped', 3, { file: compose, project: 'infra', count: 2, waiting: true, for: 'auth', stuck: true }),
+    supply('queue', 'stopped', 1, { waiting: true }),
+  ] })
+  withGroups([authOf()], group)
+  const sent = record()
+  const { text, find, count, parts } = open(<GroupPage group={group} tab="status" />)
+  for (const word of ['1 個啟動失敗', 'localhost:5433', 'Container（cache）啟動失敗', 'port is already allocated', 'auth 啟動失敗，等待重試', '啟動中', '第 3 步']) expect(text).toContain(word)
+  expect(parts.filter((p) => p.type === 'a').map((p) => p.props.href)).toEqual(expect.arrayContaining(['/containers?find=docker-shop-db', '/containers?find=docker-infra%2F']))
+  await find('aria-label', '停止 shop-db').onClick()
+  await find('aria-label', '啟動 Container（infra）').onClick() // 不等前面的
+  await parts.find((p) => p.type === 'button' && open(p).text === '重試')!.props.onClick()
+  await find('aria-label', '關閉').onClick()
+  expect(sent.map((s) => s.replace(/\\\\/g, '/')).filter((s) => !s.startsWith('GET'))).toEqual([
+    'POST host/container/stop {"engine":"docker","name":"shop-db","file":"","project":"","service":""}',
+    'POST host/container/start {"engine":"docker","name":"","file":"C:/work/shop/compose.yaml","project":"infra","service":""}',
+    'POST host/container/start {"engine":"docker","name":"cache","file":"","project":"","service":""}',
+    'DELETE host/failure/j',
+  ])
+  expect(count('aria-label', '啟動 Container（queue）')).toBe(0) // 正在啟動的不用再按
+  expect(open(<OverviewPage />).parts.some((p) => p.type === 'a' && p.props['data-tone'] === 'bad' && p.props.href === '/containers?find=docker-cache')).toBe(true)
+})
+
+it('群組選 container：平常選整個 compose，按箭頭才列出裡面的，選了其中一個就不是整個', () => {
+  given([], {}, [shop()])
+  const crates = [
+    crate('shop-db-1', { image: 'postgres', file: compose, project: 'shop', service: 'db' }),
+    crate('shop-web-1', { file: compose, project: 'shop', service: 'web' }),
+    crate('devdomain', { own: true, file: 'C:\\dev\\compose.yaml', project: 'devdomain' }),
+    crate('alone', { image: 'redis' }),
+  ]
+  const whole = { engine: 'docker', name: '', file: compose, project: 'shop', service: '' }
+  const one = { ...whole, name: 'shop-db-1', service: 'db' }
+  const picked: Need[][] = []
+  const draw = (chosen: Need[], all: Containers | undefined = found(crates)) => {
+    const view = open(<CratePicks found={all} wrong="" chosen={chosen} onChange={(next) => picked.push(next)} onWake={() => {}} />)
+    return { ...view, boxes: view.parts.filter((p) => p.type === 'input').map((p) => p.props), labels: view.parts.filter((p) => p.type === 'label').map((p) => open(p).text) }
+  }
+  const none = draw([])
+  expect([none.labels, none.text.includes('2 個 container'), none.parts.filter((p) => p.props['aria-expanded'] === false).length]).toEqual([['shop', 'alone'], true, 1]) // DevDomain 自己不能選
+  none.boxes[0]!.onChange({ target: { checked: true } })
+  const some = draw([one])
+  expect([some.labels, some.boxes.map((b) => b.checked)]).toEqual([['shop', 'db', 'web', 'alone'], [false, true, false, false]])
+  some.boxes[0]!.onChange({ target: { checked: true } })
+  some.boxes[2]!.onChange({ target: { checked: true } })
+  expect(picked).toEqual([[whole], [whole], [whole]]) // 裡面的勾到全滿也是選整個
+  // docker 沒有開時，選過的照樣列出來才能取消
+  const off = draw([whole], found([], { engines: [] }))
+  expect([off.labels, off.boxes[0]!.checked]).toEqual([['shop'], true])
+  expect(draw([], found([], { engines: [] })).text).toContain('docker 和 podman 都未執行')
+})
+
+it('「加到群組」：勾了就放進去，取消就拿掉，沒動過的群組不用存', async () => {
+  const whole = supply('', 'running', 1, { file: compose, project: 'shop' })
+  const inside = supply('shop-db-1', 'running', 1, { file: compose, project: 'shop', service: 'db' })
+  const groups = [projectGroup('網站', { y: { '.': 2 } }, { id: 'a', containers: [whole] }), projectGroup('後台', { y: { '.': 2 } }, { id: 'b', containers: [inside] }), projectGroup('別的', { y: { '.': 1 } }, { id: 'c' })]
+  withGroups([authOf()], ...groups)
+  const sent = record()
+  await saveGroupsWith(whole, groups, ['b'], (fake.shared as Shared).state!.host.state!.projects)
+  const saved = sent.map((s) => JSON.parse(s.slice(s.indexOf('{'))))
+  expect(saved.map((g) => [g.id, g.containers.map((c: Need) => c.name), g.members[0].steps['.']])).toEqual([['a', [], 1], ['b', [''], 2]]) // 加了整個就不用再留裡面的那一個
+})
+
+const compose = 'C:\\work\\shop\\compose.yaml'
+const found = (containers: Crate[], over: Partial<Containers> = {}): Containers => ({ containers, engines: ['docker'], asleep: [], stacks: [], lost: [], ...over })
+
+it('Container 頁：podman 沒有回應時照樣列出上次看到的，不能說是尚未建立', () => {
+  given([], {}, [shop()])
+  const view = (over: Partial<Containers>, containers: Crate[] = []) => open(<CratesView found={found(containers, { engines: [], stacks: [stack('web')], ...over })} look={() => {}} />)
+  const silent = view({ lost: [{ engine: 'docker', silent: true, why: '超過 10s 沒有回應' }] }, [crate('redis')])
+  expect([silent.text.includes('docker 沒有回應，以下是上次取得的狀態。'), silent.text.includes('redis'), silent.text.includes('無法取得狀態'), silent.text.includes('尚未建立')]).toEqual([true, true, true, false])
+  const off = view({ lost: [{ engine: 'docker', silent: false, why: 'Cannot connect' }] })
+  expect(off.text).toContain('無法連線到 docker：Cannot connect')
+  expect(view({ engines: ['docker'] }).text).toContain('尚未建立')
+  expect(view({ stacks: [], lost: [{ engine: 'docker', silent: true, why: '' }] }).text).toContain('docker 沒有回應')
+})
+
+it('下載新版 image 之前列出會換掉哪些，資料庫沒有指定版本時提醒', () => {
+  const images = [{ name: '', services: ['api'], loose: false, data: false }, { name: 'nginx:1.29', services: ['web'], loose: false, data: false }, { name: 'postgres', services: ['db', 'db2'], loose: true, data: true }]
+  const all = open(<ImageList images={images} />)
+  for (const word of ['從 Dockerfile 建置', 'api', 'nginx:1.29', 'postgres', 'db、db2', '未指定版本', '可能無法讀取原本的資料']) expect(all.text).toContain(word)
+  expect(open(<ImageList images={images.slice(0, 2)} />).text).not.toContain('原本的資料')
+  expect(open(<ImageList images={[{ name: 'nginx', services: ['web'], loose: true, data: false }]} />).text).not.toContain('原本的資料')
+})
+
+it('Container 頁：一個 compose 專案一塊，看得到網域、port 和在哪個群組裡，整塊可以一起操作', async () => {
+  const mine = site('store', { targets: ['localhost:8080'] })
+  given([mine], {}, [shop({ folder: 'C:\\work\\shop' })])
+  ;(fake.shared as Shared).state!.host.state!.groups = [projectGroup('網站', {}, { containers: [supply('', 'running', 1, { file: compose, project: 'shop' })] })]
+  const sent = record()
+  const crates = [
+    crate('shop-web-1', { file: compose, project: 'shop', service: 'web', ports: [8080], web: 8080 }),
+    crate('shop-db-1', { file: compose, project: 'shop', service: 'db', ports: [5433], state: 'stopped', image: 'postgres:18' }),
+    crate('redis', { ports: [6379] }),
+  ]
+  const { text, find, count, parts } = open(<CratesView found={found(crates)} look={() => {}} />)
+  for (const word of ['shop', compose, '1 / 2', 'web', 'store.localhost', 'localhost:5433', 'postgres:18', '單獨的 container', '群組網站', 'redis', 'localhost:6379']) expect(text).toContain(word)
+  expect(text).not.toContain('localhost:8080') // 有網域就不用再寫 port
+  const links = parts.filter((p) => p.type === 'a').map((p) => p.props.href)
+  expect(links).toEqual(expect.arrayContaining(['/group/g', '/containers?find=docker-shop%2F', '/containers?find=docker-shop-web-1', 'https://store.localhost']))
+  await find('aria-label', '啟動 shop').onClick()
+  await find('aria-label', '停止 shop').onClick()
+  await find('aria-label', '停止 redis').onClick()
+  expect(sent.map((s) => s.replace(/\\\\/g, '/'))).toEqual([
+    'POST host/container/start {"engine":"docker","name":"","file":"C:/work/shop/compose.yaml","project":"shop","service":""}',
+    'POST host/container/stop {"engine":"docker","name":"","file":"C:/work/shop/compose.yaml","project":"shop","service":""}',
+    'POST host/container/stop {"engine":"docker","name":"redis","file":"","project":"","service":""}',
+  ])
+  expect(count('aria-label', '啟動 redis')).toBe(0)
+  const off = open(<CratesView found={found([crate('shop-db-1', { file: compose, project: 'shop', state: 'stopped' })])} look={() => {}} />)
+  expect([off.count('aria-label', '啟動 shop'), off.count('aria-label', '停止 shop')]).toEqual([1, 0])
+})
+
+it('Containers 的詳細：左邊選到那一項，右邊是它的用量和資料，找不到時會說', () => {
+  given([site('store', { targets: ['localhost:8080'] })], {}, [shop()])
+  const db = { file: compose, project: 'shop', service: 'db' }
+  const state = (fake.shared as Shared).state!.host.state!
+  state.groups = [projectGroup('網站', {}, { containers: [supply('', 'running', 1, { file: compose, project: 'shop' })] })]
+  state.notes = [{ engine: 'docker', name: 'shop-db-1', ...db, note: '訂單資料' }, { engine: 'docker', name: '', file: compose, project: 'shop', service: '', note: '整組的說明' }]
+  const all = found([crate('shop-db-1', { ...db, image: 'docker.io/library/postgres:18', ports: [5433], up: 10_800 }), crate('shop-web-1', { file: compose, project: 'shop', service: 'web', ports: [8080], web: 8080 })])
+  const usage = { engine: 'docker', name: 'shop-db-1', cpu: 1.5, memory: 40_000_000, limit: 16e9 }
+  const view = (find: string) => open(<CrateDetail find={find} found={all} usages={{ now: { 'docker shop-db-1': usage }, past: { 'docker shop-db-1': [usage, usage] } }} look={() => {}} />)
+  const one = view('docker-shop-db-1')
+  for (const word of ['訂單資料', '3 小時', '1.5%', '40 MB', 'localhost:5433', 'postgres:18', compose, '最新的 log']) expect(one.text).toContain(word)
+  expect([one.text.includes('整組的說明'), one.text.includes('docker.io')]).toEqual([false, false])
+  expect(one.parts.filter((p) => p.props['aria-current']).map((p) => p.props.href)).toEqual(['/containers?find=docker-shop-db-1'])
+  expect(view('docker-shop-web-1').count('href', '/site/s-store')).toBe(1) // 到網域的設定
+  const whole = view('docker-shop/')
+  expect([whole.text.includes('整組的說明'), whole.text.includes('群組網站'), whole.count('aria-label', '停止 shop')]).toEqual([true, true, 1])
+  expect(whole.parts.filter((p) => p.props['aria-current']).map((p) => p.props.href)).toEqual(['/containers?find=docker-shop%2F'])
+  expect(view('docker-gone').text).toContain('找不到這個 container')
+})
+
+it('「⋯」選單：下面放不下、上面放得下才往上開', () => {
+  const at = (top: number) => ({ top, bottom: top + 30 })
+  expect([opensUp(at(100), 200, 800), opensUp(at(700), 200, 800), opensUp(at(100), 900, 800)]).toEqual([false, true, false])
+})
+
+it('說明寫目前幾個字，太長馬上就說，貼上好幾行會變成一行', () => {
+  const typed: string[] = []
+  const draw = (value: string) => open(<NoteField value={value} onChange={(v) => typed.push(v)} />)
+  expect([draw('賣東西的').text.includes('4 / 100'), draw('字'.repeat(101)).text.includes('說明最多 100 個字')]).toEqual([true, true])
+  draw('').parts.find((p) => p.type === 'textarea')!.props.onChange({ target: { value: '第一行\r\n第二行' } })
+  expect(typed).toEqual(['第一行 第二行'])
+})
+
+it('Container 頁：像網站、還沒有網域的可以直接建立', async () => {
+  given([])
+  const sent = record()
+  const view = (over: Partial<Crate>) => open(<CratesView found={found([crate('blog', { ports: [8080], web: 8080, ...over })])} look={() => {}} />)
+  const add = (over: Partial<Crate>) => view(over).menus.find((m) => m.label === '建立網域')
+  await add({})!.run()
+  expect(sent[0]).toContain('POST sites')
+  expect(sent[0]).toContain('"domains":["blog.localhost"]')
+  expect(sent[0]).toContain('"targets":["localhost:8080"]')
+  expect([add({ web: 0 }), add({ state: 'stopped' })]).toEqual([undefined, undefined]) // 停著的打開之後可能自動就有
+})
+
+it('Container 頁：DevDomain 自己也列出來，只能看 log，同一塊的不能整組操作', () => {
+  given([], {}, [shop()])
+  const view = open(<CratesView found={found([crate('devdomain', { own: true, file: compose, project: 'devdomain' })])} look={() => {}} />)
+  expect(view.text).toContain('DevDomain 本身，無法操作')
+  expect([view.menus.map((m) => m.label), view.count('aria-label', '停止 devdomain')]).toEqual([['檢視 log'], 0])
+})
+
+it('Container 頁：執行中的可以開終端機、複製位址，停掉的才能刪除', async () => {
+  given([], {}, [shop()])
+  const sent = record()
+  const view = (state: Crate['state']) => open(<CratesView found={found([crate('db', { state, ports: [5433], up: state === 'running' ? 10_800 : 0 })])} look={() => {}} />)
+  const on = view('running')
+  expect([on.text.includes('3 小時'), on.menus.map((m) => m.label), on.menus.find((m) => m.label === '刪除')!.disabled]).toEqual([true, ['重新啟動', '檢視 log', '開啟終端機', '編輯說明', '加到群組', '複製 localhost:5433', '刪除'], true])
+  await on.menus.find((m) => m.label === '開啟終端機')!.run()
+  expect(sent).toEqual(['POST host/container/terminal {"engine":"docker","name":"db"}'])
+  const off = view('stopped')
+  expect([off.menus.map((m) => m.label), off.menus.find((m) => m.label === '刪除')!.disabled]).toEqual([['檢視 log', '編輯說明', '加到群組', '複製 localhost:5433', '刪除'], false])
+})
+
+it('Container 頁：在很多群組裡時只寫兩個，其他的滑過去看', () => {
+  withGroups([], ...['shop', 'auth', 'blog', 'admin'].map((name) => projectGroup(name, {}, { id: name, containers: [supply('db', 'running', 1)] })))
+  const view = open(<CratesView found={found([crate('db')])} look={() => {}} />)
+  expect([view.count('href', '/group/shop'), view.text.includes('+2'), view.count('title', 'blog、admin')]).toEqual([1, true, 1])
+})
+
+it('刪除 container 時選要不要刪 volume，別人在用的不能選', () => {
+  const chosen: string[][] = []
+  const view = open(<VolumePicks volumes={[{ name: 'shop_db', path: '/var/lib/postgresql/data', users: [] }, { name: 'shared', path: '/cache', users: ['blog-web', 'auth-web'] }]} chosen={[]} onChange={(next) => chosen.push(next)} />)
+  const boxes = view.parts.filter((p) => p.type === 'input').map((p) => p.props)
+  expect(boxes.map((b) => [b.checked, b.disabled])).toEqual([[false, false], [false, true]])
+  expect(view.text).toContain('blog-web、auth-web 也在使用')
+  boxes[0].onChange({ target: { checked: true } })
+  expect(chosen).toEqual([['shop_db']])
+})
+
+it('從檔案建立的：還沒建立、建置中、失敗和改過，各有各的按鈕', async () => {
+  given([], {}, [shop()])
+  const sent = record()
+  const view = (over: Partial<StackState>, containers: Crate[] = []) => open(<CratesView found={found(containers, { stacks: [stack('web', over)] })} look={() => {}} />)
+  const fresh = view({})
+  expect([fresh.text.includes('尚未建立'), fresh.count('aria-label', '啟動 web'), fresh.menus.map((m) => m.label)]).toEqual([true, 1, ['設定', '重新建置', '下載新版 image', '檢視建置 log', '編輯說明', '加到群組', '開啟資料夾', '從清單移除']])
+  const busy = view({ doing: 'build', line: '#7 RUN npm ci' })
+  expect([busy.text.includes('建置中'), busy.text.includes('#7 RUN npm ci'), busy.count('aria-label', '啟動 web')]).toEqual([true, true, 0])
+  await busy.find('aria-label', '停止 web').onClick()
+  const pulls = [{ name: 'postgres:18', done: 5_000_000, total: 20_000_000, part: 0.25, ended: false }]
+  const loading = view({ doing: 'pull', line: 'Image postgres:18 Pulling', pulls })
+  expect([loading.text.includes('postgres:18'), loading.text.includes('5.0 MB / 20 MB'), loading.text.includes('Pulling'), loading.count('aria-label', '取消下載 web 的 image')]).toEqual([true, true, false, 1])
+  const swap = view({ doing: 'renew' }) // 換到一半不能停
+  expect([swap.text.includes('重新建立中'), swap.count('aria-label', '停止 web'), swap.count('aria-label', '取消下載 web 的 image')]).toEqual([true, 0, 0])
+  const bad = view({ wrong: 'ERROR: npm ci failed' })
+  expect([bad.text.includes('web 啟動失敗'), bad.text.includes('ERROR: npm ci failed'), bad.text.includes('重試')]).toEqual([true, true, true])
+  const lost = view({ wrong: 'postgres:18: manifest unknown', unloaded: true }) // 原本的 container 還在，重試也是重新下載
+  expect([lost.text.includes('web 的 image 下載失敗'), lost.text.includes('啟動失敗')]).toEqual([true, false])
+  await lost.parts.find((p) => p.type === 'button' && open(p).text === '重試')!.props.onClick()
+  const mine = crate('web', { file: stack('web').file, project: 'web', service: 'app' })
+  const old = view({ changed: true }, [mine])
+  expect(old.text).toContain('檔案或設定已修改，套用後生效。')
+  await old.find('aria-label', '套用 web 的修改').onClick()
+  expect(old.menus.filter((m) => m.label === '刪除').map((m) => m.disabled)).toEqual([true, true])
+  expect(view({ gone: true, builds: false }).menus.some((m) => m.label === '重新建置')).toBe(false)
+  expect(sent).toEqual(['POST host/stack/t-web/cancel {}', 'POST host/stack/t-web/pull {}', 'POST host/stack/t-web/apply {}'])
+})
+
+it('從 Dockerfile 建立時只問檔案裡沒有的，compose 檔問服務和變數', () => {
+  given([], {}, [shop()])
+  const changed: object[] = []
+  const draw = (read: StackRead) => open(<StackFields value={filled('/work/x', 'docker', read)} read={read} errors={{}} onChange={(part) => changed.push(part)} />)
+  const file = draw({ name: 'web', envFile: true, dockerfile: { ports: [3000], keep: [], stages: ['prod'], args: [{ name: 'API_URL', default: 'http://x', required: false, set: false }] } })
+  for (const word of ['環境變數', '讀取 .env', '保留的資料夾', '建置階段', 'API_URL']) expect(file.text).toContain(word)
+  expect(file.text).not.toContain('要啟動的服務')
+  const compose = draw({ name: 'shop', services: [{ name: 'db', image: 'postgres:18', builds: false, profiles: [] }, { name: 'seed', image: '', builds: true, profiles: ['tools'] }], variables: [{ name: 'DB_PASSWORD', default: '', required: true, set: false }, { name: 'TZ', default: 'UTC', required: false, set: true }] })
+  for (const word of ['要啟動的服務', 'postgres:18', 'profile: tools', 'DB_PASSWORD', '必填']) expect(compose.text).toContain(word)
+  expect(compose.text).not.toContain('保留的資料夾')
+  expect(compose.count('placeholder', '已設定')).toBe(1) // 已經有值的不顯示是什麼
+  compose.parts.filter((p) => p.type === 'input' && p.props.type === 'checkbox')[1]!.props.onChange({ target: { checked: true } })
+  expect(changed).toEqual([{ services: ['db', 'seed'] }])
+})
+
+it('compose 檔的變數：還沒有值的直接列，已經有值的收合起來，填錯時自己打開', () => {
+  given([], {}, [shop()])
+  const arg = (name: string, over: object = {}) => ({ name, default: '', required: false, set: false, ...over })
+  const read = { name: 'shop', services: [], variables: [arg('DB_PASSWORD', { required: true }), arg('EXTRA'), arg('TZ', { set: true }), arg('WEB_PORT', { default: '8080' })] }
+  const draw = (values: Record<string, string> = {}, errors: Record<string, string> = {}) => {
+    const all = open(<StackFields value={{ ...filled('/work/x', 'docker', read), values }} read={read} errors={errors} onChange={() => {}} />)
+    const fold = all.parts.find((p) => p.type === 'details')
+    return { all, fold, inside: fold ? open(fold).text : '' }
+  }
+  const { all, fold, inside } = draw({ WEB_PORT: '9090' })
+  expect(['DB_PASSWORD', 'EXTRA', 'TZ', 'WEB_PORT'].map((name) => [all.text.includes(name), inside.includes(name)])).toEqual([[true, false], [true, false], [true, true], [true, true]])
+  expect([fold!.props.open, inside.includes('已修改 1 項')]).toEqual([false, true]) // 填過的收起來也看得出來
+  expect(draw({}, { 'values.TZ': '只能有一行' }).fold!.props.open).toBe(true)
+  const none = { ...read, variables: [arg('DB_PASSWORD')] }
+  expect(open(<StackFields value={filled('/work/x', 'docker', none)} read={none} errors={{}} onChange={() => {}} />).count('className', 'section')).toBe(0)
+})
+
+it('選到已經新增過的檔案時說是哪一個，也可以另外新增一組', () => {
+  given([], {}, [shop()])
+  let another = 0
+  const note = open(<AlreadyAdded name="shop" onAnother={() => another++} />)
+  expect(note.text).toContain('這個檔案已新增為 shop。')
+  note.parts.find((p) => p.type === 'button')!.props.onClick()
+  expect([note.text.includes('另外新增一組'), another]).toEqual([true, 1])
+})
+
+it('總覽的「需要處理」列出建立失敗的 container，正在下載的不算', () => {
+  given([site('shop')])
+  ;(fake.shared as Shared).state!.host.state!.stacks = [stack('web', { wrong: 'port is already allocated' })]
+  const { text } = open(<OverviewPage />)
+  expect([text.includes('需要處理'), text.includes('port is already allocated')]).toEqual([true, true])
+  ;(fake.shared as Shared).state!.host.state!.stacks = [stack('web', { doing: 'pull' })]
+  expect(open(<OverviewPage />).text).not.toContain('需要處理')
+})
+
+it('Container 頁：沒有東西時說原因，關著的 WSL 可以打開', async () => {
+  given([])
+  const view = (what: Containers, look: (distro?: string) => unknown = () => {}) => open(<CratesView found={what} look={look} />)
+  expect(view(found([], { engines: [] })).text).toContain('docker 和 podman 都未執行')
+  expect(view(found([])).text).toContain('尚無 container')
+  const woken: (string | undefined)[] = []
+  record()
+  const list = view(found([], { engines: [], asleep: ['Debian'] }), (distro) => woken.push(distro))
+  await list.find('aria-label', '啟動 WSL Debian').onClick()
+  expect([list.text.includes('都未執行'), woken]).toEqual([false, ['Debian']])
+})
+
+it('要選的專案很多時才有搜尋，已經勾選的不會因為搜尋而取消', () => {
+  const many = Array.from({ length: 9 }, (_, i) => project({ id: `p${i}`, name: i === 3 ? 'auth' : `shop-${i}`, folder: `C:\\work\\p${i}` }))
+  given([])
+  const chosen: string[][] = []
+  const picks = (projects: Project[]) => open(<ProjectPicks projects={projects} chosen={['p1']} onChange={(next) => chosen.push(next)} />)
+  expect([picks(many.slice(0, 8)).count('type', 'search'), picks(many).count('type', 'search')]).toEqual([0, 1])
+  picks(many).parts.filter((p) => p.type === 'input' && p.props.type === 'checkbox')[3]!.props.onChange({ target: { checked: true } })
+  expect(chosen).toEqual([['p1', 'p3']])
+})
+
+

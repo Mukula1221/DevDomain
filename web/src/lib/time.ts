@@ -35,5 +35,11 @@ export function ago(iso: string, now = Date.now()): string {
   return dateTime(iso)
 }
 
+/** 大概多久，例如 3 小時。 */
+export function lasting(seconds: number): string {
+  const [unit, size] = ([['day', 86_400], ['hour', 3600], ['minute', 60]] as const).find(([, size]) => seconds >= size) ?? (['second', 1] as const)
+  return new Intl.NumberFormat(dateTag(), { style: 'unit', unit, unitDisplay: 'long' }).format(Math.floor(seconds / size))
+}
+
 /** Go 用 0001 年代表「沒有這個時間」。 */
 export const isZeroTime = (iso: string) => iso.startsWith('0001-')

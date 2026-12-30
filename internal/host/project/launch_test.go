@@ -168,3 +168,36 @@ func TestNotInstalled(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestInstaller(t *testing.T) {
+	for _, x := range []struct {
+		files          []string
+		command, where string
+	}{
+		{[]string{"package-lock.json"}, "npm ci", "."},
+		{[]string{"pnpm-lock.yaml"}, "pnpm install --frozen-lockfile", "."},
+		{[]string{"yarn.lock"}, "yarn install --frozen-lockfile", "."},
+		{[]string{"yarn.lock", ".yarnrc.yml"}, "yarn install --immutable", "."},
+		{[]string{"bun.lock"}, "bun install --frozen-lockfile", "."},
+		{[]string{"bun.lockb"}, "bun install --frozen-lockfile", "."},
+		{[]string{"web/package-lock.json", "pnpm-lock.yaml"}, "npm ci", "web"}, // 最近的優先
+		{nil, "", ""}, // 沒有 lockfile 的話，安裝會在專案裡多出一個檔案
+		{[]string{"npm-shrinkwrap.json"}, "", ""},
+	} {
+		root := t.TempDir()
+		folder := filepath.Join(root, "web")
+		for _, name := range append(x.files, "web/package.json") {
+			path := filepath.Join(root, filepath.FromSlash(name))
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		command, where, ok := Installer(folder, root)
+		if command != x.command || ok != (x.command != "") || (ok && where != filepath.Join(root, x.where)) {
+			t.Errorf("%v：得到 %q，在 %s", x.files, command, where)
+		}
+	}
+}

@@ -93,8 +93,8 @@ func Validate(c Config, ports Ports) Problems {
 			}
 			owner[d] = s.Title()
 		}
-		if len([]rune(s.Name)) > 60 {
-			report("name", lang.T("名稱最多 60 個字"))
+		if wrong := NoteProblem(s.Name); wrong != nil {
+			report("name", wrong)
 		}
 		validateAction(s.Action, ports, report)
 		seen := map[string]bool{}

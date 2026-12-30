@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"devdomain/internal/host/project"
+	"devdomain/internal/reply"
 	"devdomain/lang"
 )
 
@@ -19,9 +20,11 @@ import (
 type State struct {
 	Settings Settings       `json:"settings"`
 	Projects []ProjectState `json:"projects"` // 有在跑的在前面
+	Groups   []GroupState   `json:"groups"`
 	Unknown  []Unknown      `json:"unknown"`
 
 	Containers []Container `json:"containers"` // 沒有打開就是空的
+	Notes      []Note      `json:"notes"`      // container 的說明
 }
 
 type ProjectState struct {
@@ -56,6 +59,7 @@ type Failure struct {
 	Code  int      `json:"code"`
 	Lines []string `json:"lines"` // 最後印出來的幾行，或還沒啟動就知道的原因
 	Log   bool     `json:"log"`   // 看得到完整的 log
+	Fix   string   `json:"fix"`   // 可以直接幫忙的：install 是安裝套件，command 是去填啟動指令
 
 	why error // Lines 是原因時的原文，換語言用
 }
@@ -76,6 +80,13 @@ type CopyServer struct {
 	Ours  bool   `json:"ours"`  // 從 DevDomain 啟動的，看得到 log
 	Open  bool   `json:"open"`  // 開在所有位址，同一個網路的人也連得到
 	Line  string `json:"line"`  // 啟動途中印出來的最新一行
+
+	Waiting bool   `json:"waiting"` // 還沒執行，在準備或等別人
+	Stuck   bool   `json:"stuck"`   // 在等的有啟動失敗的
+	Group   string `json:"group"`   // 從哪個群組啟動的
+	For     string `json:"for"`     // 在等誰，空白是在準備
+
+	waits lang.Words
 }
 
 // Conflict 是接不了手的平常 port。
@@ -103,6 +114,9 @@ func CopyName(key string) string {
 	return key
 }
 
+// CopyKey 把裡面用的名稱換成對外的，跟 CopyName 相反。
+func CopyKey(copy string) string { return keyOf(copy) }
+
 // Said 是換成某一種語言的。
 func (s State) Said(c lang.Code) State {
 	s.Projects = slices.Clone(s.Projects)
@@ -114,6 +128,10 @@ func (s State) Said(c lang.Code) State {
 		}
 		for j := range p.Copies {
 			p.Copies[j].Title = CopyTitle(p.Copies[j].Key).In(c)
+			p.Copies[j].Servers = slices.Clone(p.Copies[j].Servers)
+			for k := range p.Copies[j].Servers {
+				p.Copies[j].Servers[k].For = p.Copies[j].Servers[k].waits.In(c)
+			}
 		}
 		for j := range p.Conflicts {
 			p.Conflicts[j].By = p.Conflicts[j].by.In(c)
@@ -125,6 +143,14 @@ func (s State) Said(c lang.Code) State {
 				f.Lines = strings.Split(lang.Say(c, f.why), "\n")
 			}
 		}
+	}
+	s.Groups = slices.Clone(s.Groups)
+	for i := range s.Groups {
+		list := slices.Clone(s.Groups[i].Containers)
+		for j := range list {
+			list[j].For, list[j].Wrong = list[j].waits.In(c), lang.Say(c, list[j].why)
+		}
+		s.Groups[i].Containers = list
 	}
 	s.Containers = slices.Clone(s.Containers)
 	for i := range s.Containers {
@@ -205,7 +231,7 @@ func (r *Registry) State() State {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	held := slices.DeleteFunc(r.ports(), func(p Port) bool { return r.blocked[p.Number] })
-	out := State{Settings: r.data.Settings, Projects: []ProjectState{}, Unknown: []Unknown{}, Containers: append([]Container{}, r.containers...)}
+	out := State{Settings: r.data.Settings, Projects: []ProjectState{}, Groups: r.groupStates(), Unknown: []Unknown{}, Containers: append([]Container{}, r.containers...), Notes: append([]Note{}, r.data.Notes...)}
 	for _, x := range r.loose {
 		if _, ok := r.assignmentOf(x); !ok {
 			out.Unknown = append(out.Unknown, Unknown{x.Process.PID, x.Port, x.Process.Command, x.Process.Folder == ""})
@@ -214,9 +240,6 @@ func (r *Registry) State() State {
 	for _, p := range r.data.Projects {
 		copy, chosen := r.current(p)
 		p.Servers = slices.Clone(p.Servers)
-		if p.With == nil { // 舊版存的沒有這一項
-			p.With = []string{}
-		}
 		d := disk[p.ID]
 		if d.guesses == nil { // 剛剛才出現的專案，下次就會有
 			d = onDisk{folders: []Folder{}, guesses: map[string]string{}}
@@ -318,7 +341,9 @@ func (r *Registry) servers(p Project, copy string, all []Running, held []Port) [
 			if slices.ContainsFunc(all, func(x Running) bool { return x.Job == job.ID }) {
 				continue // 指令開起來的是這個專案的另一個 server
 			}
-			one.State, one.Ours = "starting", true
+			one.State, one.Ours, one.Waiting, one.Stuck, one.Group = "starting", true, job.Waiting, job.Stuck, job.Group
+			one.waits = r.names(p.ID, job.For)
+			one.For = one.waits.In(lang.Source)
 			if job.Stopping {
 				one.State = "stopping"
 			}
@@ -334,10 +359,23 @@ func (r *Registry) failures(p Project) []Failure {
 	out := []Failure{}
 	for _, j := range r.jobs {
 		if j.Failed && j.Project == p.ID {
-			out = append(out, Failure{j.ID, keyOf(j.Copy), titleOf(j.Copy).String(), j.Server, j.Ready, j.Code, j.Lines, j.Logged, j.Why})
+			out = append(out, Failure{j.ID, keyOf(j.Copy), titleOf(j.Copy).String(), j.Server, j.Ready, j.Code, j.Lines, j.Logged, fixFor(j.Why), j.Why})
 		}
 	}
 	return out
+}
+
+func fixFor(why error) string {
+	var told *reply.Error
+	if errors.As(why, &told) {
+		switch told.Code {
+		case NoCommand:
+			return "command"
+		case NoPackages:
+			return "install"
+		}
+	}
+	return ""
 }
 
 func (r *Registry) conflicts(p Project) []Conflict {

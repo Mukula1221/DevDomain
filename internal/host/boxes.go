@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -10,6 +11,7 @@ import (
 
 	"devdomain/internal/host/containers"
 	"devdomain/internal/host/registry"
+	"devdomain/internal/host/wsl"
 )
 
 const (
@@ -24,6 +26,9 @@ const (
 type boxes struct {
 	wake     chan struct{} // 有人打開不認得的網域，或改了設定
 	answered chan struct{} // 問到是不是網站了
+	heard    func(engine string, live int, err error, began time.Time)
+
+	looking sync.Mutex // 一次只看一輪，比較晚看到的才不會被比較早的蓋掉
 
 	mu      sync.Mutex
 	known   map[string]*box // 用 container 的編號找，重新建立之後編號會不一樣
@@ -34,6 +39,7 @@ type box struct {
 	containers.Container
 	since time.Time
 	gone  time.Time // 什麼時候停掉的，還在跑是零
+	held  bool      // 從 DevDomain 停掉的，留著才能再啟動
 	asked map[int]*inquiry
 }
 
@@ -71,11 +77,18 @@ func (a *agent) watchBoxes() {
 			b.forget()
 			next = now.Add(every)
 		} else if !now.Before(next) {
-			b.look(a.ctx, a.engines(), wait, a.wants)
+			b.look(a.ctx, a.asks(), wait, a.wants)
+			a.linuxes.holdBusy(a) // 有網站在跑的，網域才不會自己打不開
+			if b.holding() {      // 要知道是不是已經被刪掉了
+				a.takeStock(a.asks()...)
+			}
 			last = time.Now()
 			next = last.Add(every)
 		}
-		b.expire(keep)
+		b.expire(keep, func(id string) bool {
+			list, _ := a.registry.Crates()
+			return slices.ContainsFunc(list, func(c registry.Crate) bool { return c.ID == id })
+		})
 		soon := a.showBoxes()
 		if soon.IsZero() || next.Before(soon) {
 			soon = next
@@ -95,17 +108,33 @@ func (a *agent) engines() []string {
 	if a.o.Only != "" && a.o.OnlyContainers == "" {
 		return nil
 	}
-	return a.o.Engines
+	out := slices.Clone(a.o.Engines)
+	for _, distro := range a.linuxes.running(a) {
+		out = append(out, wsl.Engines(distro)...)
+	}
+	return out
+}
+
+// asks 是定時看的時候要問哪幾個。WSL 裡沒有東西在跑的少問一點，它才關得掉。
+func (a *agent) asks() []string {
+	return slices.DeleteFunc(a.engines(), func(e string) bool {
+		_, distro := wsl.Split(e)
+		return distro != "" && !a.linuxes.due(e)
+	})
 }
 
 // wants 是這個 container 要不要認。
-func (a *agent) wants(c containers.Container) bool {
-	ours := func(prefix string) bool { return strings.HasPrefix(c.Name, prefix) }
-	return c.Name != a.o.Container && (a.o.OnlyContainers == "" || slices.ContainsFunc(strings.Split(a.o.OnlyContainers, ","), ours))
+func (a *agent) wants(c containers.Container) bool { return c.Name != a.o.Container && a.named(c.Name) }
+
+// named 是名稱在不在說好的範圍裡，沒有說就全部都是。
+func (a *agent) named(name string) bool {
+	return a.o.OnlyContainers == "" || slices.ContainsFunc(strings.Split(a.o.OnlyContainers, ","), func(prefix string) bool { return strings.HasPrefix(name, prefix) })
 }
 
 // look 同時問每個指令，再比對有哪些出現和停掉了。
 func (b *boxes) look(ctx context.Context, programs []string, wait time.Duration, wants func(containers.Container) bool) {
+	b.looking.Lock()
+	defer b.looking.Unlock()
 	type answer struct {
 		list []containers.Container
 		err  error
@@ -123,9 +152,16 @@ func (b *boxes) look(ctx context.Context, programs []string, wait time.Duration,
 			answers[i] = &answer{list, err}
 		})
 	}
+	began := time.Now()
 	wg.Wait()
 	if ctx.Err() != nil {
 		return
+	}
+	for i, got := range answers {
+		if got != nil {
+			live := slices.DeleteFunc(slices.Clone(got.list), func(c containers.Container) bool { return !wants(c) })
+			b.heard(programs[i], len(live), got.err, began)
+		}
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -167,10 +203,10 @@ func (b *boxes) due(program string) bool {
 	return !time.Now().Before(b.engines[program].next)
 }
 
-// meet 記下在跑的 container。停掉又開起來的 port 可能換了，要重新問。
+// meet 記下在跑的 container。停掉又開起來時 port 換了的要重新問，沒換就照上次的，不然會從清單上消失一下。
 func (b *boxes) meet(c containers.Container, now time.Time) {
-	if old := b.known[c.ID]; old != nil && old.gone.IsZero() {
-		old.Container = c
+	if old := b.known[c.ID]; old != nil && (old.gone.IsZero() || reflect.DeepEqual(old.Ports, c.Ports)) {
+		old.Container, old.gone, old.held = c, time.Time{}, false
 		return
 	}
 	b.known[c.ID] = &box{Container: c, since: now, asked: map[int]*inquiry{}}
@@ -187,13 +223,24 @@ func (b *boxes) same(x *box, ok func(*box) bool) bool {
 }
 
 // expire 拿掉停了很久的，和重新建立之後舊的那一個。不是網站的停掉就不用留。
-func (b *boxes) expire(keep time.Duration) {
+func (b *boxes) expire(keep time.Duration, there func(id string) bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	back := func(y *box) bool { _, _, web := y.site(); return web && y.gone.IsZero() }
 	for id, x := range b.known {
-		if _, _, web := x.site(); !x.gone.IsZero() && (!web || time.Since(x.gone) >= keep || b.same(x, back)) {
+		if _, _, web := x.site(); !x.gone.IsZero() && (!web || (x.held && !there(id)) || (!x.held && time.Since(x.gone) >= keep) || b.same(x, back)) {
 			delete(b.known, id)
+		}
+	}
+}
+
+// hold 讓從 DevDomain 停掉的留在清單上，直到 container 被刪掉。
+func (b *boxes) hold(engine string, names []string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, x := range b.known {
+		if x.Engine == engine && slices.Contains(names, x.Name) {
+			x.held = true
 		}
 	}
 }
@@ -267,4 +314,16 @@ func (a *agent) askBox(x *box, p containers.Port, wait time.Duration) (later tim
 		signal(a.boxes.answered)
 	}()
 	return later
+}
+
+// holding 是有沒有從 DevDomain 停掉、還留在清單上的。
+func (b *boxes) holding() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, x := range b.known {
+		if x.held && !x.gone.IsZero() {
+			return true
+		}
+	}
+	return false
 }

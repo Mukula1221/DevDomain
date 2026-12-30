@@ -8,9 +8,14 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"devdomain/internal/accesslog"
 	"devdomain/internal/export"
 )
 
@@ -49,5 +54,42 @@ func TestDownloadCutOff(t *testing.T) {
 				return errors.New("disk")
 			})
 		})
+	}
+}
+
+// 匯出到一半問得到讀到哪裡，匯出完就不留著。
+func TestExportProgress(t *testing.T) {
+	s := &Server{}
+	ask := func() string {
+		t.Helper()
+		r := httptest.NewRequest("GET", "/api/exports/abc", nil)
+		r.SetPathValue("ticket", "abc")
+		w := httptest.NewRecorder()
+		if err := s.exportProgress(w, r); err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(w.Body.String())
+	}
+	path := filepath.Join(t.TempDir(), "caddy.log")
+	line := `{"level":"info","ts":1798235000.5,"msg":"hello"}` + "\n"
+	if err := os.WriteFile(path, []byte(strings.Repeat(line, 10)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, done := s.meter(httptest.NewRequest("GET", "/api/messages/export?ticket=abc", nil))
+	if err := m.EachMessage(path, time.Time{}, func(accesslog.Message) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	size := strconv.Itoa(10 * len(line))
+	if got := ask(); got != `{"done":`+size+`,"total":`+size+`}` {
+		t.Errorf("得到 %s", got)
+	}
+	done()
+	if got := ask(); got != `{"done":0,"total":0}` {
+		t.Errorf("匯出完得到 %s", got)
+	}
+	for _, query := range []string{"", "?ticket=" + strings.Repeat("a", 65)} {
+		if m, _ := s.meter(httptest.NewRequest("GET", "/api/messages/export"+query, nil)); m != nil {
+			t.Errorf("%q 不用記", query)
+		}
 	}
 }

@@ -115,7 +115,7 @@ func (s *assistant) wait(ctx context.Context, c mcp.Call, x spot, running, waiti
 	if len(waiting) == 0 {
 		done = lang.T("{what}本來就在跑。", x.name())
 	}
-	var stopped, slow []string
+	var stopped, slow, stuck []string
 	var failures []registry.Failure
 	if len(waiting) > 0 {
 		c.Tell(s.t("正在啟動{servers}", x.titles(waiting)))
@@ -131,9 +131,12 @@ func (s *assistant) wait(ctx context.Context, c mcp.Call, x spot, running, waiti
 			return next, err
 		}
 		last, failed, err := view.Follow(latest, x.project.ID, x.copy, slices.Clone(waiting), func(_ registry.ProjectState, path, state string) {
-			if state == "running" {
+			switch state {
+			case "running":
 				running = append(running, path)
-			} else {
+			case view.Stuck:
+				stuck = append(stuck, path)
+			default:
 				stopped = append(stopped, path)
 			}
 		})
@@ -162,6 +165,9 @@ func (s *assistant) wait(ctx context.Context, c mcp.Call, x spot, running, waiti
 			add(lang.T("全部的 log 用 read_server_log 看。"))
 		}
 	}
+	for _, path := range stuck {
+		add(lang.T("{name}尚未啟動，{names}啟動失敗。用 read_server_log 看{names}的 log，修好之後用 start_server 啟動{names}，{name}會自動接著啟動。", x.titles([]string{path}), view.At(latestOf(x), x.copy, path).For))
+	}
 	if len(stopped) > 0 {
 		add(lang.T("{servers}在啟動途中被停掉了。", x.titles(stopped)))
 	}
@@ -169,10 +175,18 @@ func (s *assistant) wait(ctx context.Context, c mcp.Call, x spot, running, waiti
 		add(lang.T("還在啟動：{servers}。再呼叫一次 start_server 會接著等，不會重開。", x.titles(slow)))
 	}
 	text := strings.Join(append(out, notes...), "\n")
-	if len(failures)+len(stopped) > 0 {
+	if len(failures)+len(stopped)+len(stuck) > 0 {
 		return "", errors.New(text)
 	}
 	return text, nil
+}
+
+// latestOf 是專案最新的狀態。
+func latestOf(x spot) registry.ProjectState {
+	if i := slices.IndexFunc(x.state.Projects, func(p registry.ProjectState) bool { return p.ID == x.project.ID }); i >= 0 {
+		return x.state.Projects[i]
+	}
+	return x.project
 }
 
 // addresses 是每個 server 的網址。給的是固定接到這一份的，使用者切換了也不會變。

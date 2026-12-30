@@ -24,7 +24,10 @@ type State struct {
 	HTTPSPort int     `json:"httpsPort"`
 	UIPort    int     `json:"uiPort"` // 管理畫面，cmd 版沒有，是 0
 	Update    Upgrade `json:"update"`
-	Shares    []Share `json:"shares"` // 正在分享給手機看的
+	Shares    []Share `json:"shares"`   // 正在分享給手機看的
+	CanLogin  bool    `json:"canLogin"` // 可以選登入時打開 DevDomain
+	// Stacks 是從檔案建立的 container 裡，正在處理的，和啟動失敗、還沒處理的
+	Stacks []StackState `json:"stacks"`
 	registry.State
 }
 
@@ -62,9 +65,34 @@ type StartAnswer struct {
 	Skipped []reply.Error `json:"skipped"` // 應該要一起啟動，但是開不了的，寫了原因
 }
 
+// GroupAnswer 是改了群組、啟動或停止群組之後的回答。
+type GroupAnswer struct {
+	State
+	ID      string        `json:"id"`
+	Started []registry.At `json:"started"`
+	Skipped []reply.Error `json:"skipped"` // 開不了的，寫了原因
+	Kept    []Kept        `json:"kept"`    // 停止時留著的
+}
+
+// Kept 是停止群組時，因為別的群組還在用而留著的專案。
+type Kept struct {
+	Project string `json:"project"`
+	Group   string `json:"group"`
+}
+
+// Said 是換成某一種語言的。
+func (a GroupAnswer) Said(c lang.Code) any {
+	a.State.State = a.State.State.Said(c)
+	a.Skipped = slices.Clone(a.Skipped)
+	for i, why := range a.Skipped {
+		a.Skipped[i] = why.Said(c)
+	}
+	return a
+}
+
 // Said 是換成某一種語言的。
 func (s State) Said(c lang.Code) any {
-	s.State = s.State.Said(c)
+	s.State, s.Stacks = s.State.Said(c), saidStacks(s.Stacks, c)
 	if s.Update.why != nil {
 		s.Update.Why = lang.Say(c, s.Update.why)
 	}
@@ -207,6 +235,29 @@ func Folder(p registry.ProjectState, name string) (registry.Folder, error) {
 	return registry.Folder{}, lang.T("{name}沒有「{what}」這個分支。可啟動的有：{names}", p.Name, name, Join(p.Folders, func(f registry.Folder) string { return f.Title }))
 }
 
+// Stuck 是前一步啟動失敗，還在等。
+const Stuck = "stuck"
+
+// At 是某一份的某個 server 現在的狀態，沒有在跑是空的。
+func At(p registry.ProjectState, key, path string) registry.CopyServer {
+	for _, c := range p.Copies {
+		for _, s := range c.Servers {
+			if c.Key == key && s.Path == path {
+				return s
+			}
+		}
+	}
+	return registry.CopyServer{}
+}
+
+// Title 是專案裡某個 server 的稱呼，只有一個伺服器時就是專案的名稱。
+func Title(p registry.ProjectState, path string) *lang.Text {
+	if len(p.Servers) < 2 {
+		return lang.Raw(p.Name)
+	}
+	return lang.T("{name}的{server}", p.Name, p.ServerTitle(ServerOf(p, path)))
+}
+
 // Only 找出使用者指定的 server，沒指定是空的。畫面上的稱呼、網域前面那一段、資料夾名稱都認得。
 func Only(p registry.ProjectState, name string) ([]string, error) {
 	if name == "" {
@@ -258,8 +309,11 @@ func Follow(look func() (State, error), id, key string, left []string, each func
 				failures = append(failures, p.Failures[i])
 				return true
 			}
-			state := StateOf(p, key, path)
-			if state == "starting" || state == "stopping" {
+			now := At(p, key, path)
+			state := now.State
+			if now.Stuck { // 前一步失敗了，使用者處理之前不會好
+				state = Stuck
+			} else if state == "starting" || state == "stopping" {
 				return false
 			}
 			each(p, path, state)

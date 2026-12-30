@@ -15,6 +15,7 @@ const (
 	Window = '\uE737'
 	Globe  = '\uE774'
 	Play   = '\uE768'
+	Stop   = '\uE71A'
 	Power  = '\uE7E8'
 	Update = '\uE896'
 )

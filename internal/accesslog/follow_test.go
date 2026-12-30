@@ -220,3 +220,32 @@ func TestClearRemovesOldFiles(t *testing.T) {
 		t.Errorf("剩下 %s", got)
 	}
 }
+
+// 有壓縮過的舊檔時，讀完也要剛好是全部。
+func TestMeter(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "access.log")
+	for i := range 3 {
+		if err := os.WriteFile(path, []byte(strings.Repeat(at(i, "/page"), 2000)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if i < 2 {
+			roll(t, path, i, i == 1)
+		}
+	}
+	var m Meter
+	seen, last := 0, int64(0)
+	if err := m.Each(path, here, time.Time{}, func(Request) error {
+		done, total := m.At()
+		if done < last || done > total || total == 0 {
+			t.Errorf("讀到 %d，共 %d", done, total)
+		}
+		last = done
+		seen++
+		return nil
+	}); err != nil || seen != 6000 {
+		t.Fatalf("讀到 %d 筆 %v", seen, err)
+	}
+	if done, total := m.At(); done != total || total == 0 {
+		t.Errorf("讀完是 %d，共 %d", done, total)
+	}
+}

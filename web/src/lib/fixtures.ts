@@ -1,5 +1,5 @@
 import type { EdgeView, Forward } from './edge'
-import type { Action, AppState, Container, Options, Project, ProjectCopy, ProjectServer, ReleaseStatus, Rule, Settings, Site, UpgradeState } from './types'
+import type { Action, AppState, Container, Crate, Options, Project, ProjectCopy, ProjectGroup, ProjectServer, ReleaseStatus, Rule, RunningServer, Settings, Site, StackState, Supply, UpgradeState } from './types'
 
 // 測試用的假資料。網域用 shop 這種短的名稱，後面的 .localhost 會自己補上。
 
@@ -44,16 +44,36 @@ export const web: ProjectServer = { path: 'web', label: '', front: true, port: 3
 export const api: ProjectServer = { ...web, path: 'api', label: 'api', front: false, port: 5000 }
 
 export const copy = (key: string, ports: Record<string, number[]>): ProjectCopy => ({
-  key, title: key, branch: '', domain: '', servers: Object.entries(ports).map(([path, list]) => ({ path, ports: list, state: 'running', ours: false, open: false, line: '' })),
+  key, title: key, branch: '', domain: '', servers: Object.entries(ports).map(([path, list]) => ({ path, ports: list, state: 'running', ours: false, open: false, line: '', waiting: false, stuck: false, group: '', for: '' })),
 })
 
 /** 從 DevDomain 啟動的。 */
 export const started = (c: ProjectCopy, path: string, state: 'running' | 'starting' | 'stopping' = 'running'): ProjectCopy => ({
-  ...c, servers: [...c.servers.filter((s) => s.path !== path), { path, ports: state === 'starting' ? [] : [3000], state, ours: true, open: false, line: '' }],
+  ...c, servers: [...c.servers.filter((s) => s.path !== path), { path, ports: state === 'starting' ? [] : [3000], state, ours: true, open: false, line: '', waiting: false, stuck: false, group: '', for: '' }],
+})
+
+/** 還沒執行，在等前一步。 */
+export const waiting = (c: ProjectCopy, path: string, over: Partial<RunningServer> = {}): ProjectCopy => {
+  const next = started(c, path, 'starting')
+  return { ...next, servers: next.servers.map((s) => (s.path === path ? { ...s, waiting: true, group: 'g', ...over } : s)) }
+}
+
+/** 群組裡的 container。 */
+export const supply = (name: string, state: Supply['state'], step: number, over: Partial<Supply> = {}): Supply => ({ engine: 'docker', name, file: '', project: '', service: '', title: name, note: '', image: 'postgres:18', count: 1, ports: [], state, step, waiting: false, for: '', stuck: false, wrong: '', job: '', ...over })
+
+/** docker 或 podman 裡的一個 container，停掉的也算。 */
+export const crate = (name: string, over: Partial<Crate> = {}): Crate => ({ engine: 'docker', name, image: 'nginx', state: 'running', finished: false, ports: [], web: 0, own: false, up: 0, file: '', project: '', service: '', ...over })
+
+/** 從檔案建立的 container。 */
+export const stack = (name: string, over: Partial<StackState> = {}): StackState => ({ id: `t-${name}`, name, engine: 'docker', file: `/host/stacks/${name}.yaml`, source: `/work/${name}/Dockerfile`, dockerfile: true, builds: true, doing: '', line: '', pulls: [], wrong: '', unloaded: false, changed: false, gone: false, ...over })
+
+/** steps 是專案 → 伺服器 → 第幾步。 */
+export const projectGroup = (name: string, steps: Record<string, Record<string, number>>, over: Partial<ProjectGroup> = {}): ProjectGroup => ({
+  id: 'g', name, note: '', members: Object.entries(steps).map(([id, list]) => ({ project: id, steps: list })), containers: [], open: false, ...over,
 })
 
 export const project = (over: Partial<Project> = {}): Project => ({
-  id: 'x', folder: '', name: 'shop', title: '', redirect: false, off: false, with: [], wake: false, idle: '', console: false, badge: false, servers: [web, api], now: 'main', picked: false, copies: [], conflicts: [], failures: [],
+  id: 'x', folder: '', name: 'shop', note: '', title: '', redirect: false, off: false, group: '', install: false, files: '', wake: false, idle: '', console: false, badge: false, servers: [web, api], now: 'main', picked: false, copies: [], conflicts: [], failures: [],
   folders: [{ key: 'main', title: '主資料夾', branch: 'develop' }, { key: 'fix-cart', title: 'fix-cart', branch: 'fix/cart' }],
   guesses: { web: 'npm run dev', api: 'dotnet run' }, missing: [], gone: false, ...over,
 })
@@ -62,4 +82,4 @@ export const container = (name: string, over: Partial<Container> = {}): Containe
 
 /** 畫面狀態只填有用到的部分。 */
 export const app = (sites: Site[], projects: Project[] = [], over: object = {}): AppState =>
-  ({ app: { version: '0.17.0', httpPort: 80, httpsPort: 443, uiPort: 8900 }, release, config: { schema: 1, paused: false, settings, sites, forwards: [] }, reach: {}, targets: {}, host: { enabled: true, online: true, state: { version: '0.17.0', update: upgrade, projects, unknown: [], containers: [] } }, edge, login: { on: false, token: false }, certs: {}, watching: {}, ...over }) as unknown as AppState
+  ({ app: { version: '0.17.0', httpPort: 80, httpsPort: 443, uiPort: 8900 }, release, config: { schema: 1, paused: false, settings, sites, forwards: [] }, reach: {}, targets: {}, host: { enabled: true, online: true, state: { version: '0.17.0', update: upgrade, settings: { searchFrom: 8 }, projects, groups: [], unknown: [], containers: [], notes: [] } }, edge, login: { on: false, token: false }, certs: {}, watching: {}, ...over }) as unknown as AppState

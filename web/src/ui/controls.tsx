@@ -1,4 +1,6 @@
+import { Search } from 'lucide-react'
 import { type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, useId } from 'react'
+import { t } from '../lib/lang'
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   tone?: 'fill' | 'plain' | 'danger' | 'quiet'
@@ -84,6 +86,34 @@ export function TextField({ label, tip, error, wide, ...rest }: Omit<TextProps, 
   )
 }
 
+/** 說明最多幾個字，跟後端一樣。 */
+export const NOTE_MAX = 100
+
+/** 說明。寫目前幾個字，太長時馬上就說。 */
+export function NoteField({ value, error, onChange }: { value: string; error?: string; onChange: (v: string) => void }) {
+  const count = [...value.trim()].length
+  return (
+    <Field label={t('說明｜欄位')} error={count > NOTE_MAX ? t('說明最多{n}個字', NOTE_MAX) : error}>
+      {(p) => (
+        <div className="note-input">
+          <textarea {...p} className="input" rows={2} dir={value ? 'auto' : undefined} value={value} placeholder={t('選填')} onChange={(e) => onChange(e.target.value.replace(/\s*[\r\n]+\s*/g, ' '))} />
+          <small data-over={count > NOTE_MAX || undefined}>
+            {count} / {NOTE_MAX}
+          </small>
+        </div>
+      )}
+    </Field>
+  )
+}
+
+/** 清單上面的搜尋。 */
+export const SearchBox = ({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) => (
+  <label className="search">
+    <Search aria-hidden="true" />
+    <input type="search" aria-label={label} placeholder={t('搜尋')} value={value} onChange={(e) => onChange(e.target.value)} />
+  </label>
+)
+
 /** 數字欄位清空時先留著空白，不要馬上跳回 0，使用者才改得動。 */
 export function NumberInput({ value, onChange, ...rest }: Omit<TextProps, 'value' | 'onChange'> & { value: number; onChange: (v: number) => void }) {
   return <input className="input input-short" type="number" inputMode="numeric" value={Number.isNaN(value) ? '' : value} onChange={(e) => onChange(e.target.valueAsNumber)} {...rest} />
@@ -118,19 +148,22 @@ export function Select<T extends string>({ value, options, more, onChange, class
 
 interface CheckProps {
   checked: boolean
+  /** 裡面只選了幾個。 */
+  mixed?: boolean
   label: string
   tip?: string
   /** 移上去才看得到的說明。 */
   hint?: string
+  disabled?: boolean
   onChange: (on: boolean) => void
 }
 
-export function Check({ checked, label, tip, hint, onChange }: CheckProps) {
+export function Check({ checked, mixed = false, label, tip, hint, disabled, onChange }: CheckProps) {
   const id = useId()
   const tipId = `${id}-tip`
   return (
     <div className="check" title={hint}>
-      <input id={id} type="checkbox" title={hint} checked={checked} aria-describedby={tip && tipId} onChange={(e) => onChange(e.target.checked)} />
+      <input id={id} type="checkbox" title={hint} ref={(box) => void (box && (box.indeterminate = mixed && !checked))} checked={checked} disabled={disabled} aria-describedby={tip && tipId} onChange={(e) => onChange(e.target.checked)} />
       <label htmlFor={id}>{label}</label>
       {tip && <small id={tipId}>{tip}</small>}
     </div>

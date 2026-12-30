@@ -21,6 +21,9 @@ export function errorsFrom(e: unknown, ids = ['']): FieldErrors | null {
   return null
 }
 
+/** 填到一半要標哪些：跟剛打開時不一樣的。一打開就有的，例如還沒填的必填欄位，按了儲存才標。always 是一開始就要標的。 */
+export const worthSaying = (now: FieldErrors, first: FieldErrors, always: string[] = []): FieldErrors => Object.fromEntries(Object.entries(now).filter(([field, why]) => why !== first[field] || always.includes(field)))
+
 /** 後端只說發生什麼事，要按網頁上哪個按鈕在這裡說明。 */
 const guides: Record<string, () => string> = {
   stale: () => t('這個網域已在其他地方修改。請按「放棄修改」載入最新內容後再修改。'),

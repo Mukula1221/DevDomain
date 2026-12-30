@@ -18,7 +18,7 @@ import { History } from './history'
 import { PasswordSettings } from './password'
 import { CaddyVersion, OwnVersion } from './version'
 
-const titles = (): Record<Section, string> => ({ look: t('外觀和語言'), auto: t('自動偵測'), alerts: t('通知'), cert: t('憑證'), password: t('密碼'), version: t('版本'), backup: t('備份'), advanced: t('進階') })
+const titles = (): Record<Section, string> => ({ look: t('外觀和語言'), auto: t('自動偵測'), start: t('啟動｜設定的分類'), alerts: t('通知'), cert: t('憑證'), password: t('密碼'), version: t('版本'), backup: t('備份'), advanced: t('進階') })
 
 interface GroupProps {
   draft: Settings
@@ -123,7 +123,37 @@ export function Advanced({ app, ...group }: GroupProps & { app: AppState['app'] 
   )
 }
 
-export function AutoSettings({ draft, errors, set }: { draft: HostSettings; errors: FieldErrors; set: (part: Partial<HostSettings>) => void }) {
+interface HostProps {
+  draft: HostSettings
+  errors: FieldErrors
+  set: (part: Partial<HostSettings>) => void
+}
+
+/** canLogin 是可以選登入時開啟，macOS 和 Linux 沒有。 */
+export function StartSettings({ draft, errors, set, canLogin }: HostProps & { canLogin: boolean }) {
+  return (
+    <>
+      <section>
+        <h2>{t('基本')}</h2>
+        <div className="fields">
+          {canLogin && <CheckField checked={draft.login} label={t('登入 Windows 時開啟 DevDomain')} tip={t('Docker 或 Podman 開啟後才會執行。')} onChange={(login) => set({ login })} />}
+          <CheckField checked={draft.reopen} label={t('恢復上次執行中的伺服器')} tip={t('開啟 DevDomain 時自動啟動。')} onChange={(reopen) => set({ reopen })} />
+        </div>
+      </section>
+      <section>
+        <h2>{t('進階')}</h2>
+        <div className="fields">
+          <Fold title={t('群組和新的分支')} note={t('等待時間、大小上限')} broken={['host.startWait', 'host.copySize'].some((name) => errors[name])}>
+            <TextField label={t('等待前一步的時間上限')} tip={t('逾時後仍會啟動下一步。')} error={errors['host.startWait']} value={draft.startWait} placeholder="2m" onChange={(startWait) => set({ startWait })} />
+            <TextField label={t('複製到新分支的大小上限')} tip={t('超過時不會複製，也不會啟動。')} error={errors['host.copySize']} value={draft.copySize} placeholder="100MB" onChange={(copySize) => set({ copySize })} />
+          </Fold>
+        </div>
+      </section>
+    </>
+  )
+}
+
+export function AutoSettings({ draft, errors, set }: HostProps) {
   const text = (name: 'checkEvery' | 'keepChoice' | 'stopWait' | 'logSize' | 'containerEvery', label: string, placeholder: string, tip?: string) => (
     <TextField label={label} tip={tip} error={errors[`host.${name}`]} value={draft[name]} placeholder={placeholder} onChange={(v) => set({ [name]: v })} />
   )
@@ -205,14 +235,16 @@ export function AlertSettings({ saved, ...group }: GroupProps & { saved: Setting
   )
 }
 
-const sectionOf = (field: string): Section => (field.startsWith('host.') ? 'auto' : field.startsWith('settings.alert') ? 'alerts' : field === 'settings.updateCheckHours' ? 'version' : field === 'settings.loginFor' ? 'password' : 'advanced')
+const sectionOf = (field: string): Section => (['host.startWait', 'host.copySize', 'host.login', 'host.reopen'].includes(field) ? 'start' : field.startsWith('host.') ? 'auto' : field.startsWith('settings.alert') ? 'alerts' : field === 'settings.updateCheckHours' ? 'version' : field === 'settings.loginFor' ? 'password' : 'advanced')
 
 /** 整頁共用一份草稿，換到別的分類再回來，改到一半的還在。 */
 function SettingsForm({ section, settings, host, app }: { section: Section; settings: Settings; host: HostSettings | null; app: AppState['app'] }) {
   const { state, refresh, notify } = useApp()
   const { draft, dirty, set, stored, discard } = useDraft({ settings, host }, '/settings')
-  const { form, busy, errors, submit, clear } = useSubmit([''], section)
-  const wrong = Object.keys(errors).find((field) => field !== 'other')
+  const next = { ...draft.settings, ...mailFields(settings) } // 收信的在「信件」頁改，這裡的可能是舊的
+  const nextHost = draft.host && { ...draft.host, logRuns: Number.isNaN(draft.host.logRuns) ? 0 : draft.host.logRuns } // 清空就換回預設值
+  const { form, busy, errors, failed = {}, submit, clear } = useSubmit([''], { value: draft, ask: () => [api.check('settings', next), ...(nextHost ? [api.host.check('settings', nextHost)] : [])] }, section)
+  const wrong = Object.keys(failed).find((field) => field !== 'other')
   useEffect(() => {
     if (wrong) navigate(`/settings/${sectionOf(wrong)}`) // 有錯的欄位可能在別的分類
   }, [wrong])
@@ -220,16 +252,19 @@ function SettingsForm({ section, settings, host, app }: { section: Section; sett
 
   const save = () =>
     submit(async () => {
-      const next = { ...draft.settings, ...mailFields(settings) } // 收信的在「信件」頁改，這裡的可能是舊的
       if (JSON.stringify(next) !== JSON.stringify(settings)) await api.saveSettings(next)
-      if (draft.host && JSON.stringify(draft.host) !== JSON.stringify(host)) await api.host.saveSettings({ ...draft.host, logRuns: Number.isNaN(draft.host.logRuns) ? 0 : draft.host.logRuns }) // 清空就換回預設值
+      if (draft.host && JSON.stringify(draft.host) !== JSON.stringify(host)) await api.host.saveSettings(nextHost!)
       await stored(refresh)
       notify(t('已儲存設定'))
     })
 
+  const onHost = (part: Partial<HostSettings>) => set({ host: { ...draft.host!, ...part } })
+  const away = <p className="fine">{t('背景程式未執行，無法變更設定。')}</p>
+
   const pages: Partial<Record<Section, ReactNode>> = {
     look: <Appearance />,
-    auto: draft.host ? <AutoSettings draft={draft.host} errors={errors} set={(part) => set({ host: { ...draft.host!, ...part } })} /> : <p className="fine">{t('背景程式未執行，無法變更設定。')}</p>,
+    auto: draft.host ? <AutoSettings draft={draft.host} errors={errors} set={onHost} /> : away,
+    start: draft.host ? <StartSettings draft={draft.host} canLogin={state!.host.state?.canLogin ?? false} errors={errors} set={onHost} /> : away,
     alerts: <AlertSettings {...group} saved={settings} />,
     cert: <Certificate />,
     password: state!.login.on && (

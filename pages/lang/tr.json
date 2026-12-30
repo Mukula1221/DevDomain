@@ -40,6 +40,6 @@
   "請使用 {command} 檢視 log，修正後重新啟動。": "{command} ile günlüğe bakın, sorunu düzeltip yeniden başlatın.",
   "請在 DevDomain 檢視 log，修正後重新啟動。": "DevDomain’de günlüğe bakın, sorunu düzeltip yeniden başlatın.",
   "開啟這個網站前必須先向 {target} 驗證。恢復後網頁會自動開啟。": "Bu site açılmadan önce {target} adresine sorulması gerekiyor. Yeniden çalıştığında bu sayfa kendiliğinden açılır.",
-  "啟動 container 後，網頁會自動開啟。": "Konteyneri başlatın, bu sayfa kendiliğinden açılır.",
+  "啟動 container 後，網頁會自動開啟。": "Konteyner başlatılınca bu sayfa kendiliğinden açılır.",
   "請在專案的「設定」關閉「驗證憑證」。": "Düzeltmek için projenin “Ayarlar” bölümünde “Sertifikayı denetle” seçeneğini kapatın."
 }

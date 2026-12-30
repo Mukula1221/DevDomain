@@ -91,7 +91,7 @@ describe('哪些網址會打開哪個分支', () => {
 })
 
 describe('每個分支現在怎樣', () => {
-  const failure = { job: 'j', copy: 'fix-cart', title: 'fix-cart', path: 'web', ran: false, code: 1, lines: [], log: true }
+  const failure = { job: 'j', copy: 'fix-cart', title: 'fix-cart', path: 'web', ran: false, code: 1, lines: [], log: true, fix: '' as const }
   const states = (over: Partial<Project>) => look(app([], [project(over)])).branches.map((b) => `${b.key} ${b.tone} ${b.text}`)
 
   it('各看各的，不會用到別的分支的狀態', () => {

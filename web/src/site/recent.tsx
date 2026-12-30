@@ -1,4 +1,3 @@
-import { ChevronRight } from 'lucide-react'
 import { allOf } from '../lib/items'
 import { t } from '../lib/lang'
 import { duration } from '../lib/requests'
@@ -15,9 +14,8 @@ export function Recent({ scope, of }: { scope: Scope; of: string }) {
   return (
     <p className="recent">
       {facts.filter(Boolean).join(t('，'))}{' '}
-      <Link to={`/logs/stats?${new URLSearchParams({ of })}`}>
+      <Link className="btn btn-plain btn-small" to={`/logs/stats?${new URLSearchParams({ of })}`}>
         {t('檢視統計')}
-        <ChevronRight />
       </Link>
     </p>
   )

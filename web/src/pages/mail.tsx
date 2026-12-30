@@ -1,4 +1,4 @@
-import { ArrowLeft, Download, Paperclip, Play, Search, Trash2 } from 'lucide-react'
+import { ArrowLeft, Download, Paperclip, Play, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useDraft, useSubmit } from '../hooks'
 import { api } from '../lib/api'
@@ -12,9 +12,9 @@ import { clock, dateTime } from '../lib/time'
 import type { Settings } from '../lib/types'
 import { useRemembered } from '../preferences'
 import { Link, navigate } from '../router'
-import { Alarm } from '../site/status'
+import { Alarm, Notice } from '../site/status'
 import { useApp } from '../state'
-import { Button, CheckField, Field, NumberInput, PauseIcon, Segmented, Text } from '../ui/controls'
+import { Button, CheckField, Field, NumberInput, PauseIcon, SearchBox, Segmented, Text } from '../ui/controls'
 import { Confirm, Copyable } from '../ui/overlay'
 import { Dot, Empty, Form, Head, Loading, Tabs } from '../ui/page'
 import { PublishHint } from './ports'
@@ -149,12 +149,11 @@ function Page({ mail }: { mail: MailDetail }) {
   return (
     <>
       {mail.remote && !images && (
-        <p className="note">
-          {t('未載入外部圖片。')}{' '}
-          <button type="button" className="text-btn" onClick={() => setImages(true)}>
+        <Notice mild title={t('未載入外部圖片。')}>
+          <Button className="btn-small" onClick={() => setImages(true)}>
             {t('載入圖片')}
-          </button>
-        </p>
+          </Button>
+        </Notice>
       )}
       <iframe className="letter-page" sandbox="allow-popups allow-popups-to-escape-sandbox" title={subjectOf(mail)} src={`/api/mail/${mail.id}/html${images ? '?images=1' : ''}`} />
     </>
@@ -277,10 +276,7 @@ function Inbox({ id, settings, edge }: { id: string; settings: Settings; edge: E
   return (
     <div className="mailbox" data-open={id || undefined}>
       <div className="letters">
-        <label className="search">
-          <Search aria-hidden="true" />
-          <input type="search" aria-label={t('搜尋信件')} placeholder={t('搜尋')} value={query} onChange={(e) => setQuery(e.target.value)} />
-        </label>
+        <SearchBox label={t('搜尋信件')} value={query} onChange={setQuery} />
         {!got ? (
           <Loading />
         ) : got.letters.length === 0 ? (
@@ -307,11 +303,12 @@ function Inbox({ id, settings, edge }: { id: string; settings: Settings; edge: E
 function MailForm({ settings, edge }: { settings: Settings; edge: EdgeView }) {
   const { refresh, notify } = useApp()
   const { draft, dirty, set, stored, discard } = useDraft<MailSettings>(mailFields(settings))
-  const { form, busy, errors, submit, clear } = useSubmit()
+  const next = { ...settings, ...draft, mailOn: settings.mailOn }
+  const { form, busy, errors, submit, clear } = useSubmit([''], { value: draft, ask: () => [api.check('settings', next)] })
   const names = settingLabels()
   const save = () =>
     submit(async () => {
-      await api.saveSettings({ ...settings, ...draft, mailOn: settings.mailOn })
+      await api.saveSettings(next)
       await stored(refresh)
       notify(t('已儲存設定'))
     })

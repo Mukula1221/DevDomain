@@ -167,6 +167,37 @@ func TestForwardIsSentRightAway(t *testing.T) {
 	}
 }
 
+// 網域指到哪些伺服器要馬上讓背景程式知道，資料夾不見時才不會把它們從清單拿掉。
+func TestLinkedServersAreSent(t *testing.T) {
+	e, h, _ := hosted(t)
+	ctx := t.Context()
+	if err := e.SyncEdge(ctx); err != nil || h.last().Linked == nil {
+		t.Fatalf("沒有網域時也要說沒有，不然背景程式會以為還不知道：%+v %v", h.last(), err)
+	}
+	s := config.NewSite()
+	s.Domains, s.Type, s.Project, s.Server = []string{"shop"}, config.TypeProject, "p1", "web"
+	s.Rules = []config.Rule{{Path: "/api", Action: s.Action}, {Path: "/v1", Action: s.Action}}
+	s.Rules[0].Server = "api"
+	saved, err := e.SaveSite(ctx, SiteInput{Site: s})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []edge.Linked{{Project: "p1", Server: "web"}, {Project: "p1", Server: "api"}}
+	if got := h.last().Linked; !slices.Equal(got, want) {
+		t.Errorf("得到 %v", got)
+	}
+	if err := e.PauseSite(ctx, saved.ID, true); err != nil || !slices.Equal(h.last().Linked, want) {
+		t.Errorf("暫停的之後還會打開，也要算：%v %v", h.last().Linked, err)
+	}
+	if saved, err = e.Site(saved.ID); err != nil {
+		t.Fatal(err)
+	}
+	saved.Rules, saved.Type, saved.Body = nil, config.TypeRespond, "ok"
+	if _, err = e.SaveSite(ctx, SiteInput{Site: saved}); err != nil || h.last().Linked == nil || len(h.last().Linked) != 0 {
+		t.Errorf("改成別的類型就不算了，原本選的專案還留在設定裡：%v %v", h.last().Linked, err)
+	}
+}
+
 func TestForwardCertsAreSent(t *testing.T) {
 	e, h, _ := hosted(t)
 	f := to(6380, "localhost:6379")

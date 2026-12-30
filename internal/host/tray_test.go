@@ -149,6 +149,64 @@ func TestMenu(t *testing.T) {
 	}
 }
 
+// 群組：還有沒開的可以啟動，開著的可以停止。
+func TestMenuOfGroups(t *testing.T) {
+	member := func(ids ...string) (out []registry.Member) {
+		for _, id := range ids {
+			out = append(out, registry.Member{Project: id})
+		}
+		return out
+	}
+	project := func(id string, missing ...string) registry.ProjectState {
+		return registry.ProjectState{Project: registry.Project{ID: id, Name: id}, Now: "main", Missing: missing}
+	}
+	group := func(name string, open bool, ids ...string) registry.GroupState {
+		return registry.GroupState{Group: registry.Group{ID: name, Name: name, Members: member(ids...)}, Open: open}
+	}
+	var did []string
+	items := menuOf(view.State{State: registry.State{
+		Projects: []registry.ProjectState{project("shop", "web"), project("auth")},
+		Groups:   []registry.GroupState{group("site", false, "auth", "shop"), group("up", true, "auth"), group("half", true, "auth", "shop")},
+	}}, actions{
+		quit:       func() {},
+		start:      func(registry.ProjectState) {},
+		startGroup: func(g registry.GroupState) { did = append(did, "start "+g.Name) },
+		stopGroup:  func(g registry.GroupState) { did = append(did, "stop "+g.Name) },
+	})
+	if got, want := draw(items), "啟動群組\n  *site\n  *half\n停止群組\n  *up\n  *half\n啟動專案\n  *shop\n---\n*關閉 DevDomain"; got != want {
+		t.Errorf("得到\n%s\n要的\n%s", got, want)
+	}
+	supplied := registry.GroupState{Group: registry.Group{ID: "db", Name: "db"}, Containers: []registry.SupplyState{{NeedState: registry.NeedState{State: "stopped"}}}}
+	if got := draw(menuOf(view.State{State: registry.State{Groups: []registry.GroupState{supplied}}}, actions{quit: func() {}})); !strings.Contains(got, "啟動群組\n  *db") {
+		t.Errorf("只有 container 的群組也能啟動，得到\n%s", got)
+	}
+	find(items, "site").Do()
+	find(items, "up").Do()
+	if got := strings.Join(did, ","); got != "start site,stop up" {
+		t.Errorf("點了之後做了 %s", got)
+	}
+}
+
+func TestTrayStartsGroup(t *testing.T) {
+	k, ids := site(t)
+	k.change("auth", func(p *registry.Project) { p.Servers[0].Command = "echo cannot connect&& exit 3" })
+	id := k.group("網站", steps(ids["auth"], nil), steps(ids["shop"], map[string]int{"api": 2, "web": 2}))
+	c, p, _ := onPaper(t, k)
+	group := func() registry.GroupState { return k.state().Groups[0] }
+	c.startGroup(group())
+	if text, _ := p.last(); !strings.HasPrefix(text, "網站啟動失敗：") || !strings.Contains(text, "auth") {
+		t.Errorf("通知是 %q", text)
+	}
+	c.stopGroup(group())
+	k.until("都停了", 10*time.Second, func() bool { return !group().Open })
+	k.change("auth", func(p *registry.Project) { p.Servers[0].Command = self("auth") })
+	c.startGroup(group())
+	if text, _ := p.last(); !strings.HasPrefix(text, "網站已就緒") {
+		t.Errorf("通知是 %q", text)
+	}
+	_ = id
+}
+
 func TestMenuOffersTheNewVersion(t *testing.T) {
 	for name, c := range map[string]struct {
 		update view.Upgrade

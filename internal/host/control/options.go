@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -24,17 +25,21 @@ type Options struct {
 	Only      string // 只認這個資料夾底下的專案，給整體測試用，才不會碰到正在用的 server
 	Port      int
 	HTTPSPort int
-	UIPort    int      // 管理畫面，cmd 版沒有，是 0
-	Engine    string   // 用 docker 還是 podman，更新自己時要用
-	Container string   // container 的名稱
-	Engines   []string // 去哪幾個指令看有哪些 container
+	UIPort    int             // 管理畫面，cmd 版沒有，是 0
+	Engine    string          // 用 docker 還是 podman，更新自己時要用
+	Container string          // container 的名稱
+	Engines   []string        // 去哪幾個指令看有哪些 container
+	LoginKey  string          // 登入時要執行的寫在登錄檔的哪裡，空白是平常的。測試時換掉
+	Linuxes   func() []string // 裝了哪些 WSL，沒有給就自己找。測試時換成假的
 	// OnlyContainers 是只認名稱是這些開頭的 container，用逗號隔開。給整體測試用，不碰使用者的
 	OnlyContainers string
 	Proxy          string // 下載新版時走的 proxy
 	Releases       string // 去哪裡下載新版，空白是 GitHub
 	Listen         []string
-	Lang           lang.Code // 指令的輸出用哪一種語言
-	System         lang.Code // 使用者沒有選語言時，右下角的圖示用哪一種
+	// Outward 是多開在對外的位址，只接受這台電腦自己連進來的。給一般使用者執行的 podman 用，它的 container 只連得到那裡
+	Outward bool
+	Lang    lang.Code // 指令的輸出用哪一種語言
+	System  lang.Code // 使用者沒有選語言時，右下角的圖示用哪一種
 }
 
 // OptionsFromEnv 讀環境變數。沒有指定資料夾時，用執行檔所在的資料夾。
@@ -50,6 +55,9 @@ func OptionsFromEnv(version string) (Options, error) {
 	}
 	if v := os.Getenv("DEVDOMAIN_HOST_LISTEN"); v != "" {
 		o.Listen = strings.Split(v, ",")
+		if i := slices.Index(o.Listen, "self"); i >= 0 {
+			o.Listen, o.Outward = slices.Delete(o.Listen, i, i+1), true
+		}
 	}
 	for _, x := range []struct {
 		name     string

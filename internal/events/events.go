@@ -98,6 +98,9 @@ type Event struct {
 	Bad     bool // 需要注意的
 	Project string
 	Site    string
+	Server  string // 哪個 server 失敗了，用 path 找
+	Run     string // 失敗的是哪一次啟動，看得到那一次的 log。還沒執行就失敗的是空白
+	Crate   string // 哪個 container，寫法是 docker-shop-db
 }
 
 // stored 是檔案裡的一行。留著原文和內容，換語言才看得懂。
@@ -110,6 +113,9 @@ type stored struct {
 	Bad     bool       `json:"bad,omitempty"`
 	Project string     `json:"project,omitempty"`
 	Site    string     `json:"site,omitempty"`
+	Server  string     `json:"server,omitempty"`
+	Run     string     `json:"run,omitempty"`
+	Crate   string     `json:"crate,omitempty"`
 }
 
 // Entry 是已經換成某一種語言的，給畫面、指令和匯出用。
@@ -121,11 +127,14 @@ type Entry struct {
 	Bad     bool      `json:"bad,omitempty"`
 	Project string    `json:"project,omitempty"`
 	Site    string    `json:"site,omitempty"`
+	Server  string    `json:"server,omitempty"`
+	Run     string    `json:"run,omitempty"`
+	Crate   string    `json:"crate,omitempty"`
 }
 
 // Said 是換成某一種語言的。
 func (e Event) Said(c lang.Code) Entry {
-	return Entry{e.At, e.Kind, e.Say.In(c), e.By, e.Bad, e.Project, e.Site}
+	return Entry{e.At, e.Kind, e.Say.In(c), e.By, e.Bad, e.Project, e.Site, e.Server, e.Run, e.Crate}
 }
 
 // Filter 是只要哪些事件。沒寫的就不限制。
@@ -206,7 +215,7 @@ func (l *Log) add(e Event, last int64) error {
 	if said := e.Say.String(); mask.Text(said) != said {
 		e.Say = lang.T("{what}", mask.Text(said)) // 有要遮的就不能留著原本的內容，也就換不了語言
 	}
-	b, err := json.Marshal(stored{n, e.At, e.Kind, lang.Saved{Text: e.Say}, e.By, e.Bad, e.Project, e.Site})
+	b, err := json.Marshal(stored{n, e.At, e.Kind, lang.Saved{Text: e.Say}, e.By, e.Bad, e.Project, e.Site, e.Server, e.Run, e.Crate})
 	if err != nil {
 		return err
 	}
@@ -360,7 +369,7 @@ func parse(b []byte) (out []Event) {
 		if !bytes.HasSuffix(line, []byte{'\n'}) || json.Unmarshal(line, &s) != nil || s.Say.Text == nil {
 			continue // 還沒寫完，或壞掉了
 		}
-		out = append(out, Event{s.N, s.At, s.Kind, s.Say.Text, s.By, s.Bad, s.Project, s.Site})
+		out = append(out, Event{s.N, s.At, s.Kind, s.Say.Text, s.By, s.Bad, s.Project, s.Site, s.Server, s.Run, s.Crate})
 	}
 	return out
 }

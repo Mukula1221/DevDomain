@@ -287,6 +287,12 @@ func (u *Upgrader) leave(ctx context.Context, e engine, m release.Manifest) erro
 	return nil
 }
 
+// Switching 是正在換版本，另外那個程式會負責把 server 開回來。
+func (u *Upgrader) Switching() bool {
+	_, err := os.Stat(u.path(jobFile))
+	return err == nil
+}
+
 // Resume 等另外那個程式的結果。devdomain-host 開起來時也要看，可能是剛換上的新版。
 func (u *Upgrader) Resume() {
 	b, err := os.ReadFile(u.path(jobFile))

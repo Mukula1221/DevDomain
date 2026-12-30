@@ -62,13 +62,17 @@ type Project struct {
 	ID       string   `json:"id"`
 	Folder   string   `json:"folder"`
 	Name     string   `json:"name"` // 網域名稱，不含 .localhost
+	Note     string   `json:"note"` // 使用者寫的說明
 	Redirect bool     `json:"redirect"`
 	Off      bool     `json:"off"`
-	With     []string `json:"with"`    // 啟動時要一起啟動的專案，用編號記
+	Group    string   `json:"group"`   // 啟動時要一起啟動的群組，空白是只啟動自己
+	With     []string `json:"with"`    // 0.26.1 以前的「一起啟動的專案」，只有換回舊版時用得到
 	Wake     bool     `json:"wake"`    // 打開網址時自動啟動
 	Idle     string   `json:"idle"`    // 多久沒有人用就停掉，空白是不停
 	Console  bool     `json:"console"` // 把瀏覽器的錯誤寫進 log
 	Badge    bool     `json:"badge"`   // 網頁角落標示分支
+	Install  bool     `json:"install"` // 啟動前缺少套件就先安裝
+	Files    string   `json:"files"`   // 要複製到新分支的檔案，寫法跟 .gitignore 一樣，一行一個
 	Servers  []Server `json:"servers"`
 }
 
@@ -99,6 +103,12 @@ type Settings struct {
 	RememberAfter string `json:"rememberAfter"`
 
 	WakeWait string `json:"wakeWait"` // 打開網址自動啟動時，網頁裡的程式抓資料最多等多久
+
+	Reopen    bool   `json:"reopen"`    // 打開 DevDomain 時恢復上次執行中的伺服器
+	Login     bool   `json:"login"`     // 登入 Windows 時打開 DevDomain。以登錄檔為準，檔案裡的不算
+	StartWait string `json:"startWait"` // 照順序啟動時，最多等前一步多久
+	CopySize  string `json:"copySize"`  // 準備新的分支時，一次最多複製多大
+
 	StopWait string `json:"stopWait"` // 停止時最多等多久，再來就強制關掉
 	LogRuns  int    `json:"logRuns"`  // 每個 server 的 log 保留幾次
 	LogSize  string `json:"logSize"`  // 每次最多多大
@@ -110,25 +120,41 @@ type Settings struct {
 	ContainerEvery string `json:"containerEvery"` // 多久看一次
 	ContainerKeep  string `json:"containerKeep"`  // 停掉的在清單上留多久
 	ContainerWait  string `json:"containerWait"`  // docker 或 podman 多久沒有回答就放棄
+
+	BuildWait  string `json:"buildWait"`  // 建置和下載 image 最多等多久
+	LookDepth  int    `json:"lookDepth"`  // 找 compose 檔和 Dockerfile 時往下看幾層
+	SearchFrom int    `json:"searchFrom"` // 要選的專案超過幾個，畫面上才有搜尋
 }
 
 func DefaultSettings() Settings {
-	return Settings{CheckEvery: "1s", KeepChoice: "30s", AskAfter: "3s", RememberAfter: "10s", WakeWait: "30s", StopWait: "10s", LogRuns: 5, LogSize: "5MB", EventSize: "1MB", EventKeep: 3, ContainerEvery: "10s", ContainerKeep: "10m", ContainerWait: "10s"}
+	return Settings{CheckEvery: "1s", KeepChoice: "30s", AskAfter: "3s", RememberAfter: "10s", WakeWait: "30s", StartWait: "2m", CopySize: "100MB", StopWait: "10s", LogRuns: 5, LogSize: "5MB", EventSize: "1MB", EventKeep: 3, ContainerEvery: "10s", ContainerKeep: "10m", ContainerWait: "10s", BuildWait: "30m", LookDepth: 2, SearchFrom: 8}
 }
 
 // filled 把沒填的補上預設值。
 func (s Settings) filled() Settings {
 	d := DefaultSettings()
 	s.AskAfter, s.WakeWait = cmp.Or(s.AskAfter, d.AskAfter), cmp.Or(s.WakeWait, d.WakeWait)
+	s.StartWait, s.CopySize = cmp.Or(s.StartWait, d.StartWait), cmp.Or(s.CopySize, d.CopySize)
 	s.StopWait, s.LogRuns, s.LogSize = cmp.Or(s.StopWait, d.StopWait), cmp.Or(s.LogRuns, d.LogRuns), cmp.Or(s.LogSize, d.LogSize)
 	s.EventSize, s.EventKeep = cmp.Or(s.EventSize, d.EventSize), cmp.Or(s.EventKeep, d.EventKeep)
 	s.ContainerEvery, s.ContainerKeep, s.ContainerWait = cmp.Or(s.ContainerEvery, d.ContainerEvery), cmp.Or(s.ContainerKeep, d.ContainerKeep), cmp.Or(s.ContainerWait, d.ContainerWait)
+	s.BuildWait, s.LookDepth, s.SearchFrom = cmp.Or(s.BuildWait, d.BuildWait), cmp.Or(s.LookDepth, d.LookDepth), cmp.Or(s.SearchFrom, d.SearchFrom)
 	return s
 }
 
 func eventSize(s string) (int64, bool) {
 	n, err := config.ParseSize(s)
 	return n, err == nil && n >= 10_000 && n <= 100_000_000
+}
+
+func copySize(s string) (int64, bool) {
+	n, err := config.ParseSize(s)
+	return n, err == nil && n >= 1_000_000 && n <= 10_000_000_000
+}
+
+func startWait(s string) (time.Duration, bool) {
+	d, err := config.ParseDuration(s)
+	return d, err == nil && d >= 10*time.Second && d <= 30*time.Minute
 }
 
 func eventKeep(n int) bool { return n >= 1 && n <= 100 }
@@ -142,19 +168,41 @@ type limit struct {
 	message  *lang.Text
 }
 
+// count 是一個數字可以填多少。
+type count struct {
+	field    string
+	value    *int
+	usual    int
+	min, max int
+	message  *lang.Text
+}
+
 func containerTimes(s *Settings) []limit {
 	d := DefaultSettings()
 	return []limit{
 		{"containerEvery", &s.ContainerEvery, d.ContainerEvery, 2 * time.Second, 10 * time.Minute, lang.T("必須介於 2s 到 10m，例如 10s")},
 		{"containerKeep", &s.ContainerKeep, d.ContainerKeep, 0, 24 * time.Hour, lang.T("最多 24h，例如 10m")},
 		{"containerWait", &s.ContainerWait, d.ContainerWait, time.Second, time.Minute, lang.T("必須介於 1s 到 1m，例如 10s")},
+		{"buildWait", &s.BuildWait, d.BuildWait, time.Minute, 24 * time.Hour, lang.T("必須介於 1m 到 24h，例如 30m")},
+	}
+}
+
+// containerCounts 是只能填數字的。
+func containerCounts(s *Settings) []count {
+	d := DefaultSettings()
+	return []count{
+		{"lookDepth", &s.LookDepth, d.LookDepth, 1, 10, lang.T("必須介於 1 到 10")},
+		{"searchFrom", &s.SearchFrom, d.SearchFrom, 1, 1000, lang.T("必須介於 1 到 1000")},
 	}
 }
 
 type saved struct {
 	Schema   int       `json:"schema"`
 	Settings Settings  `json:"settings"`
+	Groups   []Group   `json:"groups"` // 0.26.1 以前的檔案沒有這一項
 	Projects []Project `json:"projects"`
+	Stacks   []Stack   `json:"stacks,omitempty"` // 從 compose 檔和 Dockerfile 建立的 container
+	Notes    []Note    `json:"notes,omitempty"`  // container 的說明
 }
 
 // Running 是一個正在跑的 server。
@@ -186,6 +234,7 @@ type Registry struct {
 	Holder func(port int) *lang.Text
 
 	file   string
+	trial  bool // 只是用來檢查的複本，不會存
 	shares bool // 別的程式開在所有位址時，還能不能再開 127.0.0.1 的同一個 port。只有 Windows 可以
 	now    func() time.Time
 
@@ -200,12 +249,16 @@ type Registry struct {
 	jobs     []Job     // 從 DevDomain 啟動的，照啟動的順序
 	assigned map[int]assignment
 	picked   map[string]choice
+	opened   map[string]bool // 啟動過、還沒停止的群組
 	blocked  map[int]bool
 	links    map[string]link        // 自己新增的網域 → 接到哪個專案
 	fresh    map[freshKey]time.Time // 剛出現、還沒跑夠久的 server
 	written  []byte                 // 上次寫進檔案的內容
 
 	containers []Container
+	crates     []Crate
+	engines    []string // 哪些指令問得到
+	asleep     []string // 在關著的 WSL 裡的指令
 }
 
 type freshKey struct{ project, server string }
@@ -213,8 +266,8 @@ type freshKey struct{ project, server string }
 func Open(file string) (*Registry, error) {
 	r := &Registry{
 		file: file, shares: runtime.GOOS == "windows", now: time.Now,
-		data:     saved{Schema: schema, Settings: DefaultSettings(), Projects: []Project{}},
-		assigned: map[int]assignment{}, picked: map[string]choice{}, blocked: map[int]bool{}, links: map[string]link{}, fresh: map[freshKey]time.Time{},
+		data:     saved{Schema: schema, Settings: DefaultSettings(), Groups: []Group{}, Projects: []Project{}},
+		assigned: map[int]assignment{}, picked: map[string]choice{}, opened: map[string]bool{}, blocked: map[int]bool{}, links: map[string]link{}, fresh: map[freshKey]time.Time{},
 	}
 	b, err := os.ReadFile(file)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -224,6 +277,7 @@ func Open(file string) (*Registry, error) {
 		return nil, lang.T("無法讀取專案設定：{why}", err)
 	}
 	data := r.data
+	data.Groups = nil // 分得出是舊的檔案，還是本來就沒有群組
 	if err := json.Unmarshal(b, &data); err != nil {
 		// 專案會自己重新出現，不用讓使用者卡在這裡。原本的檔案留著，還救得回來
 		if err := os.WriteFile(file+".broken", b, 0o600); err != nil {
@@ -238,6 +292,12 @@ func Open(file string) (*Registry, error) {
 	if d, err := config.ParseDuration(data.Settings.WakeWait); err != nil || d > wakeWaitMax {
 		data.Settings.WakeWait = DefaultSettings().WakeWait
 	}
+	if _, ok := startWait(data.Settings.StartWait); !ok {
+		data.Settings.StartWait = DefaultSettings().StartWait
+	}
+	if _, ok := copySize(data.Settings.CopySize); !ok {
+		data.Settings.CopySize = DefaultSettings().CopySize
+	}
 	if _, ok := eventSize(data.Settings.EventSize); !ok {
 		data.Settings.EventSize = DefaultSettings().EventSize
 	}
@@ -249,12 +309,23 @@ func Open(file string) (*Registry, error) {
 			*x.value = x.usual
 		}
 	}
+	for _, x := range containerCounts(&data.Settings) {
+		if *x.value < x.min || *x.value > x.max {
+			*x.value = x.usual
+		}
+	}
 	r.data, r.written = data, b
+	if r.data.Groups == nil {
+		r.fromWith()
+	}
 	return r, nil
 }
 
 // save 把該記住的寫回檔案，沒有改變就不寫。呼叫前要先拿到鎖。
 func (r *Registry) save() error {
+	if r.trial {
+		return nil
+	}
 	keep := r.data
 	keep.Projects = []Project{}
 	for _, p := range r.data.Projects {
@@ -463,6 +534,17 @@ var (
 // cleanEnv 是使用者填的環境變數，換行統一成一種。
 func cleanEnv(text string) string { return strings.TrimSpace(strings.ReplaceAll(text, "\r\n", "\n")) }
 
+// cleanLines 是一行一個的清單，拿掉空白的行。Windows 的 \ 換成 /，才跟 .gitignore 的寫法一樣。
+func cleanLines(text string) string {
+	var out []string
+	for line := range strings.Lines(text) {
+		if line = strings.ReplaceAll(strings.TrimSpace(line), `\`, "/"); line != "" && !slices.Contains(out, line) {
+			out = append(out, line)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
 // domainName 使用者可能連 .localhost 一起打。
 func domainName(text string) string {
 	return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(text)), ".localhost")
@@ -494,14 +576,12 @@ func (r *Registry) Save(next Project) error {
 	}
 	p := r.data.Projects[i]
 	p.Servers = slices.Clone(p.Servers)
-	p.Name = domainName(next.Name)
+	p.Name, p.Note = domainName(next.Name), config.CleanNote(next.Note)
 	p.Redirect, p.Off = next.Redirect, next.Off
 	p.Wake, p.Idle, p.Console, p.Badge = next.Wake, strings.TrimSpace(next.Idle), next.Console, next.Badge
-	p.With = []string{}
-	for _, id := range next.With {
-		if id != p.ID && r.index(id) >= 0 && !slices.Contains(p.With, id) {
-			p.With = append(p.With, id)
-		}
+	p.Install, p.Files, p.Group = next.Install, cleanLines(next.Files), ""
+	if at := r.group(next.Group); at >= 0 && r.data.Groups[at].has(p.ID) {
+		p.Group = next.Group
 	}
 
 	var ps config.Problems
@@ -511,8 +591,14 @@ func (r *Registry) Save(next Project) error {
 	if message := r.nameProblem(p.ID, p.Name); message != nil {
 		report("name", message)
 	}
+	if message := config.NoteProblem(p.Note); message != nil {
+		report("note", message)
+	}
 	if message := idleProblem(p.Idle); message != nil {
 		report("idle", message)
+	}
+	if slices.ContainsFunc(strings.Split(p.Files, "\n"), func(line string) bool { return slices.Contains(strings.Split(line, "/"), "..") }) {
+		report("files", lang.T("僅能指定專案裡的檔案"))
 	}
 	used := map[string]bool{}
 	for j := range p.Servers {
@@ -581,6 +667,7 @@ func (r *Registry) Forget(id string, servers ...string) error {
 	for j, p := range r.data.Projects {
 		r.data.Projects[j].With = slices.DeleteFunc(slices.Clone(p.With), func(x string) bool { return x == id })
 	}
+	r.leaveGroups(id)
 	delete(r.picked, id)
 	return r.save()
 }
@@ -604,6 +691,12 @@ func (r *Registry) SaveSettings(s Settings) error {
 			ps = append(ps, config.NewProblem("", "host."+x.field, x.message))
 		}
 	}
+	if _, ok := startWait(s.StartWait); !ok {
+		ps = append(ps, config.NewProblem("", "host.startWait", lang.T("必須介於 10s 到 30m，例如 2m")))
+	}
+	if _, ok := copySize(s.CopySize); !ok {
+		ps = append(ps, config.NewProblem("", "host.copySize", lang.T("必須介於 1MB 到 10GB，例如 100MB")))
+	}
 	if s.LogRuns < 1 || s.LogRuns > 100 {
 		ps = append(ps, config.NewProblem("", "host.logRuns", lang.T("必須介於 1 到 100")))
 	}
@@ -618,6 +711,11 @@ func (r *Registry) SaveSettings(s Settings) error {
 	}
 	for _, x := range containerTimes(&s) {
 		if d, err := config.ParseDuration(*x.value); err != nil || d < x.min || d > x.max {
+			ps = append(ps, config.NewProblem("", "host."+x.field, x.message))
+		}
+	}
+	for _, x := range containerCounts(&s) {
+		if *x.value < x.min || *x.value > x.max {
 			ps = append(ps, config.NewProblem("", "host."+x.field, x.message))
 		}
 	}
@@ -647,6 +745,30 @@ func (r *Registry) CheckEvery() time.Duration {
 		return time.Second
 	}
 	return d
+}
+
+// StartWait 是照順序啟動時最多等前一步多久，said 是使用者填的寫法。
+func (r *Registry) StartWait() (limit time.Duration, said string) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	said = r.data.Settings.StartWait
+	limit, _ = startWait(said) // 讀進來和存進來時都檢查過了
+	return limit, said
+}
+
+// Reopens 是打開 DevDomain 時要不要恢復上次執行中的伺服器。
+func (r *Registry) Reopens() bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.data.Settings.Reopen
+}
+
+// CopySize 是準備新的分支時，一次最多複製幾個 byte。
+func (r *Registry) CopySize() int64 {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	n, _ := copySize(r.data.Settings.CopySize) // 讀進來和存進來時都檢查過了
+	return n
 }
 
 // AskAfter 是新看到的 port 要開多久，才去問是不是網站。

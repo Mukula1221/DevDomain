@@ -352,6 +352,23 @@ func TestAssistantStartProblems(t *testing.T) {
 }
 
 // AI 工具中途斷線，就不用再一直問狀態。
+// 前一步失敗了，等到時間到也不會好。
+func TestAssistantStuck(t *testing.T) {
+	c, h := openAssistant(t)
+	h.on["start"] = func(map[string]any) (any, error) {
+		h.put("main", "web", "starting", 0, true)
+		h.put("main", "api", "running", 53212, true)
+		web := &h.shop().Copies[0].Servers[0]
+		web.Waiting, web.Stuck, web.For = true, true, "auth"
+		return h.started("web", "api"), nil
+	}
+	begin := time.Now()
+	c.bad("start_server", args{"project": "shop"}, "web 尚未啟動，auth 啟動失敗", "read_server_log", "https://api.shop-main.localhost", "!還在啟動")
+	if took := time.Since(begin); took > 3*time.Second {
+		t.Errorf("要馬上回答，等了 %s", took)
+	}
+}
+
 func TestAssistantGone(t *testing.T) {
 	c, h := openAssistant(t)
 	h.on["start"] = func(map[string]any) (any, error) {

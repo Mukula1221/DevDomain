@@ -99,7 +99,7 @@ func (a *App) exportLogs(_ context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		return export.WriteMessages(a.Out, f, a.Lang, a.Engine.RuntimeLog(), source.Filter)
+		return export.WriteMessages(a.Out, f, a.Lang, a.Engine.RuntimeLog(), source.Filter, nil)
 	}
 	f, err := export.Find(export.Requests, cmp.Or(format, "combined"))
 	if err == nil {

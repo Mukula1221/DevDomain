@@ -101,8 +101,13 @@ export const CommandField = ({ value, guess, error, onChange, children }: OnePro
   </Field>
 )
 
-export const EnvField = ({ value, error, onChange }: OneProps<string>) => (
+export const EnvField = ({ value, error, placeholder = windows ? 'JAVA_HOME=C:\\jdk-21\nPATH=C:\\jdk-21\\bin;%PATH%' : 'JAVA_HOME=/opt/jdk-21\nPATH=/opt/jdk-21/bin:$PATH', onChange, children }: OneProps<string> & { placeholder?: string }) => (
   <Field label={t('環境變數')} tip={t('每行一個。以純文字儲存，請勿包含密碼。')} error={error}>
-    {(p) => <CodeInput {...p} least={2} value={value} placeholder={windows ? 'JAVA_HOME=C:\\jdk-21\nPATH=C:\\jdk-21\\bin;%PATH%' : 'JAVA_HOME=/opt/jdk-21\nPATH=/opt/jdk-21/bin:$PATH'} onChange={onChange} />}
+    {(p) => (
+      <>
+        <CodeInput {...p} least={2} value={value} placeholder={placeholder} onChange={onChange} />
+        {children}
+      </>
+    )}
   </Field>
 )

@@ -66,7 +66,7 @@ func edit(t *testing.T, r *Registry, name string, change func(*Project)) error {
 	t.Helper()
 	for _, p := range r.State().Projects {
 		if p.Name == name {
-			next := Project{ID: p.ID, Name: p.Name, Redirect: p.Redirect, Off: p.Off, With: p.With, Servers: slices.Clone(p.Servers)}
+			next := Project{ID: p.ID, Name: p.Name, Redirect: p.Redirect, Off: p.Off, Group: p.Group, Servers: slices.Clone(p.Servers)}
 			change(&next)
 			return r.Save(next)
 		}

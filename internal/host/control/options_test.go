@@ -34,3 +34,13 @@ func TestOwnCommand(t *testing.T) {
 		}
 	}
 }
+
+// self 不是位址，是多開在對外的位址、但只接受自己連進來的。
+func TestListenSelf(t *testing.T) {
+	t.Setenv("DEVDOMAIN_HOST_DIR", t.TempDir())
+	t.Setenv("DEVDOMAIN_HOST_LISTEN", "127.0.0.1,self")
+	o, err := OptionsFromEnv("0.0.0")
+	if err != nil || len(o.Listen) != 1 || o.Listen[0] != "127.0.0.1" || !o.Outward {
+		t.Errorf("得到 %v %v %v", o.Listen, o.Outward, err)
+	}
+}
