@@ -21,5 +21,5 @@ func dropped(err error) bool {
 }
 
 func forbidden(port int) *lang.Text {
-	return lang.T("沒有權限開{port}，1024 以下的 port 要系統管理員才能開", port)
+	return lang.T("沒有權限使用{port}，1024 以下的 port 需要系統管理員權限", port)
 }

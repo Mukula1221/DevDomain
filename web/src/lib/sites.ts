@@ -38,7 +38,7 @@ export const hasFolder = (a: Action) => a.type === 'files' || a.type === 'php'
 export function describeAction(a: Action): string {
   switch (a.type) {
     case 'project':
-      return t('自動接上的專案')
+      return t('自動偵測的專案')
     case 'files':
       if (isOnComputer(a.folder)) return a.folder
       return a.folder ? `sites/${a.folder}` : 'sites'

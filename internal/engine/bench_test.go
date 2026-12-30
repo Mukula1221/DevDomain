@@ -94,24 +94,24 @@ func TestBench(t *testing.T) {
 		in   engine.BenchInput
 		want string
 	}{
-		{engine.BenchInput{Host: "gone"}, "量不了：目標沒有回應"},
+		{engine.BenchInput{Host: "gone"}, "目前無法測試"},
 		{engine.BenchInput{Host: "login"}, "要登入"},
 		{engine.BenchInput{Host: "asks"}, "要登入"},
 		{engine.BenchInput{Host: "https://example.com/"}, "example.com 不是 DevDomain 的網域"},
-		{engine.BenchInput{Host: "*.api.shop.localhost"}, "完整的網域"},
-		{engine.BenchInput{Host: "devdomain"}, "自己要用的"},
-		{engine.BenchInput{Host: ""}, "還沒填網域"},
-		{engine.BenchInput{Host: "shop", Path: "//example.com/a"}, "不能用"},
-		{engine.BenchInput{Host: "shop", Path: "https://example.com/a"}, "不能用"},
-		{engine.BenchInput{Host: "shop", Path: "orders"}, "不能用"},
+		{engine.BenchInput{Host: "*.api.shop.localhost"}, "完整網域"},
+		{engine.BenchInput{Host: "devdomain"}, "保留的網域"},
+		{engine.BenchInput{Host: ""}, "尚未填寫網域"},
+		{engine.BenchInput{Host: "shop", Path: "//example.com/a"}, "格式錯誤"},
+		{engine.BenchInput{Host: "shop", Path: "https://example.com/a"}, "格式錯誤"},
+		{engine.BenchInput{Host: "shop", Path: "orders"}, "格式錯誤"},
 		{engine.BenchInput{Host: "shop", Method: "BREW"}, "BREW"},
-		{engine.BenchInput{Host: "shop", Body: "x"}, "GET 不能帶內容"},
-		{engine.BenchInput{Host: "shop", Clients: 51}, "人數要在 1 到 50 之間"},
-		{engine.BenchInput{Host: "shop", Clients: -1}, "人數"},
+		{engine.BenchInput{Host: "shop", Body: "x"}, "GET 不能包含內容"},
+		{engine.BenchInput{Host: "shop", Clients: 51}, "連線數必須介於 1 到 50"},
+		{engine.BenchInput{Host: "shop", Clients: -1}, "連線數"},
 		{engine.BenchInput{Host: "shop", Time: "2m"}, "最多 1m"},
 		{engine.BenchInput{Host: "shop", Time: "很久"}, "最多 1m"},
-		{engine.BenchInput{Host: "shop", Count: -1}, "次數"},
-		{engine.BenchInput{Host: "shop", Rate: 20_000}, "次數"},
+		{engine.BenchInput{Host: "shop", Count: -1}, "請求數"},
+		{engine.BenchInput{Host: "shop", Rate: 20_000}, "請求數"},
 	} {
 		b, err := e.PrepareBench(t.Context(), x.in)
 		if err == nil {

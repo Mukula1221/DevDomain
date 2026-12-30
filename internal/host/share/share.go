@@ -123,7 +123,7 @@ func (s *Shares) Start(r view.ShareRequest) (view.Link, error) {
 			for _, l := range listeners {
 				l.Close()
 			}
-			return view.Link{}, lang.T("{address}開不了 port：{why}", r.Address, err)
+			return view.Link{}, lang.T("無法在{address}使用 port：{why}", r.Address, err)
 		}
 		listeners, x.places = append(listeners, l), append(x.places, place{d.Host, s.origin(d), l.Addr().String()})
 	}
@@ -141,7 +141,7 @@ func (s *Shares) Start(r view.ShareRequest) (view.Link, error) {
 // check 看能不能分享，順便填好位址。
 func (s *Shares) check(r *view.ShareRequest) (domains []view.ShareDomain, err error) {
 	if r.For < Shortest || r.For > Longest {
-		return nil, lang.T("要在{min}到{max}之間", "1m", "24h")
+		return nil, lang.T("必須介於{min}到{max}", "1m", "24h")
 	}
 	if len(r.Domains) == 0 || len(r.Domains) > mostDomains {
 		return nil, lang.T("一次最多分享{most}個網域", mostDomains)
@@ -152,7 +152,7 @@ func (s *Shares) check(r *view.ShareRequest) (domains []view.ShareDomain, err er
 			return nil, err
 		}
 		if name == config.ReservedDomain || name == "localhost" || strings.HasPrefix(name, "*") {
-			return nil, lang.T("{domain}不能分享", name)
+			return nil, lang.T("無法分享{domain}", name)
 		}
 		if !slices.ContainsFunc(domains, func(x view.ShareDomain) bool { return x.Host == name }) {
 			domains = append(domains, view.ShareDomain{Host: name, HTTP: d.HTTP})
@@ -180,7 +180,7 @@ func (s *Shares) origin(d view.ShareDomain) string {
 }
 
 // ErrNoNetwork 是沒有連上區域網路。
-var ErrNoNetwork = lang.T("這台電腦沒有連上區域網路，找不到手機連得到的位址")
+var ErrNoNetwork = lang.T("這台電腦未連線到區域網路，沒有可供手機連線的位址")
 
 // watch 等時間到。用時鐘算，電腦睡著的時間也算。
 func (s *Shares) watch(ctx context.Context, x *sharing, every time.Duration) {
@@ -275,7 +275,7 @@ func (s *Shares) Link(id string) (view.Link, error) {
 }
 
 // ErrGone 是已經沒有在分享了。
-var ErrGone = lang.T("已經停止分享了")
+var ErrGone = lang.T("已停止分享")
 
 func (x *sharing) now() view.Share {
 	out := x.Share

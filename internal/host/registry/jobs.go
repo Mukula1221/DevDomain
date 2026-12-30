@@ -161,7 +161,7 @@ const (
 type Unlisted struct{ Name string }
 
 func (e Unlisted) Error() string         { return e.In(lang.Source) }
-func (e Unlisted) In(c lang.Code) string { return lang.T("{name}還不在清單上", e.Name).In(c) }
+func (e Unlisted) In(c lang.Code) string { return lang.T("{name}不在清單中", e.Name).In(c) }
 
 // Plan 決定要啟動哪些 server。沒有指定就是這一份還沒開的，不含使用者說不要一起啟動的。
 func (r *Registry) Plan(id, copy string, servers []string) ([]Start, error) {
@@ -174,7 +174,7 @@ func (r *Registry) Plan(id, copy string, servers []string) ([]Start, error) {
 	copies := project.Copies(p.Folder)
 	i := slices.IndexFunc(copies, func(c project.Place) bool { return c.Copy == copy })
 	if i < 0 {
-		return nil, lang.T("找不到{name}的資料夾，可能移走或刪掉了", cmp.Or(copy, p.Name))
+		return nil, lang.T("找不到{name}的資料夾，可能已移動或刪除", cmp.Or(copy, p.Name))
 	}
 	root := copies[i].Root
 	var out []Start
@@ -185,7 +185,7 @@ func (r *Registry) Plan(id, copy string, servers []string) ([]Start, error) {
 		start := Start{Place: copies[i], Project: id, Title: p.ServerTitle(s), Folder: folder, Command: s.Command, Env: s.Env, Usual: s.Port, Log: logFolder(p, s.Path)}
 		start.Server = s.Path
 		if info, err := os.Stat(folder); err != nil || !info.IsDir() {
-			skipped = errors.Join(skipped, lang.T("{root}裡沒有{path}這個資料夾", root, s.Path))
+			skipped = errors.Join(skipped, lang.T("{root}中沒有資料夾{path}", root, s.Path))
 			continue
 		}
 		if start.Command == "" {
@@ -198,7 +198,7 @@ func (r *Registry) Plan(id, copy string, servers []string) ([]Start, error) {
 		out = append(out, start)
 	}
 	if len(unknown) > 0 {
-		skipped = errors.Join(skipped, reply.New(NoCommand, id, lang.T("不知道怎麼啟動{servers}", unknown)))
+		skipped = errors.Join(skipped, reply.New(NoCommand, id, lang.T("尚未設定{servers}的啟動指令", unknown)))
 	}
 	if len(out) == 0 || (skipped != nil && len(servers) > 0) {
 		return nil, skipped
@@ -216,7 +216,7 @@ func (r *Registry) wanted(id, copy string, servers []string) (Project, []Server,
 	p := r.data.Projects[i]
 	p.Servers = slices.Clone(p.Servers)
 	if p.Off {
-		return p, nil, reply.New(Paused, id, lang.T("{name}暫停中", p.Name))
+		return p, nil, reply.New(Paused, id, lang.T("{name}已暫停", p.Name))
 	}
 	var out []Server
 	running := false
@@ -228,7 +228,7 @@ func (r *Registry) wanted(id, copy string, servers []string) (Project, []Server,
 		_, starting := r.job(id, copy, s.Path)
 		if starting || slices.ContainsFunc(r.of(id), func(x Running) bool { return x.Place.Copy == copy && x.Place.Server == s.Path }) {
 			if asked {
-				return p, nil, lang.T("已經在跑了：{server}", p.ServerTitle(s))
+				return p, nil, lang.T("已在執行：{server}", p.ServerTitle(s))
 			}
 			running = true
 			continue
@@ -241,7 +241,7 @@ func (r *Registry) wanted(id, copy string, servers []string) (Project, []Server,
 	case len(out) > 0:
 		return p, out, nil
 	case running:
-		return p, nil, lang.T("{name}都在跑了（{copy}）", p.Name, titleOf(copy))
+		return p, nil, lang.T("{name}都已在執行（{copy}）", p.Name, titleOf(copy))
 	}
 	return p, nil, reply.New(NothingToStart, id, lang.T("{name}沒有要一起啟動的伺服器", p.Name))
 }
@@ -284,7 +284,7 @@ func (r *Registry) Locate(folder, as string) (project.Place, error) {
 	place, found := project.Locate(folder)
 	if as == "" {
 		if !found {
-			return place, lang.T("這個資料夾不在 git 專案裡，加上 --as <專案> 指定要接到哪一個")
+			return place, lang.T("這個資料夾不在 git 專案中，請加上 --as <專案> 指定專案")
 		}
 		return place, nil
 	}
@@ -301,7 +301,7 @@ func (r *Registry) Locate(folder, as string) (project.Place, error) {
 			names = append(names, p.Name)
 		}
 		if len(names) == 0 {
-			return place, lang.T("找不到「{name}」，現在還沒有任何專案", name)
+			return place, lang.T("找不到「{name}」，目前沒有專案", name)
 		}
 		return place, lang.T("找不到「{name}」。目前有：{names}", name, lang.Join(names))
 	}
@@ -337,7 +337,7 @@ func (r *Registry) Folder(id, copy string) (string, error) {
 	if j := slices.IndexFunc(copies, func(c project.Place) bool { return c.Copy == copy }); j >= 0 {
 		return copies[j].Root, nil
 	}
-	return "", lang.T("找不到{copy}的資料夾，可能移走或刪掉了", titleOf(copy))
+	return "", lang.T("找不到{copy}的資料夾，可能已移動或刪除", titleOf(copy))
 }
 
 var onDrive = regexp.MustCompile(`^[A-Za-z]:[\\/]`)
@@ -346,11 +346,11 @@ var onDrive = regexp.MustCompile(`^[A-Za-z]:[\\/]`)
 func (r *Registry) Find(folder string) (id, copy string, err error) {
 	folder = project.Native(folder)
 	if !OnThisComputer(folder) {
-		return "", "", lang.T("資料夾要寫這台電腦上的完整路徑")
+		return "", "", lang.T("請填寫資料夾在這台電腦上的完整路徑")
 	}
 	place, found := project.Locate(folder)
 	if !found {
-		return "", "", lang.T("{folder}不在 git 專案裡", folder)
+		return "", "", lang.T("{folder}不在 git 專案中", folder)
 	}
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -421,24 +421,24 @@ func (r *Registry) Limits() (wait time.Duration, runs int, size int64) {
 func (s Server) remoteProblem() *lang.Text {
 	if s.Remote == "" {
 		if s.Away {
-			return lang.T("還沒填網址")
+			return lang.T("尚未填寫網址")
 		}
 		return nil
 	}
 	u, err := url.Parse(s.Remote)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
-		return lang.T("要以 http:// 或 https:// 開頭，例如 https://test.example.com")
+		return lang.T("必須以 http:// 或 https:// 開頭，例如 https://test.example.com")
 	}
 	host, port := hostPort(u.Host)
 	switch {
 	case u.User != nil:
-		return lang.T("網址裡不能有帳號密碼")
+		return lang.T("網址不能包含帳號密碼")
 	case u.RawQuery != "" || u.Fragment != "":
-		return lang.T("只能填到路徑，後面不能有 ? 或 #")
+		return lang.T("網址不能包含 ? 或 #")
 	case strings.HasSuffix(host, ".localhost"):
-		return lang.T("要填真正的位址，不能填 .localhost 的網域")
+		return lang.T("請填寫實際位址，不能使用 .localhost 網域")
 	case isLocal(host) && port == s.Port:
-		return lang.T("這是它自己平常的 port，會轉回自己")
+		return lang.T("這是伺服器本身的固定 port，會造成循環")
 	}
 	return nil
 }

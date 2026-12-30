@@ -123,7 +123,7 @@ func load(file string) (*data, error) {
 		}
 	}
 	if err != nil {
-		return empty(accesslog.Mark{}), lang.T("統計的檔案壞了，從還留著的記錄重新算：{why}", err)
+		return empty(accesslog.Mark{}), lang.T("統計檔案已損毀，將由保留的記錄重新計算：{why}", err)
 	}
 	if d.Schema != schema {
 		return empty(accesslog.Mark{}), nil

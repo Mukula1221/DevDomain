@@ -21,7 +21,7 @@ func (s *Server) connect(name, blank, filled string) func(w http.ResponseWriter,
 			return err
 		}
 		if !semver.Stable(s.Version) {
-			return reply.Because(http.StatusNotFound, lang.T("這一份是自己編的，沒有發布的檔案可以裝"))
+			return reply.Because(http.StatusNotFound, lang.T("目前為自行編譯的版本，沒有可安裝的發布檔案"))
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")

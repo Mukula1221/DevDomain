@@ -6,6 +6,7 @@ import { t } from '../lib/lang'
 import type { FieldErrors } from '../lib/problems'
 import { decodeServer, encodeServer, serverOptions } from '../lib/projects'
 import { hasFolder, isOnComputer } from '../lib/sites'
+import { targetStatus } from '../lib/targets'
 import type { Action, Site } from '../lib/types'
 import { useApp } from '../state'
 import { CheckField, CodeInput, Field, NumberInput, Select, Text } from '../ui/controls'
@@ -47,7 +48,7 @@ function ContentType({ value, onChange, ...rest }: ContentTypeProps) {
   return (
     <>
       <Select {...rest} value={own ? 'other' : value} options={contentTypes()} more={['other', t('其他')]} onChange={pick} />
-      {own && <Text aria-label={t('其他的內容類型')} placeholder="text/css" autoCapitalize="none" value={value} onChange={type} />}
+      {own && <Text aria-label={t('其他內容類型')} placeholder="text/css" autoCapitalize="none" value={value} onChange={type} />}
     </>
   )
 }
@@ -75,21 +76,27 @@ export function ActionFields({ value, site, prefix = '', errors, onChange }: Pro
     if (value.folder && !known.includes(value.folder)) options.push([value.folder, folders ? t('{folder}（找不到）', value.folder) : value.folder])
     // 沒有背景程式可以讀電腦上的檔案，只能選 container 看得到的
     return (
-      <Field label={actionLabels().folder} tip={t('把資料夾放進 DevDomain 的 sites 裡，這裡就選得到。')} error={err('folder')}>
+      <Field label={actionLabels().folder} tip={t('將資料夾放入 DevDomain 的 sites 資料夾後，即可在此選擇。')} error={err('folder')}>
         {(p) => <Select {...p} value={value.folder} options={options} onChange={(folder) => onChange({ folder })} />}
       </Field>
     )
   }
 
+  const targets = (tip: string, placeholder: string) => (
+    <Field label={actionLabels().targets} tip={tip} error={err('targets')}>
+      {(p) => <TargetList {...p} value={value} placeholder={placeholder} balance={site.options.balance} statusOf={(target) => (state!.reach[target] ? targetStatus(state!, site.id, value, target) : undefined)} onChange={onChange} />}
+    </Field>
+  )
+
   switch (value.type) {
     case 'project': {
       const projects = state?.host.state?.projects ?? []
       const chosen = value.project && encodeServer(value.project, value.server)
-      const options = [['', t('選一個專案')] as const, ...serverOptions(projects)]
-      if (chosen && !options.some(([v]) => v === chosen)) options.push([chosen, state?.host.state ? t('不在清單上的專案') : t('現在看不到的專案')])
+      const options = [['', t('選擇專案')] as const, ...serverOptions(projects)]
+      if (chosen && !options.some(([v]) => v === chosen)) options.push([chosen, state?.host.state ? t('不在清單上的專案') : t('無法讀取的專案')])
       return (
         <>
-          <Field label={actionLabels().project} tip={t('切換分支時會跟著換，不用改 port。')} error={err('project')}>
+          <Field label={actionLabels().project} tip={t('切換分支時自動更新，不需修改 port。')} error={err('project')}>
             {(p) => (
               <Select
                 {...p}
@@ -114,18 +121,16 @@ export function ActionFields({ value, site, prefix = '', errors, onChange }: Pro
         <>
           {folderField('docs')}
           <CheckField checked={value.browse} label={actionLabels().browse} onChange={(browse) => onChange({ browse })} />
-          <CheckField checked={value.spa} label={actionLabels().spa} tip={t('React、Vue 這類單頁應用要打開。')} onChange={(spa) => onChange({ spa })} />
+          <CheckField checked={value.spa} label={actionLabels().spa} tip={t('適用於 React、Vue 等單頁應用。')} onChange={(spa) => onChange({ spa })} />
         </>
       )
     case 'php':
       return (
         <>
-          <Field label={actionLabels().targets} tip={t('PHP-FPM 的 port，平常是 9000。')} error={err('targets')}>
-            {(p) => <TargetList {...p} value={value} site={site.id} balance={site.options.balance} onChange={onChange} />}
-          </Field>
+          {targets(t('PHP-FPM 的 port，通常是 9000。'), '9000')}
           {folderField('shop/public')}
-          <Field label={actionLabels().phpRoot} tip={t('PHP 在 container 裡時，填同一個資料夾在 container 裡的位置。')} error={err('phpRoot')}>
-            {(p) => <Text {...p} value={value.phpRoot} placeholder={t('跟上面一樣，或 {folder}', '/var/www/html')} autoCapitalize="none" onChange={(phpRoot) => onChange({ phpRoot })} />}
+          <Field label={actionLabels().phpRoot} tip={t('PHP 在 container 中執行時，請填寫 container 內的路徑。')} error={err('phpRoot')}>
+            {(p) => <Text {...p} value={value.phpRoot} placeholder={t('與資料夾相同，或 {folder}', '/var/www/html')} autoCapitalize="none" onChange={(phpRoot) => onChange({ phpRoot })} />}
           </Field>
         </>
       )
@@ -158,10 +163,8 @@ export function ActionFields({ value, site, prefix = '', errors, onChange }: Pro
   }
   return (
     <>
-      <Field label={actionLabels().targets} tip={t('伺服器的 port，或別台電腦的位址。')} error={err('targets')}>
-        {(p) => <TargetList {...p} value={value} site={site.id} balance={site.options.balance} onChange={onChange} />}
-      </Field>
-      <Field label={actionLabels().scheme} tip={t('伺服器本身用 https 時才要改。')} error={err('scheme')}>
+      {targets(t('本機 port，或其他主機的位址。'), '5173')}
+      <Field label={actionLabels().scheme} tip={t('伺服器本身使用 https 時才需變更。')} error={err('scheme')}>
         {(p) => <Select {...p} value={value.scheme} options={schemes()} onChange={(scheme) => onChange({ scheme })} />}
       </Field>
     </>

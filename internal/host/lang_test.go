@@ -73,7 +73,7 @@ func TestStateLanguage(t *testing.T) {
 	k.want(1, []string{"server", "start", "shop", "nope"}, "Main folder, fix-cart")
 	k.want(1, []string{"server", "start", "shop", "--only", "api"}, "api didn't start", "Packages aren't installed. Run npm install in")
 	for c, want := range map[lang.Code]struct{ title, why string }{
-		"zh-TW": {"主資料夾", "還沒安裝套件"}, "en": {"Main folder", "Packages aren't installed"}, "de": {"Hauptordner", "Pakete sind nicht installiert"},
+		"zh-TW": {"主資料夾", "尚未安裝套件"}, "en": {"Main folder", "Packages aren't installed"}, "de": {"Hauptordner", "Pakete sind nicht installiert"},
 	} {
 		s, err := control.Local(k.o).In(c).State(t.Context())
 		if err != nil {

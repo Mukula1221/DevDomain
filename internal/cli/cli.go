@@ -26,7 +26,7 @@ type App struct {
 }
 
 // Caddy 起不來的原因只會印在 container 的記錄裡，不會在連線記錄裡。
-var whyDown = lang.T("Caddy 沒有在執行。原因在 container 的記錄裡，用 docker logs devdomain 或 podman logs devdomain 看")
+var whyDown = lang.T("Caddy 未執行。請使用 docker logs devdomain 或 podman logs devdomain 檢視原因")
 
 type command struct {
 	name  string
@@ -39,44 +39,44 @@ type command struct {
 func commands() []command {
 	return []command{
 		{help: lang.T("網域")},
-		{"list", lang.T("list"), lang.T("列出所有網域，還有目標連不連得到"), (*App).list},
+		{"list", lang.T("list"), lang.T("列出所有網域和目標的連線狀態"), (*App).list},
 		{"add", lang.T("add <網域> <目標> [參數=值 ...]"), lang.T("新增網域，例如 add shop 5173"), (*App).add},
-		{"save", lang.T("save <專案> [網域]"), lang.T("把專案的網域存起來，之後可以設定路徑規則、標頭和密碼"), (*App).save},
-		{"edit", lang.T("edit <網域> [參數=值 ...]"), lang.T("修改網域。不寫參數就列出目前的值"), (*App).edit},
+		{"save", lang.T("save <專案> [網域]"), lang.T("儲存專案的網域，以便設定路徑規則、標頭和密碼"), (*App).save},
+		{"edit", lang.T("edit <網域> [參數=值 ...]"), lang.T("修改網域。不加參數時列出目前的值"), (*App).edit},
 		{"rule", lang.T("rule <網域> <路徑> <目標|off> [--when 條件] [--rewrite 路徑] [--strip] [--exact]"), lang.T("設定路徑規則，例如 rule shop /api 5000。條件寫成 --when \"header X-Version is 2\""), (*App).rule},
-		{"target", lang.T("target <網域> [<目標> <比重|on|off>]"), lang.T("看每個目標現在怎樣。改比重，或先不用其中一個，例如 target shop 5174 off"), (*App).target},
+		{"target", lang.T("target <網域> [<目標> <比重|on|off>]"), lang.T("檢視每個目標的狀態。可變更比重或停用目標，例如 target shop 5174 off"), (*App).target},
 		{"rm", lang.T("rm <網域>"), lang.T("刪除網域"), (*App).remove},
 		{help: lang.T("Port 轉送和信件")},
-		{"port", portUsage, lang.T("把這台電腦的 port 接到別的地方，例如 port add 5433 db.internal:5432。不寫就列出全部"), (*App).port},
-		{"mail", mailUsage, lang.T("收下開發中的程式寄出的信，不會真的寄出去。不寫就列出收到的信"), (*App).mail},
-		{"share", shareUsage, lang.T("暫時開給同一個網路，用手機掃 QR code 就能看。1 小時後自己關掉"), (*App).share},
+		{"port", portUsage, lang.T("將本機 port 轉送到其他主機，例如 port add 5433 db.internal:5432。不加參數時列出全部"), (*App).port},
+		{"mail", mailUsage, lang.T("攔截開發中程式寄出的信件，不會實際寄出。不加參數時列出收到的信件"), (*App).mail},
+		{"share", shareUsage, lang.T("暫時分享給同一個網路，以手機掃描 QR code 即可瀏覽。1 小時後自動關閉"), (*App).share},
 		{help: lang.T("控制")},
 		{"start", lang.T("start [網域]"), lang.T("啟動。不寫網域就是全部"), (*App).start},
 		{"pause", lang.T("pause [網域]"), lang.T("暫停。不寫網域就是全部"), (*App).pause},
 		{"restart", lang.T("restart"), lang.T("重新啟動 Caddy"), (*App).restart},
-		{"reset", lang.T("reset [--all] [--yes]"), lang.T("重設設定，網域和 port 轉送留著。加 --all 全部清掉"), (*App).reset},
+		{"reset", lang.T("reset [--all] [--yes]"), lang.T("重設設定，保留網域和 port 轉送。加上 --all 會全部清除"), (*App).reset},
 		{help: lang.T("查看")},
-		{"status", lang.T("status [--quiet]"), lang.T("看目前的狀態。加 --quiet 只用結束代碼回答 Caddy 有沒有在執行"), (*App).status},
-		{"check", lang.T("check"), lang.T("檢查每個目標連不連得到，並說明怎麼修"), (*App).check},
-		{"logs", lang.T("logs [網域|--caddy] [-n 筆數] [-f]"), lang.T("看連線記錄。加 --caddy 看 Caddy 訊息，加 -f 會持續顯示"), (*App).logs},
-		{"logs export", lang.T("logs export [網域|--caddy] [-o 檔案]"), lang.T("匯出連線記錄。--format csv 選格式，--since 1h 選時間，--raw 不遮掉密碼和 token"), (*App).exportLogs},
-		{"stats", lang.T("stats [網域] [--since 24h]"), lang.T("看每個網域的次數、錯誤和速度"), (*App).stats},
-		{"stats export", lang.T("stats export [網域] [-o 檔案]"), lang.T("把統計匯出成 CSV。--since 7d 選時間"), (*App).exportStats},
-		{"bench", lang.T("bench [網域] [路徑] [-c 人數] [-t 時間] [-n 次數]"), lang.T("量速度，例如 bench shop /api -c 10 -t 10s。不寫網域就列出最近量過的"), (*App).bench},
-		{"events", lang.T("events [-n 筆數] [-f]"), lang.T("看發生過的事，例如伺服器自己停掉、誰改了設定"), (*App).events},
-		{"events export", lang.T("events export [-o 檔案]"), lang.T("匯出事件。--format 選 csv、jsonl 或 syslog"), (*App).exportEvents},
-		{"caddyfile", lang.T("caddyfile"), lang.T("印出目前的 Caddyfile"), (*App).caddyfile},
+		{"status", lang.T("status [--quiet]"), lang.T("檢視目前狀態。加上 --quiet 時，僅以結束代碼表示 Caddy 是否執行"), (*App).status},
+		{"check", lang.T("check"), lang.T("檢查每個目標的連線，並提供修正方式"), (*App).check},
+		{"logs", lang.T("logs [網域|--caddy] [-n 筆數] [-f]"), lang.T("檢視連線記錄。加上 --caddy 檢視 Caddy 訊息，加上 -f 持續顯示"), (*App).logs},
+		{"logs export", lang.T("logs export [網域|--caddy] [-o 檔案]"), lang.T("匯出連線記錄。--format csv 指定格式，--since 1h 指定時間，--raw 不遮蔽密碼和 token"), (*App).exportLogs},
+		{"stats", lang.T("stats [網域] [--since 24h]"), lang.T("檢視每個網域的請求數、錯誤和回應時間"), (*App).stats},
+		{"stats export", lang.T("stats export [網域] [-o 檔案]"), lang.T("匯出統計。--format 選 xlsx、csv 或 jsonl，--since 7d 選時間"), (*App).exportStats},
+		{"bench", lang.T("bench [網域] [路徑] [-c 連線數] [-t 時間] [-n 請求數]"), lang.T("壓力測試，例如 bench shop /api -c 10 -t 10s。不指定網域時列出最近的測試"), (*App).bench},
+		{"events", lang.T("events [-n 筆數] [-f]"), lang.T("檢視事件，例如伺服器異常停止、設定變更"), (*App).events},
+		{"events export", lang.T("events export [-o 檔案]"), lang.T("匯出事件。--format 選 xlsx、csv、jsonl 或 syslog"), (*App).exportEvents},
+		{"caddyfile", lang.T("caddyfile"), lang.T("顯示目前的 Caddyfile"), (*App).caddyfile},
 		{help: lang.T("設定")},
-		{"settings", lang.T("settings [參數=值 ...]"), lang.T("修改整體設定。不寫參數就列出目前的值"), (*App).settings},
-		{"password", passwordUsage, lang.T("重設管理畫面的密碼，會印出新的。off 拿掉密碼，token 產生給 AI 工具用的 token"), (*App).password},
+		{"settings", lang.T("settings [參數=值 ...]"), lang.T("修改整體設定。不加參數時列出目前的值"), (*App).settings},
+		{"password", passwordUsage, lang.T("重設管理畫面的密碼，並顯示新密碼。off 移除密碼，token 產生 AI 工具用的 token"), (*App).password},
 		{"history", lang.T("history"), lang.T("列出變更紀錄"), (*App).history},
 		{"restore", lang.T("restore <編號>"), lang.T("還原到某一筆變更紀錄"), (*App).restore},
-		{"export", lang.T("export [檔案]"), lang.T("匯出設定。不寫檔案就直接印出來"), (*App).export},
-		{"import", lang.T("import [--add] [--from nginx|caddy] <檔案>"), lang.T("匯入設定，取代目前的。加 --add 只加進沒有的。--from 讀 nginx 或 Caddy 的設定檔，先列出來再問"), (*App).importConfig},
+		{"export", lang.T("export [檔案]"), lang.T("匯出設定。不指定檔案時直接顯示"), (*App).export},
+		{"import", lang.T("import [--add] [--from nginx|caddy] <檔案>"), lang.T("匯入設定並取代目前的設定。加上 --add 僅加入不存在的項目。--from 讀取 nginx 或 Caddy 設定檔，列出內容後再確認"), (*App).importConfig},
 		{help: lang.T("憑證和版本")},
-		{"cert", certUsage, lang.T("印出根憑證。new 簽一張給別的程式用，use 讓網域用你自己的憑證"), (*App).cert},
-		{"update", lang.T("update [check|apply|skip|rollback]"), lang.T("檢查、更新、略過這一版、換回上一版 Caddy"), (*App).update},
-		{"version", lang.T("version"), lang.T("看 DevDomain 和 Caddy 的版本"), (*App).version},
+		{"cert", certUsage, lang.T("顯示根憑證。new 簽發憑證給其他程式，use 讓網域使用自訂憑證"), (*App).cert},
+		{"update", lang.T("update [check|apply|skip|rollback]"), lang.T("檢查、更新、略過或還原 Caddy 版本"), (*App).update},
+		{"version", lang.T("version"), lang.T("顯示 DevDomain 和 Caddy 的版本"), (*App).version},
 		{"help", lang.T("help"), lang.T("顯示這份說明"), (*App).help},
 	}
 }
@@ -106,7 +106,7 @@ func (a *App) Run(ctx context.Context, args []string) int {
 		i = named(name)
 	}
 	if i < 0 {
-		fmt.Fprintln(a.Err, a.t("沒有「{command}」這個指令。執行 devdomain help 看可以用的指令。", args[0]))
+		fmt.Fprintln(a.Err, a.t("沒有「{command}」這個指令。執行 devdomain help 檢視可用的指令。", args[0]))
 		return 2
 	}
 	err := all[i].run(a, events.With(ctx, events.Command), args[1:])

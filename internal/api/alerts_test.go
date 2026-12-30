@@ -37,7 +37,7 @@ func TestAlerts(t *testing.T) {
 	}
 	var failed reply.Error
 	c.want(c.send("POST", "/api/alerts/test", map[string]string{"to": "slack", "url": address + "/gone/secret"}), 502, &failed)
-	if failed.Message != "通知送不出去：對方回應 404，網址可能已經停用了" {
+	if failed.Message != "無法傳送通知：對方回應 404，網址可能已停用" {
 		t.Errorf("得到 %q", failed.Message)
 	}
 	c.want(c.send("POST", "/api/alerts/test", map[string]string{"to": "slack", "url": "http://example.com/secret"}), 422, &failed)

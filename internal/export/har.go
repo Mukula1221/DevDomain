@@ -25,7 +25,7 @@ type Kept interface {
 	Messages(id string, after int) (out []filter.Message, from int)
 }
 
-// har 是 HAR 1.2，瀏覽器的開發者工具可以匯入。有記下完整內容的會有全部的標頭和內容，其他的只填知道的，照規格寫 -1 或空的。
+// har 是 HAR 1.2，瀏覽器的開發者工具可以匯入。有記錄完整內容的會有全部的標頭和內容，其他的只填知道的，照規格寫 -1 或空的。
 //
 // https://webperfwg.org/specs/HAR/Overview.html
 type har struct {

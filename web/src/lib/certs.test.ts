@@ -9,9 +9,9 @@ const cert = (notAfter: string, broken = false): OwnCert => ({ id: 'a', names: [
 it('快到期、過期和讀不出來的才要說', () => {
   expect(certNote(cert('2027-03-01T00:00:00Z'), '14d', now)).toBe('')
   expect(certNote(cert('2027-01-05T00:00:00Z'), '14d', now)).toMatch(/2027.*到期/)
-  expect(certNote(cert('2026-12-01T00:00:00Z'), '14d', now)).toContain('過期了')
+  expect(certNote(cert('2026-12-01T00:00:00Z'), '14d', now)).toContain('過期')
   expect(certNote(cert('2027-01-05T00:00:00Z'), '0s', now)).toBe('')
-  expect(certNote(cert('0001-01-01T00:00:00Z', true), '14d', now)).toContain('讀不出來')
+  expect(certNote(cert('0001-01-01T00:00:00Z', true), '14d', now)).toContain('無法讀取')
   expect(certNote(undefined, '14d', now)).toBe('')
 })
 

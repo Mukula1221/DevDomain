@@ -18,10 +18,10 @@ import (
 )
 
 var (
-	noSuch    = lang.T("這裡沒有這個功能")
-	wholeOnly = lang.T("只能整個網域一起設，不能每個路徑分開")
-	byMatcher = lang.T("這種條件換不過來")
-	spread    = lang.T("這裡改的標頭，其他路徑也會一起改")
+	noSuch    = lang.T("不支援這個功能")
+	wholeOnly = lang.T("只能套用到整個網域，無法依路徑分別設定")
+	byMatcher = lang.T("無法轉換這種條件")
+	spread    = lang.T("這裡修改的標頭也會套用到其他路徑")
 )
 
 // Read 看出裡面有哪些網域。
@@ -78,7 +78,7 @@ func Read(ctx context.Context, adapt Adapt, text string, names *moving.Namer) (m
 		return plan, err
 	}
 	if !slices.ContainsFunc(questions, func(q *asked) bool { return q.err == nil }) { // 隨便一個文字檔，都能當成一個網域加上好幾條指令
-		return plan, lang.T("看不懂這個檔案。可以匯入的是 DevDomain 匯出的設定檔、nginx 的設定檔和 Caddyfile")
+		return plan, lang.T("無法辨識這個檔案。支援 DevDomain 匯出的設定檔、nginx 設定檔和 Caddyfile")
 	}
 	for _, b := range builders {
 		b.build()
@@ -99,7 +99,7 @@ func Read(ctx context.Context, adapt Adapt, text string, names *moving.Namer) (m
 			if !slices.ContainsFunc(builders, func(x *builder) bool {
 				return !x.upgrade && slices.ContainsFunc(x.names, func(n string) bool { return slices.Contains(b.names, n) })
 			}) {
-				plan.Left = append(plan.Left, moving.Leave(b.found.Line, moving.Short(b.head), lang.T("只是把 http 轉到 https，本來就會這樣")))
+				plan.Left = append(plan.Left, moving.Leave(b.found.Line, moving.Short(b.head), lang.T("http 轉址到 https 為預設行為，不需設定")))
 			}
 			continue
 		}
@@ -123,7 +123,7 @@ func Read(ctx context.Context, adapt Adapt, text string, names *moving.Namer) (m
 }
 
 func unread(s statement) moving.Left {
-	return moving.Leave(s.line, moving.Short(s.text), lang.T("沒有讀這個檔案，要的話另外匯入"))
+	return moving.Leave(s.line, moving.Short(s.text), lang.T("未讀取這個檔案，如有需要請另外匯入"))
 }
 
 // quiet 是 DevDomain 自己管的，不用另外說。
@@ -191,7 +191,7 @@ func (b *builder) leave(s statement, why *lang.Text) {
 func (b *builder) drop(body []statement) (out []statement) {
 	for _, s := range body {
 		if moving.ReadsInside(s.text) {
-			b.leave(s, lang.T("裡面有變數，換不過來"))
+			b.leave(s, lang.T("包含變數，無法轉換"))
 			continue
 		}
 		s.body = b.drop(s.body)
@@ -498,7 +498,7 @@ func (b *builder) proxy(s statement, h handler) (answer, bool) {
 	}
 	for i, u := range h.Upstreams {
 		if strings.HasPrefix(u.Dial, "unix/") {
-			b.leave(s, lang.T("連不到 unix socket，要改用 port"))
+			b.leave(s, lang.T("無法連線到 unix socket，請改用 port"))
 			continue
 		}
 		t, err := config.ParseTarget(u.Dial)
@@ -512,7 +512,7 @@ func (b *builder) proxy(s statement, h handler) (answer, bool) {
 		}
 		if name, ok := moving.ContainerName(t.String()); ok && !b.said[name] {
 			b.said[name] = true
-			b.leave(s, lang.T("{name}看起來是 container 的名稱，在同一個網路才連得到。連不到的話改成 localhost", name))
+			b.leave(s, lang.T("{name}可能是 container 的名稱，必須在同一個網路才能連線。無法連線時請改為 localhost", name))
 		}
 	}
 	if len(a.Targets) == 0 {
@@ -565,7 +565,7 @@ func (b *builder) dialing(s statement, h handler, a config.Action, o *config.Opt
 		if n == 5 || n == 429 || n >= 500 {
 			codes = append(codes, code(n))
 		} else {
-			b.leave(s, lang.T("狀態碼要像 503 或 5xx 這樣，可以寫好幾個，只能是 5 開頭的和 429"))
+			b.leave(s, lang.T("狀態碼格式例如 503 或 5xx，可填寫多個，僅限 5 開頭和 429"))
 		}
 	}
 	o.FailStatus = strings.Join(codes, " ")
@@ -611,7 +611,7 @@ func (b *builder) dialing(s statement, h handler, a config.Action, o *config.Opt
 }
 
 func hidden(line int) *lang.Text {
-	return lang.T("第{line}行會先符合，這一段用不到", line)
+	return lang.T("第{line}行會優先符合，這一段不會生效", line)
 }
 
 func code(n int) string {

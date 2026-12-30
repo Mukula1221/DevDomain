@@ -1,4 +1,3 @@
-import { Plus, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { activeFilters } from '../lib/captures'
@@ -8,11 +7,12 @@ import { t } from '../lib/lang'
 import { tabPath } from '../lib/places'
 import type { FieldErrors } from '../lib/problems'
 import { bytes } from '../lib/requests'
-import type { Options, Replace } from '../lib/types'
+import type { Options } from '../lib/types'
 import { Link } from '../router'
 import { useApp } from '../state'
-import { Button, Check, CheckField, Field, IconButton, NumberInput, Select, Text } from '../ui/controls'
+import { Button, Check, CheckField, Field, NumberInput, Select, Text, TextField } from '../ui/controls'
 import { TextList } from '../ui/lists'
+import { RuleList } from './rule-list'
 
 /** 標題下面那幾個標籤：假回應、模擬網路這些會改變結果的，開著就寫出來，按了去設定。 */
 export function ActiveFilters({ items }: { items: Item[] }) {
@@ -43,17 +43,13 @@ const errorOf = (errors: FieldErrors, name: keyof Options) => errors[`options.${
 const shows = (on: boolean, errors: FieldErrors, names: (keyof Options)[]) => on || names.some((name) => errorOf(errors, name))
 
 function TextOption({ name, placeholder, tip, options, errors, onChange }: FilterProps & { name: Named<string>; placeholder?: string; tip?: string }) {
-  return (
-    <Field label={optionLabels()[name]} tip={tip} error={errorOf(errors, name)}>
-      {(p) => <Text {...p} className={name === 'mirrorTarget' || name === 'limitHeader' ? undefined : 'input-short'} value={options[name]} placeholder={placeholder} autoCapitalize="none" onChange={(v) => onChange({ [name]: v })} />}
-    </Field>
-  )
+  return <TextField label={optionLabels()[name]} tip={tip} error={errorOf(errors, name)} wide={name === 'mirrorTarget' || name === 'limitHeader'} value={options[name]} placeholder={placeholder} onChange={(v) => onChange({ [name]: v })} />
 }
 
 function PathsOption({ name, options, errors, onChange }: FilterProps & { name: 'networkPaths' | 'limitPaths' | 'cachePaths' | 'mirrorPaths' }) {
   return (
     <Field label={optionLabels()[name]} tip={t('例如 /api 或 *.js。')} error={errorOf(errors, name)}>
-      {(p) => <TextList {...p} label={t('路徑')} placeholder={t('全部｜路徑')} add={t('再加一個路徑')} values={options[name]} onChange={(v) => onChange({ [name]: v })} />}
+      {(p) => <TextList {...p} label={t('路徑')} placeholder={t('全部｜路徑')} add={t('新增路徑')} values={options[name]} onChange={(v) => onChange({ [name]: v })} />}
     </Field>
   )
 }
@@ -77,13 +73,13 @@ export function NetworkFields(props: FilterProps) {
   const reasons = failures().some(([v]) => v === `${o.networkFailStatus}`) ? failures() : [...failures(), [`${o.networkFailStatus}`, t('回應{status}', o.networkFailStatus)] as const]
   return (
     <>
-      <CheckField checked={o.network} label={optionLabels().network} tip={t('延遲、速度、失敗的比例。')} onChange={flip} />
+      <CheckField checked={o.network} label={optionLabels().network} tip={t('設定延遲、頻寬和失敗率。')} onChange={flip} />
       {shows(o.network, errors, [...networkKeys]) && (
         <>
-          <Field label={t('現成的')}>{(p) => <Select {...p} value={ready.find(same)?.name ?? ''} options={[['', t('自己填')] as const, ...ready.map((n) => [n.name, n.name] as const)]} onChange={pick} />}</Field>
+          <Field label={t('預設組合')}>{(p) => <Select {...p} value={ready.find(same)?.name ?? ''} options={[['', t('自訂')] as const, ...ready.map((n) => [n.name, n.name] as const)]} onChange={pick} />}</Field>
           <TextOption {...props} name="networkDelay" placeholder={t('不延遲')} />
-          <TextOption {...props} name="networkJitter" placeholder={t('每次都一樣')} />
-          <TextOption {...props} name="networkDownload" placeholder={t('不限')} tip={t('每秒多少，例如 200KB。整個網域一起算。')} />
+          <TextOption {...props} name="networkJitter" placeholder={t('固定')} />
+          <TextOption {...props} name="networkDownload" placeholder={t('不限')} tip={t('每秒上限，例如 200KB，整個網域共用。')} />
           <TextOption {...props} name="networkUpload" placeholder={t('不限')} />
           <Field label={optionLabels().networkFail} error={errorOf(errors, 'networkFail')}>
             {(p) => (
@@ -110,7 +106,7 @@ export function LimitFields(props: FilterProps) {
   const { options: o, errors, onChange } = props
   return (
     <>
-      <CheckField checked={o.limit} label={optionLabels().limit} tip={t('超過的回 429，不會送到伺服器。')} onChange={(limit) => onChange({ limit })} />
+      <CheckField checked={o.limit} label={optionLabels().limit} tip={t('超過上限的請求會收到 429。')} onChange={(limit) => onChange({ limit })} />
       {shows(o.limit, errors, [...limitFields]) && (
         <>
           <Field label={optionLabels().limitCount} error={errorOf(errors, 'limitCount')}>
@@ -143,14 +139,14 @@ function CacheUsage({ site }: { site: string }) {
     }
   }, [site])
   if (!used) return null
-  const clear = () => run('clear-cache', async () => (await api.clearCache(site), setUsed({ entries: 0, bytes: 0 })), { done: t('已清空快取') })
+  const clear = () => run('clear-cache', async () => (await api.clearCache(site), setUsed({ entries: 0, bytes: 0 })), { done: t('已清除快取') })
   return (
-    <Field label={t('現在存的')}>
+    <Field label={t('目前用量')}>
       <div className="row">
-        <span>{used.entries === 0 ? t('還沒有') : t('{n}個，{size}', used.entries, bytes(used.bytes))}</span>
+        <span>{used.entries === 0 ? t('無') : t('{n}筆，{size}', used.entries, bytes(used.bytes))}</span>
         {used.entries > 0 && (
           <Button className="btn-small" busy={isBusy('clear-cache')} onClick={clear}>
-            {t('清空')}
+            {t('清除')}
           </Button>
         )}
       </div>
@@ -165,12 +161,12 @@ export function CacheFields({ site, ...props }: FilterProps & { site: string }) 
   const { options: o, errors, onChange } = props
   return (
     <>
-      <CheckField checked={o.cache} label={optionLabels().cache} tip={t('存下 GET 的回應，下次直接回。按 Ctrl+F5 會重新問。')} onChange={(cache) => onChange({ cache })} />
+      <CheckField checked={o.cache} label={optionLabels().cache} tip={t('存下 GET 請求的回應並重複使用。按 Ctrl+F5 可重新取得。')} onChange={(cache) => onChange({ cache })} />
       {shows(o.cache, errors, [...cacheFields]) && (
         <>
           <TextOption {...props} name="cacheFor" placeholder="5m" />
-          <CheckField checked={o.cacheObey} label={optionLabels().cacheObey} tip={t('伺服器說不能存的就不存。')} onChange={(cacheObey) => onChange({ cacheObey })} />
-          <CheckField checked={o.cacheLogin} label={optionLabels().cacheLogin} tip={t('每個人分開存。沒有勾的話，帶 cookie 的都不存。')} onChange={(cacheLogin) => onChange({ cacheLogin })} />
+          <CheckField checked={o.cacheObey} label={optionLabels().cacheObey} tip={t('不快取伺服器禁止快取的內容。')} onChange={(cacheObey) => onChange({ cacheObey })} />
+          <CheckField checked={o.cacheLogin} label={optionLabels().cacheLogin} tip={t('依使用者分別快取。未啟用時，不快取包含 cookie 的請求。')} onChange={(cacheLogin) => onChange({ cacheLogin })} />
           <PathsOption {...props} name="cachePaths" />
           {site && <CacheUsage site={site} />}
         </>
@@ -186,10 +182,10 @@ export function MirrorFields(props: FilterProps) {
   const { options: o, errors, onChange } = props
   return (
     <>
-      <CheckField checked={o.mirror} label={optionLabels().mirror} tip={t('每個請求多送一份，使用者看到的還是原本的回應。結果在「連線」看。')} onChange={(mirror) => onChange({ mirror })} />
+      <CheckField checked={o.mirror} label={optionLabels().mirror} tip={t('將請求同時送往另一個伺服器，不影響原本的回應。')} onChange={(mirror) => onChange({ mirror })} />
       {shows(o.mirror, errors, [...mirrorFields]) && (
         <>
-          <TextOption {...props} name="mirrorTarget" placeholder="6000" tip={t('伺服器的 port，或別台電腦的位址。')} />
+          <TextOption {...props} name="mirrorTarget" placeholder="6000" tip={t('本機 port，或其他主機的位址。')} />
           <TextOption {...props} name="mirrorTimeout" placeholder="30s" />
           <PathsOption {...props} name="mirrorPaths" />
         </>
@@ -199,34 +195,31 @@ export function MirrorFields(props: FilterProps) {
 }
 
 /** 把回應裡的某段文字換成別的。照順序換，後面的看得到前面換好的。 */
-export function ReplaceFields({ options: { replace }, errors, onChange }: FilterProps) {
-  const change = (list: Replace[]) => onChange({ replace: list })
-  const set = (i: number, part: Partial<Replace>) => change(replace.map((old, j) => (j === i ? { ...old, ...part } : old)))
-  return (
-    <Field label={optionLabels().replace} tip={t('只換文字類的回應，照順序換。')}>
-      <div className="stack">
-        {replace.map((r, i) => {
-          const error = errors[`options.replace[${i}].from`]
-          return (
-            <div key={i} className="replace-row">
-              <div className="row row-tight header-row">
-                <input type="checkbox" checked={!r.off} aria-label={t('使用第{number}條', i + 1)} onChange={(e) => set(i, { off: !e.target.checked })} />
-                <Text aria-label={t('原本的文字')} placeholder={t('原本的文字')} value={r.from} aria-invalid={error ? true : undefined} onChange={(from) => set(i, { from })} />
-                <Text aria-label={t('換成')} placeholder={t('換成')} value={r.to} onChange={(to) => set(i, { to })} />
-                <IconButton label={t('移除第{number}條', i + 1)} onClick={() => change(replace.filter((_, j) => j !== i))}>
-                  <Trash2 />
-                </IconButton>
-              </div>
-              <Check checked={r.regex} label={t('正規表示式')} onChange={(regex) => set(i, { regex })} />
-              {error && <p className="error">{error}</p>}
-            </div>
-          )
-        })}
-        <Button tone="quiet" className="add" onClick={() => change([...replace, { off: false, from: '', to: '', regex: false }])}>
-          <Plus />
-          {t('加一條')}
-        </Button>
+export const ReplaceFields = ({ options: { replace }, errors, onChange }: FilterProps) => (
+  <RuleList
+    title={optionLabels().replace}
+    tip={t('取代回應中的文字，由上而下依序套用。')}
+    values={replace}
+    columns={[
+      [t('尋找'), (r) => <code>{r.from}</code>],
+      [t('取代為'), (r) => <code>{r.to}</code>],
+      [t('比對方式'), (r) => (r.regex ? t('正規表示式') : t('文字'))],
+    ]}
+    nameOf={(r) => r.from}
+    fresh={() => ({ off: false, from: '', to: '', regex: false })}
+    isReady={(r) => r.from !== ''}
+    titles={[t('新增取代文字'), t('編輯取代文字')]}
+    field="replace"
+    errors={errors}
+    edit={(r, change, error) => (
+      <div className="stacked">
+        <Field label={t('尋找')} error={error('from')}>
+          {(p) => <Text {...p} className="mono" value={r.from} autoCapitalize="none" onChange={(from) => change({ from })} />}
+        </Field>
+        <Field label={t('取代為')}>{(p) => <Text {...p} className="mono" value={r.to} autoCapitalize="none" onChange={(to) => change({ to })} />}</Field>
+        <Check checked={r.regex} label={t('使用正規表示式')} onChange={(regex) => change({ regex })} />
       </div>
-    </Field>
-  )
-}
+    )}
+    onChange={(list) => onChange({ replace: list })}
+  />
+)

@@ -24,7 +24,7 @@ const PAGE = 200
 /** 原始內容最多顯示幾個字，附件很大時畫面才不會卡住。 */
 const MOST = 300_000
 
-const subjectOf = (l: Pick<Letter, 'subject'>) => decodeSubject(l.subject) || t('沒有標題')
+const subjectOf = (l: Pick<Letter, 'subject'>) => decodeSubject(l.subject) || t('無標題')
 
 /** 後端解不開的編碼會留著原樣，例如 =?big5?B?xXeq7w==?=。 */
 export const decodeSubject = (text: string) =>
@@ -41,9 +41,9 @@ function HowTo({ port }: { port: number }) {
   const { app } = useApp().state!
   return (
     <div className="hosts">
-      <p>{t('程式寄信的設定改成這樣，帳號密碼不用填：')}</p>
+      <p>{t('將程式的寄信設定改為以下內容，不需帳號密碼：')}</p>
       <Copyable label={t('寄信的設定')} text={`SMTP_HOST=localhost\nSMTP_PORT=${port}`} />
-      {app.hostDetected && <p className="fine">{t('程式在 container 裡的話，主機改填{address}。', app.hostAddress)}</p>}
+      {app.hostDetected && <p className="fine">{t('程式在 container 中執行時，主機請填{address}。', app.hostAddress)}</p>}
       <PublishHint port={port} />
     </div>
   )
@@ -74,11 +74,11 @@ function LetterRow({ letter: l, current }: { letter: Letter; current: boolean })
     <li>
       <Link to={`/mail/${l.id}`} aria-current={current ? 'page' : undefined} className="letter">
         <span className="letter-top">
-          <b data-new={!l.read || undefined}>{decodeSubject(l.from).replace(/ <[^>]*>$/, '') || l.sender || t('沒有寄件人')}</b>
+          <b data-new={!l.read || undefined}>{decodeSubject(l.from).replace(/ <[^>]*>$/, '') || l.sender || t('無寄件人')}</b>
           <time dateTime={l.at}>{when(l.at)}</time>
         </span>
         <span className="letter-subject">
-          {!l.read && <Dot tone="moving" label={t('還沒看過')} />}
+          {!l.read && <Dot tone="moving" label={t('未讀')} />}
           <span>{subjectOf(l)}</span>
           {l.files > 0 && <Paperclip aria-label={t('有附件')} />}
         </span>
@@ -117,17 +117,17 @@ function Raw({ id }: { id: number }) {
   return (
     <>
       <pre className="command letter-text">{text}</pre>
-      {cut && <p className="fine">{t('後面太長沒有顯示，按「下載」看完整的。')}</p>}
+      {cut && <p className="fine">{t('內容過長，僅顯示部分。按「下載」取得完整內容。')}</p>}
     </>
   )
 }
 
 function PlainText({ mail }: { mail: MailDetail }) {
   const { text, unknown } = decoded(mail.text)
-  if (unknown) return <Empty>{t('內容用的文字編碼是{charset}，這裡顯示不出來。', unknown)}</Empty>
+  if (unknown) return <Empty>{t('無法顯示{charset}編碼的內容。', unknown)}</Empty>
   return (
     <>
-      {mail.converted && <p className="fine">{t('這封信沒有純文字的內容，下面是從網頁轉出來的。')}</p>}
+      {mail.converted && <p className="fine">{t('這封信沒有純文字內容，以下由網頁格式轉換。')}</p>}
       <pre className="letter-text">
         {linkify(text.trimEnd()).map((x, i) =>
           typeof x === 'string' ? (
@@ -150,7 +150,7 @@ function Page({ mail }: { mail: MailDetail }) {
     <>
       {mail.remote && !images && (
         <p className="note">
-          {t('外面的圖片沒有載入。')}{' '}
+          {t('未載入外部圖片。')}{' '}
           <button type="button" className="text-btn" onClick={() => setImages(true)}>
             {t('載入圖片')}
           </button>
@@ -184,7 +184,7 @@ function Reader({ id, onChanged }: { id: number; onChanged: () => Promise<void> 
   const back = (
     <Link to="/mail" className="back">
       <ArrowLeft />
-      {t('收到的信')}
+      {t('收件匣')}
     </Link>
   )
   if (error)
@@ -253,7 +253,7 @@ function Reader({ id, onChanged }: { id: number; onChanged: () => Promise<void> 
           ))}
         </ul>
       )}
-      <Segmented label={t('怎麼看')} value={shown} options={views} onChange={setView} />
+      <Segmented label={t('檢視方式')} value={shown} options={views} onChange={setView} />
       {shown === 'html' && <Page mail={mail} key={id} />}
       {shown === 'text' && <PlainText mail={mail} />}
       {shown === 'raw' && <Raw id={id} key={id} />}
@@ -269,7 +269,7 @@ function Inbox({ id, settings, edge }: { id: string; settings: Settings; edge: E
   if (now.total === 0)
     return now.state === 'listening' ? (
       <Empty>
-        <p>{t('還沒有收到信。')}</p>
+        <p>{t('尚無信件。')}</p>
         <HowTo port={settings.mailPort} />
       </Empty>
     ) : null
@@ -284,7 +284,7 @@ function Inbox({ id, settings, edge }: { id: string; settings: Settings; edge: E
         {!got ? (
           <Loading />
         ) : got.letters.length === 0 ? (
-          <p className="fine">{t('沒有符合的信。')}</p>
+          <p className="fine">{t('沒有符合條件的信件。')}</p>
         ) : (
           <ul>
             {got.letters.map((l) => (
@@ -298,7 +298,7 @@ function Inbox({ id, settings, edge }: { id: string; settings: Settings; edge: E
           </Button>
         )}
       </div>
-      {chosen > 0 ? <Reader key={id} id={chosen} onChanged={load} /> : <Empty>{t('點一封信看內容。')}</Empty>}
+      {chosen > 0 ? <Reader key={id} id={chosen} onChanged={load} /> : <Empty>{t('選擇信件以檢視內容。')}</Empty>}
     </div>
   )
 }
@@ -321,17 +321,17 @@ function MailForm({ settings, edge }: { settings: Settings; edge: EdgeView }) {
         <Field label={names.mailPort} error={errors['settings.mailPort']}>
           {(p) => <NumberInput {...p} min={1} max={65535} value={draft.mailPort} onChange={(mailPort) => set({ mailPort })} />}
         </Field>
-        <Field label={names.mailKeep} tip={t('超過就刪掉最舊的。')} error={errors['settings.mailKeep']}>
+        <Field label={names.mailKeep} tip={t('超過時刪除最舊的信件。')} error={errors['settings.mailKeep']}>
           {(p) => <NumberInput {...p} min={1} max={5000} value={draft.mailKeep} onChange={(mailKeep) => set({ mailKeep })} />}
         </Field>
         <Field label={names.mailMaxSize} error={errors['settings.mailMaxSize']}>
           {(p) => <Text {...p} className="input-short" value={draft.mailMaxSize} placeholder="25MB" onChange={(mailMaxSize) => set({ mailMaxSize })} />}
         </Field>
-        <CheckField checked={draft.mailTLS} label={names.mailTLS} tip={t('程式一定要加密才肯寄時才打開。要先讓程式信任 DevDomain 的憑證，不然會寄不出來。')} onChange={(mailTLS) => set({ mailTLS })} />
+        <CheckField checked={draft.mailTLS} label={names.mailTLS} tip={t('程式要求加密時才需開啟，且程式必須信任 DevDomain 的憑證。')} onChange={(mailTLS) => set({ mailTLS })} />
         {edge.by === 'host' && <CheckField checked={draft.mailNotify} label={names.mailNotify} onChange={(mailNotify) => set({ mailNotify })} />}
       </div>
       <section>
-        <h2>{t('程式要怎麼填')}</h2>
+        <h2>{t('程式的寄信設定')}</h2>
         <HowTo port={settings.mailPort} />
       </section>
     </Form>
@@ -345,8 +345,8 @@ function Clear({ total, onClose }: { total: number; onClose: () => void }) {
     navigate('/mail', { replace: true })
   }
   return (
-    <Confirm title={t('要刪除全部的信嗎？')} confirm={t('全部刪除')} busyKey="mail" onClose={onClose} onConfirm={() => run('mail', clear, { done: t('已刪除全部的信') })}>
-      <p>{t('{n}封信會刪掉，不能復原。', total)}</p>
+    <Confirm title={t('要刪除全部信件嗎？')} confirm={t('全部刪除')} busyKey="mail" onClose={onClose} onConfirm={() => run('mail', clear, { done: t('已刪除全部信件') })}>
+      <p>{t('將刪除{n}封信件，無法復原。', total)}</p>
     </Confirm>
   )
 }
@@ -368,7 +368,7 @@ export function MailPage({ id }: { id: string }) {
     </Button>
   )
   const fresh = !on && now?.total === 0 && id !== 'settings' // 還沒用過，按鈕放在說明下面
-  const text = !edge.online ? t('看不到狀態') : now!.state === 'listening' ? t('收信中') : now!.state === 'paused' ? t('沒有在收信') : t('開不起來')
+  const text = !edge.online ? t('無法取得狀態') : now!.state === 'listening' ? t('收信中') : now!.state === 'paused' ? t('未啟用') : t('無法啟動')
   const tone = !edge.online ? 'off' : now!.state === 'listening' ? 'on' : now!.state === 'paused' ? 'off' : 'bad'
   return (
     <>
@@ -394,19 +394,19 @@ export function MailPage({ id }: { id: string }) {
       <Tabs
         label={t('信件')}
         items={[
-          { to: '/mail', title: t('收到的信'), current: id !== 'settings' },
+          { to: '/mail', title: t('收件匣'), current: id !== 'settings' },
           { to: '/mail/settings', title: t('設定'), current: id === 'settings' },
         ]}
       />
       <div className="body">
-        {now && now.why && <Alarm title={now.why}>{now.state === 'busy' && t('對方放掉之後會自己接上。')}</Alarm>}
+        {now && now.why && <Alarm title={now.why}>{now.state === 'busy' && t('釋放後會自動恢復。')}</Alarm>}
         {!settings ? null : id === 'settings' ? (
           <MailForm settings={settings} edge={edge} />
         ) : !now ? (
-          <Empty>{edge.by === 'host' ? t('背景程式沒有在跑，看不到收到的信。恢復之後就會回來。') : t('收信還沒啟動完成。')}</Empty>
+          <Empty>{edge.by === 'host' ? t('背景程式未執行，無法顯示信件。恢復執行後會重新顯示。') : t('收信功能啟動中。')}</Empty>
         ) : fresh ? (
           <Empty>
-            <p>{t('開發中的程式寄出的信（例如註冊、忘記密碼）會留在這裡，不會真的寄出去。')}</p>
+            <p>{t('攔截開發中程式寄出的信件，不會實際送達收件人。')}</p>
             {power}
           </Empty>
         ) : (

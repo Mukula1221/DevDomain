@@ -116,6 +116,10 @@ a.btn-quiet:hover {
 .btn-more {
   padding-inline: 5px;
 }
+.btn-icon {
+  min-width: 36px;
+  padding-inline: 9px;
+}
 
 .spin {
   width: 14px;
@@ -190,6 +194,9 @@ a.btn-quiet:hover {
 .apart {
   display: grid;
   gap: 12px;
+}
+.apart > .fields + .fields {
+  margin-top: 0;
 }
 ::placeholder {
   color: var(--ink-soft);
@@ -317,10 +324,14 @@ a.btn-quiet:hover {
   display: grid;
   grid-template-columns: minmax(0, min(290px, 36%)) minmax(0, 1fr);
   gap: 8px 32px;
+  align-items: center;
   padding: 13px 18px;
 }
-/* 跟右邊那一格的第一行字對齊 */
-.field-name {
+/* 右邊有好幾行時，名稱跟第一行對齊。只有一行的就上下置中 */
+.field:has(.stack, .code-input, .field-value > * + *) {
+  align-items: start;
+}
+.field:has(.stack, .code-input, .field-value > * + *) > .field-name {
   padding-top: 6px;
 }
 .field-name > :first-child {
@@ -335,7 +346,6 @@ a.btn-quiet:hover {
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   align-content: center;
-  align-self: start;
   min-height: 36px;
 }
 /* 指令、資料夾和標頭可能很長，其他的不用那麼寬 */
@@ -365,9 +375,60 @@ a.btn-quiet:hover {
   .field:has(> .field-value > [type='checkbox']) {
     grid-template-columns: minmax(0, 1fr) auto;
   }
-  .field-name {
+  .field:has(.stack, .code-input, .field-value > * + *) > .field-name {
     padding-top: 0;
   }
+}
+/* 欄位很少又很短的：篩選、匯出、清除。名稱和要選的放在同一排 */
+.fields[data-compact] {
+  border: 0;
+}
+.fields[data-compact] .field {
+  grid-template-columns: minmax(0, 110px) minmax(0, 1fr);
+  gap: 2px 14px;
+  padding: 0;
+  border: 0;
+}
+.fields[data-compact] .field + .field {
+  margin-top: 10px;
+}
+/* 名稱在上面，幾格放同一排：假回應、錯誤頁的對話框 */
+.stacked {
+  display: grid;
+  gap: 14px;
+}
+.stacked > h3 {
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--rule);
+}
+.stacked > :not(h3) + h3 {
+  margin-top: 6px;
+}
+.stacked .field,
+.dialog .stacked .field + .field {
+  display: block;
+  margin: 0;
+  padding: 0;
+}
+.stacked .field-value {
+  margin-top: 5px;
+}
+.stacked .field > .field-value > .stack {
+  max-width: none;
+}
+.stacked > .fine {
+  margin-top: -8px;
+  font-size: 14px;
+}
+.line {
+  display: flex;
+  gap: 12px;
+}
+.line > .field {
+  flex: 1;
+}
+.line > .field:first-child {
+  flex: 0 0 130px;
 }
 .add {
   justify-self: start;
@@ -449,7 +510,7 @@ a.btn-quiet:hover {
 .code-input {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  overflow: hidden;
+  overflow: clip;
   border: 1px solid var(--rule-strong);
   border-radius: var(--radius);
   background: var(--ground);
@@ -661,16 +722,8 @@ a.btn-quiet:hover {
 .section > p {
   padding: 12px 18px 14px;
 }
-/* 自己一列，不在卡片裡 */
-.more > .section > summary {
-  padding-inline: 0;
-  border-radius: 4px;
-}
-.more > .section[open] > summary {
-  background: none;
-}
-.more > .section > .form {
-  padding-top: 20px;
+.section > .scroll {
+  padding: 2px 18px 8px;
 }
 .section summary:hover {
   color: var(--brand);
@@ -822,39 +875,85 @@ a.btn-quiet:hover {
   color: var(--bad);
 }
 
+/* 按鈕下面打開的一小塊，例如篩選 */
+
+.panel {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 5px);
+  inset-inline-start: 0;
+  width: 380px;
+  padding: 16px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--raised);
+  box-shadow: var(--shadow-high);
+  animation: pop 0.1s ease-out;
+}
+.panel footer {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 14px;
+}
+.panel .btn-quiet {
+  margin-inline-start: -10px;
+}
+.btn .count {
+  background: var(--brand-fill);
+  color: var(--on-fill);
+}
+/* 手機放不下，跟工具列一樣寬 */
+@media (max-width: 760px) {
+  .toolbar {
+    position: relative;
+  }
+  .toolbar .menu {
+    position: static;
+  }
+  .panel {
+    top: auto;
+    inset-inline: 0;
+    width: auto;
+    margin-top: 5px;
+  }
+}
+
 /* 通知 */
 
 .toasts {
   position: fixed;
-  inset: auto 0 24px;
+  inset: auto;
+  inset-block-end: 16px;
+  inset-inline-end: 16px;
   display: grid;
   gap: 8px;
-  justify-items: center;
+  justify-items: end;
   width: max-content;
   max-width: calc(100vw - 32px);
-  margin: 0 auto;
+  margin: 0;
   padding: 8px;
   border: 0;
   background: none;
   overflow: visible;
-  transition: bottom 0.16s;
+  transition: inset-block-end 0.16s;
 }
 .toasts:not(:popover-open) {
   display: none;
 }
 body:has(.save-bar[data-show]) .toasts {
-  bottom: 84px;
+  inset-block-end: 84px;
 }
 .toast {
   display: flex;
   align-items: center;
   gap: 6px;
-  max-width: min(640px, 100%);
+  max-width: min(480px, 100%);
   padding-block: 5px;
   padding-inline: 17px 5px;
+  border: 1px solid color-mix(in oklab, var(--brand) 45%, transparent);
   border-radius: 12px;
-  background: var(--ink);
-  color: var(--ground);
+  background: linear-gradient(var(--brand-soft), var(--brand-soft)) var(--raised);
+  color: var(--ink);
   box-shadow: var(--shadow-high);
   animation: rise 0.18s ease-out;
 }
@@ -865,8 +964,13 @@ body:has(.save-bar[data-show]) .toasts {
   }
 }
 .toast[data-tone='bad'] {
+  border-color: transparent;
   background: var(--bad-fill);
   color: #fff;
+}
+.toast > .spin {
+  flex: none;
+  color: var(--brand);
 }
 .toast > span {
   margin-inline-end: 8px;
@@ -877,6 +981,7 @@ body:has(.save-bar[data-show]) .toasts {
   border: 1px solid currentColor;
   border-radius: 8px;
   background: none;
+  color: var(--brand);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -885,9 +990,14 @@ body:has(.save-bar[data-show]) .toasts {
   height: 32px;
   color: inherit;
 }
+.toast[data-tone='bad'] > button {
+  color: inherit;
+}
 .toast .icon-btn:hover,
 .toast > button:not(.icon-btn):hover {
-  background: color-mix(in srgb, currentColor 20%, transparent);
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+.toast .icon-btn:hover {
   color: inherit;
 }
 .toast :focus-visible {

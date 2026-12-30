@@ -31,14 +31,14 @@ interface VersionsProps {
 function Versions({ now, updating, name, onCheck, onSkip, onUpdate, more, children, warn }: VersionsProps) {
   const { run, isBusy } = useApp()
   const { current, latest, newer, skipped, notesUrl, checkedAt, checkError } = now
-  const checked = isZeroTime(checkedAt) ? t('還沒檢查過') : t('{when}檢查過', ago(checkedAt))
+  const checked = isZeroTime(checkedAt) ? t('尚未檢查') : t('{when}已檢查', ago(checkedAt))
   return (
     <>
       <div className="versions">
         <div className="card">
           <span>{t('目前使用')}</span>
           <strong>{current || t('準備中')}</strong>
-          <span>{newer ? t('有新版{latest}', latest) : latest ? t('已經是最新的穩定版') : ''}</span>
+          <span>{newer ? t('有新版{latest}', latest) : latest ? t('已是最新穩定版') : ''}</span>
           <Button className="btn-small" busy={isBusy(`check${name}`)} disabled={updating} onClick={() => run(`check${name}`, onCheck, { done: t('檢查完成') })}>
             {t('檢查新版')}
           </Button>
@@ -48,7 +48,7 @@ function Versions({ now, updating, name, onCheck, onSkip, onUpdate, more, childr
             <span>{t('最新穩定版')}</span>
             <strong>{latest}</strong>
             <a href={notesUrl} target="_blank" rel="noreferrer">
-              {t('看更新內容')}
+              {t('檢視更新內容')}
             </a>
             <div className="row">
               {onUpdate && (
@@ -57,8 +57,8 @@ function Versions({ now, updating, name, onCheck, onSkip, onUpdate, more, childr
                 </Button>
               )}
               {!skipped && (
-                <Button className="btn-small" busy={isBusy(`skip${name}`)} onClick={() => run(`skip${name}`, onSkip, { done: t('這一版不會再提醒') })}>
-                  {t('略過這一版')}
+                <Button className="btn-small" busy={isBusy(`skip${name}`)} onClick={() => run(`skip${name}`, onSkip, { done: t('不再提醒這個版本') })}>
+                  {t('略過這個版本')}
                 </Button>
               )}
             </div>
@@ -68,7 +68,7 @@ function Versions({ now, updating, name, onCheck, onSkip, onUpdate, more, childr
       </div>
       <p className="fine">
         {sentences(t('{checked}。', checked), warn)}
-        {checkError && <span className="error">{t('上次沒有查到：{why}', checkError)}</span>}
+        {checkError && <span className="error">{t('上次檢查失敗：{why}', checkError)}</span>}
       </p>
       {children}
     </>
@@ -114,20 +114,20 @@ export function OwnVersion() {
     <section>
       <h2>DevDomain</h2>
       <Versions now={release} updating={upgrade.updating} name="-own" onCheck={api.checkRelease} onSkip={() => api.skipRelease(release.latest)} onUpdate={upgrade.blocked === '' ? upgrade.ask : undefined}>
-        {release.newer && upgrade.blocked === 'source' && <p>{t('這一份是從原始碼開的，更新用 git。')}</p>}
+        {release.newer && upgrade.blocked === 'source' && <p>{t('目前由原始碼執行，請使用 git 更新。')}</p>}
         {release.newer && upgrade.blocked === 'locked' && (
-          <p>{rich('DevDomain 的資料夾不能寫入，不能自己更新。<a>下載新版</a>，再安裝一次。', { a: (text) => <a href={release.notesUrl}>{text}</a> })}</p>
+          <p>{rich('無法寫入 DevDomain 資料夾，不能自動更新。請<a>下載新版</a>重新安裝。', { a: (text) => <a href={release.notesUrl}>{text}</a> })}</p>
         )}
         {release.newer && upgrade.blocked === 'container' && (
           <>
-            <p>{t('這一份是用 docker run 開的，要自己換。移除 container，再用同樣的指令開一次，image 改成下面這個。設定會留著。')}</p>
+            <p>{t('目前以 docker run 執行，需手動更新。請移除 container，並使用以下 image 以相同指令重新建立，設定會保留。')}</p>
             <Copyable label="image" text={`ghcr.io/mukula1221/devdomain:${release.latest}`} />
           </>
         )}
         <Notes />
       </Versions>
       {upgrade.dialog}
-      {host.state && host.state.version !== state!.app.version && !upgrade.updating && <p className="fine">{t('背景程式是{old}，DevDomain 是{version}。', host.state.version, state!.app.version)}</p>}
+      {host.state && host.state.version !== state!.app.version && !upgrade.updating && <p className="fine">{t('背景程式為{old}，DevDomain 為{version}。', host.state.version, state!.app.version)}</p>}
     </section>
   )
 }
@@ -142,7 +142,7 @@ export function CaddyVersion() {
       <span>{t('上一版')}</span>
       <strong>{caddy.previous}</strong>
       <Button className="btn-small" disabled={updating} busy={isBusy('rollback')} onClick={() => run('rollback', () => api.applyUpdate(caddy.previous))}>
-        {t('換回這一版')}
+        {t('還原到這個版本')}
       </Button>
     </div>
   )

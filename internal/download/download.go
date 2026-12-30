@@ -16,7 +16,7 @@ func Client(proxy string) (*http.Client, error) {
 	if proxy != "" {
 		u, err := url.Parse(proxy)
 		if err != nil {
-			return nil, lang.T("proxy 網址不對：{why}", err)
+			return nil, lang.T("proxy 網址錯誤：{why}", err)
 		}
 		transport.Proxy = http.ProxyURL(u)
 	}

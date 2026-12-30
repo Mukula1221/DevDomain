@@ -86,7 +86,7 @@ export function whereText(project: Project): string {
   const many = project.servers.length > 1
   const places = project.servers.flatMap((server) => {
     const title = serverTitle(project, server)
-    if (server.away) return [many ? t('{server}用{host}', title, hostOf(server.remote)) : t('用{host}', hostOf(server.remote))]
+    if (server.away) return [many ? t('{server}使用{host}', title, hostOf(server.remote)) : t('使用{host}', hostOf(server.remote))]
     const running = copy?.servers.find((s) => s.path === server.path)
     const port = running ? openPort(project, server, running) : 0
     return port > 0 ? [many ? t('{server} {port}', title, port) : `localhost:${port}`] : []

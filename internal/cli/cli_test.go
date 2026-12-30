@@ -74,7 +74,7 @@ func TestExplainReach(t *testing.T) {
 	s := open(t, nil)
 	hint := "--host " + hostaddr.ListenHint(false)
 	got := s.app.explainReach(t.Context(), map[string]string{"localhost:5001": hostaddr.Hidden, "localhost:5002": hostaddr.Reachable, "nas:80": hostaddr.Unresolved, "old:80": hostaddr.Timeout})
-	if len(got) != 3 || !strings.HasPrefix(got[0], "localhost:5001 有開，") || !strings.Contains(got[0], hint) || !strings.Contains(got[1], "找不到 nas") || got[2] != "old:80 沒有回應。" {
+	if len(got) != 3 || !strings.HasPrefix(got[0], "localhost:5001 執行中，") || !strings.Contains(got[0], hint) || !strings.Contains(got[1], "找不到 nas") || got[2] != "old:80 沒有回應。" {
 		t.Errorf("得到 %q", got)
 	}
 }
@@ -82,9 +82,9 @@ func TestExplainReach(t *testing.T) {
 func TestEverydayCommands(t *testing.T) {
 	s := open(t, nil)
 	closed := fmt.Sprint(freeport.Pick(t))
-	contains(t, s.ok("list"), "還沒有任何網域")
+	contains(t, s.ok("list"), "尚無網域")
 	contains(t, s.ok("add", "shop", closed, "name=購物網站"), "已新增 https://shop.localhost", "localhost:"+closed, "--host "+hostaddr.ListenHint(false))
-	contains(t, s.ok("rule", "shop", "/api", "5000"), "/api 現在會轉到 localhost:5000")
+	contains(t, s.ok("rule", "shop", "/api", "5000"), "/api 現在會送往 localhost:5000")
 	s.ok("add", "hello", "type=respond", "body=hi")
 
 	list := s.ok("ls")
@@ -97,11 +97,11 @@ func TestEverydayCommands(t *testing.T) {
 	if !s.site("shop").Paused {
 		t.Error("沒有暫停")
 	}
-	contains(t, s.ok("list"), "○ 暫停")
+	contains(t, s.ok("list"), "○ 已暫停")
 	s.ok("start", "購物網站")
 	s.ok("pause")
-	contains(t, s.ok("status"), "全部暫停中", "2 個")
-	contains(t, s.ok("start", "shop"), "全部暫停中")
+	contains(t, s.ok("status"), "已全部暫停", "2 個")
+	contains(t, s.ok("start", "shop"), "目前已全部暫停")
 	s.ok("start")
 	s.ok("rule", "shop", "/api", "off")
 	if n := len(s.site("shop").Rules); n != 0 {
@@ -123,18 +123,18 @@ func TestMistakesAreExplained(t *testing.T) {
 	s := open(t, nil)
 	s.fails(2, "沒有「fly」這個指令", "fly")
 	s.fails(2, "用法：devdomain add", "add")
-	s.fails(1, "還沒有任何網域", "pause", "shop")
+	s.fails(1, "尚無網域", "pause", "shop")
 	s.ok("add", "shop", "5173")
 	s.fails(1, "目前有：shop.localhost", "pause", "nope")
-	s.fails(1, "已經用在「shop.localhost」", "add", "shop", "5174")
-	s.fails(1, "還沒填目標", "add", "empty")
-	s.fails(1, "可以用的有", "edit", "shop", "colour=red")
-	s.fails(1, "https 只能填 redirect、both、off", "edit", "shop", "https=maybe")
-	s.fails(1, "compress 只能填 on 或 off", "edit", "shop", "compress=大概")
-	s.fails(1, "要寫成 參數=值", "edit", "shop", "compress")
+	s.fails(1, "shop.localhost 已由「shop.localhost」使用", "add", "shop", "5174")
+	s.fails(1, "尚未填寫目標", "add", "empty")
+	s.fails(1, "可用的參數", "edit", "shop", "colour=red")
+	s.fails(1, "https 僅接受 redirect、both、off", "edit", "shop", "https=maybe")
+	s.fails(1, "compress 僅接受 on 或 off", "edit", "shop", "compress=大概")
+	s.fails(1, "的格式應為 參數=值", "edit", "shop", "compress")
 	s.fails(1, "第 1 行：Caddy 不認得「nope」", "edit", "shop", "custom=nope")
 	s.fails(1, "沒有編號 99", "restore", "99")
-	s.fails(1, "沒有上一版", "update", "rollback")
+	s.fails(1, "沒有可還原的上一版", "update", "rollback")
 	s.fails(1, "這不是 DevDomain 匯出的設定檔", "import")
 }
 
@@ -177,10 +177,10 @@ func TestEveryParameterCanBeSet(t *testing.T) {
 			t.Errorf("%s 讀回來是 %q，要的是 %q", p.name, p.String(), values[p.name])
 		}
 	}
-	contains(t, s.ok("edit", "shop"), "dialTimeout", "9s", "可以填 redirect、both、off")
+	contains(t, s.ok("edit", "shop"), "dialTimeout", "9s", "可用的值：redirect、both、off")
 
-	s.fails(1, "mocks 要寫成 JSON", "edit", "shop", "mocks=GET /a")
-	s.fails(1, "limitBy 只能填 ip、header、all", "edit", "shop", "limitBy=moon")
+	s.fails(1, "mocks 必須是 JSON 格式", "edit", "shop", "mocks=GET /a")
+	s.fails(1, "limitBy 僅接受 ip、header、all", "edit", "shop", "limitBy=moon")
 	if code, _, e := s.run(`[{"path":"api/orders","body":"`+strings.Repeat("長", 300)+`"}]`, "edit", "shop", "mocks=-"); code != 0 {
 		t.Fatal(e)
 	}
@@ -197,12 +197,12 @@ func TestEveryParameterCanBeSet(t *testing.T) {
 
 	s.ok("settings", "logKeep=5", "protocols=h1,h2", "updateCheckHours=0")
 	contains(t, s.ok("settings"), "logKeep", "h1,h2")
-	s.fails(1, "logKeep 要填數字", "settings", "logKeep=很多")
+	s.fails(1, "logKeep 必須是數字", "settings", "logKeep=很多")
 	s.ok("settings", "alertTo=slack", "alertUrl=https://hooks.example.com/secret", "alertOn=crash,down")
 	if text := s.ok("settings"); strings.Contains(text, "secret") || !strings.Contains(text, "<set:") || !strings.Contains(text, "crash,down") {
 		t.Errorf("通知的網址等於密碼，不能印出來：\n%s", text)
 	}
-	s.fails(1, "http 只能是這台電腦的 localhost", "settings", "alertUrl=http://hooks.example.com/secret")
+	s.fails(1, "http 僅限 localhost", "settings", "alertUrl=http://hooks.example.com/secret")
 }
 
 // cmd 版沒有中間層，設定還在但是沒有作用，要說出來。
@@ -210,12 +210,12 @@ func TestCheckTellsWhatDoesNothing(t *testing.T) {
 	s := open(t, nil)
 	s.ok("add", "shop", "type=respond", "network=on", "cache=on", `replace=[{"from":"a","off":true}]`)
 	s.ok("add", "blog", "type=respond")
-	if out := s.ok("check"); strings.Contains(out, "沒有作用") {
+	if out := s.ok("check"); strings.Contains(out, "不會生效") {
 		t.Errorf("有介面的版本都有作用：%s", out)
 	}
 	s.app.Engine.UI = false
 	out := s.ok("check")
-	contains(t, out, "沒有問題", "shop.localhost 的模擬網路、快取在 cmd 版沒有作用")
+	contains(t, out, "沒有問題", "shop.localhost 的模擬網路、快取在 cmd 版不會生效")
 	if strings.Contains(out, "blog") || strings.Contains(out, "取代文字") {
 		t.Errorf("沒有用到的不用說：%s", out)
 	}
@@ -224,19 +224,19 @@ func TestCheckTellsWhatDoesNothing(t *testing.T) {
 func TestTargets(t *testing.T) {
 	s := open(t, nil)
 	s.ok("add", "shop", "5173,5174", "balance=round_robin")
-	contains(t, s.ok("target", "shop", "5174", "3"), "localhost:5174 的比重改成 3")
-	contains(t, s.ok("target", "shop", "localhost:5173", "off"), "localhost:5173 先不用")
+	contains(t, s.ok("target", "shop", "5174", "3"), "localhost:5174 的比重改為 3")
+	contains(t, s.ok("target", "shop", "localhost:5173", "off"), "已停用 localhost:5173")
 	if got := s.site("shop").Shares; got["localhost:5174"].Weight != 3 || !got["localhost:5173"].Off {
 		t.Errorf("得到 %+v", got)
 	}
-	contains(t, s.ok("target", "shop"), "先不用", "localhost:5173", "沒有回應", "3")
-	s.fails(1, "至少要留一個目標", "target", "shop", "5174", "off")
-	contains(t, s.ok("target", "shop", "5173", "on"), "恢復使用")
+	contains(t, s.ok("target", "shop"), "停用", "localhost:5173", "沒有回應", "3")
+	s.fails(1, "請至少啟用一個目標", "target", "shop", "5174", "off")
+	contains(t, s.ok("target", "shop", "5173", "on"), "已啟用")
 	s.fails(1, "目前有：localhost:5173、localhost:5174", "target", "shop", "9999", "off")
 	s.fails(1, "比重、on 或 off", "target", "shop", "5173", "maybe")
-	s.fails(1, "要寫成 目標=比重", "edit", "shop", "shares=5173")
+	s.fails(1, "的格式應為 目標=比重", "edit", "shop", "shares=5173")
 	s.ok("add", "hello", "type=respond", "body=hi")
-	s.fails(1, "沒有目標可以看", "target", "hello")
+	s.fails(1, "未設定伺服器，沒有目標", "target", "hello")
 }
 
 func TestRulesWithConditions(t *testing.T) {
@@ -258,16 +258,16 @@ func TestRulesWithConditions(t *testing.T) {
 		t.Errorf("要移除沒有條件的那條，得到 %+v", rules)
 	}
 	s.ok("rule", "shop", "/api", "5003", "--exact")
-	s.fails(1, "有好幾條規則", "rule", "shop", "/api", "off")
+	s.fails(1, "有多條規則", "rule", "shop", "/api", "off")
 	s.ok("rule", "shop", "/api", "off", "--exact")
 	s.ok("rule", "shop", "/api", "off")
 	if rules = s.site("shop").Rules; len(rules) != 0 {
 		t.Errorf("只剩一條時不用寫條件，得到 %+v", rules)
 	}
 	for _, bad := range []string{"header", "header X-A", "header X-A like 1", "ip 1 is 2"} {
-		s.fails(1, "要寫成 header X-Version is 2", "rule", "shop", "/api", "5000", "--when", bad)
+		s.fails(1, "的格式應為 header X-Version is 2", "rule", "shop", "/api", "5000", "--when", bad)
 	}
-	s.fails(2, "--when 後面要寫內容", "rule", "shop", "/api", "5000", "--when")
+	s.fails(2, "--when 後面必須有內容", "rule", "shop", "/api", "5000", "--when")
 }
 
 func TestStdinResetAndTransfer(t *testing.T) {
@@ -287,7 +287,7 @@ func TestStdinResetAndTransfer(t *testing.T) {
 	if code, _, e := s.run("y\n", "reset", "--all"); code != 0 {
 		t.Fatal(e)
 	}
-	contains(t, s.ok("list"), "還沒有任何網域")
+	contains(t, s.ok("list"), "尚無網域")
 	if code, out, e := s.run("\ufeff"+exported, "import"); code != 0 || !strings.Contains(out, "已匯入 1 個網域") {
 		t.Fatal(out, e)
 	}
@@ -314,8 +314,8 @@ func TestExportHasNoPassword(t *testing.T) {
 	}
 	s.ok("reset", "--all", "--yes")
 	_, out, _ := s.run(exported, "import")
-	contains(t, out, "已匯入 1 個網域", "shop.localhost 先暫停了", "密碼")
-	s.fails(1, "還沒設定密碼", "start", "shop")
+	contains(t, out, "已匯入 1 個網域", "shop.localhost 已暫停", "密碼")
+	s.fails(1, "尚未設定密碼", "start", "shop")
 	s.ok("edit", "shop", "password=hunter2")
 	s.ok("start", "shop")
 }
@@ -356,7 +356,7 @@ func TestLogsFilterByDomain(t *testing.T) {
 	if strings.Contains(only, "/from-a.") || !strings.Contains(only, "/from-x.b.") {
 		t.Errorf("得到 %s", only)
 	}
-	s.fails(2, "-n 後面要寫筆數", "logs", "-n", "x")
+	s.fails(2, "-n 後面必須是筆數", "logs", "-n", "x")
 	contains(t, s.ok("logs", "--caddy"), "INFO")
 	s.fails(2, "不能跟網域一起用", "logs", "a", "--caddy")
 }

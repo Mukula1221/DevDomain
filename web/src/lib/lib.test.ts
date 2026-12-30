@@ -57,8 +57,8 @@ describe('專案', () => {
   })
 
   it('英文名稱和中文中間要空一格', () => {
-    expect(t('現在用{title}，打開的頁面要重新整理', 'fix-cart')).toBe('現在用 fix-cart，打開的頁面要重新整理')
-    expect(t('現在用{title}，打開的頁面要重新整理', '主資料夾')).toBe('現在用主資料夾，打開的頁面要重新整理')
+    expect(t('已切換到{title}，請重新整理已開啟的頁面', 'fix-cart')).toBe('已切換到 fix-cart，請重新整理已開啟的頁面')
+    expect(t('已切換到{title}，請重新整理已開啟的頁面', '主資料夾')).toBe('已切換到主資料夾，請重新整理已開啟的頁面')
     expect(t('{name}好了', 'fix-cart')).toBe('fix-cart 好了')
     expect(t('{name}好了', '伺服器')).toBe('伺服器好了')
   })
@@ -72,8 +72,8 @@ describe('專案', () => {
     expect(say({ servers: [web], copies: [branch] })).toBe('fix-cart　localhost:3006')
     expect(say({ servers: [web], copies: [branch], picked: true })).toBe('fix-cart　localhost:3000') // 平常的 port 接過來了
     expect(say({ copies: [copy('main', { web: [3000] }), branch] })).toBe('2 個分支')
-    expect(say({ servers: [web, away], copies: [copy('main', { web: [3000] })] })).toBe('web 3000、api 用 test.example.com')
-    expect([say({ servers: [away] }), say({})]).toEqual(['用 test.example.com', ''])
+    expect(say({ servers: [web, away], copies: [copy('main', { web: [3000] })] })).toBe('web 3000、api 使用 test.example.com')
+    expect([say({ servers: [away] }), say({})]).toEqual(['使用 test.example.com', ''])
   })
 
   it('找得出哪些 server 不是開在平常的 port', () => {
@@ -122,16 +122,16 @@ describe('錯誤', () => {
     expect(errorsFrom(new ApiError(500, { code: 'failed', message: 'x' }))).toBeNull()
   })
   it('沒有欄位可以標的時候，直接說是什麼問題', () => {
-    const problems = [{ site: 'a', field: 'options.password', message: '還沒設定密碼' }]
-    expect(messageOf(new ApiError(422, { code: 'invalid', message: '有欄位要修改', problems }))).toBe('還沒設定密碼')
+    const problems = [{ site: 'a', field: 'options.password', message: '尚未設定密碼' }]
+    expect(messageOf(new ApiError(422, { code: 'invalid', message: '有欄位需要修改', problems }))).toBe('尚未設定密碼')
     expect(messageOf(new ApiError(500, { code: 'failed', message: 'x' }))).toBe('x')
-    expect(messageOf(new ApiError(409, { code: 'stale', message: '再試一次' }))).toContain('放棄修改')
+    expect(messageOf(new ApiError(409, { code: 'stale', message: '重試' }))).toContain('放棄修改')
   })
 
   it.each([
-    ['no-command', '填啟動指令', '/project/x/settings?edit=command'],
-    ['nothing-to-start', '打開設定', '/project/x/settings?edit=start'],
-    ['paused', '看專案', '/project/x'],
+    ['no-command', '填寫啟動指令', '/project/x/settings?edit=command'],
+    ['nothing-to-start', '開啟設定', '/project/x/settings?edit=start'],
+    ['paused', '檢視專案', '/project/x'],
   ])('改專案的設定就會好的，附上直接過去的按鈕：%s', (code, label, to) => {
     expect(fixOf({ code, message: '', project: 'x' })).toEqual({ label, to })
     expect(fixOf({ code, message: '' })).toBeUndefined()

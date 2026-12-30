@@ -245,6 +245,17 @@ func (s *records) clear(of []string) {
 	}
 }
 
+// drop 清掉符合的。還在進行中的留著，畫面上還在跑。
+func (s *records) drop(match func(accesslog.Request) bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := len(s.list) - 1; i >= 0; i-- {
+		if r := s.list[i]; !r.ended.IsZero() && match(r.summary().Request) {
+			s.remove(i)
+		}
+	}
+}
+
 func (s *records) find(id string) *record {
 	for _, r := range s.list {
 		if r.id == id {

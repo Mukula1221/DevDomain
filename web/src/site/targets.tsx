@@ -11,25 +11,25 @@ import { useApp } from '../state'
 import { Button } from '../ui/controls'
 import { Dot, Empty } from '../ui/page'
 
-/** 每個目標現在好不好、最近一小時分到幾次，也可以先不用其中一個。 */
+/** 每個目標現在好不好、最近一小時分到幾次，也可以停用其中一個。 */
 export function Targets({ site }: { site: Site }) {
   const { state, run, isBusy } = useApp()
   const { report } = useStats('1h', site.domains)
   const groups = splits(site)
-  if (groups.length === 0) return <Empty>{t('只有一個目標，沒有要分的。')}</Empty>
+  if (groups.length === 0) return <Empty>{t('只有一個目標，不需負載平衡。')}</Empty>
   const how = balances().find(([v]) => v === site.options.balance)?.[1]
   const paused = site.paused || state!.config!.paused
   return (
     <>
       <p className="fine">
-        {t('怎麼分：{how}。', how ?? '')} <Link to={tabPath({ path: `/site/${site.id}` }, 'settings')}>{t('改設定')}</Link>
+        {t('負載平衡：{how}', how ?? '')} <Link to={tabPath({ path: `/site/${site.id}` }, 'settings')}>{t('變更設定')}</Link>
       </p>
       {groups.map(({ action, rule }) => {
         const active = activeTargets(action)
         const flip = (target: string, off: boolean) => {
           const shares = withShare(action, target, { off })
           const next: Site = rule < 0 ? { ...site, shares } : { ...site, rules: site.rules.map((r, i): Rule => (i === rule ? { ...r, shares } : r)) }
-          return run(`target:${target}`, () => api.updateSite({ site: next }), { done: off ? t('{target}先不用', target) : t('{target}恢復使用', target) })
+          return run(`target:${target}`, () => api.updateSite({ site: next }), { done: off ? t('已停用{target}', target) : t('已啟用{target}', target) })
         }
         return (
           <section key={rule}>
@@ -41,9 +41,9 @@ export function Targets({ site }: { site: Site }) {
                   <th>{t('狀態')}</th>
                   {site.options.balance === 'round_robin' && <th className="num">{t('比重')}</th>}
                   <th className="num">{t('處理中')}</th>
-                  <th className="num">{t('最近一小時')}</th>
-                  <th className="num">{t('出錯')}</th>
-                  <th className="num">{t('一般')}</th>
+                  <th className="num">{t('最近 1 小時')}</th>
+                  <th className="num">{t('錯誤｜次數')}</th>
+                  <th className="num">{t('回應時間')}</th>
                   <th>
                     <span className="sr-only">{t('動作')}</span>
                   </th>
@@ -60,7 +60,7 @@ export function Targets({ site }: { site: Site }) {
                       <td>
                         <span className="target-state">
                           <Dot tone={paused ? 'paused' : status.tone} />
-                          {paused ? t('暫停中') : status.text}
+                          {paused ? t('已暫停') : status.text}
                         </span>
                       </td>
                       {site.options.balance === 'round_robin' && <td className="num">{share.weight}</td>}
@@ -72,7 +72,7 @@ export function Targets({ site }: { site: Site }) {
                       <td className="num">{p50 === null ? '—' : duration(p50)}</td>
                       <td className="act">
                         <Button className="btn-small" busy={isBusy(`target:${target}`)} disabled={!share.off && active.length === 1} onClick={() => void flip(target, !share.off)}>
-                          {share.off ? t('恢復使用') : t('先不用')}
+                          {share.off ? t('啟用｜目標') : t('停用')}
                         </Button>
                       </td>
                     </tr>

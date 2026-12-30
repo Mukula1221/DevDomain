@@ -15,7 +15,7 @@ import (
 )
 
 var (
-	ErrBroken  = lang.T("設定檔壞了，讀不出來。請從變更紀錄還原")
+	ErrBroken  = lang.T("設定檔已損毀，無法讀取。請從變更紀錄還原")
 	ErrNoEntry = lang.T("找不到這筆變更紀錄")
 
 	entryIDRE = regexp.MustCompile(`^[0-9]{8}-[0-9]{6}-[0-9]{3}-[a-z0-9]+$`)
@@ -135,7 +135,7 @@ func (s *Store) Save(c Config, label *lang.Text) error {
 	}
 	if len(old) == 0 {
 		if before, err := s.Load(); err == nil {
-			if _, err := s.writeEntry(before, lang.T("一開始的設定")); err != nil {
+			if _, err := s.writeEntry(before, lang.T("初始設定")); err != nil {
 				return err
 			}
 		}
@@ -150,7 +150,7 @@ func (s *Store) Save(c Config, label *lang.Text) error {
 	}
 	if err != nil {
 		os.Remove(s.entryPath(id))
-		return lang.T("設定存不進去：{why}", err)
+		return lang.T("無法儲存設定：{why}", err)
 	}
 	return s.prune(c.Settings.HistoryKeep)
 }
@@ -182,7 +182,7 @@ func (s *Store) writeEntry(c Config, label *lang.Text) (string, error) {
 		return "", err
 	}
 	if err := fsutil.WriteFile(s.entryPath(id), b, 0o600); err != nil {
-		return "", lang.T("變更紀錄存不進去：{why}", err)
+		return "", lang.T("無法儲存變更紀錄：{why}", err)
 	}
 	return id, nil
 }
@@ -191,7 +191,7 @@ func (s *Store) writeEntry(c Config, label *lang.Text) (string, error) {
 func (s *Store) entryIDs() ([]string, error) {
 	files, err := os.ReadDir(s.historyDir())
 	if err != nil {
-		return nil, lang.T("讀不到變更紀錄：{why}", err)
+		return nil, lang.T("無法讀取變更紀錄：{why}", err)
 	}
 	var ids []string
 	for _, f := range files {
@@ -233,7 +233,7 @@ func (s *Store) readEntry(id string) (entryFile, error) {
 	}
 	var e entryFile
 	if err := json.Unmarshal(b, &e); err != nil {
-		return entryFile{}, lang.T("這筆變更紀錄壞了：{why}", err)
+		return entryFile{}, lang.T("這筆變更紀錄已損毀：{why}", err)
 	}
 	return e, nil
 }

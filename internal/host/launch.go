@@ -61,7 +61,7 @@ func findPort(taken func(port int) bool) (int, error) {
 	for range 200 {
 		l, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
-			return 0, lang.T("找不到空的 port：{why}", err)
+			return 0, lang.T("找不到可用的 port：{why}", err)
 		}
 		held = append(held, l)
 		port := l.Addr().(*net.TCPAddr).Port
@@ -76,7 +76,7 @@ func findPort(taken func(port int) bool) (int, error) {
 		}
 		return port, nil
 	}
-	return 0, lang.T("找不到空的 port")
+	return 0, lang.T("找不到可用的 port")
 }
 
 func (a *agent) freePort() (int, error) {
@@ -175,7 +175,7 @@ func (a *agent) stopJobs(c chosen, ids ...string) {
 	if c.By == "" {
 		a.runner.Stop(ids...)
 	} else {
-		a.runner.StopWith(lang.T("{client}停掉了", c.By), ids...)
+		a.runner.StopWith(lang.T("{client}已停止", c.By), ids...)
 	}
 }
 
@@ -201,7 +201,7 @@ func (a *agent) together(id string) (list []registry.Start, also []string, skipp
 		p := projects[i]
 		if got, err := a.registry.Plan(p.ID, p.Now, nil); err != nil {
 			_, why, _ := reply.Fail(err)
-			skipped = append(skipped, why.With(lang.T("{name}沒有一起啟動：{why}", p.Name, err)))
+			skipped = append(skipped, why.With(lang.T("{name}未一起啟動：{why}", p.Name, err)))
 		} else {
 			list, also = append(list, got...), append(also, p.Name)
 		}
@@ -274,7 +274,7 @@ func (a *agent) restart(r *http.Request) (any, error) {
 	defer a.restarts.Unlock()
 	ids, servers := a.jobs(b)
 	if len(ids) == 0 {
-		return nil, reply.Because(http.StatusConflict, lang.T("沒有從 DevDomain 啟動的伺服器可以重新啟動"))
+		return nil, reply.Because(http.StatusConflict, lang.T("沒有可重新啟動的伺服器，僅支援由 DevDomain 啟動的伺服器"))
 	}
 	a.stopJobs(b, ids...)
 	if err := a.refresh(); err != nil { // 還記著舊的話，會以為已經在跑
@@ -320,7 +320,7 @@ func (a *agent) stop(r *http.Request) error {
 	ids, _ := a.jobs(b.chosen)
 	if b.PID != 0 {
 		if !a.registry.Knows(b.PID) {
-			return reply.Because(http.StatusConflict, lang.T("找不到這個伺服器，可能已經停了"))
+			return reply.Because(http.StatusConflict, lang.T("找不到這個伺服器，可能已停止"))
 		}
 		pids, ids = []int{b.PID}, nil
 	}
@@ -342,13 +342,13 @@ func (a *agent) stop(r *http.Request) error {
 	for _, pid := range others {
 		at, known := a.registry.Whose(pid)
 		if err := scan.Kill(pid); err != nil {
-			return reply.Because(http.StatusConflict, lang.T("停不掉，可能是用別的身分開的：{why}", err))
+			return reply.Because(http.StatusConflict, lang.T("無法停止，可能以其他身分執行：{why}", err))
 		}
 		if known {
-			a.diary.project(b.who, events.Stopped, at.Project, lang.T("停掉{server}", a.diary.call(at)))
+			a.diary.project(b.who, events.Stopped, at.Project, lang.T("停止{server}", a.diary.call(at)))
 			a.diary.told(at)
 		} else {
-			a.diary.project(b.who, events.Stopped, "", lang.T("停掉{server}", commands[pid]))
+			a.diary.project(b.who, events.Stopped, "", lang.T("停止{server}", commands[pid]))
 		}
 	}
 	return a.refresh()
@@ -359,7 +359,7 @@ func (a *agent) stopNoted(c chosen, ids ...string) {
 	jobs := slices.DeleteFunc(a.runner.Jobs(), func(j runner.Job) bool { return j.Failed || !slices.Contains(ids, j.ID) })
 	a.stopJobs(c, ids...)
 	for _, j := range jobs {
-		a.diary.project(c.who, events.Stopped, j.Project, lang.T("停掉{server}", a.diary.call(placeOf(j))))
+		a.diary.project(c.who, events.Stopped, j.Project, lang.T("停止{server}", a.diary.call(placeOf(j))))
 	}
 }
 
@@ -441,7 +441,7 @@ func (a *agent) attach(r *http.Request) (any, error) {
 	}
 	at, alive := scan.Started(b.PID)
 	if !alive {
-		return nil, reply.Because(http.StatusConflict, lang.T("這個程式已經結束了"))
+		return nil, reply.Because(http.StatusConflict, lang.T("這個程式已結束"))
 	}
 	place, err := a.registry.Locate(b.Folder, strings.TrimSuffix(strings.ToLower(b.Project), ".localhost"))
 	if err != nil {

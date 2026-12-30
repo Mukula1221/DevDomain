@@ -18,7 +18,7 @@ func TestNoticeLanguage(t *testing.T) {
 		accept string
 		wants  []string
 	}{
-		{"都不知道", auto, "", []string{`<html lang="zh-Hant-TW"`, "<h1>沒有 missing-x.localhost 這個網域</h1>"}},
+		{"都不知道", auto, "", []string{`<html lang="zh-Hant-TW"`, "<h1>沒有設定網域 missing-x.localhost</h1>"}},
 		{"瀏覽器是德文", auto, "de-AT,de;q=0.9,en;q=0.8", []string{`<html lang="de"`, "<h1>Die Domain missing-x.localhost gibt es nicht</h1>"}},
 		{"瀏覽器是葡萄牙文", auto, "pt-PT", []string{`<html lang="pt-BR"`, "<h1>O domínio missing-x.localhost não existe</h1>"}},
 		{"瀏覽器是沒有支援的語言", auto, "sv-SE,sv;q=0.9", []string{`<html lang="en"`, "<h1>There's no domain missing-x.localhost</h1>"}},

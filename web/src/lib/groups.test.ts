@@ -29,8 +29,8 @@ describe('照專案分組', () => {
 
   it('專案那一列看得到全部的伺服器，不是只有其中一個網域的', () => {
     const [group] = lists(app([own('my-shop'), own('shop-api', { server: 'api' })], [project({ copies: [copy('main', { api: [5000] })] })])).groups
-    expect([group!.item.project!.servers.length, group!.item.text]).toEqual([2, 'api 在跑'])
-    expect(group!.domains.map((d) => [d.project!.servers.length, d.text])).toEqual([[1, '沒有在跑'], [1, '在跑']])
+    expect([group!.item.project!.servers.length, group!.item.text]).toEqual([2, 'api 執行中'])
+    expect(group!.domains.map((d) => [d.project!.servers.length, d.text])).toEqual([[1, '未執行'], [1, '執行中']])
   })
 
   it('每個網域都暫停時，專案才算暫停', () => {

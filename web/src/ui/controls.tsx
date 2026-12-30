@@ -75,6 +75,15 @@ export function Text({ value, onChange, className = '', ...rest }: TextProps) {
   return <input className={`input ${className}`} dir={value ? 'auto' : undefined} value={value} onChange={(e) => onChange(e.target.value)} autoComplete="off" spellCheck={false} {...rest} />
 }
 
+/** 一列設定，只有一格文字。時間和大小都很短，格子不用拉滿，wide 才拉滿。 */
+export function TextField({ label, tip, error, wide, ...rest }: Omit<TextProps, 'id'> & Pick<FieldProps, 'label' | 'tip' | 'error'> & { wide?: boolean }) {
+  return (
+    <Field label={label} tip={tip} error={error}>
+      {(p) => <Text {...p} className={wide ? undefined : 'input-short'} autoCapitalize="none" {...rest} />}
+    </Field>
+  )
+}
+
 /** 數字欄位清空時先留著空白，不要馬上跳回 0，使用者才改得動。 */
 export function NumberInput({ value, onChange, ...rest }: Omit<TextProps, 'value' | 'onChange'> & { value: number; onChange: (v: number) => void }) {
   return <input className="input input-short" type="number" inputMode="numeric" value={Number.isNaN(value) ? '' : value} onChange={(e) => onChange(e.target.valueAsNumber)} {...rest} />

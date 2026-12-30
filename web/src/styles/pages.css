@@ -299,10 +299,39 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
+  gap: 8px 10px;
 }
 .toolbar + * {
   margin-top: -14px;
+}
+/* 目前的篩選條件，跟工具列和下面的表格靠近一點 */
+.marks.chosen {
+  align-items: center;
+  max-width: none;
+  margin-top: -22px;
+}
+.chosen + * {
+  margin-top: -18px;
+}
+.chosen small {
+  margin-inline-start: 4px;
+}
+.more-rows {
+  margin-top: 16px;
+}
+/* 記錄完整內容：開著時是紅點 */
+.record-dot {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--idle);
+  border-radius: 50%;
+}
+.record[aria-pressed='true'] {
+  border-color: var(--bad);
+}
+.record[aria-pressed='true'] .record-dot {
+  border-color: var(--bad);
+  background: var(--bad);
 }
 .toolbar .select {
   max-width: 250px;
@@ -388,9 +417,6 @@
   gap: 4px 20px;
   min-height: 32px;
   font-size: 14px;
-}
-.target-more .targets td[data-tone='bad'] {
-  color: var(--bad);
 }
 .target-state {
   min-width: 112px;
@@ -492,36 +518,68 @@
   background: repeating-conic-gradient(var(--zone-strong) 0 25%, var(--ground) 0 50%) 0 / 16px 16px;
 }
 /* 內容很長時自己捲，不要把下面的按鈕推到很遠 */
-.tall {
-  max-height: 46vh;
-  overflow: auto;
-  border-radius: var(--radius);
+/* 好幾條規則的清單，樣子跟一組設定的卡片一樣 */
+.rules {
+  border: 1px solid var(--rule);
+  border-radius: 12px;
 }
-.mock-row {
+.rules > header {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 18px;
 }
-.mock-row code {
-  flex: 1;
+.rules h3 {
+  font-weight: 500;
 }
-.mock-row :is(small, .btn) {
-  flex: none;
+.rules header small {
+  display: block;
+  margin-top: 1px;
 }
-/* 第二行跟上面那一行分開 */
-.replace-row > :not(.header-row) {
-  margin-block-start: 6px;
+.rules table {
+  width: 100%;
+  border-collapse: collapse;
 }
-.replace-row > .check {
-  margin-inline-start: 27px;
+.rules :is(th, td) {
+  padding: 6px 12px;
+  border-top: 1px solid var(--rule);
+  text-align: start;
 }
-.header-row > [type='checkbox'],
-.mock-row > [type='checkbox'] {
-  flex: none;
+.rules th {
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.rules td {
+  overflow-wrap: anywhere;
+}
+.rules :is(th, td):first-child {
+  width: 1%;
+  padding-inline: 18px 6px;
+}
+.rules :is(th, td):nth-child(2) {
+  width: 45%;
+}
+.rules :is(th, td):last-child {
+  width: 1%;
+  padding-inline-end: 10px;
+  text-align: end;
+  white-space: nowrap;
+}
+.rules tr[data-off] td:not(:first-child, :last-child) {
+  opacity: 0.55;
+}
+.rules [type='checkbox'] {
+  display: block;
   width: 17px;
   height: 17px;
   margin: 0;
   accent-color: var(--brand-fill);
+}
+.cert-row {
+  gap: 8px 14px;
 }
 
 .console {
@@ -1034,7 +1092,7 @@ button.chip svg {
   height: 14px;
 }
 
-/* 用手機看的對話框 */
+/* 手機預覽的對話框 */
 #share > * + * {
   margin-top: 18px;
 }

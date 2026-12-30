@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -33,7 +34,7 @@ func flags(args []string, values map[string]*string, switches map[string]*bool) 
 		case known:
 			*on = true
 		case args[i] == "-o": // 腳本處理的，走到這裡代表是直接在 container 裡執行
-			return nil, term.Usage(lang.T("-o 要在你的電腦上執行 devdomain 才能用。這裡是 container 裡面，存不到你的電腦。"))
+			return nil, term.Usage(lang.T("-o 僅能在電腦上執行 devdomain 時使用，無法從 container 內儲存到電腦。"))
 		case strings.HasPrefix(args[i], "-"):
 			return nil, term.Usage(nil)
 		default:
@@ -43,7 +44,7 @@ func flags(args []string, values map[string]*string, switches map[string]*bool) 
 	return rest, nil
 }
 
-// hosts 是使用者指定的網域。自動接上的專案沒有存過，記錄裡看過也可以。沒有指定是空的。
+// hosts 是使用者指定的網域。自動偵測的專案沒有存過，記錄裡看過也可以。沒有指定是空的。
 func (a *App) hosts(args []string) ([]string, error) {
 	switch len(args) {
 	case 0:
@@ -75,8 +76,8 @@ func (a *App) hosts(args []string) ([]string, error) {
 
 func (a *App) exportLogs(_ context.Context, args []string) error {
 	format, since, until, raw, caddyOnly := "", "", "", false, false
-	source := export.Source{Path: a.Engine.AccessLog(), Here: a.Engine.Here(), Version: a.Version}
-	rest, err := flags(args, map[string]*string{"--format": &format, "--since": &since, "--until": &until, "--status": &source.Filter.Status, "--search": &source.Filter.Search}, map[string]*bool{"--raw": &raw, "--caddy": &caddyOnly})
+	source := export.Source{Path: a.Engine.AccessLog(), Here: a.Engine.Here(), Version: a.Version, Lang: a.Lang}
+	rest, err := flags(args, map[string]*string{"--format": &format, "--since": &since, "--until": &until, "--status": &source.Filter.Status, "--method": &source.Filter.Method, "--search": &source.Filter.Search}, map[string]*bool{"--raw": &raw, "--caddy": &caddyOnly})
 	if err != nil {
 		return err
 	}
@@ -98,7 +99,7 @@ func (a *App) exportLogs(_ context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		return export.WriteMessages(a.Out, f, a.Engine.RuntimeLog(), source.Filter.Since)
+		return export.WriteMessages(a.Out, f, a.Lang, a.Engine.RuntimeLog(), source.Filter)
 	}
 	f, err := export.Find(export.Requests, cmp.Or(format, "combined"))
 	if err == nil {
@@ -124,7 +125,7 @@ type last struct {
 func (l last) print(ctx context.Context, a *App, none *lang.Text, read func() ([]string, error)) error {
 	limit, err := strconv.Atoi(l.count)
 	if err != nil || limit < 1 {
-		return term.Usage(lang.T("-n 後面要寫筆數。"))
+		return term.Usage(lang.T("-n 後面必須是筆數。"))
 	}
 	for first := true; ; first = false {
 		lines, err := read()
@@ -161,7 +162,7 @@ func (a *App) events(ctx context.Context, args []string) error {
 		return term.Usage(nil)
 	}
 	paint, at := term.Painter(a.Out), engine.EventCursor{}
-	return l.print(ctx, a, lang.T("還沒有事件。"), func() (lines []string, err error) {
+	return l.print(ctx, a, lang.T("尚無事件。"), func() (lines []string, err error) {
 		var list []events.Entry
 		list, at, err = a.Engine.EventsAfter(ctx, at, 10_000, a.Lang)
 		for _, e := range list {
@@ -195,21 +196,23 @@ func (a *App) exportEvents(ctx context.Context, args []string) error {
 }
 
 // statsOf 讀要看哪個網域、從多久以前開始。沒寫是全部的最近 24 小時。
-func (a *App) statsOf(args []string) (hosts []string, ago time.Duration, err error) {
+func (a *App) statsOf(args []string, more map[string]*string) (hosts []string, ago time.Duration, err error) {
 	since := "24h"
-	rest, err := flags(args, map[string]*string{"--since": &since}, nil)
+	values := map[string]*string{"--since": &since}
+	maps.Copy(values, more)
+	rest, err := flags(args, values, nil)
 	if err != nil {
 		return nil, 0, err
 	}
 	if ago, err = config.ParseDuration(since); err != nil {
-		return nil, 0, lang.T("時間「{what}」看不懂，要像 1h、24h 或 7d 這樣", since)
+		return nil, 0, lang.T("無法辨識時間「{what}」，格式例如 1h、24h 或 7d", since)
 	}
 	hosts, err = a.hosts(rest)
 	return hosts, ago, err
 }
 
 func (a *App) stats(_ context.Context, args []string) error {
-	hosts, ago, err := a.statsOf(args)
+	hosts, ago, err := a.statsOf(args, nil)
 	if err != nil {
 		return err
 	}
@@ -228,15 +231,15 @@ func (a *App) stats(_ context.Context, args []string) error {
 	if r.Total.Failed > 0 {
 		failed = a.t("{failed}（{percent}）", failed, percent(r.Total.Failed, r.Total.Count))
 	}
-	term.Table(a.Out, [][]string{{a.t("次數"), comma(r.Total.Count)}, {a.t("出錯"), failed}, {a.t("一般"), speed(r.Total.P50)}, {a.t("慢的時候"), speed(r.Total.P95)}}, nil)
+	term.Table(a.Out, [][]string{{a.t("請求數"), comma(r.Total.Count)}, {a.t("錯誤"), failed}, {a.t("中位數"), speed(r.Total.P50)}, {"P95", speed(r.Total.P95)}}, nil)
 	for _, x := range []struct {
 		title string
 		rows  []stats.Row
-	}{{a.t("每個網域"), r.Hosts}, {a.t("最常打開的路徑"), r.Most}, {a.t("最慢的路徑"), r.Slow}, {a.t("最常出錯的路徑"), r.Failed}} {
+	}{{a.t("每個網域"), r.Hosts}, {a.t("請求最多的路徑"), r.Most}, {a.t("回應最慢的路徑"), r.Slow}, {a.t("錯誤最多的路徑"), r.Failed}} {
 		if len(x.rows) == 0 {
 			continue
 		}
-		rows := [][]string{{x.title, a.t("次數"), a.t("出錯"), a.t("一般"), a.t("慢的時候")}}
+		rows := [][]string{{x.title, a.t("請求數"), a.t("錯誤"), a.t("中位數"), "P95"}}
 		for _, row := range x.rows {
 			rows = append(rows, []string{nameOf(row), comma(row.Count), comma(row.Failed), speed(row.P50), speed(row.P95)})
 		}
@@ -286,7 +289,12 @@ func percent(part, all int64) string {
 }
 
 func (a *App) exportStats(_ context.Context, args []string) error {
-	hosts, ago, err := a.statsOf(args)
+	format := "csv"
+	hosts, ago, err := a.statsOf(args, map[string]*string{"--format": &format})
+	if err != nil {
+		return err
+	}
+	f, err := export.Find(export.Tables, format)
 	if err != nil {
 		return err
 	}
@@ -294,5 +302,5 @@ func (a *App) exportStats(_ context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	return export.WriteStats(a.Out, table)
+	return export.WriteStats(a.Out, f, a.Lang, table)
 }

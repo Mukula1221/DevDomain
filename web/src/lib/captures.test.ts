@@ -132,7 +132,7 @@ it('開著的才寫在標題下面，關掉的假回應不算', () => {
   const rule = { off: false, from: 'a', to: 'b', regex: false }
   expect(activeFilters(options)).toEqual([])
   expect(activeFilters({ ...options, mocks: [{ ...mock, off: true }], replace: [{ ...rule, off: true }] })).toEqual([])
-  expect(activeFilters({ ...options, network: true, mocks: [mock, mock, { ...mock, off: true }], cache: true, limit: true, mirror: true, replace: [rule] })).toEqual(['正在模擬網路', '2 個假回應', '限制次數', '快取', '複製請求', '取代文字'])
+  expect(activeFilters({ ...options, network: true, mocks: [mock, mock, { ...mock, off: true }], cache: true, limit: true, mirror: true, replace: [rule] })).toEqual(['模擬網路中', '2 個假回應', '限制次數', '快取', '複製請求', '取代文字'])
 })
 
 it('時間寫成平常說話的樣子', () => {

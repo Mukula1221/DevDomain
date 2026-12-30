@@ -3,25 +3,25 @@ import { leftToRight, t } from './lang'
 import type { LogEntry } from './types'
 
 const meanings = (): Record<number, string> => ({
-  101: t('換成 WebSocket'), 201: t('新增好了'), 204: t('成功，沒有內容'), 206: t('只給一部分'),
-  301: t('永久換到別的網址'), 304: t('沒有變，用瀏覽器存著的'), 308: t('永久換到別的網址'),
-  400: t('請求的內容不對'), 401: t('還沒登入'), 403: t('沒有權限'), 404: t('找不到'), 405: t('不能用這個方法'), 409: t('跟現在的狀態衝突'), 413: t('送的內容太大'), 415: t('不收這種內容'), 422: t('有欄位不對'),
-  429: t('次數太多'), 499: t('瀏覽器先斷線'), 501: t('沒有這個功能'), 502: t('連不到伺服器'), 503: t('暫時不能用'), 504: t('伺服器太久沒有回應'),
+  101: t('切換為 WebSocket'), 201: t('已建立'), 204: t('成功，沒有內容'), 206: t('部分內容'),
+  301: t('永久轉址'), 304: t('內容未變更，使用瀏覽器快取'), 308: t('永久轉址'),
+  400: t('請求格式錯誤'), 401: t('尚未登入'), 403: t('沒有權限'), 404: t('找不到'), 405: t('不支援這個方法'), 409: t('與目前狀態衝突'), 413: t('內容過大'), 415: t('不支援的內容類型'), 422: t('欄位驗證失敗'),
+  429: t('請求次數過多'), 499: t('用戶端中斷連線'), 501: t('不支援這個功能'), 502: t('無法連線到伺服器'), 503: t('暫時無法使用'), 504: t('伺服器回應逾時'),
 })
 
 /** 狀態碼是什麼意思。沒列到的照第一位數字說。 */
 export function statusText(status: number): string {
   const exact = meanings()[status]
   if (exact) return exact
-  if (status >= 500) return t('伺服器出錯')
-  if (status >= 400) return t('請求有問題')
-  if (status >= 300) return t('換到別的網址')
+  if (status >= 500) return t('伺服器錯誤')
+  if (status >= 400) return t('請求錯誤')
+  if (status >= 300) return t('轉址到其他網址')
   return status === 0 ? t('中斷') : t('成功')
 }
 
 export const toneOf = (status: number) => (status >= 500 || status === 0 ? 'bad' : status >= 400 ? 'warn' : 'ok')
 
-/** 「只看有問題的」會留下的。還沒有回應的不算。 */
+/** 「只顯示錯誤」會留下的。還沒有回應的不算。 */
 export const isFailed = ({ status, running }: { status: number; running?: true }) => status >= 400 || (status === 0 && !running)
 
 /** 傳到一半斷線。這時候不知道花了多久，一律是 0。 */
@@ -80,13 +80,13 @@ export function browserOf(agent = ''): string {
 
 // 跟提示頁一樣的幾種
 const pages = (): Record<string, string> => ({
-  unreachable: t('目標沒有回應'), nohost: t('背景程式沒有在跑'), stopped: t('伺服器沒有在跑'), starting: t('伺服器還在啟動'), off: t('暫停中'), paused: t('暫停中'), missing: t('沒有這個網域'),
-  away: t('連不到別台主機'), untrusted: t('不信任別台主機的憑證'), nofolder: t('找不到這個資料夾'), nofile: t('找不到這個檔案'), container: t('container 沒有在跑'),
+  unreachable: t('目標沒有回應'), nohost: t('背景程式未執行'), stopped: t('伺服器未執行'), starting: t('伺服器啟動中'), off: t('已暫停'), paused: t('已暫停'), missing: t('沒有設定這個網域'),
+  away: t('無法連線到其他主機'), untrusted: t('不信任其他主機的憑證'), nofolder: t('找不到這個資料夾'), nofile: t('找不到這個檔案'), container: t('container 未執行'),
 })
 
 /** 為什麼出錯。伺服器自己回的錯誤，這裡不知道原因，是空白。 */
 export const reasonOf = (request: Pick<LogEntry, 'page' | 'error' | 'millis'>): string =>
-  pages()[request.page ?? ''] ?? (request.error || (isCut(request) ? t('傳到一半就斷線了。可能是離開了那一頁，或伺服器中途停掉。') : ''))
+  pages()[request.page ?? ''] ?? (request.error || (isCut(request) ? t('傳輸中斷，可能已離開頁面或伺服器停止。') : ''))
 
 /** 搜尋會比對的內容。 */
 export const wordsOf = ({ method, host, uri, status, target = '', branch = '', agent = '' }: LogEntry) => `${method} ${host}${uri} ${status} ${target} ${branch} ${agent}`.toLowerCase()

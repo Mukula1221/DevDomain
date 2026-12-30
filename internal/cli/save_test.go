@@ -41,21 +41,21 @@ func TestSave(t *testing.T) {
 	s.fails(1, "改用 devdomain up", "save", "shop")
 	p := withProjects(t, s)
 	port := s.app.Engine.HostPort
-	contains(t, s.ok("save", "shop"), "已把 shop 的網域存起來", "https://shop.localhost")
+	contains(t, s.ok("save", "shop"), "已儲存 shop 的網域", "https://shop.localhost")
 	if got := s.site("shop"); got.Type != config.TypeProject || got.Project != "ab12cd34" || got.Server != "web" || got.Paused {
 		t.Errorf("得到 %+v", got)
 	}
-	s.fails(1, "已經用在", "save", "shop")
+	s.fails(1, "已由「", "save", "shop")
 	contains(t, s.ok("save", "shop", "my-shop"), "https://my-shop.localhost")
 	s.fails(1, "找不到「nope」", "save", "nope")
-	s.fails(2, "要寫專案", "save")
+	s.fails(2, "請指定專案", "save")
 
 	contains(t, s.ok("list"), "● 正常", "專案 shop（web）")
 	p.Copies = nil
-	contains(t, s.ok("list"), "○ 沒有在跑")
-	s.fails(1, "有 2 個目標連不到", "check")
+	contains(t, s.ok("list"), "○ 未執行")
+	s.fails(1, "有 2 個目標無法連線", "check")
 	s.app.Engine.HostPort = 1
-	contains(t, s.ok("list"), "○ 看不到狀態")
+	contains(t, s.ok("list"), "○ 無法取得狀態")
 	if _, out, _ := s.run("", "check"); !strings.Contains(out, "執行 devdomain up") || strings.Contains(out, "server start") {
 		t.Errorf("背景程式沒開時，叫使用者啟動專案也沒用：\n%s", out)
 	}
@@ -78,8 +78,8 @@ func TestImportAdd(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "a.json")
 	s.ok("export", file)
 	s.ok("rm", "blog")
-	contains(t, s.ok("import", "--add", file), "已匯入 1 個網域", "已經有的沒有動：shop.localhost")
-	s.fails(1, "都已經有了", "import", "--add", file)
+	contains(t, s.ok("import", "--add", file), "已匯入 1 個網域", "已存在而未變更：shop.localhost")
+	s.fails(1, "所有項目都已存在", "import", "--add", file)
 }
 
 // 匯入 nginx 和 Caddy 的設定檔：先列出來，問過才加進來。
@@ -93,7 +93,7 @@ server { server_name blog.example.com; location / { proxy_pass http://localhost:
 server { server_name docs.example.com; root /srv/docs; }
 server { server_name loop.example.com; location / { proxy_pass http://localhost:` + strconv.Itoa(s.app.Engine.HTTPPort) + `; } }`
 	code, out, _ := s.run(conf, "import", "--from", "nginx")
-	contains(t, out, "shop.localhost（原本是 shop.example.com）", "  localhost:3000", "  /api → localhost:4000", "第 1 行：這裡沒有這個功能", "limit_req zone=one", "已經有 blog.localhost 了", "會先暫停", "不能加進來：")
+	contains(t, out, "shop.localhost（原為 shop.example.com）", "  localhost:3000", "  /api → localhost:4000", "第 1 行：不支援這個功能", "limit_req zone=one", "blog.localhost 已存在", "加入後為暫停狀態", "無法加入：")
 	if code != 0 || strings.Contains(s.ok("list"), "shop") {
 		t.Errorf("還沒問過就加進來了，結束代碼 %d：\n%s", code, out)
 	}
@@ -101,11 +101,11 @@ server { server_name loop.example.com; location / { proxy_pass http://localhost:
 	if err := os.WriteFile(file, []byte(conf), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, out, _ := s.run("n\n", "import", "--from", "nginx", file); !strings.Contains(out, "沒有加進來。") {
+	if _, out, _ := s.run("n\n", "import", "--from", "nginx", file); !strings.Contains(out, "未加入。") {
 		t.Errorf("得到\n%s", out)
 	}
 	_, out, _ = s.run("y\n", "import", "--from", "nginx", file)
-	contains(t, out, "要加進這 2 個網域嗎？", "已匯入 2 個網域", "docs.localhost 先暫停了")
+	contains(t, out, "要加入這 2 個網域嗎？", "已匯入 2 個網域", "docs.localhost 已暫停")
 	if got := s.site("shop"); got.Targets[0] != "localhost:3000" || !got.Rules[0].StripPrefix || got.Paused || !s.site("docs").Paused || s.site("blog").Targets[0] != "localhost:5174" {
 		t.Errorf("得到 %+v", got)
 	}

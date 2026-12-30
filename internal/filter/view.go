@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"devdomain/internal/accesslog"
 )
 
 // Tick 變了，List 才會不一樣。畫面每秒問一次，沒有變就不用再送。
@@ -25,6 +27,12 @@ func (f *Filter) Detail(id string) (Detail, bool) { return f.records.detail(id) 
 func (f *Filter) Clear(of []string) {
 	f.records.clear(of)
 	go debug.FreeOSMemory() // 不催的話，Go 會把用過的記憶體留著好幾分鐘
+}
+
+// Drop 清掉符合的那幾筆。
+func (f *Filter) Drop(match func(accesslog.Request) bool) {
+	f.records.drop(match)
+	go debug.FreeOSMemory()
 }
 
 // Message 是 WebSocket 的一則訊息，Data 只留前面的一段。

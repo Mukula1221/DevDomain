@@ -18,7 +18,7 @@ type Line = HeaderPair & { was?: string }
 export const linesOf = (d: CaptureDetail): Line[] => (d.requestHeaders ?? []).filter((h) => !automatic.test(h.name)).map(({ name, value, secret }) => (secret ? { name, value: hidden, was: value } : { name, value }))
 export const headersOf = (lines: Line[]): HeaderPair[] => lines.filter((h) => h.name.trim() || h.value).map(({ name, value, was }) => ({ name, value: value === hidden && was !== undefined ? was : value }))
 
-/** 「改一改再送」。網域不能改，只能送到自己的網域。 */
+/** 「編輯後重送」。網域不能改，只能送到自己的網域。 */
 export function ReplayDialog({ detail, content, onSent, onClose }: { detail: CaptureDetail; content: Uint8Array; onSent: (id: string) => Promise<void>; onClose: () => void }) {
   const { form, busy, errors, submit } = useSubmit()
   const text = plainText(content)
@@ -31,19 +31,17 @@ export function ReplayDialog({ detail, content, onSent, onClose }: { detail: Cap
       onClose()
     })
   return (
-    <FormDialog title={t('改一改再送')} wide submit={t('送出')} form={form} busy={busy} errors={errors} onSubmit={() => void send()} onClose={onClose}>
-      <div className="fields">
-        <Field label={t('方法')}>{(p) => <Text {...p} className="input-short" value={draft.method} autoCapitalize="characters" onChange={(method) => set({ method })} />}</Field>
-        <Field label={t('路徑和參數')}>{(p) => <Text {...p} className="mono" value={draft.uri} autoCapitalize="none" onChange={(uri) => set({ uri })} />}</Field>
+    <FormDialog title={t('編輯後重送')} wide submit={t('送出')} form={form} busy={busy} errors={errors} onSubmit={() => void send()} onClose={onClose}>
+      <div className="stacked">
+        <div className="line">
+          <Field label={t('方法')}>{(p) => <Text {...p} className="input-short" value={draft.method} autoCapitalize="characters" onChange={(method) => set({ method })} />}</Field>
+          <Field label={t('路徑和參數')}>{(p) => <Text {...p} className="mono" value={draft.uri} autoCapitalize="none" onChange={(uri) => set({ uri })} />}</Field>
+        </div>
         <Field label={t('標頭')}>
           <HeaderPairs values={draft.headers} errors={() => undefined} make={() => ({ name: '', value: '' })} onChange={(headers) => set({ headers })} />
         </Field>
-        <Field label={t('內容')} tip={text === null ? t('原本的不是文字，不改就照原本的送。') : undefined}>
-          {(p) => (
-            <div className="tall">
-              <CodeInput {...p} value={draft.body} onChange={(body) => set({ body })} />
-            </div>
-          )}
+        <Field label={t('內容')} tip={text === null ? t('原內容不是文字，未修改時照原內容送出。') : undefined}>
+          {(p) => <CodeInput {...p} value={draft.body} onChange={(body) => set({ body })} />}
         </Field>
       </div>
     </FormDialog>

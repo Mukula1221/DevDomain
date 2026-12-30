@@ -41,7 +41,7 @@ func TestHistoryOrderDoesNotDependOnTheClock(t *testing.T) {
 	s := openStore(t)
 	clock := time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return clock }
-	want := []string{"一開始的設定"}
+	want := []string{"初始設定"}
 	for i := range 10 {
 		if i == 5 {
 			clock = clock.Add(-time.Hour)
@@ -166,9 +166,9 @@ func TestFirstChangeRecordsWhatWasThereBefore(t *testing.T) {
 // 0.14 以前的變更紀錄只有一句中文，換了語言也要翻得出來。
 func TestOldLabels(t *testing.T) {
 	for label, want := range map[string]string{
-		"新增 shop.localhost":                        "Added shop.localhost",
-		"還原到 12/28 15:04（刪除 購物網站）":                 "Restored to 12/28 15:04 (Deleted 購物網站)",
-		"還原到 12/28 15:04（還原到 12/27 09:00（一開始的設定））": "Restored to 12/28 15:04 (Restored to 12/27 09:00 (Initial settings))",
+		"新增 shop.localhost":                      "Added shop.localhost",
+		"還原到 12/28 15:04（刪除 購物網站）":               "Restored to 12/28 15:04 (Deleted 購物網站)",
+		"還原到 12/28 15:04（還原到 12/27 09:00（初始設定））": "Restored to 12/28 15:04 (Restored to 12/27 09:00 (Initial settings))",
 		"修改設定":   "Changed settings",
 		"沒看過的說法": "沒看過的說法",
 	} {

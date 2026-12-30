@@ -35,20 +35,20 @@
   line-height: 1.35;
   font-variant-numeric: tabular-nums;
 }
-.targets {
+.endpoints {
   display: grid;
   gap: 6px;
 }
-.targets li {
+.endpoints li {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0 12px;
 }
-.targets .dot {
+.endpoints .dot {
   align-self: center;
 }
-:is(.targets small, .log td)[data-tone='bad'] {
+:is(.endpoints small, .log td)[data-tone='bad'] {
   color: var(--bad);
 }
 

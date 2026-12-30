@@ -12,7 +12,7 @@ export interface Change {
   details: string[]
 }
 
-const title = (s: Site) => s.name || s.domains[0] || t('還沒取名的網域')
+const title = (s: Site) => s.name || s.domains[0] || t('未命名的網域')
 
 const choices = (): Record<string, readonly (readonly [string, string])[]> => ({
   type: labels.typeNames(), scheme: labels.schemes(), redirectCode: labels.redirectCodes(), https: labels.httpsModes(), minTLS: labels.tlsVersions, hostHeader: labels.hostModes(),
@@ -32,17 +32,17 @@ function nameOf(one: string | HeaderRule | Mock | Replace | ErrorPage): string {
 
 const showShares = (shares: Action['shares']) =>
   Object.entries(shares)
-    .map(([target, s]) => [target, s.weight === 1 ? '' : s.weight, s.off ? t('先不用') : ''].filter(Boolean).join(' '))
-    .join(t('、')) || t('沒有')
+    .map(([target, s]) => [target, s.weight === 1 ? '' : s.weight, s.off ? t('停用') : ''].filter(Boolean).join(' '))
+    .join(t('、')) || t('無')
 
 function show(key: string, value: unknown): string {
   if (key === 'shares') return showShares(value as Action['shares'])
-  if (key === 'alertOn') return list(labels.alertKinds().flatMap(([kind, name]) => ((value as string[]).includes(kind) ? name : []))) || t('沒有')
+  if (key === 'alertOn') return list(labels.alertKinds().flatMap(([kind, name]) => ((value as string[]).includes(kind) ? name : []))) || t('無')
   const found = choices()[key]?.find(([v]) => v === `${value}`)
   if (found) return found[1]
-  if (typeof value === 'boolean') return value ? t('開') : t('關')
-  if (Array.isArray(value)) return value.map(nameOf).join(t('、')) || t('沒有')
-  return value === '' ? t('沒有填') : `${value}`
+  if (typeof value === 'boolean') return value ? t('開啟｜選項') : t('關閉｜選項')
+  if (Array.isArray(value)) return value.map(nameOf).join(t('、')) || t('無')
+  return value === '' ? t('未填寫') : `${value}`
 }
 
 function fields<T extends object>(names: Record<string, string>, from: T, to: T, prefix = ''): string[] {
@@ -50,7 +50,7 @@ function fields<T extends object>(names: Record<string, string>, from: T, to: T,
     if (same(from[key], to[key])) return []
     const [a, b] = [show(key, from[key]), show(key, to[key])]
     const what = prefix ? t('{path}的{what}', prefix, names[key]!) : names[key]!
-    return [quiet.has(key) || a === b ? t('{what}：內容不一樣', what) : t('{what}：{before} → {after}', what, a, b)]
+    return [quiet.has(key) || a === b ? t('{what}：內容不同', what) : t('{what}：{before} → {after}', what, a, b)]
   })
 }
 
@@ -65,23 +65,23 @@ function actionFields(from: Action, to: Action, prefix = ''): string[] {
 
 /** 路徑和條件都一樣，才是同一條規則。 */
 const sameRule = (a: Rule, b: Rule) => same([a.path, a.exact, a.when], [b.path, b.exact, b.when])
-const sentPath = (r: Rule) => (r.rewrite ? t('換成{path}', r.rewrite) : r.stripPrefix ? t('去掉{path}', r.path) : t('照原樣'))
+const sentPath = (r: Rule) => (r.rewrite ? t('改為{path}', r.rewrite) : r.stripPrefix ? t('移除{path}', r.path) : t('保留原樣'))
 
 function ruleFields(from: Rule[], to: Rule[]): string[] {
   const out: string[] = []
   for (const r of to) {
     const [old, name] = [from.find((x) => sameRule(x, r)), ruleName(r)]
-    if (!old) out.push(t('多了路徑規則{path}', name))
+    if (!old) out.push(t('新增路徑規則{path}', name))
     else {
       out.push(...actionFields(old, r, name))
       if (sentPath(old) !== sentPath(r)) out.push(t('{what}：{before} → {after}', t('{path}的{what}', name, t('送出的路徑')), sentPath(old), sentPath(r)))
     }
   }
-  for (const r of from) if (!to.some((x) => sameRule(x, r))) out.push(t('少了路徑規則{path}', ruleName(r)))
+  for (const r of from) if (!to.some((x) => sameRule(x, r))) out.push(t('移除路徑規則{path}', ruleName(r)))
   return out
 }
 
-const pausing = (from: { paused: boolean }, to: { paused: boolean }) => (from.paused === to.paused ? [] : [to.paused ? t('會暫停') : t('會啟動')])
+const pausing = (from: { paused: boolean }, to: { paused: boolean }) => (from.paused === to.paused ? [] : [to.paused ? t('將暫停') : t('將啟動')])
 
 function forwardFields(from: Forward, to: Forward): string[] {
   const names = labels.forwardLabels()
@@ -115,7 +115,7 @@ function compare<T extends { id: string }>(from: T[] = [], to: T[] = [], title: 
 /** 從 from 換成 to 會有哪些不一樣。都一樣時是空的。 */
 export function changes(from: Config, to: Config): Change[] {
   const out = [...compare(from.sites, to.sites, title, siteFields), ...compare(from.forwards, to.forwards, forwardTitle, forwardFields)]
-  const settings = [...(from.paused === to.paused ? [] : [to.paused ? t('全部網域會暫停') : t('全部網域會啟動')]), ...fields<Settings>(labels.settingLabels(), from.settings, to.settings)]
+  const settings = [...(from.paused === to.paused ? [] : [to.paused ? t('全部網域將暫停') : t('全部網域將啟動')]), ...fields<Settings>(labels.settingLabels(), from.settings, to.settings)]
   if (settings.length > 0) out.push({ kind: 'change', title: t('設定'), details: settings })
   const order = (c: Config, other: Config) => c.sites.map((s) => s.id).filter((id) => other.sites.some((s) => s.id === id))
   if (!same(order(from, to), order(to, from))) out.push({ kind: 'change', title: t('順序'), details: [] })

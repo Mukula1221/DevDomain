@@ -143,7 +143,7 @@ func TestValidateReportsSiteAndField(t *testing.T) {
 		{"沒有目標", bad(func(s *Site) { s.Targets = nil }), "targets"},
 		{"目標是自己", bad(func(s *Site) { s.Targets = []string{"localhost:443"} }), "targets"},
 		{"目標混用 http 和 https", bad(func(s *Site) { s.Targets = []string{"http://localhost:1", "https://localhost:2"} }), "targets"},
-		{"類型不對", bad(func(s *Site) { s.Type = "ftp" }), "type"},
+		{"類型錯誤", bad(func(s *Site) { s.Type = "ftp" }), "type"},
 		{"資料夾跑到外面", bad(func(s *Site) { s.Type = TypeFiles; s.Folder = "../etc" }), "folder"},
 		{"轉址沒有網址", bad(func(s *Site) { s.Type = TypeRedirect }), "redirectTo"},
 		{"轉址代碼不對", bad(func(s *Site) { s.Type = TypeRedirect; s.RedirectTo = "https://a.localhost"; s.RedirectCode = 200 }), "redirectCode"},
@@ -155,7 +155,7 @@ func TestValidateReportsSiteAndField(t *testing.T) {
 		}), "rules[1].path"},
 		{"規則沒有目標", bad(func(s *Site) { s.Rules = []Rule{{Path: "/api", Action: NewAction()}} }), "rules[0].targets"},
 		{"逾時格式不對", bad(func(s *Site) { s.Options.DialTimeout = "5 sec" }), "options.dialTimeout"},
-		{"大小格式不對", bad(func(s *Site) { s.Options.MaxBody = "很大" }), "options.maxBody"},
+		{"大小格式錯誤", bad(func(s *Site) { s.Options.MaxBody = "很大" }), "options.maxBody"},
 		{"標頭名稱有空白", bad(func(s *Site) { s.Options.RequestHeaders = []HeaderRule{{Op: "set", Name: "X A", Value: "1"}} }), "options.requestHeaders[0].name"},
 		{"標頭內容換行", bad(func(s *Site) { s.Options.ResponseHeaders = []HeaderRule{{Op: "set", Name: "X-A", Value: "1\n2"}} }), "options.responseHeaders[0].value"},
 		{"自訂 Host 沒填", bad(func(s *Site) { s.Options.HostHeader = HostCustom }), "options.hostHeaderValue"},
@@ -273,7 +273,7 @@ func TestFolder(t *testing.T) {
 			t.Errorf("%q 應該可以用：%v", typed, ps)
 		}
 	}
-	for typed, want := range map[string]string{`\\server\share`: "這台電腦", "//server/share": "這台電腦", "C:docs": "完整的位置", "../secret": "完整的位置", "a\nb": "完整的位置"} {
+	for typed, want := range map[string]string{`\\server\share`: "這台電腦", "//server/share": "這台電腦", "C:docs": "完整路徑", "../secret": "完整路徑", "a\nb": "完整路徑"} {
 		c := with(folderSite("docs.localhost", typed))
 		Normalize(&c)
 		if ps := Validate(c, Ports{}); len(ps) != 1 || ps[0].Field != "folder" || !strings.Contains(ps[0].Message, want) {

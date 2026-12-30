@@ -18,7 +18,7 @@ import { Brand, Dot } from './ui/page'
 
 /** 整個服務現在怎樣，寫在左下角。 */
 function headline(state: AppState | null, offline: boolean, active: number): { tone: Item['tone']; text: string } {
-  if (offline) return { tone: 'bad', text: t('連不到 DevDomain') }
+  if (offline) return { tone: 'bad', text: t('無法連線到 DevDomain') }
   if (!state) return { tone: 'moving', text: t('讀取中') }
   const { service, config } = state
   if (service.state === 'preparing') {
@@ -27,9 +27,9 @@ function headline(state: AppState | null, offline: boolean, active: number): { t
   }
   if (service.state === 'starting') return { tone: 'moving', text: t('正在啟動') }
   if (service.state === 'restarting') return { tone: 'bad', text: t('Caddy 停止了，正在重試') }
-  if (!config) return { tone: 'bad', text: t('設定檔讀不出來') }
-  if (config.paused) return { tone: 'paused', text: t('全部暫停中') }
-  return { tone: 'on', text: active > 0 ? t('{n}個在跑', active) : t('已就緒') }
+  if (!config) return { tone: 'bad', text: t('無法讀取設定檔') }
+  if (config.paused) return { tone: 'paused', text: t('已全部暫停') }
+  return { tone: 'on', text: active > 0 ? t('{n}個執行中', active) : t('已就緒') }
 }
 
 /** 換位置時，每一列靠這個名稱對到原本在哪裡。 */
@@ -142,7 +142,7 @@ function StatusMenu() {
   return (
     <>
       <Menu
-        label={t('{what}，打開選單', text)}
+        label={t('{what}，開啟選單', text)}
         className="status-btn"
         up
         align="start"
@@ -305,7 +305,7 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
         )}
         {shownStray.length > 0 && (
           <section>
-            <h2>{t('還沒有網域的伺服器')}</h2>
+            <h2>{t('尚無網域的伺服器')}</h2>
             <ul>
               {shownStray.map((s) => (
                 <li key={`${s.pid}:${s.port}`}>
@@ -315,8 +315,8 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
             </ul>
           </section>
         )}
-        {none && <p className="fine">{t('沒有符合「{what}」的。', query.trim())}</p>}
-        {!words && state?.config && groups.length + loose.length + boxes.length === 0 && <p className="fine">{t('還沒有網域。')}</p>}
+        {none && <p className="fine">{t('沒有符合「{what}」的結果。', query.trim())}</p>}
+        {!words && state?.config && groups.length + loose.length + boxes.length === 0 && <p className="fine">{t('尚無網域。')}</p>}
       </nav>
       <div className="side-bottom">
         <nav className="pages" aria-label={t('其他頁面')}>
@@ -324,9 +324,9 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
             <Link key={p.to} to={p.to} aria-current={p.to === `/${page}` ? 'page' : undefined}>
               {p.icon}
               {p.title}
-              {p.to === '/ports' && closed > 0 && <span className="count" aria-label={t('{n}項要處理', closed)}>{closed}</span>}
-              {p.to === '/mail' && unread > 0 && <span className="count" data-tone="new" aria-label={t('{n}封還沒看過', unread)}>{unread}</span>}
-              {p.to === '/help' && problems > 0 && <span className="count" aria-label={t('{n}項要處理', problems)}>{problems}</span>}
+              {p.to === '/ports' && closed > 0 && <span className="count" aria-label={t('{n}項需要處理', closed)}>{closed}</span>}
+              {p.to === '/mail' && unread > 0 && <span className="count" data-tone="new" aria-label={t('{n}封未讀', unread)}>{unread}</span>}
+              {p.to === '/help' && problems > 0 && <span className="count" aria-label={t('{n}項需要處理', problems)}>{problems}</span>}
               {p.to === '/settings' && state && [state.caddy, state.release].some((v) => v.newer && !v.skipped) && <span className="count" aria-label={t('有新版')} />}
             </Link>
           ))}

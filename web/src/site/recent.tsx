@@ -11,12 +11,12 @@ import { useApp } from '../state'
 export function Recent({ scope, of }: { scope: Scope; of: string }) {
   const app = useApp()
   const total = useStats('1h', hostsOf(scope, allOf(app))).report?.total
-  const facts = !total ? [] : total.count === 0 ? [t('最近一小時沒有連線')] : [t('最近一小時{n}次', total.count), total.failed > 0 && t('{n}次出錯', total.failed), total.p95 !== null && t('慢的時候{time}', duration(total.p95))]
+  const facts = !total ? [] : total.count === 0 ? [t('最近 1 小時無連線')] : [t('最近 1 小時{n}個請求', total.count), total.failed > 0 && t('{n}個錯誤', total.failed), total.p95 !== null && t('P95 為{time}', duration(total.p95))]
   return (
     <p className="recent">
       {facts.filter(Boolean).join(t('，'))}{' '}
       <Link to={`/logs/stats?${new URLSearchParams({ of })}`}>
-        {t('看統計')}
+        {t('檢視統計')}
         <ChevronRight />
       </Link>
     </p>

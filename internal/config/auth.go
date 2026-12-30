@@ -15,7 +15,7 @@ const ReturnTo = "{url}"
 func (o Options) AuthService() (Action, string, error) {
 	u, err := url.Parse(o.AuthURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || unsafeURL(o.AuthURL) {
-		return Action{}, "", lang.T("要填完整的網址，例如 http://localhost:9091/api/authz/forward-auth")
+		return Action{}, "", lang.T("請填寫完整網址，例如 http://localhost:9091/api/authz/forward-auth")
 	}
 	t, err := ParseTarget(u.Scheme + "://" + u.Host)
 	if err != nil {
@@ -65,22 +65,22 @@ func validateAuth(o Options, ports Ports, report func(field string, msg *lang.Te
 		if a, _, err := o.AuthService(); err != nil {
 			report("authURL", lang.Wrap(err))
 		} else if t, _ := ParseTarget(a.Targets[0]); t.Local && (t.Port == ports.HTTP || t.Port == ports.HTTPS) {
-			report("authURL", lang.T("{what}是 DevDomain 自己的 port，會繞回自己", t))
+			report("authURL", lang.T("{what}是 DevDomain 使用的 port，會造成循環", t))
 		}
 	}
 	from, to := o.AuthNames()
 	for _, name := range slices.Concat(from, to) {
 		if lower := strings.ToLower(name); !headerRE.MatchString(name) || lower == "host" || strings.HasPrefix(lower, "x-devdomain-") {
-			report("authHeaders", lang.T("標頭名稱「{name}」不能用，要像 X-Debug 這樣", name))
+			report("authHeaders", lang.T("標頭名稱「{name}」格式錯誤，格式例如 X-Debug", name))
 			break
 		}
 	}
 	if i := slices.IndexFunc(o.AuthSkip, func(p string) bool { return !patternRE.MatchString(p) || strings.Contains(p, "?") || unsafeURL(p) }); i >= 0 {
-		report("authSkip", lang.T("路徑「{path}」不能用，要像 /api 這樣", o.AuthSkip[i]))
+		report("authSkip", lang.T("路徑「{path}」格式錯誤，格式例如 /api", o.AuthSkip[i]))
 	}
 	if x := strings.ReplaceAll(o.AuthSignIn, ReturnTo, ""); x != "" {
 		if u, err := url.Parse(x); err != nil || unsafeURL(x) || !(strings.HasPrefix(x, "/") && !strings.HasPrefix(x, "//") || (u.Host != "" && (u.Scheme == "http" || u.Scheme == "https"))) {
-			report("authSignIn", lang.T("網址不對，要像 https://shop.localhost 這樣"))
+			report("authSignIn", lang.T("網址格式錯誤，格式例如 https://shop.localhost"))
 		}
 	}
 }

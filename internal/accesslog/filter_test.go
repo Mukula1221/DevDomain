@@ -14,6 +14,7 @@ func TestFilter(t *testing.T) {
 	}{
 		"全部":      {Filter{}, true},
 		"這個網域":    {Filter{Hosts: []string{"blog.localhost", "*.shop.localhost"}}, true},
+		"另外設了的":   {Filter{Hosts: []string{"*.shop.localhost", "!api.shop.localhost"}}, false},
 		"別的網域":    {Filter{Hosts: []string{"shop.localhost"}}, false},
 		"之後的":     {Filter{Since: at.Add(time.Second)}, false},
 		"剛好":      {Filter{Since: at, Until: at.Add(time.Millisecond)}, true},
@@ -28,6 +29,8 @@ func TestFilter(t *testing.T) {
 		"搜尋瀏覽器":   {Filter{Search: "CURL"}, true},
 		"搜尋不到":    {Filter{Search: "firefox"}, false},
 		"都要符合才算":  {Filter{Status: "4xx", Search: "firefox"}, false},
+		"方法":      {Filter{Method: "post"}, true},
+		"別的方法":    {Filter{Method: "GET"}, false},
 	} {
 		if err := c.f.Check(); err != nil {
 			t.Errorf("%s：%v", name, err)

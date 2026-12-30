@@ -241,7 +241,7 @@ func TestDetect(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.kill()
-	k.until("專案停掉", time.Second, func() bool { return strings.Contains(k.get("shop.localhost", "/"), "沒有在跑") })
+	k.until("專案停掉", time.Second, func() bool { return strings.Contains(k.get("shop.localhost", "/"), "未執行") })
 }
 
 func TestNotHTTP(t *testing.T) {
@@ -302,7 +302,7 @@ func TestTestServersAreIgnored(t *testing.T) {
 	k.send("POST", "attach", map[string]any{"pid": given.pid, "port": given.port, "folder": folder})
 	k.until("自己指定的要接上", 5*time.Second, func() bool { return len(k.shop().Servers) == 2 })
 	given.kill()
-	k.until("停掉", 5*time.Second, func() bool { return !strings.Contains(k.states(), "Fake") })
+	k.until("停止", 5*time.Second, func() bool { return !strings.Contains(k.states(), "Fake") })
 	launch(t, "http", folder, "fake")
 	k.until("已經在清單上的照舊", 5*time.Second, func() bool { return strings.Contains(k.states(), "main/tests/Fake=running") })
 }
@@ -421,7 +421,7 @@ func TestCommand(t *testing.T) {
 	if code != 0 {
 		t.Errorf("結束代碼是 %d", code)
 	}
-	if code, out, failed := k.run("server", "use", "shop", "fix-cart"); code != 0 || !strings.Contains(out, "現在用 fix-cart。") {
+	if code, out, failed := k.run("server", "use", "shop", "fix-cart"); code != 0 || !strings.Contains(out, "已切換到 fix-cart。") {
 		t.Errorf("切換沒有成功：%d %s %s", code, out, failed)
 	}
 	if got := k.get("shop.localhost", "/"); got != "branch /" {
@@ -435,7 +435,7 @@ func TestCommand(t *testing.T) {
 		"目前有：shop":      {"server", "use", "nope"},
 		"用法：":           {"server", "nope"},
 		"redirect":      {"server", "edit", "shop", "nope=1"},
-		"port 要在":       {"server", "edit", "shop", "port=0"},
+		"port 必須介於":     {"server", "edit", "shop", "port=0"},
 	} {
 		if code, _, failed := k.run(args...); code == 0 || !strings.Contains(failed, want) {
 			t.Errorf("%v 要說明 %q，得到 %d %q", args, want, code, failed)
@@ -458,7 +458,7 @@ func TestCommand(t *testing.T) {
 	if code, _, failed := k.run("server", "edit", "store", "env=JAVA_HOME"); code == 0 || !strings.Contains(failed, "env=名稱=內容") {
 		t.Errorf("寫錯要說明怎麼寫：%d %s", code, failed)
 	}
-	if code, _, failed := k.run("server", "stop", "store", "fix-cart"); code == 0 || !strings.Contains(failed, "沒有停掉") {
+	if code, _, failed := k.run("server", "stop", "store", "fix-cart"); code == 0 || !strings.Contains(failed, "未停止") {
 		t.Errorf("沒有回答 y 就不能停：%d %s", code, failed)
 	}
 	if code, _, failed := k.run("server", "stop", "store", "fix-cart", "--yes"); code != 0 {
@@ -467,7 +467,7 @@ func TestCommand(t *testing.T) {
 	if n := len(k.state().Projects[0].Copies); n != 1 {
 		t.Errorf("還有 %d 份在跑，要剩 1 份", n)
 	}
-	if code, _, failed := k.run("server", "rm", "store"); code == 0 || !strings.Contains(failed, "還在跑") {
+	if code, _, failed := k.run("server", "rm", "store"); code == 0 || !strings.Contains(failed, "執行中") {
 		t.Errorf("還在跑的移除了也會馬上出現，要說明：%d %s", code, failed)
 	}
 	k.run("server", "stop", "store", "--yes")

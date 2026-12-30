@@ -49,7 +49,7 @@ func showIcon(ctx context.Context, o control.Options) *corner {
 		return c
 	}
 	if err := icon.Show(); err != nil {
-		logf("右下角的圖示還沒出現：{why}", err)
+		logf("系統匣圖示尚未顯示：{why}", err)
 	}
 	return c
 }
@@ -70,9 +70,9 @@ func (c *corner) watch(ended <-chan struct{}, upgraded <-chan view.Upgrade) {
 			return
 		case u := <-upgraded:
 			if u.Step == upgrade.Failed {
-				c.icon.Notify(c.say("更新沒有成功，還在用 {version}", c.o.Version), u.In(c.own()), c.versions())
+				c.icon.Notify(c.say("更新失敗，目前仍使用 {version}", c.o.Version), u.In(c.own()), c.versions())
 			} else {
-				c.icon.Notify(c.say("已經更新到 {version}", u.To), "", c.versions())
+				c.icon.Notify(c.say("已更新到 {version}", u.To), "", c.versions())
 			}
 			continue
 		case <-ended:
@@ -106,25 +106,25 @@ func (c *corner) update(version string) {
 		return
 	}
 	defer c.asking.Store(false)
-	what := c.say("網域會中斷幾秒。")
+	what := c.say("網域會中斷數秒。")
 	if s, err := c.state(); err == nil && s.Ours() > 0 {
-		what = c.say("網域會中斷幾秒，從 DevDomain 啟動的{n}個伺服器會重新啟動。", s.Ours())
+		what = c.say("網域會中斷數秒，由 DevDomain 啟動的{n}個伺服器會重新啟動。", s.Ours())
 	}
 	if !c.icon.Ask("DevDomain", c.say("要更新到 {version} 嗎？", version)+"\n\n"+what) {
 		return
 	}
 	if err := c.client.In(c.own()).Call(c.ctx, "POST", "update", map[string]string{"version": version}, nil); err != nil {
-		c.icon.Notify(c.say("更新沒有成功，還在用 {version}", c.o.Version), lang.Say(c.own(), err), c.versions())
+		c.icon.Notify(c.say("更新失敗，目前仍使用 {version}", c.o.Version), lang.Say(c.own(), err), c.versions())
 		return
 	}
-	c.icon.Notify(c.say("正在更新到 {version}", version), c.say("好了會再通知。"), c.versions())
+	c.icon.Notify(c.say("正在更新到 {version}", version), c.say("完成時會通知。"), c.versions())
 }
 
 func stopped(p registry.ProjectState, f registry.Failure) *lang.Text {
 	if len(p.Servers) == 1 {
-		return lang.T("{server}自己停掉了", p.Name)
+		return lang.T("{server}異常停止", p.Name)
 	}
-	return lang.T("{name}的{server}自己停掉了", p.Name, p.ServerTitle(view.ServerOf(p, f.Path)))
+	return lang.T("{name}的{server}異常停止", p.Name, p.ServerTitle(view.ServerOf(p, f.Path)))
 }
 
 // look 是點失敗的通知要做的事：打開那個專案，首頁看到的可能是別的。cmd 版沒有管理畫面可以打開。
@@ -146,24 +146,24 @@ func (c *corner) wayOut(p registry.ProjectState, err error) (text string, click 
 	}
 	switch e.Code {
 	case registry.NoCommand:
-		return c.say("{why}。點這裡填啟動指令。", e), c.look(p, "/settings?edit=command")
+		return c.say("{why}。點選以填寫啟動指令。", e), c.look(p, "/settings?edit=command")
 	case registry.NothingToStart:
-		return c.say("{why}。點這裡改設定。", e), c.look(p, "/settings?edit=start")
+		return c.say("{why}。點選以變更設定。", e), c.look(p, "/settings?edit=start")
 	}
-	return c.say("{why}。點這裡打開專案。", e), c.look(p, "")
+	return c.say("{why}。點選以開啟專案。", e), c.look(p, "")
 }
 
 func (c *corner) how(p registry.ProjectState, f registry.Failure) string {
 	if c.o.UIPort == 0 {
-		return c.say("看原因：{command}", view.LogsCommand(p, f))
+		return c.say("檢視原因：{command}", view.LogsCommand(p, f))
 	}
-	return c.say("點這裡看原因。")
+	return c.say("點選以檢視原因。")
 }
 
 func (c *corner) items() []tray.Item {
 	s, err := c.state()
 	if err != nil || c.closing.Load() || c.ctx.Err() != nil {
-		return []tray.Item{{Text: c.say("正在關掉")}}
+		return []tray.Item{{Text: c.say("正在關閉")}}
 	}
 	return menuOf(s, actions{home: c.home, quit: c.quit, open: c.open, start: c.start, update: c.update, lang: c.own()})
 }
@@ -189,13 +189,13 @@ func (c *corner) open(address string) {
 	}
 	conn, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", cmp.Or(u.Port(), "443")), 2*time.Second)
 	if err != nil {
-		c.icon.Notify(c.say("DevDomain 的 container 沒有在跑"), c.say("先開 Docker 或 Podman，再到 DevDomain 的資料夾執行 {command}。", `.\devdomain up`), nil)
+		c.icon.Notify(c.say("DevDomain 的 container 未執行"), c.say("請先啟動 Docker 或 Podman，再於 DevDomain 資料夾執行 {command}。", `.\devdomain up`), nil)
 		return
 	}
 	conn.Close()
 	if err := c.browse(address); err != nil {
 		logf("{why}", err)
-		c.icon.Notify(c.say("打不開瀏覽器"), c.say("請自己打開{address}", address), nil)
+		c.icon.Notify(c.say("無法開啟瀏覽器"), c.say("請手動開啟{address}", address), nil)
 	}
 }
 
@@ -203,7 +203,7 @@ func (c *corner) open(address string) {
 func (c *corner) start(p registry.ProjectState) {
 	failed := func(why string, click func()) {
 		if c.ctx.Err() == nil {
-			c.icon.Notify(c.say("{server}沒有啟動成功", p.Name), why, click)
+			c.icon.Notify(c.say("{server}啟動失敗", p.Name), why, click)
 		}
 	}
 	var got view.StartAnswer
@@ -221,7 +221,7 @@ func (c *corner) start(p registry.ProjectState) {
 	case ready:
 		_, at, _ := inUse(last)
 		address := view.State{HTTPSPort: c.o.HTTPSPort}.Address(last, last.Now, at)
-		c.icon.Notify(c.say("{name}好了", p.Name), c.say("點這裡打開{address}", address), func() { c.open(address) })
+		c.icon.Notify(c.say("{name}已就緒", p.Name), c.say("點選以開啟{address}", address), func() { c.open(address) })
 	}
 }
 
@@ -243,11 +243,11 @@ func (c *corner) quit() {
 		return
 	}
 	defer c.asking.Store(false)
-	what := c.say("全部的網域都會打不開。")
+	what := c.say("所有網域將無法開啟。")
 	if s, err := c.state(); err == nil && s.Ours() > 0 {
-		what = c.say("全部的網域都會打不開，從 DevDomain 啟動的{n}個伺服器也會停掉。", s.Ours())
+		what = c.say("所有網域將無法開啟，由 DevDomain 啟動的{n}個伺服器也會停止。", s.Ours())
 	}
-	if !c.icon.Ask("DevDomain", c.say("要關掉 DevDomain 嗎？")+"\n\n"+what+"\n"+c.say("要再用的時候，到 DevDomain 的資料夾執行 {command}。", `.\devdomain up`)) {
+	if !c.icon.Ask("DevDomain", c.say("要關閉 DevDomain 嗎？")+"\n\n"+what+"\n"+c.say("要重新啟動時，請在 DevDomain 資料夾執行 {command}。", `.\devdomain up`)) {
 		return
 	}
 	c.closing.Store(true)
@@ -258,9 +258,9 @@ func (c *corner) quit() {
 		return
 	}
 	// 順利的話，自己會先被關掉，不會走到這裡
-	logf("沒有關成功：{why}", err)
+	logf("關閉失敗：{why}", err)
 	c.closing.Store(false)
-	c.icon.Notify(c.say("沒有關成功"), c.say("到 DevDomain 的資料夾執行 {command} 可以看到原因。", `.\devdomain down`), nil)
+	c.icon.Notify(c.say("關閉失敗"), c.say("請在 DevDomain 資料夾執行 {command} 檢視原因。", `.\devdomain down`), nil)
 }
 
 // actions 是右下角的清單可以做的事。
@@ -301,15 +301,15 @@ func menuOf(s view.State, do actions) []tray.Item {
 		out = append(out, items...)
 	}
 	if s.UIPort != 0 {
-		block(tray.Item{Text: do.say("打開 DevDomain"), Icon: tray.Window, Do: do.home})
+		block(tray.Item{Text: do.say("開啟 DevDomain"), Icon: tray.Window, Do: do.home})
 	}
 	if len(active) > 0 {
-		block(append([]tray.Item{{Text: do.say("在跑的專案")}}, active...)...)
+		block(append([]tray.Item{{Text: do.say("執行中的專案")}}, active...)...)
 	}
 	if len(idle) > 0 {
 		block(tray.Item{Text: do.say("啟動專案"), Icon: tray.Play, More: idle})
 	}
-	last := []tray.Item{{Text: do.say("關掉 DevDomain"), Icon: tray.Power, Do: do.quit}}
+	last := []tray.Item{{Text: do.say("關閉 DevDomain"), Icon: tray.Power, Do: do.quit}}
 	switch u := s.Update; {
 	case u.Step == upgrade.Downloading, u.Step == upgrade.Pulling, u.Step == upgrade.Switching:
 		last = slices.Insert(last, 0, tray.Item{Text: do.say("正在更新到 {version}", u.To)})
@@ -341,7 +341,7 @@ func inUse(p registry.ProjectState) (detail *lang.Text, at registry.Server, up b
 		}
 	}
 	if len(now) == 0 {
-		return lang.T("別台主機"), at, up
+		return lang.T("其他主機"), at, up
 	}
 	has := func(state string) bool {
 		return slices.ContainsFunc(now, func(x registry.CopyServer) bool { return x.State == state })

@@ -129,15 +129,15 @@ func (t *tunnel) dial(ctx context.Context, address string) (half, error) {
 			return &tunneled{half: c.(*net.TCPConn), leave: sync.OnceFunc(t.leave)}, nil
 		}
 		if state.State == Stopped {
-			return nil, errTunnel{lang.T("SSH 沒有接上：{why}", state.why)}
+			return nil, errTunnel{lang.T("SSH 連線失敗：{why}", state.why)}
 		}
 		select {
 		case <-changed:
 		case <-ctx.Done():
 			if state.why == nil {
-				return nil, errTunnel{lang.T("SSH 還沒接上")}
+				return nil, errTunnel{lang.T("SSH 尚未連線")}
 			}
-			return nil, errTunnel{lang.T("SSH 沒有接上：{why}", state.why)}
+			return nil, errTunnel{lang.T("SSH 連線失敗：{why}", state.why)}
 		}
 	}
 }
@@ -199,7 +199,7 @@ func (t *tunnel) retry() {
 func (t *tunnel) once() (why *lang.Text, waits bool) {
 	ports, err := idlePorts(len(t.targets))
 	if err != nil {
-		return lang.T("找不到空的 port：{why}", err), false
+		return lang.T("找不到可用的 port：{why}", err), false
 	}
 	byTarget := map[string]int{}
 	for i, target := range t.targets {
@@ -220,7 +220,7 @@ func (t *tunnel) once() (why *lang.Text, waits bool) {
 		return lang.T("這台電腦沒有 ssh 指令"), true
 	}
 	if err != nil {
-		return lang.T("ssh 開不起來：{why}", err), true
+		return lang.T("無法啟動 ssh：{why}", err), true
 	}
 	exited := make(chan struct{})
 	go func() { cmd.Wait(); close(exited) }()
@@ -320,13 +320,13 @@ func reasonOf(via, said string) (why *lang.Text, waits bool) {
 	lower := strings.ToLower(said)
 	switch {
 	case strings.Contains(lower, "identification has changed"):
-		return lang.T("{host}的主機金鑰跟上次不一樣", via), true
+		return lang.T("{host}的主機金鑰與上次不同", via), true
 	case strings.Contains(lower, "host key verification failed"):
-		return lang.T("這台電腦還不認得{host}", via), true
+		return lang.T("這台電腦尚未信任{host}", via), true
 	case strings.Contains(lower, "permission denied"):
 		return lang.T("{host}不接受這台電腦的金鑰", via), true
 	case last == "":
-		return lang.T("SSH 斷線了"), waits
+		return lang.T("SSH 連線中斷"), waits
 	}
 	return lang.Raw(last), waits
 }

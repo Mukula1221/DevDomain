@@ -108,9 +108,9 @@ func (a *agent) rest(now time.Time) {
 		}
 		go func() { // 停下來要等一陣子，不能卡住檢查
 			defer free(&a.visits.mu, a.visits.resting, at)
-			a.runner.StopWith(lang.T("{time}沒有人用，先停掉了", limits[at.Project]), ids...)
+			a.runner.StopWith(lang.T("閒置{time}，已自動停止", limits[at.Project]), ids...)
 			for _, j := range jobs {
-				a.diary.project(events.Self, events.Stopped, j.Project, lang.T("停掉{server}，{time}沒有人用", a.diary.call(placeOf(j)), limits[at.Project]))
+				a.diary.project(events.Self, events.Stopped, j.Project, lang.T("停止{server}，已閒置{time}", a.diary.call(placeOf(j)), limits[at.Project]))
 			}
 			a.poke()
 		}()

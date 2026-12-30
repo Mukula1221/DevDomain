@@ -41,17 +41,17 @@ export function FailureNote({ item, project, failure, brief }: { item: Item; pro
   const what = project.folders.length > 1 ? rich('{what}（{copy}）', { what: who, copy: failure.title }) : who
   return (
     <Alarm
-      title={failure.ran ? rich('{what}自己停掉了', { what }) : rich('{what}沒有啟動成功', { what })}
+      title={failure.ran ? rich('{what}異常停止', { what }) : rich('{what}啟動失敗', { what })}
       detail={brief ? reasonOf(failure) : failure.lines.join('\n')}
     >
       {failure.code !== 0 && <small>{t('結束代碼{code}', failure.code)}</small>}
       <span className="grow" />
       <Button className="btn-small" disabled={blocked} onClick={() => start(failure.copy, [failure.path])}>
-        {t('再試一次')}
+        {t('重試')}
       </Button>
       {failure.log && (
         <Link className="btn btn-quiet btn-small" to={`${tabPath(item, 'log')}?${new URLSearchParams({ server: failure.path, copy: failure.copy })}`}>
-          {t('看 log')}
+          {t('檢視 log')}
         </Link>
       )}
       <IconButton label={t('關閉')} onClick={() => run(`failure:${failure.job}`, () => api.host.clearFailure(failure.job))}>
@@ -70,11 +70,11 @@ export function FreePort({ project, conflict, className }: { project: Project; c
   return (
     <>
       <button type="button" className={className} onClick={() => setAsking(true)}>
-        {t('停掉佔住的')}
+        {t('停止佔用的程式')}
       </button>
       {asking && now && (
-        <Confirm title={t('要停掉{by}的伺服器嗎？', conflict.by)} confirm={t('停掉')} busyKey={`project:${project.id}`} onClose={() => setAsking(false)} onConfirm={() => run(`project:${project.id}`, () => api.host.stop({ pid: conflict.pid }), { done: t('已停掉，{port}接過來了', conflict.port) })}>
-          <p>{t('{port}會空出來，馬上接到{title}。從 Visual Studio 開的話，偵錯也會結束。', conflict.port, now.title)}</p>
+        <Confirm title={t('要停止{by}的伺服器嗎？', conflict.by)} confirm={t('停止')} busyKey={`project:${project.id}`} onClose={() => setAsking(false)} onConfirm={() => run(`project:${project.id}`, () => api.host.stop({ pid: conflict.pid }), { done: t('已停止，並接管{port}', conflict.port) })}>
+          <p>{t('{port}將改由{title}使用。由 Visual Studio 啟動時，偵錯也會結束。', conflict.port, now.title)}</p>
         </Confirm>
       )}
     </>
@@ -92,7 +92,7 @@ function TakenNote({ project }: { project: Project }) {
   const taker = linkOf(site, state?.host.state?.projects)?.project.name ?? describeAction(site)
   return (
     <Note>
-      {rich('{domain}現在接到{what}。', { domain, what: <Link to={`/site/${site.id}`}>{taker}</Link> })}
+      {rich('{domain}目前對應到{what}。', { domain, what: <Link to={`/site/${site.id}`}>{taker}</Link> })}
     </Note>
   )
 }
@@ -109,7 +109,7 @@ export function Notes({ item, project }: { item: Item; project: Project }) {
     <>
       {project.gone && (
         <Note>
-          {rich('找不到{folder}，可能刪掉或移走了。', { folder: <code>{project.folder}</code> })}{' '}
+          {rich('找不到{folder}，可能已刪除或移動。', { folder: <code>{project.folder}</code> })}{' '}
           <button type="button" className="text-btn" onClick={ask}>
             {t('刪除')}
           </button>
@@ -118,20 +118,20 @@ export function Notes({ item, project }: { item: Item; project: Project }) {
       <TakenNote project={project} />
       {unknown.length > 0 && (
         <Note>
-          {t('還不知道怎麼啟動{servers}。', list(unknown.map((s) => serverTitle(project, s))))} <Link to={tabPath(item, 'settings') + '?edit=command'}>{t('填啟動指令')}</Link>
+          {t('尚未設定{servers}的啟動指令。', list(unknown.map((s) => serverTitle(project, s))))} <Link to={tabPath(item, 'settings') + '?edit=command'}>{t('填寫啟動指令')}</Link>
         </Note>
       )}
       {usual && now && (
         <Note>
-          {t('不是開在平常的{port}。', usual)}{' '}
-          <button type="button" className="text-btn" disabled={blocked} onClick={() => run(`project:${project.id}`, () => api.host.use(project.id, now.key), { done: t('{port}已經接過來', usual) })}>
-            {t('把{port}接過來', usual)}
+          {t('未使用固定的{port}。', usual)}{' '}
+          <button type="button" className="text-btn" disabled={blocked} onClick={() => run(`project:${project.id}`, () => api.host.use(project.id, now.key), { done: t('已接管{port}', usual) })}>
+            {t('接管{port}', usual)}
           </button>
         </Note>
       )}
       {project.conflicts.map((c) => (
         <Note key={c.port}>
-          <span className="error">{t('{port}被{by}佔住，還接不過來。', c.port, c.by)}</span>
+          <span className="error">{t('{port}被{by}佔用，無法接管。', c.port, c.by)}</span>
           <FreePort project={project} conflict={c} className="text-btn" />
         </Note>
       ))}
@@ -151,7 +151,7 @@ export function DomainNotes({ item: { site, project, tone } }: { item: Item }) {
       {expiring && <Note>{expiring}</Note>}
       {hidden && (
         <Note>
-          {rich('伺服器有開，但是 DevDomain 連不到。啟動時加上{option}就會通。', { option: <code>{`--host ${state!.app.listenHint}`}</code> })}
+          {rich('伺服器執行中，但 DevDomain 無法連線。啟動時請加上{option}。', { option: <code>{`--host ${state!.app.listenHint}`}</code> })}
         </Note>
       )}
     </>

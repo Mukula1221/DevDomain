@@ -193,7 +193,7 @@ func (t *Tray) Show() error {
 		if t.add() {
 			started <- nil
 		} else {
-			started <- lang.T("工作列還沒準備好，等一下會再試")
+			started <- lang.T("工作列尚未就緒，稍後會重試")
 		}
 		var m message
 		for {
@@ -215,12 +215,12 @@ func (t *Tray) create() error {
 	class := windowClass{procedure: procedure(), instance: module, name: name}
 	class.size = uint32(unsafe.Sizeof(class))
 	if ok, _, err := registerClass.Call(uintptr(unsafe.Pointer(&class))); ok == 0 && err != errAlreadyExists {
-		return lang.T("右下角的圖示開不起來：{why}", err)
+		return lang.T("無法顯示系統匣圖示：{why}", err)
 	}
 	// 不能用只收訊息的視窗，那種收不到工作列重新建立的通知
 	window, _, err := createWindow.Call(0, uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(name)), 0, 0, 0, 0, 0, 0, 0, module, 0)
 	if window == 0 {
-		return lang.T("右下角的圖示開不起來：{why}", err)
+		return lang.T("無法顯示系統匣圖示：{why}", err)
 	}
 	t.window = window
 	text, _ := syscall.UTF16PtrFromString("TaskbarCreated")

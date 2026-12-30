@@ -32,7 +32,7 @@ describe('說一句話', () => {
   it('中文和英文、數字中間空一格，標點旁邊不用', () => {
     expect(t('停止{name}', 'shop')).toBe('停止 shop')
     expect(t('停止{name}', '伺服器')).toBe('停止伺服器')
-    expect(t('沒有符合「{what}」的。', 'shop')).toBe('沒有符合「shop」的。')
+    expect(t('沒有符合「{what}」的結果。', 'shop')).toBe('沒有符合「shop」的結果。')
   })
 
   it('別的語言照翻譯寫的，內容可以換順序', () => {

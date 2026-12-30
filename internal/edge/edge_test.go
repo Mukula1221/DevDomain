@@ -274,6 +274,17 @@ func TestBalance(t *testing.T) {
 	if got := names(k, turns, 6); got != "abcabc" {
 		t.Errorf("輪流：得到 %s", got)
 	}
+	weighted := k.add("weighted", func(f *config.Forward) {
+		f.Options.Balance = "round_robin"
+		f.Shares = map[string]config.Share{f.Targets[0]: {Weight: 3}, f.Targets[2]: {Weight: 1, Off: true}}
+	}, a, b, c)
+	if got := names(k, weighted, 8); got != "aabaaaba" {
+		t.Errorf("比重 3 比 1，c 停用：得到 %s", got)
+	}
+	k.until("停用的不用試", func() bool {
+		x := k.detail("weighted").Targets
+		return x[0].State == "ok" && x[1].State == "ok" && x[2].State == ""
+	})
 	fixed := k.add("fixed", func(f *config.Forward) { f.Options.Balance = "ip_hash" }, a, b, c)
 	if got := names(k, fixed, 4); strings.Trim(got, got[:1]) != "" {
 		t.Errorf("同一個來源要固定同一個：得到 %s", got)
@@ -359,7 +370,7 @@ func TestNoTargetAnswers(t *testing.T) {
 	dial(t, missing).Read(make([]byte, 1))
 	k.until("說明找不到主機", func() bool {
 		d := k.detail("b")
-		return d.Targets[0].State == "unresolved" && len(d.Recent) == 1 && strings.Contains(d.Recent[0].End, "找不到 devdomain-no-such-host.invalid")
+		return d.Targets[0].State == "unresolved" && len(d.Recent) == 1 && strings.Contains(d.Recent[0].End, "找不到主機 devdomain-no-such-host.invalid")
 	})
 }
 

@@ -35,10 +35,10 @@ const (
 )
 
 var (
-	ErrWrong = lang.T("密碼不對")
+	ErrWrong = lang.T("密碼錯誤")
 	// ErrWait 是錯太多次，要等一下才能再試。
-	ErrWait = lang.T("密碼錯太多次了，等一下再試")
-	errSize = lang.T("密碼要{least}個字以上", Shortest)
+	ErrWait = lang.T("密碼錯誤次數過多，請稍後再試")
+	errSize = lang.T("密碼至少需要{least}個字", Shortest)
 )
 
 // Login 每次都讀檔案，指令改了密碼，正在跑的管理程式馬上就知道。
@@ -80,7 +80,7 @@ func (l *Login) read() (data stored, err error) {
 		err = json.Unmarshal(b, &data)
 	}
 	if err != nil {
-		return stored{}, lang.T("密碼的檔案讀不出來，執行 devdomain password 重設：{why}", err)
+		return stored{}, lang.T("無法讀取密碼檔案，請執行 devdomain password 重設：{why}", err)
 	}
 	return data, nil
 }

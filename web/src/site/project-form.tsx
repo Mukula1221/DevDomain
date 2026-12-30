@@ -50,7 +50,7 @@ export function ProjectForm({ group: { item, domains } }: { group: Group }) {
       <section>
         <h2>{t('基本')}</h2>
         <div className="fields">
-          <Field label={t('專案名稱')} tip={t('自動的網域和每個分支的網域，都用這個名稱。')} error={errors.name}>
+          <Field label={t('專案名稱')} tip={t('用於自動網域和分支網域。')} error={errors.name}>
             {(p) => (
               <span className="with-suffix">
                 <Text {...p} value={draft.name} autoCapitalize="none" onChange={(name) => set({ name })} />
@@ -73,15 +73,15 @@ export function ProjectForm({ group: { item, domains } }: { group: Group }) {
         <h2>{t('開發時')}</h2>
         <div className="fields">
           <Field label={t('啟動和停止')}>
-            <Check checked={draft.wake} label={t('打開網址時自動啟動')} onChange={(wake) => set({ wake })} />
+            <Check checked={draft.wake} label={t('開啟網址時自動啟動')} onChange={(wake) => set({ wake })} />
           </Field>
-          <Field label={t('多久沒有人用就停掉')} tip={t('例如 30m。有網頁開著就不會停。')} error={errors.idle}>
-            {(p) => <Text {...p} className="input-short" value={draft.idle} placeholder={t('不停')} autoCapitalize="none" onChange={(idle) => set({ idle })} />}
+          <Field label={t('閒置後自動停止')} tip={t('例如 30m。網頁開啟期間不會停止。')} error={errors.idle}>
+            {(p) => <Text {...p} className="input-short" value={draft.idle} placeholder={t('不停止')} autoCapitalize="none" onChange={(idle) => set({ idle })} />}
           </Field>
-          <Field label={t('打開的網頁')}>
+          <Field label={t('網頁｜設定的分類')}>
             <div className="checks">
-              <Check checked={draft.console} label={t('把瀏覽器的錯誤寫進 log')} onChange={(console) => set({ console })} />
-              <Check checked={draft.badge} label={t('角落標示分支')} onChange={(badge) => set({ badge })} />
+              <Check checked={draft.console} label={t('將瀏覽器錯誤寫入 log')} onChange={(console) => set({ console })} />
+              <Check checked={draft.badge} label={t('在角落顯示分支名稱')} onChange={(badge) => set({ badge })} />
             </div>
           </Field>
         </div>
@@ -115,16 +115,16 @@ export function ProjectForm({ group: { item, domains } }: { group: Group }) {
               </CommandField>
               <PortField value={s.port} error={errors[`${at}port`]} onChange={(port) => change(i, { port })}>
                 {before.label === '' && (
-                  <Check checked={draft.redirect} label={t('打開{url}時，自動轉到 https 網域', `http://localhost:${s.port || ''}`)} tip={t('專案要登入的話，先在登入服務登記 https 的網址。')} onChange={(redirect) => set({ redirect })} />
+                  <Check checked={draft.redirect} label={t('開啟{url}時，轉址到 https 網域', `http://localhost:${s.port || ''}`)} tip={t('使用登入服務時，請先登記 https 網址。')} onChange={(redirect) => set({ redirect })} />
                 )}
                 {before.label === '' && draft.redirect && trusted === false && (
                   <p className="error">
-                    {rich('這個瀏覽器還不信任憑證，轉過去會看到警告。<a>先處理憑證</a>', { a: (text) => <Link to="/settings/cert">{text}</Link> })}
+                    {rich('這個瀏覽器尚未信任憑證，轉址後會顯示警告。<a>設定憑證</a>', { a: (text) => <Link to="/settings/cert">{text}</Link> })}
                   </p>
                 )}
               </PortField>
               {(many || before.label) && (
-                <Field label={t('自動的網域')} tip={t('不填就直接用專案的網域，只能有一個不填。')} error={errors[`${at}label`]}>
+                <Field label={t('自動網域')} tip={t('留空時使用專案網域，僅能有一個留空。')} error={errors[`${at}label`]}>
                   {(p) => (
                     <span className="with-suffix">
                       <Text {...p} value={s.label} autoCapitalize="none" onChange={(label) => change(i, { label })} />
@@ -136,14 +136,14 @@ export function ProjectForm({ group: { item, domains } }: { group: Group }) {
                   )}
                 </Field>
               )}
-              <Fold title={t('進階')} note={list([t('環境變數'), t('別台主機的網址')])} changed={[s.env, s.remote].filter((x) => x.trim()).length} broken={[errors[`${at}env`], errors[`${at}remote`]].some(Boolean)}>
+              <Fold title={t('進階')} note={list([t('環境變數'), t('其他主機的網址')])} changed={[s.env, s.remote].filter((x) => x.trim()).length} broken={[errors[`${at}env`], errors[`${at}remote`]].some(Boolean)}>
                 <EnvField value={s.env} error={errors[`${at}env`]} onChange={(env) => change(i, { env })} />
-                <Field label={t('別台主機的網址')} tip={t('例如測試環境，改用之後都會轉過去。')} error={errors[`${at}remote`]}>
+                <Field label={t('其他主機的網址')} tip={t('例如測試環境，切換後所有請求都會送往這台主機。')} error={errors[`${at}remote`]}>
                   {(p) => (
                     <>
                       <Text {...p} value={s.remote} placeholder="https://test.example.com" autoCapitalize="none" onChange={(remote) => change(i, { remote, away: s.away && remote !== '' })} />
                       {s.remote && <Check checked={s.away} label={t('改用{host}', hostOf(s.remote))} onChange={(away) => change(i, { away })} />}
-                      {s.remote.startsWith('https:') && <Check checked={!s.anyCert} label={t('檢查憑證')} onChange={(on) => change(i, { anyCert: !on })} />}
+                      {s.remote.startsWith('https:') && <Check checked={!s.anyCert} label={t('驗證憑證')} onChange={(on) => change(i, { anyCert: !on })} />}
                     </>
                   )}
                 </Field>
@@ -164,7 +164,7 @@ export function ProjectForm({ group: { item, domains } }: { group: Group }) {
               <li key={d.key}>
                 <Link to={d.path}>
                   <b>{d.domain}</b>
-                  {d.tone === 'paused' && <small>{t('暫停中')}</small>}
+                  {d.tone === 'paused' && <small>{t('已暫停')}</small>}
                   <ChevronRight />
                 </Link>
               </li>

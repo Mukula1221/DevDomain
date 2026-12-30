@@ -157,12 +157,12 @@ func TestConnectWithTLS(t *testing.T) {
 
 	plain := k.add("b", func(f *config.Forward) { f.Options.TargetTLS = config.TLSOn }, server(t, func(c *net.TCPConn) { io.WriteString(c, "220 plain\r\n") }))
 	dial(t, plain).Read(make([]byte, 1))
-	k.until("目標不收 TLS 時要說", func() bool { return strings.Contains(k.detail("b").Targets[0].Why, "不收 TLS") })
+	k.until("目標不支援 TLS 時要說", func() bool { return strings.Contains(k.detail("b").Targets[0].Why, "不支援 TLS") })
 
 	// 有些程式看不懂就直接斷線
 	rude := k.add("c", func(f *config.Forward) { f.Options.TargetTLS = config.TLSOn }, server(t, func(c *net.TCPConn) { c.Read(make([]byte, 1<<10)) }))
 	dial(t, rude).Read(make([]byte, 1))
-	k.until("直接斷線的也要說", func() bool { return strings.Contains(k.detail("c").Targets[0].Why, "不收 TLS") })
+	k.until("直接斷線的也要說", func() bool { return strings.Contains(k.detail("c").Targets[0].Why, "不支援 TLS") })
 }
 
 // PostgreSQL 的封包：長度、版本 3.0，後面是參數。
@@ -262,7 +262,7 @@ func TestPostgresTLS(t *testing.T) {
 	c = dial(t, refuses)
 	c.Write(startup("demo"))
 	io.Copy(io.Discard, c)
-	k.until("說目標不收 TLS", func() bool { return strings.Contains(k.detail("no").Targets[0].Why, "不收 TLS") })
+	k.until("說目標不支援 TLS", func() bool { return strings.Contains(k.detail("no").Targets[0].Why, "不支援 TLS") })
 }
 
 // 用規格裡的例子比對，不是只讓自己寫的兩端互相對話。

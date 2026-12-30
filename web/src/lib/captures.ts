@@ -8,13 +8,14 @@ import { siteOfProject } from './sites'
 import { isZeroTime } from './time'
 import type { AppState, Capture, CaptureDetail, LogEntry, Mock, Options, Site } from './types'
 
-/** 連線的表格上的一列。capture 是有記下完整內容的。id 是 0 的不在連線記錄裡：還在進行中，或重送的。 */
+/** 連線的表格上的一列。capture 是有記錄完整內容的。id 是 0 的不在連線記錄裡：還在進行中，或重送的。 */
 export type RequestRow = Row<LogEntry> & { capture?: Capture; running?: true }
 
-export const rowOf = (c: Capture): RequestRow => ({ ...c, id: 0, capture: c, ...(isZeroTime(c.ended) && { running: true }) })
+export const rowOf = (c: Capture): RequestRow & Capture => ({ ...c, id: 0, capture: c, ...(isZeroTime(c.ended) && { running: true }) })
 
-/** 把連線記錄和記下的內容合成一份。進行中和重送的不在連線記錄裡，進行中的排最上面。 */
-export function merge(rows: Row<LogEntry>[], captures: Capture[]): RequestRow[] {
+/** 把連線記錄和記下的內容合成一份。進行中和重送的不在連線記錄裡，進行中的排最上面。
+ * wanted 是不在記錄裡的要不要列出來。older 是還有更舊的沒有列出來，比最舊的那一列還早的就先不列。 */
+export function merge(rows: Row<LogEntry>[], captures: Capture[], wanted: (row: RequestRow & Capture) => boolean = () => true, older = false): RequestRow[] {
   if (captures.length === 0) return rows
   const left = new Map(captures.map((c) => [c.uuid, c]))
   const known = rows.map((r): RequestRow => {
@@ -23,12 +24,13 @@ export function merge(rows: Row<LogEntry>[], captures: Capture[]): RequestRow[] 
     left.delete(capture.uuid)
     return isCut(r) ? { ...capture, ...r, millis: capture.millis, capture } : { ...r, capture } // 傳到一半斷線的，Caddy 來不及寫花多久和接到哪裡
   })
-  const more = [...left.values()].map(rowOf)
   const at = (r: RequestRow) => Date.parse(r.time)
+  const oldest = older && rows.length > 0 ? at(rows.at(-1)!) : -Infinity
+  const more = [...left.values()].map(rowOf).filter((r) => wanted(r) && (r.running || at(r) >= oldest))
   return [...more.filter((r) => r.running), ...[...known, ...more.filter((r) => !r.running)].toSorted((a, b) => at(b) - at(a))]
 }
 
-/** 在這幾個網域打開「記下完整內容」時要記哪些。代表整個專案的，每個分支的網址也一起。 */
+/** 在這幾個網域打開「記錄完整內容」時要記哪些。代表整個專案的，每個分支的網址也一起。 */
 export const keysOf = (items: Item[]): string[] => [...new Set(items.flatMap((i) => [i.site ? `site:${i.site.id}` : '', i.whole && i.project ? `project:${i.project.id}` : '']).filter(Boolean))]
 
 /** 假回應要存在哪個網域。專案自動的網域還沒有存過，回傳新的一筆。固定接到某個分支的不能存，因為存成網域之後會跟著使用中的分支走。 */
@@ -48,7 +50,7 @@ export function homeOf(host: string, { config, host: { state }, defaults }: Pick
 export function activeFilters(o: Options): string[] {
   const on = (list: { off: boolean }[]) => list.filter((x) => !x.off).length
   return [
-    o.network && t('正在模擬網路'), on(o.mocks) > 0 && t('{n}個假回應', on(o.mocks)), o.limit && optionLabels().limit, o.cache && optionLabels().cache, o.mirror && optionLabels().mirror, on(o.replace) > 0 && optionLabels().replace, on(o.errorPages) > 0 && optionLabels().errorPages,
+    o.network && t('模擬網路中'), on(o.mocks) > 0 && t('{n}個假回應', on(o.mocks)), o.limit && optionLabels().limit, o.cache && optionLabels().cache, o.mirror && optionLabels().mirror, on(o.replace) > 0 && optionLabels().replace, on(o.errorPages) > 0 && optionLabels().errorPages,
   ].filter((text) => text !== false)
 }
 

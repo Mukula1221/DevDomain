@@ -96,7 +96,7 @@ func (b *begun) Write(p []byte) (int, error) {
 func (e *Edge) found(r *http.Request) (any, error) {
 	d, ok := e.Forward(r.PathValue("id"))
 	if !ok {
-		return nil, reply.Because(http.StatusNotFound, lang.T("找不到這筆轉送，可能已經刪掉了"))
+		return nil, reply.Because(http.StatusNotFound, lang.T("找不到這筆轉送，可能已刪除"))
 	}
 	return d, nil
 }

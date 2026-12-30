@@ -20,9 +20,9 @@ const systems: readonly (readonly [OS, string])[] = [
 ]
 
 const asks = (): Record<OS, string> => ({
-  windows: t('Windows 會問要不要安裝憑證，按「是」。不需要系統管理員權限。'),
-  mac: t('macOS 會要你輸入登入密碼。'),
-  linux: t('要輸入 sudo 密碼。Chrome 和 Firefox 有自己的憑證清單，要先裝好 certutil（Ubuntu 的套件叫 libnss3-tools）才會一起加進去。'),
+  windows: t('Windows 詢問是否安裝憑證時，請按「是」。不需系統管理員權限。'),
+  mac: t('macOS 會要求輸入登入密碼。'),
+  linux: t('需要輸入 sudo 密碼。Chrome 和 Firefox 使用各自的憑證清單，請先安裝 certutil（Ubuntu 套件為 libnss3-tools）。'),
 })
 
 function Steps({ os, sha1 }: { os: OS; sha1: string }) {
@@ -31,13 +31,13 @@ function Steps({ os, sha1 }: { os: OS; sha1: string }) {
   return (
     <ol className="steps">
       <li>
-        {alone ? t('在終端機執行：') : t('在 DevDomain 的資料夾打開終端機，執行：')}
+        {alone ? t('在終端機執行：') : t('在 DevDomain 資料夾開啟終端機，執行：')}
         <Copyable label={t('信任憑證的指令')} text={alone ? trustCommand(os, app.uiPort) : commandOf(os, 'trust')} />
       </li>
       <li>{asks()[os]}</li>
-      <li>{t('回到這一頁，上面會變成「這個瀏覽器已經信任憑證」。沒有變的話，把瀏覽器全部關掉再打開。')}</li>
+      <li>{t('返回這一頁，上方應顯示「這個瀏覽器已信任憑證」。若未更新，請關閉所有瀏覽器視窗後重新開啟。')}</li>
       <li>
-        {t('不用了就移除：')}
+        {t('不再使用時，移除憑證：')}
         <Copyable label={t('移除憑證的指令')} text={alone || os === 'mac' ? untrustCommand(os, sha1) : commandOf(os, 'untrust')} />
       </li>
     </ol>
@@ -54,22 +54,22 @@ function IssueCert() {
   const save = () =>
     submit(async () => {
       saveFile(`${first!.replaceAll('*', '_').replaceAll(':', '-')}.zip`, await api.issueCert(names, lifetime))
-      notify(t('已簽好，私鑰只在下載的檔案裡'))
+      notify(t('已簽發，私鑰僅包含在下載的檔案中'))
     })
   return (
     <div className="fields">
-      <Fold title={t('簽一張憑證給別的程式用')} note={t('例如自己收 TLS 的資料庫')} broken={Object.keys(errors).length > 0}>
-        <Field label={t('名稱')} tip={t('.localhost、.test、.internal、.home.arpa 結尾的網域，或這台電腦的 IP。')} error={errors.names}>
-          {(p) => <TextList {...p} label={t('名稱')} placeholder="db.shop.test" add={t('再加一個名稱')} values={names} onChange={setNames} />}
+      <Fold title={t('簽發憑證給其他程式')} note={t('例如直接接收 TLS 連線的資料庫')} broken={Object.keys(errors).length > 0}>
+        <Field label={t('名稱')} tip={t('支援 .localhost、.test、.internal、.home.arpa 結尾的網域，或這台電腦的 IP。')} error={errors.names}>
+          {(p) => <TextList {...p} label={t('名稱')} placeholder="db.shop.test" add={t('新增名稱')} values={names} onChange={setNames} />}
         </Field>
-        <Field label={t('有效多久')} error={errors.lifetime}>
+        <Field label={t('有效期限')} error={errors.lifetime}>
           {(p) => <Text {...p} className="input-short" value={lifetime} placeholder="365d" onChange={setLifetime} />}
         </Field>
         {errors.other && <p className="error form-error">{errors.other}</p>}
         <div className="buttons">
           <Button busy={busy} disabled={!first} onClick={() => void save()}>
             <Download />
-            {t('簽好並下載')}
+            {t('簽發並下載')}
           </Button>
         </div>
       </Fold>
@@ -81,7 +81,7 @@ export function Certificate() {
   const { state, trusted } = useApp()
   const [os, setOS] = useState<OS>(currentOS)
   const { cert, service } = state!
-  const verdict = service.state !== 'running' ? t('Caddy 沒有在執行，現在沒辦法檢查') : trusted === null ? t('正在檢查') : trusted ? t('這個瀏覽器已經信任憑證') : t('這個瀏覽器還不信任憑證')
+  const verdict = service.state !== 'running' ? t('Caddy 未執行，無法檢查') : trusted === null ? t('正在檢查') : trusted ? t('這個瀏覽器已信任憑證') : t('這個瀏覽器尚未信任憑證')
   const steps = (
     <>
       <Segmented label={t('作業系統')} value={os} options={systems} onChange={setOS} />
@@ -94,19 +94,19 @@ export function Certificate() {
         {trusted ? <LockKeyhole aria-hidden="true" /> : <LockKeyholeOpen aria-hidden="true" />}
         <div>
           <h2>{verdict}</h2>
-          {trusted === false && <p>{t('打開網域會看到「不安全」的警告。照下面做一次，之後新增網域都不用再做。')}</p>}
-          {trusted && <p>{t('打開網域不會有警告。')}</p>}
+          {trusted === false && <p>{t('開啟網域時會顯示「不安全」的警告。依照以下步驟設定一次，之後新增的網域也適用。')}</p>}
+          {trusted && <p>{t('開啟網域時不會顯示警告。')}</p>}
         </div>
       </div>
       {trusted ? (
         <div className="fields">
-          <Fold title={t('怎麼讓瀏覽器信任')} note={t('換了電腦或瀏覽器時再看')}>
+          <Fold title={t('信任憑證的步驟')} note={t('更換電腦或瀏覽器時使用')}>
             <div className="stack">{steps}</div>
           </Fold>
         </div>
       ) : (
         <section>
-          <h2>{t('怎麼讓瀏覽器信任')}</h2>
+          <h2>{t('信任憑證的步驟')}</h2>
           {steps}
         </section>
       )}

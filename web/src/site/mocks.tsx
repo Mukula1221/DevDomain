@@ -1,6 +1,4 @@
-import { Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { createPortal } from 'react-dom'
 import { useSubmit } from '../hooks'
 import { api } from '../lib/api'
 import { messageBytes, mockFrom } from '../lib/captures'
@@ -11,9 +9,10 @@ import { bytes } from '../lib/requests'
 import type { CaptureDetail, Mock, Site } from '../lib/types'
 import { navigate } from '../router'
 import { useApp } from '../state'
-import { Button, CodeInput, Field, IconButton, NumberInput, Select, Text } from '../ui/controls'
+import { Button, CodeInput, Field, NumberInput, Select, Text } from '../ui/controls'
 import { HeaderPairs } from '../ui/lists'
-import { Dialog, FormDialog } from '../ui/overlay'
+import { FormDialog } from '../ui/overlay'
+import { RuleList } from './rule-list'
 
 const usual = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
 const fresh = (): Mock => ({ off: false, method: 'GET', path: '', status: 200, headers: [{ name: 'Content-Type', value: 'application/json' }], body: '', base64: false, delay: '' })
@@ -22,50 +21,51 @@ export const sizeOf = (m: Mock): number => (m.base64 ? messageBytes(m.body).leng
 
 interface MockFieldsProps {
   value: Mock
-  /** 錯誤的欄位名稱前面那一段，例如 options.mocks[0]. */
-  at: string
-  errors: FieldErrors
+  error: (name: string) => string | undefined
   onChange: (part: Partial<Mock>) => void
 }
 
-function MockFields({ value: m, at, errors, onChange }: MockFieldsProps) {
-  const err = (name: string) => errors[at + name]
-  const methods = [['', t('全部的方法')] as const, ...[...new Set([...usual, m.method])].filter(Boolean).map((name) => [name, name] as const)]
+/** 上面是什麼樣的請求，下面是要回什麼。 */
+function MockFields({ value: m, error, onChange }: MockFieldsProps) {
+  const methods = [['', t('全部')] as const, ...[...new Set([...usual, m.method])].filter(Boolean).map((name) => [name, name] as const)]
   return (
-    <div className="fields">
-      <Field label={t('方法')} error={err('method')}>
-        {(p) => <Select {...p} value={m.method} options={methods} onChange={(method) => onChange({ method })} />}
-      </Field>
-      <Field label={t('路徑')} tip={t('* 代表任何內容。寫了 ? 才會連後面的參數一起比。')} error={err('path')}>
-        {(p) => <Text {...p} className="mono" value={m.path} placeholder={'\u200e/api/users/*'} autoCapitalize="none" onChange={(path) => onChange({ path })} />}
-      </Field>
-      <Field label={t('狀態碼')} error={err('status')}>
-        {(p) => <NumberInput {...p} min={200} max={599} value={m.status} onChange={(status) => onChange({ status })} />}
-      </Field>
+    <div className="stacked">
+      <h3>{t('請求')}</h3>
+      <div className="line">
+        <Field label={t('方法')} error={error('method')}>
+          {(p) => <Select {...p} value={m.method} options={methods} onChange={(method) => onChange({ method })} />}
+        </Field>
+        <Field label={t('路徑')} error={error('path')}>
+          {(p) => <Text {...p} className="mono" value={m.path} placeholder="/api/users/*" autoCapitalize="none" onChange={(path) => onChange({ path })} />}
+        </Field>
+      </div>
+      <p className="fine">{t('* 代表任意內容。路徑包含 ? 時，才會比對查詢參數。')}</p>
+      <h3>{t('回應')}</h3>
+      <div className="line">
+        <Field label={t('狀態碼')} error={error('status')}>
+          {(p) => <NumberInput {...p} min={200} max={599} value={m.status} onChange={(status) => onChange({ status })} />}
+        </Field>
+        <Field label={t('延遲')} error={error('delay')}>
+          {(p) => <Text {...p} className="input-short" value={m.delay} placeholder={t('例如 500ms')} onChange={(delay) => onChange({ delay })} />}
+        </Field>
+      </div>
       <Field label={t('標頭')}>
-        <HeaderPairs values={m.headers} errors={(i, part) => err(`headers[${i}].${part}`)} make={() => ({ name: '', value: '' })} onChange={(headers) => onChange({ headers })} />
+        <HeaderPairs values={m.headers} errors={(i, part) => error(`headers[${i}].${part}`)} make={() => ({ name: '', value: '' })} onChange={(headers) => onChange({ headers })} />
       </Field>
       {m.base64 ? (
-        <Field label={t('內容')} error={err('body')}>
+        <Field label={t('內容')} error={error('body')}>
           <div className="row">
-            <span>{t('不是文字，{size}', bytes(sizeOf(m)))}</span>
+            <span>{t('二進位內容，{size}', bytes(sizeOf(m)))}</span>
             <Button className="btn-small" onClick={() => onChange({ base64: false, body: '' })}>
-              {t('改寫文字')}
+              {t('改為文字')}
             </Button>
           </div>
         </Field>
       ) : (
-        <Field label={t('內容')} error={err('body')}>
-          {(p) => (
-            <div className="tall">
-              <CodeInput {...p} value={m.body} onChange={(body) => onChange({ body })} />
-            </div>
-          )}
+        <Field label={t('內容')} error={error('body')}>
+          {(p) => <CodeInput {...p} value={m.body} onChange={(body) => onChange({ body })} />}
         </Field>
       )}
-      <Field label={t('等多久才回應')} error={err('delay')}>
-        {(p) => <Text {...p} className="input-short" value={m.delay} placeholder={t('不用等')} onChange={(delay) => onChange({ delay })} />}
-      </Field>
     </div>
   )
 }
@@ -80,66 +80,35 @@ export function SaveMock({ detail, content, home, onClose }: { detail: CaptureDe
       const site = { ...home, options: { ...home.options, mocks: [mock, ...home.options.mocks] } }
       const saved = home.id ? await api.updateSite({ site }) : await api.createSite({ site })
       await refresh()
-      notify(t('已存成假回應'), 'ok', { label: t('打開設定'), run: () => navigate(`/site/${saved.id}/try`) })
+      notify(t('已存成假回應'), 'ok', { label: t('開啟設定'), run: () => navigate(`/site/${saved.id}/try`) })
       onClose()
     })
   return (
     <FormDialog title={t('存成假回應')} wide submit={t('儲存')} form={form} busy={busy} errors={errors} onSubmit={() => void save()} onClose={onClose}>
-      <p className="fine">{t('符合的請求會直接回這個，不會問伺服器。在{domain}的「測試」可以改和關掉。', home.domains[0] ?? '')}</p>
-      <MockFields value={mock} at="options.mocks[0]." errors={errors} onChange={(part) => setMock((old) => ({ ...old, ...part }))} />
+      <p className="fine">{t('符合條件的請求直接傳回這個內容，不會送到伺服器。可在{domain}的「模擬」修改。', home.domains[0] ?? '')}</p>
+      <MockFields value={mock} error={(name) => errors[`options.mocks[0].${name}`]} onChange={(part) => setMock((old) => ({ ...old, ...part }))} />
     </FormDialog>
   )
 }
 
-/** 網域的「設定」裡的假回應。一個一列，按「編輯」才看得到全部的欄位，改完跟其他設定一起儲存。 */
-export function MockList({ values, errors, onChange }: { values: Mock[]; errors: FieldErrors; onChange: (mocks: Mock[]) => void }) {
-  const [open, setOpen] = useState<number>()
-  const set = (i: number, part: Partial<Mock>) => onChange(values.map((old, j) => (j === i ? { ...old, ...part } : old)))
-  const editing = open === undefined ? undefined : values[open]
-  return (
-    <Field label={optionLabels().mocks} tip={t('符合的請求直接回這裡寫的，不會問伺服器。有好幾個符合時用前面的。')}>
-      <div className="stack">
-        {values.map((m, i) => {
-          const name = `${m.method} ${m.path}`.trim() || t('第{number}個假回應', i + 1)
-          const error = Object.entries(errors).find(([field]) => field.startsWith(`options.mocks[${i}].`))?.[1]
-          return (
-            <div key={i}>
-              <div className="mock-row">
-                <input type="checkbox" checked={!m.off} aria-label={t('使用{name}', name)} aria-invalid={error ? true : undefined} onChange={(e) => set(i, { off: !e.target.checked })} />
-                <code>{name}</code>
-                <small>{m.status}</small>
-                <small>{bytes(sizeOf(m))}</small>
-                <Button className="btn-small" aria-label={t('編輯{name}', name)} onClick={() => setOpen(i)}>
-                  {t('編輯')}
-                </Button>
-                <IconButton label={t('移除{name}', name)} onClick={() => onChange(values.filter((_, j) => j !== i))}>
-                  <Trash2 />
-                </IconButton>
-              </div>
-              {error && <p className="error">{error}</p>}
-            </div>
-          )
-        })}
-        <Button
-          tone="quiet"
-          className="add"
-          onClick={() => {
-            onChange([...values, fresh()])
-            setOpen(values.length)
-          }}
-        >
-          <Plus />
-          {t('加假回應')}
-        </Button>
-      </div>
-      {/* 在表單裡面按 Enter 會把整個網域存起來，所以放到外面 */}
-      {editing &&
-        createPortal(
-          <Dialog title={t('假回應')} wide onClose={() => setOpen(undefined)} footer={<Button onClick={() => setOpen(undefined)}>{t('完成')}</Button>}>
-            <MockFields value={editing} at={`options.mocks[${open}].`} errors={errors} onChange={(part) => set(open!, part)} />
-          </Dialog>,
-          document.body,
-        )}
-    </Field>
-  )
-}
+export const MockList = ({ values, errors, onChange }: { values: Mock[]; errors: FieldErrors; onChange: (mocks: Mock[]) => void }) => (
+  <RuleList
+    title={optionLabels().mocks}
+    tip={t('符合條件的請求直接傳回指定內容，不會送到伺服器。')}
+    values={values}
+    columns={[
+      [t('請求'), (m) => <code>{`${m.method} ${m.path}`.trim()}</code>],
+      [t('狀態碼'), (m) => m.status],
+      [t('內容'), (m) => bytes(sizeOf(m))],
+    ]}
+    nameOf={(m) => `${m.method} ${m.path}`.trim()}
+    fresh={fresh}
+    isReady={(m) => m.path.trim() !== ''}
+    titles={[t('新增假回應'), t('編輯假回應')]}
+    wide
+    field="mocks"
+    errors={errors}
+    edit={(m, change, error) => <MockFields value={m} error={error} onChange={change} />}
+    onChange={onChange}
+  />
+)

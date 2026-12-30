@@ -107,7 +107,7 @@ func newAgent(ctx context.Context, o control.Options, r *registry.Registry, g *g
 		o.Only = real
 	}
 	a := &agent{ctx: ctx, o: o, registry: r, gate: g, diary: newDiary(o, r), boxes: newBoxes(), wake: make(chan struct{}, 1), ended: make(chan struct{}, 1), upgraded: make(chan view.Upgrade, 1), started: time.Now().UnixNano(), known: map[int]*entry{}, launched: map[int]launched{}}
-	a.show, a.choose = tray.Open, func() (string, error) { return tray.Choose(lang.T("選資料夾").In(a.own())) }
+	a.show, a.choose = tray.Open, func() (string, error) { return tray.Choose(lang.T("選擇資料夾").In(a.own())) }
 	if o.Only != "" { // 整體測試時，不要在使用者的畫面上跳出視窗
 		a.show, a.choose = func(string) error { return nil }, func() (string, error) { return a.o.Only, nil }
 	}
@@ -152,7 +152,7 @@ func (a *agent) remember(r *http.Request) {
 	}
 	if c := lang.Code(r.Header.Get(control.ChosenHeader)); c != "" {
 		if err := a.o.Remember(c); err != nil {
-			logf("記不住選的語言：{why}", err)
+			logf("無法儲存選擇的語言：{why}", err)
 		}
 	}
 }

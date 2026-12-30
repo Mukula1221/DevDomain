@@ -246,7 +246,7 @@ func TestAssistantReadsMail(t *testing.T) {
 	c.good("read_mail", args{"count": 1}, "Reset password", "!Verify")
 	c.good("read_mail", args{"id": 2}, "標題：Reset password", "https://shop.localhost/reset?token=<已遮蔽:密鑰>", "!abcdef123456", "!bob@")
 	c.good("read_mail", args{"id": 1}, "標題：Verify", "Your code is 4721", "https://shop.localhost/verify", "invoice.pdf", "4 B", "只有網頁格式", "!parent.document")
-	c.bad("read_mail", args{"id": 9}, "已經刪掉")
+	c.bad("read_mail", args{"id": 9}, "已刪除")
 	c.bad("read_mail", args{"id": -1}, "id")
 
 	c.s.Engine.MCPMaxText = 100

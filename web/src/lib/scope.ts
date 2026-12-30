@@ -1,8 +1,7 @@
 import type { Lists } from './groups'
-import { allOf, isWhole, type Item, itemOfHost, type Items } from './items'
+import { allOf, type Item, itemOfHost, type Items } from './items'
 import { t } from './lang'
 import { copyDomain, serverDomain } from './projects'
-import type { EventEntry } from './types'
 
 /** 只看哪些網域的記錄：選單上的一列或一個專案，或單獨一個網域。沒有就是全部。 */
 export type Scope = { items: Item[] } | { host: string }
@@ -36,13 +35,6 @@ export function inScope(scope: Scope | undefined, all: Item[]): (host: string) =
   }
 }
 
-/** 事件是不是這個範圍的。整個專案的事，只有代表整個專案的那一列看得到。 */
-export function ownsEvent(scope: Scope | undefined, all: Item[]): (event: Pick<EventEntry, 'project' | 'site'>) => boolean {
-  if (!scope) return () => true
-  const items = 'items' in scope ? scope.items : [itemOfHost(all, scope.host)].filter((i) => i !== undefined)
-  return ({ project, site }) => items.some((i) => (site !== undefined && i.site?.id === site) || (project !== undefined && isWhole(i, project)))
-}
-
 /** 同樣的範圍，寫成後端看得懂的網域，可以有 *.。空的是全部。 */
 export function hostsOf(scope: Scope | undefined, all: Item[]): string[] {
   if (!scope) return []
@@ -52,5 +44,16 @@ export function hostsOf(scope: Scope | undefined, all: Item[]): string[] {
     const mine = [...servers.map((s) => serverDomain(project!, s)), ...(whole ? project!.folders.flatMap((f) => servers.map((s) => copyDomain(project!, f.key, s))) : [])]
     return [...(site?.domains ?? [domain]), ...mine.filter((host) => itemOfHost(all, host)?.key === key)]
   })
-  return [...new Set(hosts)]
+  // *.shop.localhost 也會對到另外設了的 api.shop.localhost，要說不算
+  const wild = hosts.filter((h) => h.startsWith('*'))
+  const others = all.flatMap(({ site, domain }) => site?.domains ?? [domain]).filter((d) => !d.startsWith('*') && wild.some((h) => d.endsWith(h.slice(1))) && !hosts.includes(d))
+  return [...new Set([...hosts, ...others.map((d) => `!${d}`)])]
+}
+
+/** 同樣的範圍，用在事件：哪幾筆網域、哪幾個專案。整個專案的事，只有代表整個專案的那一列看得到。 */
+export function eventsOf(scope: Scope | undefined, all: Item[]): [string, string][] {
+  if (!scope) return []
+  const items = 'items' in scope ? scope.items : [itemOfHost(all, scope.host)].filter((i) => i !== undefined)
+  const out = items.flatMap((i): [string, string][] => [...(i.site?.id ? [['site', i.site.id] as [string, string]] : []), ...(i.whole && i.project ? [['project', i.project.id] as [string, string]] : [])])
+  return out.length > 0 ? out : [['site', '-']] // 什麼都對不到，不能變成全部
 }

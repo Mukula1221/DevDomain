@@ -141,7 +141,7 @@ func ServeUI(o engine.Options, version string, ui fs.FS) error {
 		case err != nil:
 			return err
 		case !ok:
-			return lang.T("偵測不到本機位址，可以到設定自己填")
+			return lang.T("無法偵測本機位址，請在設定中填寫")
 		case changed:
 			return e.Reapply(ctx)
 		}
@@ -150,11 +150,11 @@ func ServeUI(o engine.Options, version string, ui fs.FS) error {
 
 	listener, err := net.Listen("tcp", ":"+strconv.Itoa(o.UIPort))
 	if err != nil {
-		return lang.T("管理畫面開不起來：{why}", err)
+		return lang.T("管理畫面無法啟動：{why}", err)
 	}
 	socket, err := middle.Listen()
 	if err != nil {
-		return lang.T("檢查請求的功能開不起來：{why}", err)
+		return lang.T("請求檢查功能無法啟動：{why}", err)
 	}
 	defer middle.Close()
 	httpServer := &http.Server{Handler: server.Handler(), ReadHeaderTimeout: 10 * time.Second}
@@ -321,7 +321,7 @@ func ServeCmd(o engine.Options) error {
 		return nil
 	}
 	logf("cmd 版啟動，Caddy {version}", version)
-	return lang.T("換成 Caddy 執行失敗：{why}", e.Caddy.Exec())
+	return lang.T("切換到 Caddy 失敗：{why}", e.Caddy.Exec())
 }
 
 // detectBeforeCaddy 趁 Caddy 還沒佔用 port，先借用 http 的 port 來偵測。

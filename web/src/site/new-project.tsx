@@ -27,7 +27,7 @@ export function NewProjectDialog({ onClose, onAdded }: { onClose: () => void; on
       <div className="fields">
         <LaunchFields value={draft} look={look} errors={errors} onChange={(part) => setDraft((old) => ({ ...old, ...part }))} />
       </div>
-      {found?.project && <p>{found.known ? t('已經在清單上，可以直接套用。') : t('會加進{name}這個專案。', found.name)}</p>}
+      {found?.project && <p>{found.known ? t('已在清單中，可直接套用。') : t('將加入專案{name}。', found.name)}</p>}
     </FormDialog>
   )
 }

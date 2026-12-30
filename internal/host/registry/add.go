@@ -60,21 +60,21 @@ func OnThisComputer(folder string) bool {
 func read(folder string) (x Running, command string, err error) {
 	folder = strings.Trim(strings.TrimSpace(folder), `"`) // 檔案總管的「複製路徑」會加引號
 	if folder == "" {
-		return x, "", problem("folder", lang.T("還沒填資料夾"))
+		return x, "", problem("folder", lang.T("尚未填寫資料夾"))
 	}
 	if folder = project.Native(folder); !OnThisComputer(folder) {
 		example := "/home/me/shop"
 		if runtime.GOOS == "windows" {
 			example = `C:\work\shop`
 		}
-		return x, "", problem("folder", lang.T("要寫這台電腦上的完整路徑，例如{example}", example))
+		return x, "", problem("folder", lang.T("請填寫這台電腦上的完整路徑，例如{example}", example))
 	}
 	if info, err := os.Stat(folder); err != nil || !info.IsDir() {
 		return x, "", problem("folder", lang.T("找不到這個資料夾"))
 	}
 	place, ok := project.Locate(folder)
 	if !ok {
-		return x, "", problem("folder", lang.T("這個資料夾不在 git 專案裡"))
+		return x, "", problem("folder", lang.T("這個資料夾不在 git 專案中"))
 	}
 	folder = filepath.Join(place.Root, filepath.FromSlash(place.Server))
 	return Running{Place: place, Look: project.Inspect(folder), Given: true}, project.Command(folder, place.Root), nil
@@ -120,7 +120,7 @@ func (r *Registry) Add(n Addition) (Added, error) {
 	}
 	command := strings.TrimSpace(n.Command)
 	if command == "" && guess == "" {
-		return Added{}, problem("command", lang.T("看不出怎麼啟動，要自己填"))
+		return Added{}, problem("command", lang.T("無法判斷啟動方式，請手動填寫"))
 	}
 	if err := sdk.Check(n.Env); err != nil {
 		return Added{}, problem("env", lang.Wrap(err))

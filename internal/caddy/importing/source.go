@@ -131,7 +131,7 @@ func tree(all []line) ([]statement, error) {
 	var read func(opened int) ([]statement, error)
 	read = func(opened int) ([]statement, error) {
 		if depth++; depth > maxDepth {
-			return nil, lang.T("第{line}行看不懂", opened)
+			return nil, lang.T("無法辨識第{line}行", opened)
 		}
 		defer func() { depth-- }()
 		out := []statement{}
@@ -177,7 +177,7 @@ func fillEnv(text string) (string, []moving.Left) {
 		rows[i] = envRE.ReplaceAllStringFunc(row, func(v string) string {
 			m := envRE.FindStringSubmatch(v)
 			if !strings.Contains(v, ":") {
-				left = append(left, moving.Leave(i+1, moving.Short(row), lang.T("看不到環境變數 {name} 的內容，先當成空白", m[1])))
+				left = append(left, moving.Leave(i+1, moving.Short(row), lang.T("無法讀取環境變數 {name}，視為空白", m[1])))
 			}
 			return m[2]
 		})

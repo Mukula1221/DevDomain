@@ -41,7 +41,7 @@ func renderNotices(w *writer, env Env) {
 	w.p("vars {")
 	w.p("dd_page paused")
 	w.p("dd_scope {args[0]}")
-	w.p("dd_text %s", quote(env.say("{name}暫停中", "{host}")))
+	w.p("dd_text %s", quote(env.say("{name}已暫停", "{host}")))
 	w.p("}")
 	w.p("import dd_notice 503")
 	w.p("}")

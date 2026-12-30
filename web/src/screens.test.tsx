@@ -21,13 +21,17 @@ import { NewPage, StrayPage } from './pages/new'
 import { OverviewPage } from './pages/overview'
 import { PortForm, PortsPage, SwapDialog } from './pages/ports'
 import { PasswordSettings } from './pages/password'
-import { Advanced, AlertSettings, SettingsPage } from './pages/settings'
+import { Advanced, AlertSettings, AutoSettings, SettingsPage } from './pages/settings'
 import { Sidebar } from './sidebar'
 import { ActionFields } from './site/action-fields'
+import { BenchForm } from './site/bench'
 import { Actions, changedAfter, CopyAs, NotKept } from './site/capture'
 import { ContentView, HeaderTable } from './site/capture-content'
 import { Detail } from './site/detail'
 import { ErrorPages } from './site/error-pages'
+import { ExportDialog } from './site/export'
+import { ReplaceFields } from './site/filter-fields'
+import { MockList } from './site/mocks'
 import { NetworkFields } from './site/filter-fields'
 import { SaveMock } from './site/mocks'
 import { NewProjectDialog } from './site/new-project'
@@ -59,8 +63,7 @@ vi.mock('./state', () => ({ useApp: () => fake.shared }))
 vi.mock('./preferences', () => ({ useRemembered: (name: string, fallback: string) => [fake.view[name] ?? fallback, (value: string) => void (fake.view[name] = value)] }))
 // 沒有瀏覽器時，React 不能訂閱連線記錄和網址的變化，直接給
 vi.mock('./hooks', async (load) => {
-  const { captures, requests } = await import('./lib/live')
-  return { ...(await load<typeof import('./hooks')>()), useLive: (live: unknown) => (live === captures ? fake.captures : live === requests ? fake.logged : []), useTrips: () => ({}) }
+  return { ...(await load<typeof import('./hooks')>()), useLive: () => fake.captures, useLog: () => ({ page: { rows: fake.logged, total: fake.logged.length }, loading: false, more: () => {}, restart: () => {} }), useTrips: () => ({}) }
 })
 vi.mock('./router', async (load) => ({ ...(await load<typeof import('./router')>()), usePath: () => fake.path, useSearch: () => fake.search, navigate: (to: string, { discard = false } = {}) => void fake.went.push(to + (discard ? ' 不再問' : '')) }))
 
@@ -73,7 +76,7 @@ function given(sites: Parameters<typeof app>[0], over: Partial<AppState> = {}, p
   const items = itemsOf(state)
   fake.shared = {
     ...items, ...groupsOf(items, state), state, offline: false, locked: null, unlock: async () => {}, upgrading: '', outdated: false, trusted: true, toasts: [], isBusy: () => false, notify: (_, tone = 'ok') => told.push(tone),
-    refresh: async () => {}, run: async () => true, dismiss: () => {}, watch: () => {},
+    refresh: async () => {}, run: async () => true, download: async () => {}, dismiss: () => {}, watch: () => {},
   } satisfies Shared
   return told
 }
@@ -109,22 +112,22 @@ it('DevDomain 有新版時，每一頁上面都說得出來，能更新的才有
     Object.assign(fake.shared as Shared, shared)
     return open(<Banners cert={false} />).text
   }
-  expect(banner({})).toContain('DevDomain 0.18.0 出了，目前是 0.17.0。')
+  expect(banner({})).toContain('DevDomain 0.18.0 已推出，目前版本為 0.17.0。')
   expect(banner({ cannot: 'source' })).toBe('')
   expect(banner({}, { release: { ...newer, skipped: true } })).toBe('')
   const alone = { host: { enabled: false, online: false, state: null } }
-  expect(banner({}, alone)).toContain('怎麼接上') // 只用 docker run 開的，不能從這裡更新
+  expect(banner({}, alone)).toContain('連接方式') // 只用 docker run 開的，不能從這裡更新
   expect(banner({}, alone)).not.toContain('0.18.0')
   fake.view = { alone: '1' }
   expect(banner({}, alone)).toBe('') // 關掉過就不要再提醒
   fake.view = {}
   expect(banner({ step: 'pulling', to: '0.18.0' })).toContain('正在下載 DevDomain 0.18.0 的 image')
-  expect(banner({ step: 'failed', to: '0.18.0', why: 'port 443 已經被別的程式佔用' })).toContain('還在用 DevDomain 0.17.0。port 443 已經被別的程式佔用')
-  expect(banner({ step: 'done', to: '0.18.0' }, { release })).toContain('已經更新到 DevDomain 0.17.0。')
+  expect(banner({ step: 'failed', to: '0.18.0', why: 'port 443 已被其他程式佔用' })).toContain('目前仍使用 DevDomain 0.17.0。port 443 已被其他程式佔用')
+  expect(banner({ step: 'done', to: '0.18.0' }, { release })).toContain('已更新到 DevDomain 0.17.0。')
   // 換上的時候 container 和背景程式都會不見一下，不能說成壞掉
   const missing = { host: { enabled: true, online: false, state: null } }
-  for (const offline of [true, false]) expect(banner({}, missing, { offline, upgrading: '0.18.0' })).toMatch(/^正在換上 DevDomain 0\.18\.0/)
-  expect(banner({}, missing, { offline: true })).toContain('container 可能停了')
+  for (const offline of [true, false]) expect(banner({}, missing, { offline, upgrading: '0.18.0' })).toMatch(/^正在更新到 DevDomain 0\.18\.0/)
+  expect(banner({}, missing, { offline: true })).toContain('container 可能已停止')
 })
 
 it('更新 DevDomain 之前先說哪些伺服器會重新啟動', () => {
@@ -197,7 +200,7 @@ it('選了 nginx 的設定檔，先列出會加進什麼。已經有的和不能
   const sent = record()
   const plan = foreign(
     [
-      { site: site('shop', { targets: ['localhost:3000'], rules: [rule('/api', { targets: ['localhost:4000'], stripPrefix: true })] }, { maxBody: '10MB', custom: 'rewrite * /app{uri}' }), left: [{ line: 7, text: 'limit_req zone=one', why: '這裡沒有這個功能' }] },
+      { site: site('shop', { targets: ['localhost:3000'], rules: [rule('/api', { targets: ['localhost:4000'], stripPrefix: true })] }, { maxBody: '10MB', custom: 'rewrite * /app{uri}' }), left: [{ line: 7, text: 'limit_req zone=one', why: '不支援這個功能' }] },
       { site: site('blog'), names: ['blog.example.com'], taken: ['blog.localhost'] },
       { site: site('loop'), names: [], problems: ['會繞回自己'] },
       { site: site('old', { type: 'redirect', redirectTo: 'https://shop.localhost' }), names: ['old.example.com'], waits: true },
@@ -205,7 +208,7 @@ it('選了 nginx 的設定檔，先列出會加進什麼。已經有的和不能
     { left: [{ line: 1, text: 'include x.conf', why: '沒有讀這個檔案' }], unused: ['worker_processes'] },
   )
   const { text, parts, find } = open(<Foreign plan={plan} config={config} usual={options} onClose={() => {}} />)
-  for (const word of ['shop.example.com', 'localhost:3000', '/api → localhost:4000 · 去掉 /api', '已經有 blog.localhost 了', '會繞回自己', 'rewrite * /app{uri}', '第 7 行：這裡沒有這個功能', 'limit_req zone=one', '會先暫停', '第 1 行：沒有讀這個檔案', 'worker_processes', '加進 2 個網域']) expect(text).toContain(word)
+  for (const word of ['shop.example.com', 'localhost:3000', '/api → localhost:4000 · 移除 /api', 'blog.localhost 已存在', '會繞回自己', 'rewrite * /app{uri}', '第 7 行：不支援這個功能', 'limit_req zone=one', '加入後為暫停狀態', '第 1 行：沒有讀這個檔案', 'worker_processes', '加入 2 個網域']) expect(text).toContain(word)
   expect(parts.filter((p) => p.type === 'input' && p.props.type === 'checkbox').map((p) => p.props.checked)).toEqual([true, false, false, true])
   await find('className', 'btn btn-fill ').onClick()
   expect(sent[0]).toMatch(/^POST import\?add /)
@@ -220,7 +223,7 @@ it('匯入時改了名稱，轉到它的也跟著改', () => {
 
 it('進階設定有改過，才有換回預設值的按鈕', () => {
   given([])
-  const hasButton = (changed: Partial<typeof options>) => open(<SiteForm site={site('shop', {}, changed)} />).text.includes('換回預設值')
+  const hasButton = (changed: Partial<typeof options>) => open(<SiteForm site={site('shop', {}, changed)} />).text.includes('還原進階設定的預設值')
   expect(hasButton({})).toBe(false)
   expect(hasButton({ dialTimeout: '9s' })).toBe(true)
 })
@@ -230,11 +233,11 @@ it('暫停中的網域，標題旁邊換成「恢復」。全部暫停時只能�
     const sites = [site('shop', { paused: own })]
     given(sites, { config: { ...app(sites).config!, paused: all } })
     const { text, menus } = open(<Detail item={(fake.shared as Shared).own[0]!} tab="settings" />)
-    return [open(<Banners cert={false} />).text.includes('恢復全部網域'), ['打開', '恢復'].filter((word) => text.includes(word)).join(), menus.map((m) => m.label).filter((m) => m.endsWith('網域')).join()]
+    return [open(<Banners cert={false} />).text.includes('恢復全部網域'), ['開啟', '恢復'].filter((word) => text.includes(word)).join(), menus.map((m) => m.label).filter((m) => m.endsWith('網域')).join()]
   }
-  expect(look(false, false)).toEqual([false, '打開', '暫停網域'])
+  expect(look(false, false)).toEqual([false, '開啟', '暫停網域'])
   expect(look(true, false)).toEqual([false, '恢復', '恢復網域'])
-  expect(look(false, true)).toEqual([true, '打開', ''])
+  expect(look(false, true)).toEqual([true, '開啟', ''])
 })
 
 it('打開先看到總覽，一個網域都沒有時教使用者怎麼開始', () => {
@@ -258,10 +261,10 @@ it('總覽分成專案和網域。開著的有兩個按鈕，其他的是勾選�
   fake.view = {}
   given([site('iam'), site('hello', { paused: true }), site('ok', { type: 'respond' })], { reach: { 'localhost:5173': 'refused' } }, [idle('bad', { failures: [failed] }), idle('up', { missing: [], copies: [started(copy('main', {}), 'web')] }), idle('off')])
   const { text, count, menus, parts } = open(<OverviewPage />)
-  expect(parts.filter((p) => p.type === 'h2').map((p) => open(p).text)).toEqual(['要處理的', '專案', '沒有專案的網域'])
-  for (const word of ['停掉全部伺服器', '暫停全部網域', '沒有啟動成功', 'error CS2', 'localhost:5173 沒有回應', '暫停中', '固定回應 200']) expect(text).toContain(word)
-  for (const word of ['warning CS1', '設定啟動方式', '沒有在跑']) expect(text).not.toContain(word)
-  const labels = ['打開 up', '停止 up', '打開 ok', '暫停 ok', '打開 iam', '暫停 iam', '啟動 bad', '啟動 off', '恢復 hello']
+  expect(parts.filter((p) => p.type === 'h2').map((p) => open(p).text)).toEqual(['需要處理', '專案', '沒有專案的網域'])
+  for (const word of ['停止全部伺服器', '暫停全部網域', '啟動失敗', 'error CS2', 'localhost:5173 沒有回應', '已暫停', '固定回應 200']) expect(text).toContain(word)
+  for (const word of ['warning CS1', '設定啟動方式', '未執行']) expect(text).not.toContain(word)
+  const labels = ['開啟 up', '停止 up', '開啟 ok', '暫停 ok', '開啟 iam', '暫停 iam', '啟動 bad', '啟動 off', '恢復 hello']
   expect(labels.map((name) => `${name}：${open(<>{parts.find((p) => p.props['aria-label'] === name)?.props.children}</>).text}`)).toEqual(labels.map((name) => `${name}：${name.split(' ')[0]}`)) // 都看得到字，不是只有圖示
   expect(['/project/up', '/project/off', '/site/s-hello', '/site/s-iam'].filter((to) => count('href', to) !== 1)).toEqual([])
   expect([count('type', 'checkbox'), menus.length]).toEqual([3, 0])
@@ -301,7 +304,7 @@ it('總覽的專案寫出主資料夾，後面是分支和 port。啟動途中�
   const { parts } = open(<OverviewPage />)
   expect(parts.filter((p) => p.props.className === 'row-text').map((p) => open(p).parts.filter((x) => ['code', 'small', 'span', 'a'].includes(x.type as string)).map((x) => `${x.type}=${open(x).text}`).join(' '))).toEqual([
     'code=C:\\work\\shop small=fix-cart　localhost:3006', 'span=啟動中 code=ready in 2s',
-    'code=C:\\work\\blog', 'code=C:\\work\\worker a=還沒填啟動指令', 'code=C:\\work\\moved small=找不到資料夾', 'code=C:\\work\\off small=暫停中',
+    'code=C:\\work\\blog', 'code=C:\\work\\worker a=尚未填寫啟動指令', 'code=C:\\work\\moved small=找不到資料夾', 'code=C:\\work\\off small=已暫停',
     'code=C:\\work\\docs',
   ])
 })
@@ -327,7 +330,7 @@ it('「停掉全部伺服器」先列出會停的，按了「停掉」才停。�
   const sent = record()
   const { parts, text, find } = open(<StopAllDialog onClose={() => {}} />)
   expect(parts.filter((p) => p.type === 'li').map((p) => open(p).parts.filter((x) => typeof x.props.children === 'string').map((x) => x.props.children))).toEqual([['shop', 'main', 'web'], ['shop', 'fix-cart', 'web、api'], ['blog']])
-  expect([text.includes('從別的地方開的不會停'), sent]).toEqual([true, []])
+  expect([text.includes('不包含由其他程式啟動的伺服器'), sent]).toEqual([true, []])
   await find('className', 'btn btn-danger ').onClick()
   expect(sent).toEqual(['POST host/stop {"all":true}'])
 
@@ -338,7 +341,7 @@ it('「停掉全部伺服器」先列出會停的，按了「停掉」才停。�
 it('只有一個目標沒有回應時，看得出還是有在跑', () => {
   fake.view = {}
   given([site('orders', { targets: ['localhost:1', 'localhost:2'] })], { reach: { 'localhost:1': 'refused', 'localhost:2': 'ok' } })
-  expect(open(<OverviewPage />).text).toContain('在跑，localhost:1 沒有回應')
+  expect(open(<OverviewPage />).text).toContain('執行中，localhost:1 沒有回應')
 })
 
 it('都改用別台主機的專案沒有伺服器可以停，可以暫停網域', async () => {
@@ -346,7 +349,7 @@ it('都改用別台主機的專案沒有伺服器可以停，可以暫停網域'
   given([linked('my-shop')], {}, [shop({ servers: [{ ...web, remote: 'https://test.example.com', away: true }] })])
   const sent = record()
   const { find, count } = open(<OverviewPage />)
-  expect([count('aria-label', '打開 shop'), count('aria-label', '停止 shop')]).toEqual([1, 0])
+  expect([count('aria-label', '開啟 shop'), count('aria-label', '停止 shop')]).toEqual([1, 0])
   await find('aria-label', '暫停 shop').onClick()
   expect([sent[0], JSON.parse(sent[1]!.replace('PUT host/project ', '')).off]).toEqual(['POST sites/s-my-shop/pause {}', true])
 })
@@ -359,14 +362,14 @@ it('全部暫停時按鈕變灰，先恢復全部才能一個一個啟動', () =
   expect(text).toContain('恢復全部網域')
   expect(parts.filter((p) => p.props.type === 'checkbox').map((p) => p.props.disabled)).toEqual([true, true, true])
   expect(['啟動 a', '恢復 shop', '恢復 hello'].map((name) => find('aria-label', name).disabled)).toEqual([true, true, true])
-  expect(button('啟動勾選的').disabled).toBe(true)
+  expect(button('啟動已勾選的').disabled).toBe(true)
 })
 
 it('不知道怎麼啟動的，和資料夾不見的，寫出原因，「啟動」照樣在', () => {
   fake.view = {}
   given([], {}, [idle('x', { guesses: { web: '', api: '' } }), idle('y', { gone: true, missing: [], folders: [] })])
   const { text, count } = open(<OverviewPage />)
-  for (const word of ['還沒填啟動指令', '找不到資料夾']) expect(text).toContain(word)
+  for (const word of ['尚未填寫啟動指令', '找不到資料夾']) expect(text).toContain(word)
   expect([count('type', 'checkbox'), count('aria-label', '啟動 x'), count('aria-label', '啟動 y'), count('href', '/project/x/settings?edit=command')]).toEqual([2, 1, 1, 1])
 })
 
@@ -378,14 +381,14 @@ it('勾選的會記住，按一次就全部啟動', async () => {
   shared.run = async (_, work) => (await work(), true)
   vi.stubGlobal('fetch', async (_: string, { body }: { body: string }) => (sent.push(JSON.parse(body).project), new Response('{"started":[],"skipped":[]}')))
   const tick = (name: string, checked: boolean) => open(<OverviewPage />).find('aria-label', `勾選 ${name}`).onChange({ target: { checked } })
-  expect(open(<OverviewPage />).text).not.toContain('啟動勾選的 ')
+  expect(open(<OverviewPage />).text).not.toContain('啟動已勾選的 ')
 
   for (const name of ['c', 'a', 'b']) tick(name, true)
   tick('b', false)
   expect(fake.view.start).toBe('a,c')
   const page = open(<OverviewPage />)
-  expect(page.text).toContain('啟動勾選的 2 個')
-  await button('啟動勾選的 2 個').onClick()
+  expect(page.text).toContain('啟動已勾選的 2 個')
+  await button('啟動已勾選的 2 個').onClick()
   expect(sent).toEqual(['a', 'c'])
 })
 
@@ -429,8 +432,8 @@ it('按 + 先問資料夾和啟動指令，也可以改成新增網域', () => {
     return open(<NewPage />).text
   }
   expect(page('')).toContain('啟動指令')
-  expect(page('?kind=site')).toContain('接到哪裡')
-  expect(page('', { host: { enabled: true, online: false, state: null } })).toContain('接到哪裡') // 沒有背景程式就不能啟動
+  expect(page('?kind=site')).toContain('目的地')
+  expect(page('', { host: { enabled: true, online: false, state: null } })).toContain('目的地') // 沒有背景程式就不能啟動
   expect(page('?port=5816', loose(false))).not.toContain('新增並啟動') // 還開著，不用再啟動一個
 })
 
@@ -451,7 +454,7 @@ it('填了兩個以上的目標，下面就問怎麼分，只有一個時不問'
     given([])
     const { parts, text } = open(<SiteForm site={site('portal', over, opt)} />)
     const details = parts.filter((p) => p.type === 'details').map((p) => open(p).text)
-    return [text.split('多個目標怎麼分').length - 1, details.some((t) => t.includes('多個目標怎麼分')), details.some((t) => t.includes('改了'))]
+    return [text.split('負載平衡').length - 1, details.some((t) => t.includes('負載平衡')), details.some((t) => t.includes('已修改'))]
   }
   const two = ['localhost:1', 'localhost:2']
   const api = rule('/api', { targets: two })
@@ -461,7 +464,7 @@ it('填了兩個以上的目標，下面就問怎麼分，只有一個時不問'
   expect(asks({ targets: ['localhost:1'], rules: [api] })).toEqual([1, true, false]) // 只有路徑規則用得到的留在「進階」
 })
 
-it('好幾個目標時，比重只有輪流才能填，照順序時才能調順序，先不用每一種都有', () => {
+it('好幾個目標時，比重只有輪流才能填，照順序時才能調順序，停用每一種都有', () => {
   const list = (balance: string, targets = ['localhost:1', 'localhost:2'], shares = {}) => {
     given([], { reach: { 'localhost:1': 'ok', 'localhost:2': 'refused' } })
     const got: object[] = []
@@ -469,51 +472,52 @@ it('好幾個目標時，比重只有輪流才能填，照順序時才能調順�
     const named = (words: string) => parts.filter((p) => String(p.props['aria-label'] ?? '').includes(words))
     return { got, text, named, checks: parts.filter((p) => p.props.type === 'checkbox') }
   }
+  const targets = ['localhost:1', 'localhost:2']
   const turns = list('round_robin')
-  expect([turns.named('的比重').length, turns.named('往上移').length, turns.checks.length]).toEqual([2, 0, 2])
+  expect([turns.named('的比重').length, turns.named('上移').length, turns.checks.length]).toEqual([2, 0, 2])
   expect(turns.text).toContain('正常')
-  expect(turns.text).toContain('沒有在跑')
+  expect(turns.text).toContain('未執行')
   turns.named('localhost:2 的比重')[0]!.props.onChange({ target: { valueAsNumber: 3 } })
   turns.checks[0]!.props.onChange({ target: { checked: true } })
-  expect(turns.got).toEqual([{ shares: { 'localhost:2': { weight: 3, off: false } } }, { shares: { 'localhost:1': { weight: 1, off: true } } }])
+  expect(turns.got).toEqual([{ targets, shares: { 'localhost:2': { weight: 3, off: false } } }, { targets, shares: { 'localhost:1': { weight: 1, off: true } } }])
 
   const ordered = list('first')
-  expect([ordered.named('的比重').length, ordered.named('往上移').length]).toEqual([0, 2])
-  expect(ordered.named('往上移')[0]!.props.disabled).toBe(true)
-  ordered.named('往上移')[1]!.props.onClick()
-  expect(ordered.got).toEqual([{ targets: ['localhost:2', 'localhost:1'] }])
+  expect([ordered.named('的比重').length, ordered.named('上移').length]).toEqual([0, 2])
+  expect(ordered.named('上移')[0]!.props.disabled).toBe(true)
+  ordered.named('上移')[1]!.props.onClick()
+  expect(ordered.got).toEqual([{ targets: ['localhost:2', 'localhost:1'], shares: {} }])
 
   const one = list('first', ['localhost:1'])
   expect([one.named('移').length, one.checks.length]).toEqual([0, 0]) // 只有一個時跟以前一樣
 })
 
-it('「目標」分頁只有好幾個目標的網域才有，可以先不用其中一個，最後一個不能關', async () => {
+it('「目標」分頁只有好幾個目標的網域才有，可以停用其中一個，最後一個不能關', async () => {
   fake.search = ''
   const two = site('portal', { targets: ['localhost:1', 'localhost:2'], shares: { 'localhost:1': { weight: 3, off: false } }, rules: [rule('/api', { targets: ['localhost:3', 'localhost:4'], shares: { 'localhost:3': { weight: 1, off: true } } })] }, { balance: 'round_robin' })
   given([two, site('one')], { reach: { 'localhost:1': 'ok', 'localhost:2': 'ok', 'localhost:4': 'refused' }, targets: { [two.id]: { 'localhost:1': { active: 2, fails: 0, skipped: false }, 'localhost:2': { active: 0, fails: 3, skipped: true } } } })
   const sent = record()
   const [several, single] = (fake.shared as Shared).own
   const page = open(<Detail item={several!} tab="targets" />)
-  expect(open(page.parts.find((p) => p.props.className === 'tabs')!).text).toBe('設定目標連線量速度測試')
+  expect(open(page.parts.find((p) => p.props.className === 'tabs')!).text).toBe('設定目標連線壓力測試模擬')
   const rows = page.parts.filter((p) => p.type === 'tr').map((p) => [open(p).text, ...open(p).parts.filter((x) => x.type === 'td' && x.props.className === 'num').slice(0, 2).map((x) => x.props.children)])
-  const head = ['目標狀態比重處理中最近一小時出錯一般動作']
-  expect(rows).toEqual([head, ['localhost:1正常3200—先不用', 3, 2], ['localhost:2壞掉，先跳過1000—先不用', 1, 0], head, ['localhost:3先不用1000—恢復使用', 1, 0], ['localhost:4沒有在跑1000—先不用', 1, 0]])
-  const buttons = page.parts.filter((p) => p.type === 'button' && ['先不用', '恢復使用'].includes(open(p).text))
+  const head = ['目標狀態比重處理中最近 1 小時錯誤回應時間動作']
+  expect(rows).toEqual([head, ['localhost:1正常3200—停用', 3, 2], ['localhost:2異常，暫時略過1000—停用', 1, 0], head, ['localhost:3已停用1000—啟用', 1, 0], ['localhost:4未執行1000—停用', 1, 0]])
+  const buttons = page.parts.filter((p) => p.type === 'button' && ['停用', '啟用'].includes(open(p).text))
   expect(buttons.map((b) => b.props.disabled)).toEqual([false, false, false, true])
   await buttons[1]!.props.onClick()
   await buttons[2]!.props.onClick()
   expect(sent.map((x) => JSON.parse(x.slice(x.indexOf('{'))).site)).toMatchObject([{ shares: { 'localhost:1': { weight: 3 }, 'localhost:2': { off: true } } }, { rules: [{ path: '/api', shares: {} }] }])
-  expect(open(open(<Detail item={single!} tab="targets" />).parts.find((p) => p.props.className === 'tabs')!).text).toBe('設定連線量速度測試')
+  expect(open(open(<Detail item={single!} tab="targets" />).parts.find((p) => p.props.className === 'tabs')!).text).toBe('設定連線壓力測試模擬')
 })
 
 it('規則可以加條件，有條件的可以不填路徑，送出的路徑有三種', () => {
   given([])
   const { find, parts, text } = open(<SiteForm site={site('a', { rules: [rule('/', { when: [{ kind: 'method', name: '', op: 'is', value: 'POST' }, { kind: 'header', name: 'X-A', op: 'exists', value: '' }], rewrite: '/v2' })] })} />)
-  expect(text).toContain('空白是整個網域。')
-  expect(parts.filter((p) => p.props['aria-label'] === '條件的名稱')).toHaveLength(1) // 方法沒有名稱
-  expect(parts.filter((p) => p.props['aria-label'] === '條件的內容')).toHaveLength(1) // 「有」不用填內容
-  expect(parts.filter((p) => p.props['aria-label'] === '怎麼比').map((p) => p.props.value)).toEqual(['is', 'exists'])
-  expect([find('aria-label', '送出的路徑').value, find('aria-label', '換成哪個路徑').value]).toEqual(['replace', '/v2'])
+  expect(text).toContain('留空代表整個網域。')
+  expect(parts.filter((p) => p.props['aria-label'] === '條件名稱')).toHaveLength(1) // 方法沒有名稱
+  expect(parts.filter((p) => p.props['aria-label'] === '條件內容')).toHaveLength(1) // 「有」不用填內容
+  expect(parts.filter((p) => p.props['aria-label'] === '比對方式').map((p) => p.props.value)).toEqual(['is', 'exists'])
+  expect([find('aria-label', '送出的路徑').value, find('aria-label', '新路徑').value]).toEqual(['replace', '/v2'])
 })
 
 it('選專案的清單可以直接新增專案，取消的話原本選的不會變', () => {
@@ -525,7 +529,7 @@ it('選專案的清單可以直接新增專案，取消的話原本選的不會�
     return { got, choices, pick: (value: string) => find('className', 'input select ').onChange({ target: { value } }) }
   }
   const { got, choices, pick } = fields()
-  expect(choices).toEqual(['選一個專案', 'shop 的 web', 'shop 的 api', '＋ 新增專案'])
+  expect(choices).toEqual(['選擇專案', 'shop 的 web', 'shop 的 api', '＋ 新增專案'])
   pick('new')
   expect(got).toEqual([])
   pick('["x","api"]')
@@ -539,7 +543,7 @@ it('固定回應的內容類型用選的，不是常用的那三種才自己填'
     given([])
     const got: object[] = []
     const { find, count, parts } = open(<ActionFields value={site('a', { type: 'respond', contentType })} site={site('a')} errors={{}} onChange={(part) => got.push(part)} />)
-    const own = count('aria-label', '其他的內容類型') === 1 ? find('aria-label', '其他的內容類型') : undefined
+    const own = count('aria-label', '其他內容類型') === 1 ? find('aria-label', '其他內容類型') : undefined
     return { got, own, select: find('className', 'input select '), choices: parts.filter((p) => p.type === 'option').map((p) => p.props.children) }
   }
   const page = field('text/html; charset=utf-8')
@@ -616,16 +620,17 @@ it('伺服器只是還沒開時，不會叫使用者改啟動方式。有開但�
   expect(page({ 'localhost:1': 'ok', 'localhost:2': 'hidden' })).toContain('--host 127.0.0.1')
 })
 
-it('網域頁只有設定、連線、量速度和測試，啟動、停止和 log 都在專案裡面', () => {
+it('網域頁只有設定、連線、壓力測試和模擬，啟動、停止和 log 都在專案裡面', () => {
   fake.search = ''
   given([linked('my-shop')], {}, [shop({ missing: ['web'], copies: [started(copy('main', {}), 'api')] })])
   const [item] = (fake.shared as Shared).own
   const { text, parts, menus, count } = open(<Detail item={item!} tab="settings" />)
   const tabs = parts.find((p) => p.props.className === 'tabs')!
-  expect(open(tabs).text).toBe('設定連線量速度測試')
+  expect(open(tabs).text).toBe('設定連線壓力測試模擬')
   expect(count('href', '/project/x')).toBe(1)
-  for (const word of ['啟動', '停止', 'log', '環境變數']) expect(text).not.toContain(word)
-  expect(menus.map((m) => m.label)).toEqual(['暫停網域', '用手機看', '複製一份', '刪除'])
+  for (const word of ['停止', 'log', '環境變數']) expect(text).not.toContain(word)
+  expect(text.replaceAll('重新啟動', '')).not.toContain('啟動') // 「等待伺服器重新啟動」是設定
+  expect(menus.map((m) => m.label)).toEqual(['暫停網域', '手機預覽', '複製一份', '刪除'])
 })
 
 it('還沒有網域的 server，可以新增成專案，看不到資料夾時說明原因', () => {
@@ -656,7 +661,25 @@ it('每一種網域的設定都是同一頁', () => {
     return parts.filter((p) => p.type === 'h2').map((p) => open(p).text).join()
   }
   const all = [parts([site('iam')], []), parts([linked('my-shop')], [shop()]), parts([], [shop()])] // 只有 port 的、接到專案的、專案自動的
-  expect(new Set(all)).toEqual(new Set(['基本,接到哪裡,路徑規則,進階']))
+  expect(new Set(all)).toEqual(new Set(['基本,目的地,路徑規則,進階']))
+})
+
+it('有「進階」的頁面都先寫「基本」，新增跟修改是同一種版面', () => {
+  given([], { edge })
+  const plan = { host: 'shop.localhost', path: '/', method: 'GET', clients: 10, time: '10s', count: 0, rate: 0, body: '' }
+  const host = { containers: true, containerEvery: '10s', checkEvery: '1s', keepChoice: '30s', stopWait: '10s', logRuns: 5, logSize: '5MB', askAfter: '3s', rememberAfter: '10s', eventSize: '1MB', eventKeep: 3, containerKeep: '30s', containerWait: '10s' }
+  const heads = (screen: ReactElement) => open(screen).parts.filter((p) => p.type === 'h2').map((p) => open(p).text).join()
+  expect(heads(<SiteForm site={site('')} adding />)).toBe('基本,目的地,路徑規則,進階')
+  for (const screen of [<PortForm forward={forward({ id: '' })} />, <PortForm forward={forward({})} />, <AutoSettings draft={host} errors={{}} set={() => {}} />, <BenchForm hosts={['shop.localhost']} start={plan} onStarted={() => {}} />]) expect(heads(screen)).toBe('基本,進階')
+})
+
+it('匯出時馬上關掉視窗，在背景下載畫面上這一份', () => {
+  given([])
+  const done: string[] = []
+  Object.assign(fake.shared as Shared, { download: async (path: string, saying: string) => void done.push(path, saying) })
+  const dialog = <ExportDialog title="匯出連線記錄" saying="正在匯出連線記錄" path="/api/logs/export" remember="export" formats={[['csv', 'CSV', '']]} query="status=problems" counted masks onClose={() => done.push('關掉')} />
+  open(dialog).parts.find((p) => p.type === 'button' && open(p).text === '匯出')!.props.onClick()
+  expect(done).toEqual(['關掉', '/api/logs/export?format=csv&status=problems', '正在匯出連線記錄'])
 })
 
 const fieldNames = (parts: ReactElement<any>[]) => parts.filter((x) => x.props.className === 'field-name').map((x) => open(x.props.children[0]).text)
@@ -669,16 +692,20 @@ it('網域的進階設定不用打開，就看得到每一項裡面有哪些設�
   })
   expect(folds).toHaveLength(6)
   expect(folds.flatMap(({ title, names }) => names.filter((name) => !title.includes(name)))).toEqual([])
-  expect(folds.some(({ title }) => title.includes('自訂的 Host'))).toBe(false) // 選了「自訂」才會出現的不用列
+  expect(folds.some(({ title }) => title.includes('自訂 Host'))).toBe(false) // 選了「自訂」才會出現的不用列
 })
 
-it('試情況用的都在「測試」，打開才看得到細項，不會出現在「設定」', () => {
+it('試情況用的都在「模擬」，打開才看得到細項，不會出現在「設定」', () => {
   given([])
-  const tools = ['假回應', '模擬網路', '限制次數', '快取', '複製請求', '取代文字', '自訂錯誤頁']
-  const page = (opt = {}, all = true) => fieldNames(open(<SiteForm site={site('iam', {}, opt)} tools={all} />).parts)
-  expect(page()).toEqual(tools)
-  expect(page({ limit: true })).toEqual(['假回應', '模擬網路', '限制次數', '最多幾次', '多久之內', '次數怎麼算', '限制哪些路徑', ...tools.slice(3)])
-  expect(page({}, false).filter((name) => tools.includes(name))).toEqual([])
+  const [rules, tools] = [['假回應', '取代文字', '自訂錯誤頁'], ['模擬網路', '限制次數', '快取', '複製請求']]
+  const page = (opt = {}, all = true) => {
+    const { parts } = open(<SiteForm site={site('iam', {}, opt)} tools={all} />)
+    return { rules: parts.filter((p) => p.props.className === 'rules').map((p) => open(open(p).parts.find((x) => x.type === 'h3')!).text), names: fieldNames(parts) }
+  }
+  expect(page()).toEqual({ rules, names: tools })
+  expect(page({ limit: true }).names).toEqual(['模擬網路', '限制次數', '次數上限', '計算期間', '計算方式', '限制次數的路徑', '快取', '複製請求'])
+  expect(page({}, false).rules).toEqual([])
+  expect(page({}, false).names.filter((name) => tools.includes(name))).toEqual([])
 })
 
 it('「設定」的「進階」收成幾組，改過幾項寫在旁邊，錯誤寫在那一組裡面', () => {
@@ -687,16 +714,16 @@ it('「設定」的「進階」收成幾組，改過幾項寫在旁邊，錯誤�
     const { settings } = (fake.shared as Shared).state!.config!
     return open(<Advanced app={(fake.shared as Shared).state!.app} draft={{ ...settings, ...over }} errors={errors} set={() => {}} />).parts.filter((p) => p.type === 'details').map((p) => ({ title: open(open(p).parts.find((x) => x.type === 'summary')!).text, text: open(p).text }))
   }
-  expect(groups().map(({ title }) => title.includes('改了'))).toEqual(Array(7).fill(false))
-  expect(groups({ statsDays: 60, logKeep: 9 }).flatMap(({ title }) => title.match(/^.*改了 ?2 ?項/) ?? [])).toEqual([expect.stringMatching(/^記錄檔/)])
-  expect(groups({}, { 'settings.benchTime': '時間格式不對' }).filter(({ text }) => text.includes('時間格式不對')).map(({ title }) => title.slice(0, 3))).toEqual(['量速度'])
+  expect(groups().map(({ title }) => title.includes('已修改'))).toEqual(Array(7).fill(false))
+  expect(groups({ statsDays: 60, logKeep: 9 }).flatMap(({ title }) => title.match(/^.*已修改 ?2 ?項/) ?? [])).toEqual([expect.stringMatching(/^記錄檔/)])
+  expect(groups({}, { 'settings.benchTime': '時間格式不對' }).filter(({ text }) => text.includes('時間格式不對')).map(({ title }) => title.slice(0, 4))).toEqual(['壓力測試'])
 })
 
 it('有錯的欄位在另一個分頁時，說是哪一個分頁的什麼', () => {
-  const mock = { 'options.mocks[0].body': '內容太大了' }
-  expect(withHidden(mock, false).other).toBe('「測試」分頁有地方要改：內容太大了')
+  const mock = { 'options.mocks[0].body': '內容過大' }
+  expect(withHidden(mock, false).other).toBe('「模擬」分頁有欄位需要修改：內容過大')
   expect(withHidden(mock, true)).toBe(mock)
-  expect(withHidden({ domains: '重複了' }, true).other).toBe('「設定」分頁有地方要改：重複了')
+  expect(withHidden({ domains: '重複了' }, true).other).toBe('「設定」分頁有欄位需要修改：重複了')
   expect(withHidden({ 'options.dialTimeout': '格式不對' }, false).other).toBeUndefined()
   expect(withHidden({ other: '連不到' }, true).other).toBe('連不到')
 })
@@ -708,20 +735,26 @@ it('PHP 網站要填 PHP-FPM、資料夾和 PHP 看到的資料夾，第一次�
   const php = site('shop', { type: 'php', targets: ['localhost:9000'], folder: 'C:\\work\\shop' })
   const { parts } = open(<ActionFields value={php} site={php} errors={{ phpRoot: '要寫完整的位置' }} onChange={() => {}} />)
   const names = parts.filter((x) => x.props.className === 'field-name').map((x) => open(x.props.children[0]).text)
-  expect(names).toEqual(['目標', '資料夾', 'PHP 看到的資料夾'])
+  expect(names).toEqual(['目標', '資料夾', 'PHP 端的資料夾路徑'])
   expect(describeAction(php)).toBe('PHP localhost:9000')
 })
 
-it('自訂錯誤頁可以選網站裡的一頁，或直接寫。有錯的寫在那一條下面', () => {
+it('假回應、取代文字和自訂錯誤頁是同一種清單：一條一列，看得到摘要，有錯的寫在那一條下面', () => {
+  const rowsOf = (list: ReactElement) => open(list).parts.filter((p) => p.type === 'tr').slice(1).map((p) => open(p).parts.filter((x) => x.type === 'td').map((x) => open(x).text).slice(1, -1))
+  const filter = { options: { ...options, replace: [{ off: false, from: 'a', to: 'b', regex: true }] }, errors: {}, onChange: () => {} }
+  expect(rowsOf(<ReplaceFields {...filter} />)).toEqual([['a', 'b', '正規表示式']])
+  expect(rowsOf(<MockList values={[{ off: false, method: 'GET', path: '/api', status: 200, headers: [], body: '{}', base64: false, delay: '' }]} errors={{}} onChange={() => {}} />)).toEqual([['GET /api', '200', '2 B']])
+
   const changed: ErrorPage[][] = []
-  const values = [{ off: false, status: '404', path: '/404.html', body: '' }, { off: true, status: '5xx', path: '', body: '' }]
-  const { parts, text } = open(<ErrorPages values={values} errors={{ 'options.errorPages[1].body': '還沒寫要顯示什麼' }} onChange={(next) => changed.push(next)} />)
-  expect(text).toContain('還沒寫要顯示什麼')
-  const kinds = parts.filter((x) => x.type === 'select')
-  expect(kinds.map((x) => x.props.value)).toEqual(['path', 'body'])
-  kinds[0]!.props.onChange({ target: { value: 'body' } })
-  kinds[1]!.props.onChange({ target: { value: 'path' } })
-  expect(changed.map((list, i) => list[i]!.path)).toEqual(['', '/404.html'])
+  const values = [{ off: false, status: '404', path: '/404.html', body: '' }, { off: true, status: '5xx', path: '', body: '<b>' }]
+  const pages = <ErrorPages values={values} errors={{ 'options.errorPages[1].body': '內容過大' }} onChange={(next) => changed.push(next)} />
+  expect(rowsOf(pages)).toEqual([['404', '網站頁面 /404.html'], ['5xx內容過大', '自訂 HTML 3 B']])
+  const { parts, find } = open(pages)
+  const boxes = parts.filter((p) => p.props.type === 'checkbox')
+  expect(boxes.map((p) => [p.props.checked, p.props['aria-invalid']])).toEqual([[true, undefined], [false, true]])
+  boxes[1]!.props.onChange({ target: { checked: true } })
+  find('aria-label', '刪除 404').onClick()
+  expect(changed).toEqual([[values[0], { ...values[1], off: false }], [values[1]]])
 })
 
 const submitted = { preventDefault: () => {}, stopPropagation: () => {} }
@@ -733,32 +766,29 @@ const captured = (over: Partial<CaptureDetail> = {}): CaptureDetail => ({
   request: { type: 'application/json', encoding: '', size: 2, kept: 2 }, response: { type: 'application/json', encoding: '', size: 9, kept: 9 }, ...over,
 })
 const written = (text: string) => new TextEncoder().encode(text)
-const names = (parts: ReactElement<any>[]) => parts.filter((p) => p.type === 'button').map((p) => p.props['aria-label'] ?? open(p).text)
 
-it('在「連線」打開「記下完整內容」，專案頁記整個專案。打開後寫還剩多久，有記下的才能清掉', async () => {
+it('在「連線」按「記錄完整內容」，專案頁記整個專案。開著時寫還剩多久', async () => {
   const until = new Date(Date.now() + 58 * 60_000).toISOString()
   const bar = (screen: () => ReactElement, watching: Record<string, string> = {}) => {
     given([linked('my-shop'), site('blog')], { watching }, [shop()])
     const sent = record()
-    const { text, parts, menus } = open(screen())
-    const box = parts.find((p) => p.type === 'label' && open(p).text === '記下完整內容')!
-    return { text, sent, menus: menus.map((m) => m.label), names: names(parts), box: parts.find((p) => p.props.id === box.props.htmlFor)!.props }
+    const { text, parts } = open(screen())
+    return { text, sent, button: parts.find((p) => String(p.props.className).includes('record') && p.type === 'button')!.props }
   }
-  const hint = (page: ReturnType<typeof bar>) => page.box.title.includes('1 小時後自己關掉')
   const project = () => <ProjectDetail group={(fake.shared as Shared).groups[0]!} tab="requests" />
   const domain = () => <Detail item={(fake.shared as Shared).loose[0]!} tab="requests" />
   fake.captures = []
   const off = bar(project)
-  expect([off.box.checked, hint(off), off.names.includes('清掉記下的')]).toEqual([false, true, false])
-  await off.box.onChange({ target: { checked: true } })
+  expect([off.button['aria-pressed'], off.button.title.includes('1 小時後自動停止')]).toEqual([false, true])
+  await off.button.onClick()
   expect(off.sent).toEqual(['POST captures/watch {"of":["site:s-my-shop","project:x"],"on":true}'])
 
   fake.captures = [captured({ of: 'project:x' })]
   const on = bar(project, { 'site:s-my-shop': until, 'project:x': until })
-  expect([on.box.checked, on.text.includes('還剩 58 分鐘'), on.names.includes('清掉記下的')]).toEqual([true, true, true])
-  const other = bar(domain, { 'project:x': until }) // 別的網域記下的不能在這裡清掉
-  expect([other.box.checked, other.names.includes('清掉記下的')]).toEqual([false, false])
-  await other.box.onChange({ target: { checked: true } })
+  expect([on.button['aria-pressed'], on.text.includes('剩 58 分鐘')]).toEqual([true, true])
+  const other = bar(domain, { 'project:x': until })
+  expect(other.button['aria-pressed']).toBe(false)
+  await other.button.onClick()
   expect(other.sent).toEqual(['POST captures/watch {"of":["site:s-blog"],"on":true}'])
   fake.captures = []
 })
@@ -771,7 +801,7 @@ it('每一列都打得開，進行中的在最上面，不是伺服器回答的�
   const { parts } = open(<Requests scope={{ items: (fake.shared as Shared).own }} />)
   const rows = parts.filter((p) => p.type === 'tr').slice(1).map((p) => open(p))
   const texts = (r: ReturnType<typeof open>, className: string) => r.parts.filter((p) => p.props.className === className).map((p) => open(p).text).join()
-  expect(rows.map((r) => ['chip', 'code'].map((name) => texts(r, name)))).toEqual([['3 則訊息', '進行中'], ['快取', '200'], ['', '200'], ['重送,沒送完', '500']])
+  expect(rows.map((r) => ['chip', 'code'].map((name) => texts(r, name)))).toEqual([['3 則訊息', '進行中'], ['快取', '200'], ['', '200'], ['重送,未完成', '500']])
   expect(rows.map((r) => r.count('className', 'row-open'))).toEqual([1, 1, 1, 1])
   Object.assign(fake, { logged: [], captures: [] })
 })
@@ -784,31 +814,31 @@ it('詳細只列有發生的事，沒有接到伺服器的說是誰回答的，�
     const facts = parts.filter((p) => ['dt', 'dd'].includes(p.type as string)).map((p) => open(p).text.trim())
     return Object.fromEntries(facts.flatMap((name, i) => (i % 2 === 0 ? [[name, facts[i + 1]]] : [])))
   }
-  expect(say({})).toMatchObject({ 狀態: '500 伺服器出錯', 接到哪裡: 'localhost:5173', 花費: '22 ms開始回應 20 ms傳完 2 ms', 從哪裡連來: '這台電腦' })
+  expect(say({})).toMatchObject({ 狀態: '500 伺服器錯誤', 目的地: 'localhost:5173', 回應時間: '22 ms開始回應 20 ms傳輸完成 2 ms', '來源 IP': '這台電腦' })
   expect(Object.keys(say({}))).not.toEqual(expect.arrayContaining(['模擬網路']))
   expect(say({ target: undefined, by: 'mock', mock: { method: '', path: '/api/*' }, network: { delay: 562, failed: false }, mirror: { target: 'localhost:6000', status: 201, millis: 12, size: 1, error: '', done: true }, replaced: 2 })).toMatchObject({
-    接到哪裡: '假回應 /api/*，沒有接到伺服器', 模擬網路: '延遲 562 ms', 複製請求: 'localhost:6000：201，12 ms', 取代文字: '換掉 2 個地方',
+    目的地: '假回應 /api/*，未送到伺服器', 模擬網路: '延遲 562 ms', 複製請求: 'localhost:6000：201，12 ms', 取代文字: '取代 2 處',
   })
-  expect(say({ target: undefined, by: 'limit', status: 429 }).接到哪裡).toBe('限制次數，沒有接到伺服器')
-  expect(say({ status: 0, broken: 'dropped', network: { delay: 5, failed: true } })).toMatchObject({ 狀態: '中斷', 錯誤原因: '模擬網路斷線了', 模擬網路: '延遲 5 ms，然後失敗' })
+  expect(say({ target: undefined, by: 'limit', status: 429 }).目的地).toBe('限制次數，未送到伺服器')
+  expect(say({ status: 0, broken: 'dropped', network: { delay: 5, failed: true } })).toMatchObject({ 狀態: '中斷', 錯誤原因: '模擬網路中斷連線', 模擬網路: '延遲 5 ms 後失敗' })
   const running = say({ ended: never, status: 0, millis: 0, target: undefined })
-  expect([running.狀態, running.花費, running.錯誤原因, running.接到哪裡]).toEqual(['進行中', undefined, undefined, undefined])
-  expect(say({ origin: { uuid: 'u0', edited: false, status: 200, millis: 3, size: 1, same: false } }).跟原本比).toBe('內容不一樣，原本是 200，3 ms 看原本的')
+  expect([running.狀態, running.回應時間, running.錯誤原因, running.目的地]).toEqual(['進行中', undefined, undefined, undefined])
+  expect(say({ origin: { uuid: 'u0', edited: false, status: 200, millis: 3, size: 1, same: false } }).與原請求比較).toBe('內容不同，原為 200，3 ms 檢視原請求')
 })
 
-it('沒有記下內容的，直接在那裡就能打開「記下完整內容」。已經在記的不用再按', async () => {
+it('沒有記下內容的，直接在那裡就能打開「記錄完整內容」。已經在記的不用再按', async () => {
   const note = (host: string, watching: Record<string, string> = {}) => {
     given([linked('my-shop'), site('blog')], { watching }, [shop()])
     const sent = record()
     return { sent, ...open(<NotKept host={host} />) }
   }
   const project = note('shop.localhost')
-  expect(project.text).toContain('這一筆沒有記下標頭和內容。')
+  expect(project.text).toContain('這筆連線未記錄標頭和內容。')
   await project.find('type', 'button').onClick()
   expect(project.sent).toEqual(['POST captures/watch {"of":["site:s-my-shop","project:x"],"on":true}'])
   const later = new Date(Date.now() + 60_000).toISOString()
   const blog = note('blog.localhost', { 'site:s-blog': later })
-  expect([blog.text, blog.count('type', 'button')]).toEqual(['這一筆沒有記下標頭和內容。已經在記了，再操作一次就看得到。', 0])
+  expect([blog.text, blog.count('type', 'button')]).toEqual(['這筆連線未記錄標頭和內容。正在記錄，請再操作一次。', 0])
   expect(note('gone.localhost').text).toBe('') // 已經刪掉的網域沒有地方可以打開
 })
 
@@ -816,15 +846,15 @@ it('登入用的標頭先遮起來，內容照類型顯示', () => {
   given([])
   const headers = open(<HeaderTable title="請求" lines={captured().requestHeaders} changed="還會改" />)
   expect([headers.text.includes('sid=secret'), headers.text.includes('••••••'), headers.count('aria-label', '顯示 Cookie'), headers.text.includes('還會改')]).toEqual([false, true, 1, true])
-  expect(changedAfter(site('a', {}, { cors: true, requestHeaders: [{ op: 'set', name: 'X-A', value: '1' }], responseHeaders: [{ op: 'remove', name: 'X-B', value: '' }] }))).toBe('送回瀏覽器之前，還會照網域的設定改 X-B、Access-Control-Allow-Origin。') // 送給伺服器的在記下來之前就加好了
+  expect(changedAfter(site('a', {}, { cors: true, requestHeaders: [{ op: 'set', name: 'X-A', value: '1' }], responseHeaders: [{ op: 'remove', name: 'X-B', value: '' }] }))).toBe('傳回瀏覽器前，會依網域設定修改 X-B、Access-Control-Allow-Origin。') // 送給伺服器的在記下來之前就加好了
   expect(changedAfter(site('a'))).toBeUndefined()
   const view = (type: string, bytes: Uint8Array | null | undefined, over = {}) => open(<ContentView id="u1" part="response" label="回應的內容" info={{ type, encoding: '', size: 9, kept: 9, ...over }} content={bytes} />)
   expect(view('application/json', written('{"a":1}')).find('aria-label', '回應的內容').children).toBe('{\n  "a": 1\n}')
   expect(view('image/png', new Uint8Array([1, 0])).find('alt', '回應的內容').src).toBe('/api/captures/u1/response')
   expect(view('application/x-www-form-urlencoded', written('a=1')).parts.filter((p) => p.type === 'td').map((p) => open(p).text)).toEqual(['a', '1'])
-  expect(view('text/html', written('x'), { encoding: 'br' }).text).toContain('用 br 壓縮過，這裡解不開')
-  expect(view('text/plain', written('x'), { size: 600_000, kept: 512_000 }).text).toContain('只記下前面的 512 KB')
-  expect(view('', undefined, { size: 0 }).text).toContain('沒有內容')
+  expect(view('text/html', written('x'), { encoding: 'br' }).text).toContain('無法解開 br 壓縮的內容')
+  expect(view('text/plain', written('x'), { size: 600_000, kept: 512_000 }).text).toContain('僅記錄前 512 KB')
+  expect(view('', undefined, { size: 0 }).text).toContain('無內容')
   expect(view('application/zip', new Uint8Array([1, 0])).find('href', '/api/captures/u1/response?download').download).toBe(true)
 })
 
@@ -835,20 +865,20 @@ it('沒有在記、內容不完整、WebSocket 都不能直接再送，固定接
     const able = page.parts.filter((p) => p.type === 'button' && !p.props.disabled).map((p) => open(p).text)
     return { ...page, able }
   }
-  expect(at().able).toEqual(['再送一次', '改一改再送', '存成假回應'])
+  expect(at().able).toEqual(['重新送出', '編輯後重送', '存成假回應'])
   expect(at({}, {}).able).toEqual(['存成假回應'])
-  expect(at({}, {}).text).toContain('要先勾選「記下完整內容」才能再送')
-  expect(at({ request: { type: '', encoding: '', size: 9, kept: 2 } }).able).toEqual(['改一改再送', '存成假回應'])
+  expect(at({}, {}).text).toContain('必須先開啟「記錄完整內容」才能重送')
+  expect(at({ request: { type: '', encoding: '', size: 9, kept: 2 } }).able).toEqual(['編輯後重送', '存成假回應'])
   expect(at({ ended: never }).able).toEqual([])
   expect(at({ status: 101 }).able).toEqual([])
-  expect(at({ host: 'cart-fix-cart.localhost', of: 'site:s-shop' }).text).toContain('不能存假回應')
+  expect(at({ host: 'cart-fix-cart.localhost', of: 'site:s-shop' }).text).toContain('無法儲存假回應')
   expect(open(<CopyAs detail={captured()} asked={written('{}')} />).menus.map((m) => m.label)).toEqual(['curl（bash）', 'curl（cmd）', 'PowerShell 7', 'fetch'])
   const sent = record()
   await at().parts.find((p) => p.type === 'button')!.props.onClick()
   expect(sent).toEqual([]) // given 換過一次，記到的是新的那一個
 })
 
-it('改一改再送：遮起來的標頭沒有改就用原本的，沒有改的內容不用再送一次', async () => {
+it('編輯後重送：遮起來的標頭沒有改就用原本的，沒有改的內容不用再送一次', async () => {
   given([site('shop')])
   const sent = record()
   const did: unknown[] = []
@@ -880,7 +910,7 @@ it('假回應、模擬網路這些開著時，寫在標題下面，按了去設�
   given([linked('my-shop', 'web', { options: { ...options, network: true, mocks: [mock, { ...mock, off: true }] } }), site('blog')], {}, [shop()])
   const chips = (screen: ReactElement) => open(screen).parts.filter((p) => p.type === 'a' && p.props.className === 'chip').map((p) => `${open(p).text} ${p.props.href}`)
   const { groups, loose } = fake.shared as Shared
-  const want = ['正在模擬網路 /site/s-my-shop/try', '1 個假回應 /site/s-my-shop/try']
+  const want = ['模擬網路中 /site/s-my-shop/try', '1 個假回應 /site/s-my-shop/try']
   expect(chips(<ProjectDetail group={groups[0]!} tab="status" />)).toEqual(want)
   expect(chips(<Detail item={groups[0]!.domains[0]!} tab="requests" />)).toEqual(want)
   expect(chips(<Detail item={loose[0]!} tab="settings" />)).toEqual([])
@@ -934,7 +964,7 @@ it('專案裡面一個分支一列，寫哪些網址會打開它', () => {
   const controls = parts.filter((p) => p.type === 'button' || (p.type === 'a' && `${p.props.className}`.includes('btn')))
   expect(controls).toHaveLength(5)
   expect(['改用這個分支：主資料夾', '停止主資料夾', '停止 fix-cart'].filter((name) => count('aria-label', name) !== 1)).toEqual([])
-  expect(text).not.toContain('在跑') // 圓點和按鈕就看得出來
+  expect(text).not.toContain('執行中') // 圓點和按鈕就看得出來
   expect(open(<>{parts.filter((p) => p.props.className === 'sr-only')}</>).text).toBe('使用中') // 底色看不到的人，用聽的
 })
 
@@ -973,7 +1003,7 @@ it('沒在跑的分支啟動失敗時，寫在那一列，按鈕不會出現兩�
   const failed = { job: 'j', copy: 'fix-cart', title: 'fix-cart', path: 'web', ran: false, code: 1, lines: [], log: true }
   given([], {}, [shop({ copies: [started(copy('main', {}), 'web')], failures: [failed] })])
   const { text, count } = inside()
-  expect([text.includes('web 沒有啟動成功'), count('aria-label', '啟動 fix-cart'), count('aria-label', '啟動 web')]).toEqual([true, 1, 0])
+  expect([text.includes('web 啟動失敗'), count('aria-label', '啟動 fix-cart'), count('aria-label', '啟動 web')]).toEqual([true, 1, 0])
 })
 
 it('改用別台主機的，另外一列寫是哪一台，可以改回來', async () => {
@@ -982,14 +1012,14 @@ it('改用別台主機的，另外一列寫是哪一台，可以改回來', asyn
   const { text, find, menus } = inside()
   expect(text).toContain('test.example.com')
   expect(menus.some((m) => m.label.includes('test.example.com'))).toBe(false) // 旁邊就有「改回這台電腦」
-  await find('aria-label', '改回這台電腦').onClick()
+  await find('aria-label', '改用這台電腦').onClick()
   expect(JSON.parse(sent[0]!.replace('PUT host/project ', '')).servers[0].away).toBe(false)
 })
 
 it('猜不出怎麼啟動的，說明是哪一個、帶去填啟動指令，每個分支的「啟動」照樣在', () => {
   given([], {}, [shop({ guesses: { web: 'npm run dev', api: '' }, missing: ['web', 'api'] })])
   const { count, text } = inside()
-  expect(text).toContain('還不知道怎麼啟動 api')
+  expect(text).toContain('尚未設定 api 的啟動指令')
   expect([count('href', '/project/x/settings?edit=command'), count('aria-label', '啟動主資料夾'), count('aria-label', '啟動 fix-cart'), count('aria-label', '啟動 api')]).toEqual([1, 1, 1, 1])
   given([], {}, [shop({ guesses: { web: '', api: '' }, copies: [copy('main', { web: [3000], api: [5000] })] })])
   expect(inside().text).not.toContain('還不知道怎麼啟動') // 已經從別的地方開好了
@@ -997,7 +1027,7 @@ it('猜不出怎麼啟動的，說明是哪一個、帶去填啟動指令，每�
 
 it('不是每天會按的，在專案的「更多操作」和「設定」', () => {
   given([linked('my-shop')], {}, [shop({ copies: [started(copy('main', {}), 'web')], servers: [{ ...web, remote: 'https://test.example.com' }, api] })])
-  expect(inside().menus.map((m) => m.label).slice(0, 8)).toEqual(['暫停網域', '複製網址', '重新啟動', 'web 改用 test.example.com', '用手機看', '打開主資料夾', '打開 fix-cart 的資料夾', '刪除'])
+  expect(inside().menus.map((m) => m.label).slice(0, 8)).toEqual(['暫停網域', '複製網址', '重新啟動', 'web 改用 test.example.com', '手機預覽', '開啟主資料夾', '開啟 fix-cart 的資料夾', '刪除'])
   const { count } = inside('settings')
   expect(['/site/s-my-shop', '/new?project=x', '/new?add=x'].filter((to) => count('href', to) !== 1)).toEqual([])
   expect(['刪除 web', '刪除 api'].filter((name) => count('aria-label', name) !== 1)).toEqual([])
@@ -1025,18 +1055,18 @@ it('專案的環境變數和別台主機收在每個伺服器的「進階」裡�
     })
   }
   expect(folds([web, { ...api, env: 'A=1', remote: 'https://test.example.com' }])).toEqual([
-    ['進階環境變數、別台主機的網址', '環境變數', '別台主機的網址'],
-    ['進階改了 2 項環境變數、別台主機的網址', '環境變數', '別台主機的網址'],
+    ['進階環境變數、其他主機的網址', '環境變數', '其他主機的網址'],
+    ['進階已修改 2 項環境變數、其他主機的網址', '環境變數', '其他主機的網址'],
   ])
 })
 
-it('「自動轉到 https」放在用專案網域的那個伺服器的 port 下面，沒有這種伺服器就不出現', () => {
+it('「自動轉址到 https」放在用專案網域的那個伺服器的 port 下面，沒有這種伺服器就不出現', () => {
   const rows = (servers: Project['servers']) => {
     given([], {}, [shop({ servers })])
-    return inside('settings').parts.filter((p) => p.props.className === 'field').map((p) => open(p).text).filter((row) => row.includes('自動轉到 https'))
+    return inside('settings').parts.filter((p) => p.props.className === 'field').map((p) => open(p).text).filter((row) => row.includes('轉址到 https 網域'))
   }
   const [row, ...more] = rows([api, web])
-  expect([row!.startsWith('平常的 port'), row!.includes('http://localhost:3000'), more]).toEqual([true, true, []])
+  expect([row!.includes('固定 port'), row!.includes('http://localhost:3000'), more]).toEqual([true, true, []])
   expect(rows([api])).toEqual([])
 })
 
@@ -1068,7 +1098,7 @@ it('專案暫停中，標題旁邊是「恢復」，也不能啟動和改用別�
   given([], {}, [shop({ servers: [web], off: true, copies: [started(copy('fix-cart', {}), 'web'), started(copy('new', {}), 'web')], now: 'fix-cart' })])
   const sent = record()
   const { text, count, find } = inside()
-  expect([text.includes('暫停中'), text.includes('打開'), text.includes('改用這個分支'), count('aria-label', '啟動主資料夾'), count('aria-label', '停止 new')]).toEqual([true, false, false, 0, 1])
+  expect([text.includes('已暫停'), text.includes('開啟'), text.includes('改用這個分支'), count('aria-label', '啟動主資料夾'), count('aria-label', '停止 new')]).toEqual([true, false, false, 0, 1])
   await find('aria-label', '恢復 shop').onClick()
   expect(JSON.parse(sent[0]!.replace('PUT host/project ', '')).off).toBe(false)
 })
@@ -1103,16 +1133,16 @@ function forwarding(forwards: ReturnType<typeof forward>[], now: Record<string, 
 
 it('port 轉送一筆一列，寫從哪裡接到哪裡。開不起來的寫原因，左邊的數字只算要處理的', async () => {
   const all = [forward({ id: 'db', name: '測試資料庫' }), forward({ id: 'mq', port: 1883, targets: ['broker:1883'] }), forward({ id: 'old', name: '正式資料庫', paused: true, port: 5440 })]
-  const sent = forwarding(all, { db: { conns: 3 }, mq: { state: 'busy', why: '1883 被 mosquitto 佔住' } })
+  const sent = forwarding(all, { db: { conns: 3 }, mq: { state: 'busy', why: '1883 被 mosquitto 佔用' } })
   const page = () => open(<PortsPage id="" tab="status" />)
-  for (const word of ['localhost:5433 → db.internal:5432', 'PostgreSQL', '3 條連線', '→ broker:1883', '1883 被 mosquitto 佔住', '暫停中']) expect(page().text).toContain(word)
-  expect(open(<Sidebar currentPath="/ports" page="ports" problems={0} />).find('aria-label', '1 項要處理').children).toBe(1)
+  for (const word of ['localhost:5433 → db.internal:5432', 'PostgreSQL', '3 條連線', '→ broker:1883', '1883 被 mosquitto 佔用', '已暫停']) expect(page().text).toContain(word)
+  expect(open(<Sidebar currentPath="/ports" page="ports" problems={0} />).find('aria-label', '1 項需要處理').children).toBe(1)
   await page().find('aria-label', '暫停測試資料庫').onClick()
   await page().find('aria-label', '恢復正式資料庫').onClick()
   expect(sent).toEqual(['POST forwards/db/pause {}', 'POST forwards/old/start {}'])
 
   forwarding([])
-  expect(page().text).toContain('例如程式連 localhost:5433')
+  expect(page().text).toContain('支援 TCP 和 UDP')
   expect(page().count('href', '/ports/new')).toBe(1)
 })
 
@@ -1122,12 +1152,12 @@ it('同一個 port 換給另一筆用，換不過來時原本的要留著', asyn
   await open(<PortsPage id="" tab="status" />).find('aria-label', '恢復正式').onClick()
   expect(sent).toEqual([]) // 先問
   const dialog = () => open(<SwapDialog forward={live} other={test} onClose={() => {}} />)
-  expect(dialog().text).toContain('5433 現在給測試用，會先暫停。')
+  expect(dialog().text).toContain('5433 目前由測試使用，切換時會將其暫停。')
   await dialog().find('className', 'btn btn-fill ').onClick()
   expect(sent.splice(0)).toEqual(['POST forwards/test/pause {}', 'POST forwards/live/start {}'])
   const unnamed = open(<SwapDialog forward={forward({ id: 'x', targets: ['prod.internal:5432'] })} other={forward({ id: 'y' })} onClose={() => {}} />).text
-  expect(unnamed).toContain('要換成 prod.internal:5432 嗎？')
-  expect(unnamed).toContain('5433 現在給 db.internal:5432 用') // port 一樣，寫 localhost:5433 分不出是哪一筆
+  expect(unnamed).toContain('要切換為 prod.internal:5432 嗎？')
+  expect(unnamed).toContain('5433 目前由 db.internal:5432 使用') // port 一樣，寫 localhost:5433 分不出是哪一筆
 
   vi.stubGlobal('fetch', async (url: string) => (sent.push(url), url.includes('live') ? new Response('{"message":"5433 開不起來"}', { status: 422 }) : new Response('{}')))
   await expect(dialog().find('className', 'btn btn-fill ').onClick()).rejects.toThrow('5433 開不起來')
@@ -1136,10 +1166,10 @@ it('同一個 port 換給另一筆用，換不過來時原本的要留著', asyn
 
 it('SSH 要使用者處理時，寫原因、給一行可以自己試的指令', async () => {
   const f = forward({ id: 'erp', options: { ...forward().options, ssh: 'me@bastion:2222' } })
-  const sent = forwarding([f], { erp: { ssh: { state: 'stopped', why: '這台電腦還不認得 me@bastion:2222' } } })
+  const sent = forwarding([f], { erp: { ssh: { state: 'stopped', why: '這台電腦尚未信任 me@bastion:2222' } } })
   const page = open(<PortsPage id="erp" tab="status" />)
-  for (const word of ['SSH 沒有接上', '這台電腦還不認得 me@bastion:2222', 'ssh -p 2222 me@bastion']) expect(page.text).toContain(word)
-  await page.parts.find((p) => p.type === 'button' && open(p).text === '再試一次')!.props.onClick()
+  for (const word of ['SSH 未連線', '這台電腦尚未信任 me@bastion:2222', 'ssh -p 2222 me@bastion']) expect(page.text).toContain(word)
+  await page.parts.find((p) => p.type === 'button' && open(p).text === '重試')!.props.onClick()
   expect(sent).toEqual(['POST forwards/erp/check {}'])
   expect(open(<PortsPage id="gone" tab="status" />).text).toContain('找不到這筆轉送')
 })
@@ -1188,33 +1218,33 @@ it('信件還沒打開時說明做什麼，打開之後說程式要怎麼填，�
     return { ...open(<MailPage id={id} />), sent }
   }
   const off = page({ state: 'paused' })
-  expect(off.text).toContain('不會真的寄出去')
+  expect(off.text).toContain('不會實際送達收件人')
   await off.parts.find((p) => p.type === 'button' && open(p).text === '開始收信')!.props.onClick()
   expect(off.sent).toEqual(['POST mail/start {}'])
 
   const on = page({ state: 'listening' })
-  for (const word of ['收信中', 'SMTP_HOST=localhost\nSMTP_PORT=1025', '主機改填 192.168.127.254']) expect(on.text).toContain(word)
+  for (const word of ['收信中', 'SMTP_HOST=localhost\nSMTP_PORT=1025', '主機請填 192.168.127.254']) expect(on.text).toContain(word)
   expect(on.text).not.toContain('-p 127.0.0.1')
   await on.parts.find((p) => p.type === 'button' && open(p).text === '停止收信')!.props.onClick()
   expect(on.sent).toEqual(['POST mail/stop {}'])
 
   expect(page({ state: 'listening' }, { by: 'container' }).text).toContain('-p 127.0.0.1:1025:1025')
-  expect(page({ state: 'busy', why: '1025 被 mailpit 佔住' }).text).toContain('1025 被 mailpit 佔住')
-  expect(page({}, { online: false, state: null }).text).toContain('背景程式沒有在跑')
+  expect(page({ state: 'busy', why: '1025 被 mailpit 佔用' }).text).toContain('1025 被 mailpit 佔用')
+  expect(page({}, { online: false, state: null }).text).toContain('背景程式未執行')
   expect(open(<Sidebar currentPath="/" page="home" problems={0} />).count('data-tone', 'new')).toBe(0)
   page({ state: 'listening', unread: 2, total: 5 })
-  expect(open(<Sidebar currentPath="/" page="home" problems={0} />).find('aria-label', '2 封還沒看過').children).toBe(2)
+  expect(open(<Sidebar currentPath="/" page="home" problems={0} />).find('aria-label', '2 封未讀').children).toBe(2)
 })
 
 it('匯入的檔案有 port 轉送時一起列出來，舊版匯出的檔案沒有這一項也讀得到', () => {
   forwarding([forward({ id: 'db', name: '測試資料庫' })])
   const now = (fake.shared as Shared).state!.config!
   const dialog = (file: object) => open(<Import file={{ schema: 1, paused: false, settings, sites: [site('shop')], ...file } as typeof now} config={now} onClose={() => {}} />).text
-  expect(dialog({ forwards: [forward({ name: '別人的', port: 5433 }), forward({ name: '佇列', port: 5672 })] })).toMatch(/會新增shop\.localhost、佇列已經有，不會動別人的/)
+  expect(dialog({ forwards: [forward({ name: '別人的', port: 5433 }), forward({ name: '佇列', port: 5672 })] })).toMatch(/將新增shop\.localhost、佇列已存在，不變更別人的/)
   // 同一個 port 接到別的地方、名稱也不一樣，是還沒有的
-  expect(dialog({ forwards: [forward({ name: '正式資料庫', targets: ['prod.internal:5432'] }), forward({ name: '測試資料庫', targets: ['old.internal:5432'] })] })).toMatch(/會新增shop\.localhost、正式資料庫已經有，不會動測試資料庫/)
-  expect(dialog({})).toContain('會新增shop.localhost')
-  expect(dialog({ sites: [], forwards: [forward({ port: 5433 })] })).toContain('裡面有 1 筆 port 轉送，會取代目前的 1 筆 port 轉送')
+  expect(dialog({ forwards: [forward({ name: '正式資料庫', targets: ['prod.internal:5432'] }), forward({ name: '測試資料庫', targets: ['old.internal:5432'] })] })).toMatch(/將新增shop\.localhost、正式資料庫已存在，不變更測試資料庫/)
+  expect(dialog({})).toContain('將新增shop.localhost')
+  expect(dialog({ sites: [], forwards: [forward({ port: 5433 })] })).toContain('檔案包含 1 筆 port 轉送，將取代目前的 1 筆 port 轉送')
 })
 
 it('刪除之前先說會刪掉什麼，還在跑的先停掉', async () => {
@@ -1224,12 +1254,12 @@ it('刪除之前先說會刪掉什麼，還在跑的先停掉', async () => {
   const sent = record()
   const { groups, own } = fake.shared as Shared
   const project = open(<RemoveDialog item={groups[0]!.item} onClose={() => {}} />)
-  for (const word of ['my-shop.localhost、shop-api.localhost', '資料夾不會動到', '會先停掉', 'Visual Studio', 'portal.localhost/shop']) expect(project.text).toContain(word)
+  for (const word of ['my-shop.localhost、shop-api.localhost', '資料夾不受影響', '將先停止', 'Visual Studio', 'portal.localhost/shop']) expect(project.text).toContain(word)
   await project.find('className', 'btn btn-danger ').onClick()
   expect(sent.splice(0)).toEqual(['POST host/stop {"project":"x","copy":"main","servers":["api","web"]}', 'DELETE sites/s-my-shop', 'DELETE sites/s-shop-api', 'DELETE host/project/x?'])
 
   const one = open(<RemoveDialog item={own[1]!} onClose={() => {}} />)
-  expect(one.text).toContain('shop 的 api 會一起移除')
+  expect(one.text).toContain('同時移除 shop 的 api')
   await one.find('className', 'btn btn-danger ').onClick()
   expect(sent).toEqual(['POST host/stop {"project":"x","copy":"main","servers":["api"]}', 'DELETE sites/s-shop-api', 'DELETE host/project/x?server=api'])
 })
@@ -1245,9 +1275,9 @@ it('只刪網域也要先問，按下去才刪', async () => {
 
   const dialog = () => open(<RemoveDialog item={item!} onClose={() => {}} />)
   expect(dialog().text).toContain('hello.localhost、hi.localhost')
-  expect(dialog().text).not.toContain('還沒儲存')
+  expect(dialog().text).not.toContain('未儲存')
   const release = hold() // 有修改還沒儲存
-  expect(dialog().text).toContain('還沒儲存')
+  expect(dialog().text).toContain('未儲存')
   release()
   fake.went = []
   await dialog().find('className', 'btn btn-danger ').onClick()
@@ -1285,7 +1315,7 @@ it('新增頁的右下角只有兩個按鈕，從專案過來時先填好', () =
   fake.search = ''
 })
 
-describe('用手機看', () => {
+describe('手機預覽', () => {
   const shares = (over: object) => ({ ...app([]).host.state!, shares: [{ id: 's1', of: 'site:s-shop', host: 'shop.localhost', hosts: ['shop.localhost'], address: '192.168.1.5', until: new Date(Date.now() + 3_540_000).toISOString(), seen: 0, ...over }] })
   const menu = (s: Site, over: Partial<AppState> = {}) => {
     given([s], over)
@@ -1294,24 +1324,24 @@ describe('用手機看', () => {
   const own = () => (fake.shared as Shared).own[0]!
 
   it('網域的更多操作裡有，只有萬用網域的沒有', () => {
-    expect(menu(site('shop')).menus.map((m) => m.label)).toContain('用手機看')
-    expect(menu(site('*.shop')).menus.map((m) => m.label)).not.toContain('用手機看')
+    expect(menu(site('shop')).menus.map((m) => m.label)).toContain('手機預覽')
+    expect(menu(site('*.shop')).menus.map((m) => m.label)).not.toContain('手機預覽')
   })
 
   it('分享中的寫在標題下面，別的網域的不寫', () => {
     const host = (over: object) => ({ host: { enabled: true, online: true, state: shares(over) } })
-    expect(menu(site('shop'), host({})).text).toContain('分享中，還剩 59 分鐘')
+    expect(menu(site('shop'), host({})).text).toContain('分享中，剩 59 分鐘')
     expect(menu(site('shop'), host({ of: 'site:other' })).text).not.toContain('分享中')
   })
 
   it('還沒接上這台電腦時，說要先做什麼', () => {
     given([site('shop')], { host: { enabled: false, online: false, state: null } })
     const { text, parts } = open(<ShareDialog item={own()} onClose={() => {}} />)
-    expect(text).toContain('要先把 DevDomain 接上這台電腦')
+    expect(text).toContain('必須先連接這台電腦')
     expect(text).toContain('/connect.')
     expect(parts.some((p) => p.type === 'form')).toBe(false)
     given([site('shop')], { host: { enabled: true, online: false, state: null } })
-    expect(open(<ShareDialog item={own()} onClose={() => {}} />).text).toContain('背景程式沒有在跑')
+    expect(open(<ShareDialog item={own()} onClose={() => {}} />).text).toContain('背景程式未執行')
   })
 })
 
@@ -1323,11 +1353,11 @@ describe('管理畫面的密碼', () => {
   const labels = (login: AppState['login']) => page(login).parts.filter((p) => p.type === 'label').map((p) => p.props.children)
 
   it('還沒設的時候只要輸入新的，設了之後要先輸入現在的', () => {
-    expect(labels({ on: false, token: false })).toEqual(['新密碼', '再輸入一次'])
+    expect(labels({ on: false, token: false })).toEqual(['新密碼', '確認密碼'])
     expect(page({ on: false, token: false }).text).not.toContain('token')
-    expect(labels({ on: true, token: false })).toEqual(['現在的密碼', '新密碼', '再輸入一次'])
+    expect(labels({ on: true, token: false })).toEqual(['目前的密碼', '新密碼', '確認密碼'])
     const text = page({ on: true, token: true }).text
-    for (const word of ['拿掉密碼', '登出', '換一個新的 token', '刪除 token']) expect(text).toContain(word)
+    for (const word of ['移除密碼', '登出', '重新產生 token', '刪除 token']) expect(text).toContain(word)
   })
 
   it('登入的畫面有忘記密碼的指令，用到一半過期時是蓋在上面', () => {
@@ -1342,7 +1372,7 @@ describe('管理畫面的密碼', () => {
   it('有密碼時，說明頁請使用者先產生 token', () => {
     given([], { login: { on: true, token: false } })
     const text = open(<HelpPage topic="ai" />).text
-    expect(text).toContain('要帶 token')
+    expect(text).toContain('需要 token')
     expect(text).not.toContain('claude mcp add')
   })
 })
@@ -1354,7 +1384,7 @@ it('通知的網址存過就看不到，不動它就照舊，換地方要重新�
   const page = () => open(<AlertSettings saved={saved} draft={draft} errors={{}} set={(part) => void (draft = { ...draft, ...part })} />)
   const box = () => page().find('type', 'password')
   const test = () => page().parts.find((p) => p.type === 'button')!.props
-  expect([box().value, box().placeholder, test().disabled]).toEqual(['', '已設定，要換再填', false])
+  expect([box().value, box().placeholder, test().disabled]).toEqual(['', '已設定，變更時才需填寫', false])
   await test().onClick()
   expect(sent.at(-1)).toContain('alerts/test')
   box().onChange({ target: { value: 'https://new.test/' } })

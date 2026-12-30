@@ -45,7 +45,7 @@ func (s *Server) Targets(ctx context.Context, c config.Config, env Env) (map[str
 		Fails       int    `json:"fails"`
 	}
 	if err := json.Unmarshal([]byte(body), &all); err != nil {
-		return nil, lang.T("看不懂 Caddy 的回答：{why}", err)
+		return nil, lang.T("無法辨識 Caddy 的回應：{why}", err)
 	}
 	metrics, err := s.admin.get(ctx, "/metrics")
 	if err != nil {

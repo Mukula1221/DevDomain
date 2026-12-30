@@ -21,7 +21,7 @@ func (a *agent) openShares() {
 		Addresses: a.lan,
 		Rewrites:  a.registry.Rewrites,
 		Speaks:    a.gate.Speaks,
-		Ended:     func(x view.Share) { a.shared(events.Self, x, lang.T("{name}的分享時間到了", x.Host)) },
+		Ended:     func(x view.Share) { a.shared(events.Self, x, lang.T("{name}的分享已到期", x.Host)) },
 	})
 }
 
@@ -66,7 +66,7 @@ func (a *agent) serveShares(answer func(pattern string, h func(r *http.Request) 
 		}
 		for _, d := range b.Domains {
 			if d.HTTP != 0 && (d.HTTP == a.o.UIPort || d.HTTP == a.o.Port) { // 不能借這裡連到管理畫面
-				return nil, refused(lang.T("{domain}不能分享", d.Host))
+				return nil, refused(lang.T("無法分享{domain}", d.Host))
 			}
 		}
 		l, err := a.shares.Start(b)

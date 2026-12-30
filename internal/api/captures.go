@@ -18,7 +18,7 @@ import (
 	"devdomain/lang"
 )
 
-// captures 是「記下完整內容」用的。
+// captures 是「記錄完整內容」用的。
 func (s *Server) captures(handle func(pattern string, h func(w http.ResponseWriter, r *http.Request) error)) {
 	handle("GET /api/captures", s.getCaptures)
 	handle("POST /api/captures/watch", s.watch)
@@ -29,7 +29,7 @@ func (s *Server) captures(handle func(pattern string, h func(w http.ResponseWrit
 	handle("POST /api/captures/{id}/replay", s.replayCapture)
 }
 
-// watch 打開或關掉「記下完整內容」。of 是哪些網域和專案。
+// watch 打開或關掉「記錄完整內容」。of 是哪些網域和專案。
 func (s *Server) watch(w http.ResponseWriter, r *http.Request) error {
 	var b struct {
 		Of []string
@@ -81,7 +81,7 @@ func (s *Server) toWatch(r *http.Request, c config.Config, of []string) (map[str
 		if projects == nil {
 			host := s.Engine.Host(c.Settings)
 			if host == nil {
-				return nil, reply.Because(http.StatusNotFound, lang.T("專案從清單移除了"))
+				return nil, reply.Because(http.StatusNotFound, lang.T("專案已從清單移除"))
 			}
 			state, err := host.State(r.Context())
 			if err != nil {
@@ -91,7 +91,7 @@ func (s *Server) toWatch(r *http.Request, c config.Config, of []string) (map[str
 		}
 		i := slices.IndexFunc(projects, func(p registry.ProjectState) bool { return p.ID == id })
 		if i < 0 {
-			return nil, reply.Because(http.StatusNotFound, lang.T("專案從清單移除了"))
+			return nil, reply.Because(http.StatusNotFound, lang.T("專案已從清單移除"))
 		}
 		out[key] = engine.Watched{Until: until, Hosts: view.Hosts(projects[i], "")}
 	}
@@ -135,7 +135,7 @@ var pictures = []string{"image/png", "image/jpeg", "image/gif", "image/webp", "i
 func (s *Server) getContent(w http.ResponseWriter, r *http.Request) error {
 	which, known := map[string]filter.Side{"request": filter.Ask, "response": filter.Reply}[r.PathValue("part")]
 	if !known {
-		return reply.Because(http.StatusNotFound, lang.T("沒有這個功能"))
+		return reply.Because(http.StatusNotFound, lang.T("不支援這個功能"))
 	}
 	c, found := s.Filter.Content(r.PathValue("id"), which)
 	d, still := s.Filter.Detail(r.PathValue("id"))

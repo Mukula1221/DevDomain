@@ -34,7 +34,7 @@ function LoginForm() {
       {locked && (
         <details>
           <summary>{t('忘記密碼')}</summary>
-          <p>{t('在 DevDomain 的資料夾打開終端機，執行這一行會換一個新的密碼：')}</p>
+          <p>{t('在 DevDomain 資料夾開啟終端機，執行以下指令重設密碼：')}</p>
           <Copyable label={t('重設密碼的指令')} text={locked} />
         </details>
       )}

@@ -11,8 +11,8 @@ import (
 
 func TestAssistantCaptures(t *testing.T) {
 	c, h := openAssistant(t)
-	c.bad("read_captures", args{"folder": `C:\work\shop`}, "沒有在記", "請使用者", "「記下完整內容」")
-	c.bad("read_captures", nil, "沒有在記")
+	c.bad("read_captures", args{"folder": `C:\work\shop`}, "目前沒有記錄", "請使用者", "「記錄完整內容」")
+	c.bad("read_captures", nil, "目前沒有記錄")
 	c.bad("read_captures", args{"id": "abcdef12"}, "沒有這一筆")
 
 	ids := c.add(plainSite("static", `{"access_token":"abcdef123456","name":"商品"}`), plainSite("blog", "blog"))

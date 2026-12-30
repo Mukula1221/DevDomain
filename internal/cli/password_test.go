@@ -11,7 +11,7 @@ func TestPassword(t *testing.T) {
 	s.app.Engine.UI = false
 	s.fails(1, "cmd 版沒有管理畫面", "password")
 	s.app.Engine.UI = true
-	s.fails(1, "還沒設密碼", "password", "token")
+	s.fails(1, "尚未設定密碼", "password", "token")
 	s.fails(2, "用法", "password", "my-new-password") // 打在指令裡會留在終端機的紀錄
 
 	l := s.app.Engine.Login
@@ -31,12 +31,12 @@ func TestPassword(t *testing.T) {
 	if !l.Allows(token) {
 		t.Error("印出來的 token 要能用")
 	}
-	contains(t, s.ok("password", "off"), "不用登入了")
+	contains(t, s.ok("password", "off"), "不需登入")
 	if on, _ := l.On(); on {
 		t.Error("還在")
 	}
 	list := s.ok("events")
-	contains(t, list, "設定管理畫面的密碼", "產生給程式用的 token", "拿掉管理畫面的密碼")
+	contains(t, list, "設定管理畫面的密碼", "產生程式用的 token", "移除管理畫面的密碼")
 	if strings.Contains(list, plain) || strings.Contains(list, token) {
 		t.Error("事件裡不能有密碼和 token")
 	}

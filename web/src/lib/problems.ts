@@ -23,8 +23,8 @@ export function errorsFrom(e: unknown, ids = ['']): FieldErrors | null {
 
 /** 後端只說發生什麼事，要按網頁上哪個按鈕在這裡說明。 */
 const guides: Record<string, () => string> = {
-  stale: () => t('別的地方改過這個網域了。按「放棄修改」換成最新的內容，再改一次。'),
-  'stale-forward': () => t('別的地方改過這一筆了。按「放棄修改」換成最新的內容，再改一次。'),
+  stale: () => t('這個網域已在其他地方修改。請按「放棄修改」載入最新內容後再修改。'),
+  'stale-forward': () => t('這筆設定已在其他地方修改。請按「放棄修改」載入最新內容後再修改。'),
 }
 
 /** 沒有欄位可以標的時候要說什麼，例如直接按開關啟動。 */
@@ -37,7 +37,7 @@ export function messageOf(e: unknown): string {
 export function fixOf({ code, project }: ErrorBody): { label: string; to: string } | undefined {
   if (!project) return undefined
   const page = `/project/${project}`
-  if (code === 'no-command') return { label: t('填啟動指令'), to: `${page}/settings?edit=command` }
-  if (code === 'nothing-to-start') return { label: t('打開設定'), to: `${page}/settings?edit=start` }
-  return { label: t('看專案'), to: page }
+  if (code === 'no-command') return { label: t('填寫啟動指令'), to: `${page}/settings?edit=command` }
+  if (code === 'nothing-to-start') return { label: t('開啟設定'), to: `${page}/settings?edit=start` }
+  return { label: t('檢視專案'), to: page }
 }

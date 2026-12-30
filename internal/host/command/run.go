@@ -57,7 +57,7 @@ func RunHere(args []string, o control.Options, errOut io.Writer) int {
 		fmt.Fprintln(errOut, lang.Say(o.Lang, err))
 		return 1
 	}
-	fmt.Fprintln(errOut, lang.T("DevDomain：好了之後打開{url}", config.SecureURL(got.Domain, o.HTTPSPort)).In(o.Lang))
+	fmt.Fprintln(errOut, lang.T("DevDomain：就緒後請開啟{url}", config.SecureURL(got.Domain, o.HTTPSPort)).In(o.Lang))
 
 	ready := project.Prepare(folder, commandLine(args), got.Port, got.Usual)
 	cmd := runner.Shell(ready.Command)
@@ -67,7 +67,7 @@ func RunHere(args []string, o control.Options, errOut io.Writer) int {
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM) // 等指令自己收尾，不能先結束
 	defer signal.Stop(signals)
 	if err := cmd.Start(); err != nil {
-		fmt.Fprintln(errOut, lang.T("開不起來：{why}", err).In(o.Lang))
+		fmt.Fprintln(errOut, lang.T("無法啟動：{why}", err).In(o.Lang))
 		return 1
 	}
 	exited := make(chan struct{})

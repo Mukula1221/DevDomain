@@ -20,7 +20,7 @@ func hostProgram(t *testing.T) (*httptest.Server, func(*Env)) {
 		if strings.HasPrefix(r.Host, "stopped") {
 			w.Header().Set("X-DevDomain-Page", "stopped")
 			w.WriteHeader(http.StatusBadGateway)
-			io.WriteString(w, "DevDomain: 沒有在跑")
+			io.WriteString(w, "DevDomain: 未執行")
 			return
 		}
 		if strings.HasPrefix(r.Host, "closed") {
@@ -106,7 +106,7 @@ func TestAutoRule(t *testing.T) {
 	}
 
 	r = s.get(t, s.https("stopped-x.localhost", "/"), html...)
-	if r.status != 502 || r.header.Get("X-DevDomain-Page") != "stopped" || !strings.Contains(r.body, "<h1>stopped-x.localhost 沒有在跑</h1>") {
+	if r.status != 502 || r.header.Get("X-DevDomain-Page") != "stopped" || !strings.Contains(r.body, "<h1>stopped-x.localhost 未執行</h1>") {
 		t.Errorf("要換成提示頁：%d %v %s", r.status, r.header, r.body)
 	}
 	if r := s.get(t, s.https("stopped-x.localhost", "/"), "Accept", "application/json"); r.status != 502 || strings.Contains(r.body, "<") {
@@ -127,7 +127,7 @@ func TestAutoRule(t *testing.T) {
 	}
 }
 
-// 打開不存在的網域時，要列出目前有哪些：自動接上的由 devdomain-host 說，自己新增的從設定來。
+// 打開不存在的網域時，要列出目前有哪些：自動偵測的由 devdomain-host 說，自己新增的從設定來。
 func TestMissingPageListsDomains(t *testing.T) {
 	t.Parallel()
 	_, on := hostProgram(t)
@@ -136,7 +136,7 @@ func TestMissingPageListsDomains(t *testing.T) {
 	s := startCaddy(t, newConfig(t, manualSite("shop.localhost"), plain, paused, manualSite("*.wild.localhost")), nil, on)
 
 	r := s.get(t, s.https("missing-x.localhost", "/"), "Accept", "text/html")
-	if r.status != 404 || !strings.Contains(r.body, "<h1>沒有 missing-x.localhost 這個網域</h1>") {
+	if r.status != 404 || !strings.Contains(r.body, "<h1>沒有設定網域 missing-x.localhost</h1>") {
 		t.Errorf("得到 %d %s", r.status, r.body)
 	}
 	for _, link := range []string{
@@ -160,7 +160,7 @@ func TestMissingPageListsDomains(t *testing.T) {
 
 	// 一個網域都沒有的時候，不要留下空的清單
 	empty := startCaddy(t, newConfig(t), nil, on)
-	if r := empty.get(t, empty.https("missing-all.localhost", "/"), "Accept", "text/html"); r.status != 404 || strings.Contains(r.body, "<ul>") || strings.Contains(r.body, "目前有") {
+	if r := empty.get(t, empty.https("missing-all.localhost", "/"), "Accept", "text/html"); r.status != 404 || strings.Contains(r.body, "<ul>") || strings.Contains(r.body, "可用的網域") {
 		t.Errorf("得到 %d %s", r.status, r.body)
 	}
 }
@@ -171,7 +171,7 @@ func TestAutoRulePaused(t *testing.T) {
 	c := newConfig(t)
 	c.Paused = true
 	s := startCaddy(t, c, nil, on)
-	if r := s.get(t, s.https("other.localhost", "/"), "Accept", "text/html"); r.status != 503 || !strings.Contains(r.body, "暫停中") {
+	if r := s.get(t, s.https("other.localhost", "/"), "Accept", "text/html"); r.status != 503 || !strings.Contains(r.body, "已暫停") {
 		t.Errorf("全部暫停時，自動的網域也要暫停：%d %s", r.status, r.body)
 	}
 }

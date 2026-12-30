@@ -20,7 +20,7 @@ import (
 )
 
 // ErrNoForward 是要改的那一筆不見了。
-var ErrNoForward = lang.T("找不到這筆轉送，可能已經刪掉了")
+var ErrNoForward = lang.T("找不到這筆轉送，可能已刪除")
 
 // EdgeSocket 是沒有 devdomain-host 時，管理程式自己跑轉送和收信用的。只有 container 裡面連得到。
 func (e *Engine) EdgeSocket() string { return filepath.Join(e.RunDir, "edge.sock") }
@@ -154,11 +154,11 @@ func (e *Engine) ownPort(c config.Config) (ps config.Problems) {
 	}
 	for _, f := range c.Forwards {
 		if !f.Paused && f.Port == host {
-			ps = append(ps, config.NewProblem(f.ID, "port", lang.T("{port}是 DevDomain 自己的 port，請換一個", f.Port)))
+			ps = append(ps, config.NewProblem(f.ID, "port", lang.T("{port}是 DevDomain 使用的 port，請使用其他 port", f.Port)))
 		}
 	}
 	if s := c.Settings; s.MailOn && s.MailPort == host {
-		ps = append(ps, config.NewProblem("", "settings.mailPort", lang.T("{port}是 DevDomain 自己的 port，請換一個", s.MailPort)))
+		ps = append(ps, config.NewProblem("", "settings.mailPort", lang.T("{port}是 DevDomain 使用的 port，請使用其他 port", s.MailPort)))
 	}
 	return ps
 }
@@ -178,7 +178,7 @@ func (e *Engine) usual(ctx context.Context, s config.Settings, port int) *lang.T
 	}
 	for _, p := range state.Projects {
 		if !p.Off && slices.ContainsFunc(p.Servers, func(x registry.Server) bool { return x.Port == port }) {
-			return lang.T("{port}是專案{name}平常的 port", port, p.Name)
+			return lang.T("{port}是專案{name}的固定 port", port, p.Name)
 		}
 	}
 	return nil
@@ -228,7 +228,7 @@ func labelOf(old, next config.Settings) *lang.Text {
 }
 
 // ErrNoMail 是沒有人可以收信。
-var ErrNoMail = lang.T("這樣啟動的 DevDomain 不能收信")
+var ErrNoMail = lang.T("目前的啟動方式不支援收信")
 
 // ClearMail 刪掉全部的信。
 func (e *Engine) ClearMail(ctx context.Context) error {
@@ -239,7 +239,7 @@ func (e *Engine) ClearMail(ctx context.Context) error {
 	if err := client.Call(ctx, http.MethodDelete, "mail", nil, nil); err != nil {
 		return err
 	}
-	e.Note(ctx, events.Event{Kind: events.Removed, Say: lang.T("刪除全部的信")})
+	e.Note(ctx, events.Event{Kind: events.Removed, Say: lang.T("刪除全部信件")})
 	return nil
 }
 
@@ -252,9 +252,9 @@ func (e *Engine) checkForward(ctx context.Context, c config.Config, f config.For
 	report := func(field string, message *lang.Text) { ps = append(ps, config.NewProblem(f.ID, field, message)) }
 	switch {
 	case e.Edge(c.Settings) == nil:
-		report("port", lang.T("這樣啟動的 DevDomain 不能轉送 port"))
+		report("port", lang.T("目前的啟動方式不支援 port 轉送"))
 	case e.Host(c.Settings) == nil && f.Options.SSH != "":
-		report("options.ssh", lang.T("這樣啟動的 DevDomain 不能透過 SSH"))
+		report("options.ssh", lang.T("目前的啟動方式不支援 SSH"))
 	}
 	i := slices.IndexFunc(c.Forwards, func(x config.Forward) bool { return x.ID == f.ID })
 	fresh := i < 0 || c.Forwards[i].Paused || c.Forwards[i].Port != f.Port || c.Forwards[i].Protocol != f.Protocol // 沒有動 port 的不擋
@@ -310,7 +310,7 @@ func (e *Engine) SaveForward(ctx context.Context, f config.Forward) (config.Forw
 }
 
 // ErrForwardStale 是別的地方同時改了同一筆。
-var ErrForwardStale = lang.T("這筆轉送剛剛在別的地方改過了，再試一次")
+var ErrForwardStale = lang.T("這筆轉送已在其他地方修改，請重試")
 
 // Forward 用編號、名稱或 port 找一筆。
 func (e *Engine) Forward(key string) (config.Forward, error) {

@@ -48,7 +48,7 @@ type Picked struct {
 }
 
 // ErrDown 是 devdomain-host 沒有在跑。
-var ErrDown = lang.T("devdomain-host 沒有在跑。執行 devdomain up 就會開起來")
+var ErrDown = lang.T("devdomain-host 未執行。請執行 devdomain up")
 
 // Client 跟 devdomain-host 說話。
 type Client struct {

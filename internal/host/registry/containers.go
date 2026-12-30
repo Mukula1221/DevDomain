@@ -68,9 +68,9 @@ func (r *Registry) SetContainers(list []Box) {
 			first := b.Domains[0] + ".localhost"
 			switch {
 			case i < 0:
-				c.note = cmp.Or(c.note, lang.T("{domain}已經用掉了，所以沒有網域", first))
+				c.note = cmp.Or(c.note, lang.T("{domain}已使用，因此沒有網域", first))
 			case i > 0:
-				c.note = cmp.Or(c.note, lang.T("{domain}已經用掉了，改用 container 的名稱", first))
+				c.note = cmp.Or(c.note, lang.T("{domain}已使用，改用 container 名稱", first))
 				fallthrough
 			default:
 				c.Domain = b.Domains[i] + ".localhost"

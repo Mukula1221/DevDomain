@@ -75,46 +75,46 @@ func TestMenu(t *testing.T) {
 	off := with(project("shop", web), "main", "主資料夾", "running", "web")
 	off.Off = true
 
-	home, quit := "*打開 DevDomain\n---\n", "---\n*關掉 DevDomain"
+	home, quit := "*開啟 DevDomain\n---\n", "---\n*關閉 DevDomain"
 	for name, c := range map[string]struct {
 		projects []registry.ProjectState
 		port, ui int
 		want     string
 		opens    string // 點 shop 會打開什麼
 	}{
-		"沒有專案": {nil, 443, 8900, home + "*關掉 DevDomain", ""},
-		"一個在跑、一個沒有": {
+		"沒有專案": {nil, 443, 8900, home + "*關閉 DevDomain", ""},
+		"一個執行中、一個沒有": {
 			[]registry.ProjectState{with(project("shop", web, back), "fix-cart", "fix-cart", "running", "web"), lacks(project("blog", web), "web")}, 443, 8900,
-			home + "在跑的專案\n*shop | fix-cart\n---\n啟動專案\n  *blog\n" + quit, "https://shop.localhost",
+			home + "執行中的專案\n*shop | fix-cart\n---\n啟動專案\n  *blog\n" + quit, "https://shop.localhost",
 		},
 		"還在啟動": {
 			[]registry.ProjectState{with(project("shop", web), "main", "主資料夾", "starting", "web")}, 443, 8900,
-			home + "在跑的專案\n*shop | 啟動中\n" + quit, "https://shop.localhost",
+			home + "執行中的專案\n*shop | 啟動中\n" + quit, "https://shop.localhost",
 		},
 		"正在停止": {
 			[]registry.ProjectState{with(project("shop", web), "main", "主資料夾", "stopping", "web")}, 443, 8900,
-			home + "在跑的專案\n*shop | 停止中\n" + quit, "https://shop.localhost",
+			home + "執行中的專案\n*shop | 停止中\n" + quit, "https://shop.localhost",
 		},
 		"只有後端在跑": {
 			[]registry.ProjectState{lacks(with(project("shop", web, back), "main", "主資料夾", "running", "api"), "web")}, 443, 8900,
-			home + "在跑的專案\n*shop | 主資料夾\n---\n啟動專案\n  *shop | web\n" + quit, "https://api.shop.localhost",
+			home + "執行中的專案\n*shop | 主資料夾\n---\n啟動專案\n  *shop | web\n" + quit, "https://api.shop.localhost",
 		},
 		"分支只有後端，前端用主資料夾的": {
 			[]registry.ProjectState{with(with(project("shop", web, back), "main", "主資料夾", "running", "web"), "fix-cart", "fix-cart", "running", "api")}, 443, 8900,
-			home + "在跑的專案\n*shop | fix-cart\n" + quit, "https://shop.localhost",
+			home + "執行中的專案\n*shop | fix-cart\n" + quit, "https://shop.localhost",
 		},
 		"前端用別台主機": {
 			[]registry.ProjectState{project("shop", back, awayWeb)}, 443, 8900,
-			home + "在跑的專案\n*shop | 別台主機\n" + quit, "https://shop.localhost",
+			home + "執行中的專案\n*shop | 其他主機\n" + quit, "https://shop.localhost",
 		},
 		"只有後端用別台主機": {
 			[]registry.ProjectState{lacks(project("shop", web, awayBack), "web")}, 443, 8900,
-			home + "在跑的專案\n*shop | 別台主機\n---\n啟動專案\n  *shop\n" + quit, "https://api.shop.localhost",
+			home + "執行中的專案\n*shop | 其他主機\n---\n啟動專案\n  *shop\n" + quit, "https://api.shop.localhost",
 		},
-		"開關關掉": {[]registry.ProjectState{off}, 443, 8900, home + "*關掉 DevDomain", ""},
+		"開關關掉": {[]registry.ProjectState{off}, 443, 8900, home + "*關閉 DevDomain", ""},
 		"cmd 版": {
 			[]registry.ProjectState{with(project("shop", web), "main", "主資料夾", "running", "web")}, 8443, 0,
-			"在跑的專案\n*shop | 主資料夾\n" + quit, "https://shop.localhost:8443",
+			"執行中的專案\n*shop | 主資料夾\n" + quit, "https://shop.localhost:8443",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -138,9 +138,9 @@ func TestMenu(t *testing.T) {
 					t.Errorf("點 blog 做了 %v", did)
 				}
 			}
-			find(items, "關掉 DevDomain").Do()
+			find(items, "關閉 DevDomain").Do()
 			if c.ui != 0 {
-				find(items, "打開 DevDomain").Do()
+				find(items, "開啟 DevDomain").Do()
 			}
 			if want := map[bool]string{true: "quit home", false: "quit"}[c.ui != 0]; !strings.HasSuffix(strings.Join(did, " "), want) {
 				t.Errorf("得到 %v", did)
@@ -154,11 +154,11 @@ func TestMenuOffersTheNewVersion(t *testing.T) {
 		update view.Upgrade
 		want   string
 	}{
-		"沒有新版":     {view.Upgrade{}, "*關掉 DevDomain"},
-		"有新版":      {view.Upgrade{Newer: "0.18.0"}, "*更新到 0.18.0\n*關掉 DevDomain"},
-		"這一份不能更新":  {view.Upgrade{Newer: "0.18.0", Cannot: "source"}, "*關掉 DevDomain"},
-		"正在更新":     {view.Upgrade{Newer: "0.18.0", To: "0.18.0", Step: "pulling"}, "正在更新到 0.18.0\n*關掉 DevDomain"},
-		"上次沒有更新成功": {view.Upgrade{Newer: "0.18.0", To: "0.18.0", Step: "failed"}, "*更新到 0.18.0\n*關掉 DevDomain"},
+		"沒有新版":     {view.Upgrade{}, "*關閉 DevDomain"},
+		"有新版":      {view.Upgrade{Newer: "0.18.0"}, "*更新到 0.18.0\n*關閉 DevDomain"},
+		"這一份不能更新":  {view.Upgrade{Newer: "0.18.0", Cannot: "source"}, "*關閉 DevDomain"},
+		"正在更新":     {view.Upgrade{Newer: "0.18.0", To: "0.18.0", Step: "pulling"}, "正在更新到 0.18.0\n*關閉 DevDomain"},
+		"上次沒有更新成功": {view.Upgrade{Newer: "0.18.0", To: "0.18.0", Step: "failed"}, "*更新到 0.18.0\n*關閉 DevDomain"},
 	} {
 		asked := ""
 		items := menuOf(view.State{Update: c.update}, actions{quit: func() {}, update: func(v string) { asked = v }})
@@ -183,8 +183,8 @@ func TestTrayTellsHowTheUpdateWent(t *testing.T) {
 		u    view.Upgrade
 		want string
 	}{
-		{view.Upgrade{To: "0.18.0", Step: "done"}, "已經更新到 0.18.0："},
-		{view.Upgrade{To: "0.18.0", Step: "failed"}.Because(lang.T("port {port}已經被別的程式佔用", 443)), "更新沒有成功，還在用 0.0.0：port 443 已經被別的程式佔用"},
+		{view.Upgrade{To: "0.18.0", Step: "done"}, "已更新到 0.18.0："},
+		{view.Upgrade{To: "0.18.0", Step: "failed"}.Because(lang.T("port {port} 已被其他程式佔用", 443)), "更新失敗，目前仍使用 0.0.0：port 443 已被其他程式佔用"},
 	} {
 		upgraded <- x.u
 		k.until("通知："+x.want, 3*time.Second, func() bool { text, _ := p.last(); return text == x.want })
@@ -200,7 +200,7 @@ func TestTrayTellsHowTheUpdateWent(t *testing.T) {
 	}
 	p.answer = true
 	c.update("0.18.0") // 測試時的資料夾不是裝好的那一種，會說不能更新
-	if text, _ := p.last(); !strings.HasPrefix(text, "更新沒有成功") {
+	if text, _ := p.last(); !strings.HasPrefix(text, "更新失敗") {
 		t.Errorf("不能更新時要說原因，得到 %q", text)
 	}
 }
@@ -253,7 +253,7 @@ func TestTrayStart(t *testing.T) {
 
 	c.start(k.shop())
 	text, click := p.last()
-	if text != "shop 好了：點這裡打開 "+home || k.states() != "main/web=running* main/api=running*" {
+	if text != "shop 已就緒：點選以開啟 "+home || k.states() != "main/web=running* main/api=running*" {
 		t.Fatalf("得到 %q %s", text, k.states())
 	}
 	if click(); len(*opened) != 1 || (*opened)[0] != home {
@@ -266,7 +266,7 @@ func TestTrayStart(t *testing.T) {
 	k.send("POST", "stop", map[string]any{"project": k.shop().ID})
 	k.edit(func(p *registry.Project) { p.Servers[0].Command, p.Servers[1].Skip = "echo oops&& exit 3", true })
 	c.start(k.shop())
-	if text, click = p.last(); !strings.HasPrefix(text, "shop 沒有啟動成功：web 沒有啟動成功（結束代碼 3）") || !strings.Contains(text, "點這裡看原因") {
+	if text, click = p.last(); !strings.HasPrefix(text, "shop 啟動失敗：web 啟動失敗（結束代碼 3）") || !strings.Contains(text, "點選以檢視原因") {
 		t.Errorf("失敗時得到 %q", text)
 	}
 	c.o.UIPort = port
@@ -276,7 +276,7 @@ func TestTrayStart(t *testing.T) {
 	}
 	k.edit(func(p *registry.Project) { p.Servers[0].Command = "" })
 	c.start(k.shop())
-	if text, click = p.last(); text != "shop 沒有啟動成功：不知道怎麼啟動 web。點這裡填啟動指令。" {
+	if text, click = p.last(); text != "shop 啟動失敗：尚未設定 web 的啟動指令。點選以填寫啟動指令。" {
 		t.Errorf("得到 %q", text)
 	}
 	if click(); (*opened)[len(*opened)-1] != page+"/settings?edit=command" {
@@ -292,7 +292,7 @@ func TestTrayStart(t *testing.T) {
 	}
 	k.edit(func(p *registry.Project) { p.Servers[0].Skip = true })
 	if c.start(k.shop()); true {
-		if text, _ = p.last(); !strings.Contains(text, "沒有要一起啟動的伺服器。用 devdomain server edit shop 改") {
+		if text, _ = p.last(); !strings.Contains(text, "沒有要一起啟動的伺服器。請使用 devdomain server edit shop 修改") {
 			t.Errorf("不能啟動時要說原因，得到 %q", text)
 		}
 	}
@@ -310,11 +310,11 @@ func TestTrayReason(t *testing.T) {
 		ui       int
 		failures []registry.Failure
 	}{
-		"web 沒有啟動成功（結束代碼 1）、api 沒有啟動成功（結束代碼 1）。點這裡看原因。":                {shop, 8900, []registry.Failure{crash("web"), crash("api")}},
-		"api 沒有啟動成功（結束代碼 1）。看原因：devdomain server logs shop --only api": {shop, 0, []registry.Failure{crash("api")}},
-		"點這裡看原因。":                          {blog, 8900, []registry.Failure{crash("web")}}, // 標題已經寫了 blog 沒有啟動成功
-		"看原因：devdomain server logs blog":   {blog, 0, []registry.Failure{crash("web")}},
-		"還沒安裝套件。在 D:\\blog 執行 npm install": {blog, 8900, []registry.Failure{{Path: "web", Copy: "main", Lines: []string{"還沒安裝套件。在 D:\\blog 執行 npm install"}}}},
+		"web 啟動失敗（結束代碼 1）、api 啟動失敗（結束代碼 1）。點選以檢視原因。":                  {shop, 8900, []registry.Failure{crash("web"), crash("api")}},
+		"api 啟動失敗（結束代碼 1）。檢視原因：devdomain server logs shop --only api": {shop, 0, []registry.Failure{crash("api")}},
+		"點選以檢視原因。":                         {blog, 8900, []registry.Failure{crash("web")}}, // 標題已經寫了 blog 沒有啟動成功
+		"檢視原因：devdomain server logs blog":  {blog, 0, []registry.Failure{crash("web")}},
+		"尚未安裝套件。在 D:\\blog 執行 npm install": {blog, 8900, []registry.Failure{{Path: "web", Copy: "main", Lines: []string{"尚未安裝套件。在 D:\\blog 執行 npm install"}}}},
 	} {
 		if got := (&corner{o: control.Options{UIPort: c.ui}}).reason(c.p, c.failures); got != want {
 			t.Errorf("得到 %q，要的是 %q", got, want)
@@ -328,7 +328,7 @@ func TestTrayStartNeedsPackages(t *testing.T) {
 	k.edit(func(p *registry.Project) { p.Servers[0].Command, p.Servers[1].Skip = "npm run dev", true })
 	c, p, _ := onPaper(t, k)
 	c.start(k.shop())
-	if text, _ := p.last(); !strings.Contains(text, "還沒安裝套件") || !strings.Contains(text, filepath.Join(main, "web")) {
+	if text, _ := p.last(); !strings.Contains(text, "尚未安裝套件") || !strings.Contains(text, filepath.Join(main, "web")) {
 		t.Errorf("得到 %q", text)
 	}
 }
@@ -360,7 +360,7 @@ func TestTrayOpen(t *testing.T) {
 	k := serve(t, t.TempDir())
 	c, p, opened := onPaper(t, k)
 	c.open("https://shop.localhost:" + strconv.Itoa(freeport.Pick(t)))
-	if text, _ := p.last(); !strings.HasPrefix(text, "DevDomain 的 container 沒有在跑：先開 Docker 或 Podman") || len(*opened) != 0 {
+	if text, _ := p.last(); !strings.HasPrefix(text, "DevDomain 的 container 未執行：請先啟動 Docker 或 Podman") || len(*opened) != 0 {
 		t.Errorf("container 沒開時得到 %q，打開了 %v", text, *opened)
 	}
 }
@@ -387,15 +387,15 @@ func TestTrayQuit(t *testing.T) {
 
 	script("echo %1>\"%~dp0said.txt\"\r\nexit /b 1", `echo "$1" >"$(dirname "$0")/said.txt"; exit 1`)
 	c.quit()
-	if len(p.asked) != 1 || !strings.Contains(p.asked[0], "2 個伺服器也會停掉") || said() != "" {
+	if len(p.asked) != 1 || !strings.Contains(p.asked[0], "2 個伺服器也會停止") || said() != "" {
 		t.Fatalf("要先問，按取消就不做事：%q %q", p.asked, said())
 	}
 	p.answer = true
 	c.quit()
-	if text, _ := p.last(); said() != "down" || !strings.HasPrefix(text, "沒有關成功") {
+	if text, _ := p.last(); said() != "down" || !strings.HasPrefix(text, "關閉失敗") {
 		t.Errorf("執行了 %q，通知是 %q", said(), text)
 	}
-	if got := draw(c.items()); !strings.Contains(got, "*關掉 DevDomain") {
+	if got := draw(c.items()); !strings.Contains(got, "*關閉 DevDomain") {
 		t.Errorf("沒關成功，要能再按一次，清單是\n%s", got)
 	}
 
@@ -404,7 +404,7 @@ func TestTrayQuit(t *testing.T) {
 	done := make(chan struct{})
 	go func() { c.quit(); close(done) }()
 	k.until("執行 down", 5*time.Second, func() bool { return said() == "down" })
-	if got := draw(c.items()); got != "正在關掉" {
+	if got := draw(c.items()); got != "正在關閉" {
 		t.Errorf("正在關掉時，清單是\n%s", got)
 	}
 	<-done
@@ -421,11 +421,11 @@ func TestTrayCrash(t *testing.T) {
 	if err := scan.Kill(k.pid("web")); err != nil {
 		t.Fatal(err)
 	}
-	k.until("知道停掉了", 5*time.Second, func() bool { return len(k.shop().Failures) == 1 })
+	k.until("知道已停止", 5*time.Second, func() bool { return len(k.shop().Failures) == 1 })
 	ended <- struct{}{}
 	k.until("通知", 3*time.Second, func() bool {
 		text, _ := p.last()
-		return text == "shop 的 web 自己停掉了：點這裡看原因。"
+		return text == "shop 的 web 異常停止：點選以檢視原因。"
 	})
 	_, click := p.last()
 	if click(); len(*opened) != 1 || !strings.HasSuffix((*opened)[0], "/project/"+k.shop().ID) {

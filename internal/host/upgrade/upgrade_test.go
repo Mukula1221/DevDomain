@@ -127,7 +127,7 @@ func newWorld(t *testing.T) *world {
 			state = "restarting"
 		}
 		w.mu.Unlock()
-		fmt.Fprintf(rw, `{"app":{"version":%q},"service":{"state":%q,"message":"port 443 已經被別的程式佔用"}}`, version, state)
+		fmt.Fprintf(rw, `{"app":{"version":%q},"service":{"state":%q,"message":"port 443 已被其他程式佔用"}}`, version, state)
 	}))
 	t.Cleanup(ui.Close)
 	host := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
@@ -344,7 +344,7 @@ func TestPrepareOnlyDownloads(t *testing.T) {
 func TestOnlyInstalledCopiesUpgradeThemselves(t *testing.T) {
 	for name, edit := range map[string]func(w *world){
 		"用 git 管理的": func(w *world) { put(t, w.root, map[string]string{".git/HEAD": "ref"}) },
-		"自己編的":      func(w *world) { w.options.Version = "dev" },
+		"自行編譯":      func(w *world) { w.options.Version = "dev" },
 		"沒有其他檔案":    func(w *world) { os.Remove(filepath.Join(w.root, "compose.yaml")) },
 		"已經是這一版":    func(w *world) { w.options.Version = "0.18.0" },
 		"比現在舊":      func(w *world) { w.options.Version = "0.19.0" },

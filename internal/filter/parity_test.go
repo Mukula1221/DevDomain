@@ -93,7 +93,7 @@ func (w *world) add(domain string, change func(*config.Site)) config.Site {
 	return saved
 }
 
-// watch 打開「記下完整內容」。
+// watch 打開「記錄完整內容」。
 func (w *world) watch(sites ...config.Site) {
 	w.t.Helper()
 	w.watching(func(all engine.Watching) {

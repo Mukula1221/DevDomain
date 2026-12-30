@@ -21,7 +21,7 @@ type place struct {
 func (e *Edge) claim(p place, open func(host string, port int) (io.Closer, error)) (doors []io.Closer, why *lang.Text, busy bool) {
 	if e.o.Who != nil {
 		if by := e.o.Who(p.protocol, p.port); by != nil {
-			return nil, lang.T("{port}被{by}佔住", p.port, by), true
+			return nil, lang.T("{port}被{by}佔用", p.port, by), true
 		}
 	}
 	for _, host := range e.listens() {
@@ -46,11 +46,11 @@ func closeAll(doors []io.Closer) {
 func whyClosed(port int, err error) (why *lang.Text, busy bool) {
 	switch {
 	case errors.Is(err, addressInUse):
-		return lang.T("{port}被{by}佔住", port, lang.T("別的程式")), true
+		return lang.T("{port}被{by}佔用", port, lang.T("其他程式")), true
 	case errors.Is(err, noPermission):
 		return forbidden(port), false
 	}
-	return lang.T("{port}開不起來：{why}", port, bare(err)), false
+	return lang.T("無法使用{port}：{why}", port, bare(err)), false
 }
 
 // bare 只留最裡面的原因。外面那幾層是英文的函式名稱和位址。

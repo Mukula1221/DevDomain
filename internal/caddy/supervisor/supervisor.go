@@ -133,7 +133,7 @@ func (s *Supervisor) Run(ctx context.Context) {
 			wait = s.firstRetry
 		}
 		if s.Starts() > before {
-			s.note(ctx, events.Event{Kind: events.Crashed, Bad: true, Say: lang.T("Caddy 自己停掉了：{why}", err)})
+			s.note(ctx, events.Event{Kind: events.Crashed, Bad: true, Say: lang.T("Caddy 異常停止：{why}", err)})
 			s.told[err.Error()] = true
 		}
 		s.fail(ctx, err, &wait)
@@ -145,10 +145,10 @@ func (s *Supervisor) print(source string, args ...any) {
 }
 
 func (s *Supervisor) fail(ctx context.Context, why error, wait *time.Duration) {
-	s.print("Caddy 起不來，{time}後再試：{why}", *wait, why)
+	s.print("Caddy 無法啟動，{time}後重試：{why}", *wait, why)
 	if !s.told[why.Error()] {
 		s.told[why.Error()] = true
-		s.note(ctx, events.Event{Kind: events.Failed, Bad: true, Say: lang.T("Caddy 起不來：{why}", why)})
+		s.note(ctx, events.Event{Kind: events.Failed, Bad: true, Say: lang.T("Caddy 無法啟動：{why}", why)})
 	}
 	s.set(func(st *Status) { st.State, st.Message, st.message = Restarting, why.Error(), why })
 	select {
@@ -164,7 +164,7 @@ func (s *Supervisor) revert(cause error) {
 		cause = errors.Join(cause, err)
 	}
 	_, good := s.server.Versions.Active()
-	notice := lang.T("Caddy {bad}起不來，已經換回{good}", bad, good)
+	notice := lang.T("Caddy {bad}無法啟動，已還原到{good}", bad, good)
 	if cause != nil {
 		notice = lang.T("{what}。原因：{why}", notice, cause)
 	}
@@ -183,7 +183,7 @@ func (s *Supervisor) runOnce(ctx context.Context) error {
 	recent := tail.New(16 << 10)
 	cmd.Stderr = io.MultiWriter(s.log, recent)
 	if err := cmd.Start(); err != nil {
-		return lang.T("Caddy {version}不能執行：{why}", version, err)
+		return lang.T("無法執行 Caddy {version}：{why}", version, err)
 	}
 	exited := make(chan error, 1)
 	go func() { exited <- cmd.Wait() }()
@@ -219,7 +219,7 @@ func (s *Supervisor) runOnce(ctx context.Context) error {
 			return nil
 		case <-deadline:
 			stop()
-			return lang.T("等了{time}還沒啟動完成", s.healthTimeout)
+			return lang.T("等待{time}仍未啟動完成", s.healthTimeout)
 		case <-tick.C:
 			healthy = s.server.Running(ctx)
 		}
@@ -234,8 +234,8 @@ func (s *Supervisor) runOnce(ctx context.Context) error {
 	s.starts++
 	s.mu.Unlock()
 	s.told = map[string]bool{}
-	s.print("Caddy {version}已經啟動", version)
-	s.note(ctx, events.Event{Kind: events.Caddy, Say: lang.T("Caddy {version}已經啟動", version)})
+	s.print("Caddy {version}已啟動", version)
+	s.note(ctx, events.Event{Kind: events.Caddy, Say: lang.T("Caddy {version}已啟動", version)})
 
 	select {
 	case err := <-exited:
@@ -249,7 +249,7 @@ func (s *Supervisor) runOnce(ctx context.Context) error {
 // errIfNil 把「還沒啟動完成就正常結束」也當成失敗，不然會無限重開。
 func errIfNil(err error) error {
 	if err == nil {
-		return lang.T("還沒啟動完成就結束了")
+		return lang.T("啟動完成前已結束")
 	}
 	return nil
 }
@@ -275,7 +275,7 @@ func (s *Supervisor) WaitStarted(ctx context.Context, since int) error {
 		}
 		select {
 		case <-ctx.Done():
-			return lang.T("等太久了，Caddy 還沒啟動完成")
+			return lang.T("等待逾時，Caddy 尚未啟動完成")
 		case <-tick.C:
 		}
 	}

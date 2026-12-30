@@ -57,8 +57,8 @@ export function Tile({ name, value, note }: { name: string; value: string; note?
 }
 
 const speedSeries = () => [
-  { key: 'usual', name: t('一般') },
-  { key: 'slow', name: t('慢的時候') },
+  { key: 'usual', name: t('中位數') },
+  { key: 'slow', name: 'P95' },
 ]
 
 function Charts({ report: { cells }, range }: { report: StatsReport; range: StatsRange }) {
@@ -77,7 +77,7 @@ function Charts({ report: { cells }, range }: { report: StatsReport; range: Stat
     tip: (i: number) => (
       <>
         <b>{cellTitle(range, cells[i]!.at)}</b>
-        {facts(i).length === 0 && <span>{t('沒有連線')}</span>}
+        {facts(i).length === 0 && <span>{t('無連線')}</span>}
         <dl>
           {facts(i).map((f) => (
             <div key={f.key} data-part={f.key}>
@@ -88,39 +88,39 @@ function Charts({ report: { cells }, range }: { report: StatsReport; range: Stat
         </dl>
       </>
     ),
-    say: (i: number) => [cellTitle(range, cells[i]!.at), ...(facts(i).length === 0 ? [t('沒有連線')] : facts(i).map((f) => `${f.name} ${f.value}`))].join(t('，')),
+    say: (i: number) => [cellTitle(range, cells[i]!.at), ...(facts(i).length === 0 ? [t('無連線')] : facts(i).map((f) => `${f.name} ${f.value}`))].join(t('，')),
   }
   return (
     <>
       <section>
         <div className="chart-head">
-          <h2>{t('次數')}</h2>
+          <h2>{t('請求數')}</h2>
           <Legend series={codes} />
         </div>
-        <Columns {...shared} label={t('每一段時間的次數')} series={codes} columns={cells.map((c) => c.codes)} format={(n) => n.toLocaleString('en')} whole />
+        <Columns {...shared} label={t('各時段的請求數')} series={codes} columns={cells.map((c) => c.codes)} format={(n) => n.toLocaleString('en')} whole />
       </section>
       <section>
         <div className="chart-head">
-          <h2>{t('速度')}</h2>
+          <h2>{t('回應時間')}</h2>
           <Legend series={speedSeries()} />
         </div>
-        <Columns {...shared} label={t('每一段時間的速度')} series={speedSeries()} columns={cells.map((c) => [c.p50 ?? 0, (c.p95 ?? 0) - (c.p50 ?? 0)])} format={(n) => (n === 0 ? '0' : duration(n))} />
+        <Columns {...shared} label={t('各時段的回應時間')} series={speedSeries()} columns={cells.map((c) => [c.p50 ?? 0, (c.p95 ?? 0) - (c.p50 ?? 0)])} format={(n) => (n === 0 ? '0' : duration(n))} />
       </section>
-      <div className="more">
-        <Fold title={t('用表格看')}>
+      <div className="fields">
+        <Fold title={t('以表格檢視')}>
           <div className="scroll">
             <table className="log">
               <thead>
                 <tr>
                   <th>{t('時間')}</th>
-                  <th className="num">{t('次數')}</th>
+                  <th className="num">{t('請求數')}</th>
                   {codes.map((s) => (
                     <th className="num" key={s.key}>
                       {s.name}
                     </th>
                   ))}
-                  <th className="num">{t('一般')}</th>
-                  <th className="num">{t('慢的時候')}</th>
+                  <th className="num">{t('中位數')}</th>
+                  <th className="num">P95</th>
                 </tr>
               </thead>
               <tbody>
@@ -153,10 +153,10 @@ function Ranking({ rows, name, onPick }: { rows: StatsRow[]; name: (row: StatsRo
         <thead>
           <tr>
             <th>{onPick ? t('網域') : t('路徑')}</th>
-            <th className="num">{t('次數')}</th>
-            <th className="num">{t('出錯')}</th>
-            <th className="num">{t('一般')}</th>
-            <th className="num">{t('慢的時候')}</th>
+            <th className="num">{t('請求數')}</th>
+            <th className="num">{t('錯誤｜次數')}</th>
+            <th className="num">{t('中位數')}</th>
+            <th className="num">P95</th>
             <th className="num sent">{t('送出｜送出多少')}</th>
           </tr>
         </thead>
@@ -187,7 +187,7 @@ function Ranking({ rows, name, onPick }: { rows: StatsRow[]; name: (row: StatsRo
   )
 }
 
-const rankings = () => [['most', t('最常打開')], ['slow', t('最慢')], ['failed', t('最常出錯')]] as const
+const rankings = () => [['most', t('最多請求')], ['slow', t('回應最慢')], ['failed', t('最多錯誤')]] as const
 
 /** 路徑前面有方法的，例如 POST /api/cart，網域要插在中間。 */
 function PathName({ row: { host, path = '' }, full }: { row: StatsRow; full: boolean }) {
@@ -208,9 +208,9 @@ function Paths({ report, hosts }: { report: StatsReport; hosts: boolean }) {
     <section>
       <div className="chart-head">
         <h2>{t('路徑')}</h2>
-        <Segmented label={t('怎麼排')} value={by} options={rankings()} onChange={setBy} />
+        <Segmented label={t('排序方式')} value={by} options={rankings()} onChange={setBy} />
       </div>
-      {rows.length === 0 ? <p className="fine">{by === 'failed' ? t('都沒有出錯。') : t('還沒有可以排的。')}</p> : <Ranking rows={rows} name={(r) => <PathName row={r} full={hosts} />} />}
+      {rows.length === 0 ? <p className="fine">{by === 'failed' ? t('沒有錯誤。') : t('尚無資料。')}</p> : <Ranking rows={rows} name={(r) => <PathName row={r} full={hosts} />} />}
     </section>
   )
 }
@@ -218,14 +218,14 @@ function Paths({ report, hosts }: { report: StatsReport; hosts: boolean }) {
 export function StatsBody({ report, range, onHost }: { report: StatsReport; range: StatsRange; onHost: (host: string) => void }) {
   const { total, cells, since, hosts } = report
   const late = since !== null && new Date(since) > new Date(cells[0]!.at)
-  if (total.count === 0) return <Empty>{since === null ? t('還沒有資料。用瀏覽器打開任何一個網域就會開始算。') : t('這段時間沒有連線。')}</Empty>
+  if (total.count === 0) return <Empty>{since === null ? t('尚無統計資料。') : t('這段時間沒有連線。')}</Empty>
   return (
     <>
       <dl className="tiles">
-        <Tile name={t('次數')} value={total.count.toLocaleString('en')} />
-        <Tile name={t('出錯')} value={percent(total.failed, total.count)} note={t('{n}次', total.failed)} />
-        <Tile name={t('一般多快')} value={speed(total.p50)} note={t('一半比這個快')} />
-        <Tile name={t('慢的時候')} value={speed(total.p95)} note={t('每 20 次有 1 次比這個慢')} />
+        <Tile name={t('請求數')} value={total.count.toLocaleString('en')} />
+        <Tile name={t('錯誤｜次數')} value={percent(total.failed, total.count)} note={t('{n}次', total.failed)} />
+        <Tile name={t('回應時間中位數')} value={speed(total.p50)} note={t('50% 的請求在這個時間內')} />
+        <Tile name="P95" value={speed(total.p95)} note={t('95% 的請求在這個時間內')} />
       </dl>
       <Charts report={report} range={range} />
       {hosts.length > 1 && (
@@ -235,7 +235,7 @@ export function StatsBody({ report, range, onHost }: { report: StatsReport; rang
         </section>
       )}
       <Paths report={report} hosts={hosts.length > 1} />
-      {late && <p className="fine">{t('從{when}開始有統計。', dateTime(since))}</p>}
+      {late && <p className="fine">{t('統計開始時間：{when}', dateTime(since))}</p>}
     </>
   )
 }
@@ -253,7 +253,7 @@ export function Stats({ hosts, onHost, children }: { hosts: string[]; onHost: (h
         {children}
         <span className="grow" />
         <ExportStats range={range} hosts={hosts} />
-        <ClearButton work={api.clearStats} done={t('已清除統計')} onDone={reload} ask={{ title: t('要清除統計嗎？'), text: sentences(t('全部網域的統計都會清掉，沒辦法復原。'), t('「連線」裡的記錄會留著。')) }} />
+        <ClearButton work={api.clearStats} done={t('已清除統計')} onDone={reload} ask={{ title: t('清除統計'), text: sentences(t('將清除全部網域的統計，無法復原。'), t('連線記錄會保留。')) }} />
       </div>
       {error && !report && <p className="error">{error}</p>}
       {!report && !error && <Loading />}

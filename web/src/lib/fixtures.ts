@@ -27,7 +27,7 @@ export const settings: Settings = {
 }
 
 export const forward = (over: Partial<Forward> = {}): Forward => ({
-  id: 'f', rev: 1, name: '', protocol: 'tcp', port: 5433, targets: ['db.internal:5432'], paused: false,
+  id: 'f', rev: 1, name: '', protocol: 'tcp', port: 5433, targets: ['db.internal:5432'], shares: {}, paused: false,
   options: { balance: 'first', retryAfter: '10s', dialTimeout: '5s', idleTimeout: '', maxConns: 1000, delay: '', allow: [], proxyProtocol: 'off', tls: 'off', certDomain: '', targetTLS: 'off', verifyTarget: 'auto', ssh: '' }, ...over,
 })
 

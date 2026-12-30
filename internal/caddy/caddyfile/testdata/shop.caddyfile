@@ -120,7 +120,7 @@
 	vars {
 		dd_page paused
 		dd_scope {args[0]}
-		dd_text `{host} 暫停中`
+		dd_text `{host} 已暫停`
 	}
 	import dd_notice 503
 }

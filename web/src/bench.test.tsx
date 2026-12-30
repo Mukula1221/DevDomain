@@ -45,15 +45,15 @@ function open(screen: ReactElement) {
 describe('數字怎麼寫', () => {
   it('很快的多寫一位，差不到一成算差不多', () => {
     expect([exact(0.42), exact(9.96), exact(25.4), exact(1500)].map((s) => s.replace(/[\u2066-\u2069]/g, ''))).toEqual(['0.4 ms', '10.0 ms', '25 ms', '1.5 s'])
-    expect([rateChange(400, 520), rateChange(400, 300), rateChange(400, 430), rateChange(0, 5)]).toEqual(['多了 30%', '少了 25%', '差不多', ''])
-    expect([speedChange(20, 10), speedChange(20, 30)]).toEqual(['快了 50%', '慢了 50%'])
+    expect([rateChange(400, 520), rateChange(400, 300), rateChange(400, 430), rateChange(0, 5)]).toEqual(['增加 30%', '減少 25%', '相近', ''])
+    expect([speedChange(20, 10), speedChange(20, 30)]).toEqual(['快 50%', '慢 50%'])
   })
   it('沒有回應的也算出錯', () => {
     expect(failedOf(result({ codes: { 200: 5, 404: 2, 503: 1 }, errors: { timeout: 3, closed: 4 } }))).toBe(10)
   })
   it('怎麼量和花費的範圍', () => {
-    expect(planText(result({ rate: 100 }))).toBe('10 個人、10 秒、每秒 100 次')
-    expect(planText(result({ count: 200 }))).toBe('10 個人、200 次')
+    expect(planText(result({ rate: 100 }))).toBe('10 個連線、10 秒、每秒 100 次')
+    expect(planText(result({ count: 200 }))).toBe('10 個連線、200 次')
     expect(bucketName({ over: 60_000, to: 0, count: 1 })).toContain('超過')
   })
 })
@@ -87,19 +87,19 @@ it('沒有選就看最新的，跟之前同樣量法的比', () => {
 
 it('結果寫得出快了多少、有沒有錯、為什麼提早停', () => {
   const { text } = open(<Result run={result({ ended: 'silent', late: 7, errors: { timeout: 3 } })} before={result({ perSecond: 200, average: 50, p95: 78 })} />)
-  for (const words of ['伺服器一直沒有回應', '多了 100%', '快了 50%', '原本 78 ms', '200 × 3,998', '等太久沒有回應 × 3', 'localhost:5000', '7 次']) expect(text).toContain(words)
+  for (const words of ['伺服器持續沒有回應', '增加 100%', '快 50%', '原為 78 ms', '200 × 3,998', '逾時 × 3', 'localhost:5000', '7 次']) expect(text).toContain(words)
   const none = open(<Result run={result({ codes: {}, errors: { closed: 100 }, p50: null, p95: null, p99: null, buckets: [], sent: 100 })} />)
-  expect(none.text).toContain('斷線 × 100')
+  expect(none.text).toContain('中斷連線 × 100')
   expect(none.text).not.toContain('平均')
 })
 
-it('按「量速度」送出去的內容', async () => {
+it('按「壓力測試」送出去的內容', async () => {
   const start = { host: 'shop.localhost', path: '/a', method: 'GET', clients: NaN, time: '5s', count: NaN, rate: 0, body: 'left over' }
   const { parts, text } = open(<BenchForm hosts={['shop.localhost']} start={start} onStarted={() => {}} />)
-  expect(text).toContain('最多 50 個')
+  expect(text).toContain('上限為 50。')
   expect(parts.some((p) => p.props['aria-label'] === '網域')).toBe(false)
   parts.find((p) => p.type === 'form')!.props.onSubmit({ preventDefault: () => {} })
   await Promise.resolve()
   expect(fake.sent).toEqual([{ ...start, clients: 0, count: 0, body: '' }])
-  expect(open(<BenchForm hosts={['a.localhost', 'b.localhost']} start={{ ...start, method: 'POST' }} onStarted={() => {}} />).text).toMatch(/網域.*會真的送出去.*送出的內容/)
+  expect(open(<BenchForm hosts={['a.localhost', 'b.localhost']} start={{ ...start, method: 'POST' }} onStarted={() => {}} />).text).toMatch(/網域.*請求會實際送出.*請求內容/)
 })

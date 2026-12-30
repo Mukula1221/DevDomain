@@ -114,19 +114,19 @@ func TestAlertsAreSent(t *testing.T) {
 	}
 	e.Note(t.Context(), crash("以前的"))
 	step("剛打開", 0, "")
-	e.Note(t.Context(), crash("web 停掉了"))
+	e.Note(t.Context(), crash("web 已停止"))
 	e.Note(t.Context(), events.Event{Kind: events.Started, Project: "p1", Say: lang.T("{what}", "web 啟動")})
 	e.Note(t.Context(), events.Event{Kind: events.Down, Bad: true, Say: lang.T("{what}", "目標壞掉了")})
-	step("只有選的才送", 0, "web 停掉了")
-	e.Note(t.Context(), crash("web 停掉了"))
-	e.Note(t.Context(), crash("web 停掉了"))
+	step("只有選的才送", 0, "web 已停止")
+	e.Note(t.Context(), crash("web 已停止"))
+	e.Note(t.Context(), crash("web 已停止"))
 	step("一樣的先等", time.Minute, "")
 	computerSays("以前的", time.Now().Add(-time.Hour))
-	computerSays("api 沒有啟動成功", time.Now())
-	step("使用者電腦上的", time.Minute, "api 沒有啟動成功")
-	step("時間到了", 6*time.Minute, "web 停掉了 ×2")
+	computerSays("api 啟動失敗", time.Now())
+	step("使用者電腦上的", time.Minute, "api 啟動失敗")
+	step("時間到了", 6*time.Minute, "web 已停止 ×2")
 	save(func(s *config.Settings) { s.AlertOn = []string{config.AlertDown} })
-	e.Note(t.Context(), crash("web 停掉了"))
+	e.Note(t.Context(), crash("web 已停止"))
 	e.Note(t.Context(), events.Event{Kind: events.Down, Bad: true, Say: lang.T("{what}", "目標壞掉了")})
 	step("改了要通知哪些", 7*time.Minute, "目標壞掉了")
 	save(func(s *config.Settings) { s.AlertTo = "" })
@@ -165,8 +165,8 @@ func TestAlertRetries(t *testing.T) {
 		why    string
 	}{
 		"第三次才好":    {func(n int) int { return map[bool]int{true: 503, false: 200}[n < 3] }, 3, ""},
-		"一直不好":     {func(int) int { return 503 }, 4, "通知送不出去：對方回應 503"},
-		"網址停用不用再試": {func(int) int { return 404 }, 1, "通知送不出去：對方回應 404，網址可能已經停用了"},
+		"一直不好":     {func(int) int { return 503 }, 4, "無法傳送通知：對方回應 503"},
+		"網址停用不用再試": {func(int) int { return 404 }, 1, "無法傳送通知：對方回應 404，網址可能已停用"},
 	} {
 		e, r, save := watched(t, Options{})
 		save(func(s *config.Settings) { s.AlertTries = 4 })
@@ -178,7 +178,7 @@ func TestAlertRetries(t *testing.T) {
 			}
 		}
 		look()
-		e.Note(t.Context(), crash("web 停掉了"))
+		e.Note(t.Context(), crash("web 已停止"))
 		look()
 		look() // 送不出去的那件事，不能又送一次
 		if n := len(r.got); n != c.tries {
@@ -207,7 +207,7 @@ func TestAlertStopsWhenTurnedOff(t *testing.T) {
 		if err := a.look(t.Context(), time.Now()); err != nil {
 			t.Fatal(err)
 		}
-		e.Note(t.Context(), crash("web 停掉了"))
+		e.Note(t.Context(), crash("web 已停止"))
 	}
 	if len(r.got) != 1 {
 		t.Errorf("送了 %d 次", len(r.got))

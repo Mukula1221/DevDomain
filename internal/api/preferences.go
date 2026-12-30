@@ -99,7 +99,7 @@ func (s *Server) changePreferences(w http.ResponseWriter, r *http.Request) error
 		}
 		p.View[name] = *value
 		if len(name) > maxViewText || len(*value) > maxViewText || len(p.View) > maxViews {
-			return reply.Because(http.StatusUnprocessableEntity, lang.T("偏好記得太多了"))
+			return reply.Because(http.StatusUnprocessableEntity, lang.T("偏好設定過多"))
 		}
 	}
 	out, err := json.Marshal(p)
@@ -108,7 +108,7 @@ func (s *Server) changePreferences(w http.ResponseWriter, r *http.Request) error
 	}
 	if err := fsutil.WriteFile(s.preferencesFile(), out, 0o600); err != nil {
 		if errors.Is(err, fs.ErrPermission) {
-			return reply.Because(http.StatusInternalServerError, lang.T("偏好存不進去，沒有寫入的權限"))
+			return reply.Because(http.StatusInternalServerError, lang.T("無法儲存偏好設定，沒有寫入權限"))
 		}
 		return err
 	}

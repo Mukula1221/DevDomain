@@ -176,21 +176,21 @@ func validateFilter(o Options, s Settings, ports Ports, paused bool, report func
 	checkSpeed(report, "networkDownload", o.NetworkDownload)
 	checkSpeed(report, "networkUpload", o.NetworkUpload)
 	if o.NetworkFail < 0 || o.NetworkFail > 100 {
-		report("networkFail", lang.T("比例要在 0 到 100 之間"))
+		report("networkFail", lang.T("比例必須介於 0 到 100"))
 	}
 	if o.NetworkFailStatus != 0 && (o.NetworkFailStatus < 400 || o.NetworkFailStatus > 599) {
-		report("networkFailStatus", lang.T("狀態碼要在 400 到 599 之間，0 是直接斷線"))
+		report("networkFailStatus", lang.T("狀態碼必須介於 400 到 599，0 代表中斷連線"))
 	}
 
 	if o.LimitCount < 1 || o.LimitCount > 100_000 {
-		report("limitCount", lang.T("次數要在 1 到 100000 之間"))
+		report("limitCount", lang.T("次數必須介於 1 到 100000"))
 	}
 	requireDuration(report, "limitPer", o.LimitPer)
 	if !slices.Contains(Limits, o.LimitBy) {
 		report("limitBy", lang.T("「{what}」不是可以選的值", o.LimitBy))
 	}
 	if (o.LimitBy == LimitHeader || o.LimitHeader != "") && !headerRE.MatchString(o.LimitHeader) {
-		report("limitHeader", lang.T("標頭名稱「{name}」不能用，要像 X-Debug 這樣", o.LimitHeader))
+		report("limitHeader", lang.T("標頭名稱「{name}」格式錯誤，格式例如 X-Debug", o.LimitHeader))
 	}
 	requireDuration(report, "cacheFor", o.CacheFor)
 
@@ -198,22 +198,22 @@ func validateFilter(o Options, s Settings, ports Ports, paused bool, report func
 		if t, err := ParseTarget(o.MirrorTarget); err != nil {
 			report("mirrorTarget", lang.Wrap(err))
 		} else if t.Local && (t.Port == ports.HTTP || t.Port == ports.HTTPS) {
-			report("mirrorTarget", lang.T("{what}是 DevDomain 自己的 port，會繞回自己", t))
+			report("mirrorTarget", lang.T("{what}是 DevDomain 使用的 port，會造成循環", t))
 		}
 	}
 	requireDuration(report, "mirrorTimeout", o.MirrorTimeout)
 
 	for field, list := range map[string][]string{"networkPaths": o.NetworkPaths, "limitPaths": o.LimitPaths, "cachePaths": o.CachePaths, "mirrorPaths": o.MirrorPaths} {
 		if i := slices.IndexFunc(list, func(p string) bool { return !patternRE.MatchString(p) }); i >= 0 {
-			report(field, lang.T("路徑「{path}」不能用，要像 /api 這樣", list[i]))
+			report(field, lang.T("路徑「{path}」格式錯誤，格式例如 /api", list[i]))
 		}
 	}
 	for i, r := range o.Replace {
 		at := fmt.Sprintf("replace[%d].from", i)
 		if r.From == "" {
-			report(at, lang.T("還沒填要換掉的文字"))
+			report(at, lang.T("尚未填寫要尋找的文字"))
 		} else if _, err := regexp.Compile(r.From); r.Regex && err != nil {
-			report(at, lang.T("正規表示式不對：{why}", err))
+			report(at, lang.T("正規表示式錯誤：{why}", err))
 		}
 	}
 }
@@ -223,17 +223,17 @@ func validateErrorPages(pages []ErrorPage, s Settings, report func(field string,
 	for i, p := range pages {
 		at := fmt.Sprintf("errorPages[%d].", i)
 		if codes := strings.Fields(p.Status); len(codes) == 0 || slices.ContainsFunc(codes, func(c string) bool { return !errorRE.MatchString(c) }) {
-			report(at+"status", lang.T("狀態碼要像 404 或 5xx 這樣，可以寫好幾個，只能是 4 和 5 開頭的"))
+			report(at+"status", lang.T("狀態碼格式例如 404 或 5xx，可填寫多個，僅限 4 和 5 開頭"))
 		}
 		switch {
 		case p.Path != "":
 			if u, bad := url.ParseRequestURI(p.Path); bad != nil || strings.HasPrefix(p.Path, "//") || u.Fragment != "" || strings.ContainsAny(p.Path, " \t\r\n") {
-				report(at+"path", lang.T("路徑「{path}」不能用，要像 /404.html 這樣", p.Path))
+				report(at+"path", lang.T("路徑「{path}」格式錯誤，格式例如 /404.html", p.Path))
 			}
 		case strings.TrimSpace(p.Body) == "":
-			report(at+"body", lang.T("還沒寫要顯示什麼"))
+			report(at+"body", lang.T("尚未填寫顯示內容"))
 		case err == nil && int64(len(p.Body)) > most: // err 在檢查整體設定時會說
-			report(at+"body", lang.T("內容太大了，最多{size}", s.MockSize))
+			report(at+"body", lang.T("內容過大，上限為{size}", s.MockSize))
 		}
 	}
 }
@@ -243,15 +243,15 @@ func validateMocks(mocks []Mock, s Settings, paused bool, report func(field stri
 	for i, m := range mocks {
 		at := fmt.Sprintf("mocks[%d].", i)
 		if m.Path == "" {
-			report(at+"path", lang.T("還沒填路徑，例如 /api"))
+			report(at+"path", lang.T("尚未填寫路徑，例如 /api"))
 		} else if !patternRE.MatchString(m.Path) {
-			report(at+"path", lang.T("路徑「{path}」不能用，要像 /api 這樣", m.Path))
+			report(at+"path", lang.T("路徑「{path}」格式錯誤，格式例如 /api", m.Path))
 		}
 		if m.Method != "" && !methodRE.MatchString(m.Method) {
-			report(at+"method", lang.T("方法「{name}」不能用，要像 GET 這樣", m.Method))
+			report(at+"method", lang.T("方法「{name}」格式錯誤，格式例如 GET", m.Method))
 		}
 		if m.Status < 200 || m.Status > 599 {
-			report(at+"status", lang.T("狀態碼要在 200 到 599 之間"))
+			report(at+"status", lang.T("狀態碼必須介於 200 到 599"))
 		}
 		checkDuration(report, at+"delay", m.Delay)
 		headers := make([]HeaderRule, len(m.Headers))
@@ -260,9 +260,9 @@ func validateMocks(mocks []Mock, s Settings, paused bool, report func(field stri
 		}
 		checkHeaders(report, at+"headers", headers, paused || m.Off)
 		if _, bad := base64.StdEncoding.DecodeString(m.Body); m.Base64 && bad != nil {
-			report(at+"body", lang.T("不是正確的 base64"))
+			report(at+"body", lang.T("base64 格式錯誤"))
 		} else if err == nil && int64(len(m.Content())) > most { // err 在檢查整體設定時會說
-			report(at+"body", lang.T("內容太大了，最多{size}", s.MockSize))
+			report(at+"body", lang.T("內容過大，上限為{size}", s.MockSize))
 		}
 	}
 }
@@ -273,7 +273,7 @@ func checkSpeed(report func(field string, msg *lang.Text), field, value string) 
 		return
 	}
 	if n, err := ParseSize(value); err != nil || n == 0 {
-		report(field, lang.T("大小要像 5MB 這樣，而且不能是 0"))
+		report(field, lang.T("大小格式例如 5MB，且不能為 0"))
 	}
 }
 
@@ -288,7 +288,7 @@ func (s *Settings) normalizeFilter() {
 func validateFilterSettings(s Settings, report func(field string, msg *lang.Text)) {
 	between := func(field, least, most string, ok bool) {
 		if !ok {
-			report(field, lang.T("要在{least}到{most}之間", least, most))
+			report(field, lang.T("必須介於{least}到{most}", least, most))
 		}
 	}
 	inside := func(field, value, least, most string) {

@@ -16,7 +16,7 @@ import (
 )
 
 // ErrNoShare 是這樣啟動的不能分享。container 建立之後不能再開 port，也看不到這台電腦在區域網路的位址。
-var ErrNoShare = lang.T("這樣啟動的 DevDomain 不能用手機看。要先把 DevDomain 接上這台電腦")
+var ErrNoShare = lang.T("目前的啟動方式不支援手機預覽，請先連接這台電腦")
 
 // Share 把網域暫時開給同一個網路。of 是 SiteKey 或 ProjectKey，第一個是打開連結會看到的。long 空白是照設定。
 func (e *Engine) Share(ctx context.Context, of []string, long, address string, c lang.Code) (l view.Link, err error) {
@@ -59,7 +59,7 @@ func (e *Engine) shareable(ctx context.Context, conf config.Config, host *contro
 		}
 		i := slices.IndexFunc(state.Projects, func(p registry.ProjectState) bool { return p.ID == id })
 		if i < 0 {
-			return nil, lang.T("專案從清單移除了")
+			return nil, lang.T("專案已從清單移除")
 		}
 		return view.Now(state.Projects[i]), nil
 	}
@@ -107,7 +107,7 @@ func (e *Engine) shareable(ctx context.Context, conf config.Config, host *contro
 		}
 	}
 	if len(out) == 0 {
-		return nil, lang.T("萬用網域不能分享，不知道要打開哪一個")
+		return nil, lang.T("萬用網域無法分享，請選擇特定網域")
 	}
 	return out, nil
 }

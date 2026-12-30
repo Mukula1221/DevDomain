@@ -431,7 +431,7 @@ func TestAgainstRealCaddy(t *testing.T) {
 	})
 	t.Run("暫停的網域顯示暫停頁", func(t *testing.T) {
 		r := s.get(t, s.https("paused.localhost", "/a"), "Accept", "text/html")
-		if r.status != 503 || !strings.Contains(r.body, "paused.localhost") || !strings.Contains(r.body, "這個網域暫停了") {
+		if r.status != 503 || !strings.Contains(r.body, "paused.localhost") || !strings.Contains(r.body, "這個網域已暫停") {
 			t.Errorf("得到 %d %s", r.status, r.body)
 		}
 	})
@@ -490,7 +490,7 @@ func TestPausingEverything(t *testing.T) {
 	c.Sites = []config.Site{proxySite("shop", "5173")}
 	s := startCaddy(t, c, nil)
 	r := s.get(t, s.https("shop.localhost", "/"), "Accept", "text/html")
-	if r.status != 503 || !strings.Contains(r.body, "所有網域都暫停了") || !strings.Contains(r.body, "「恢復全部網域」") {
+	if r.status != 503 || !strings.Contains(r.body, "所有網域都已暫停") || !strings.Contains(r.body, "「恢復全部網域」") {
 		t.Errorf("得到 %d %s", r.status, r.body)
 	}
 	if r := s.get(t, s.https(config.ReservedDomain, TrustPath)); r.status != 204 {

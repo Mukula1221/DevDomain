@@ -191,6 +191,95 @@ func TestClearOneKind(t *testing.T) {
 	}
 }
 
+// 畫面上有幾筆，匯出就要有幾筆，清除也只清那幾筆。
+func TestScreenExportAndClearAgree(t *testing.T) {
+	c := open(t, nil)
+	c.shopOn(server(t).URL)
+	for range 3 {
+		c.visit("shop.localhost", "/a")
+	}
+	c.visit("shop.localhost", "/bad")
+	c.visit("shop.localhost", "/bad?again")
+	type page struct {
+		Entries []struct{ URI string }
+		Matched int
+		Next    string
+	}
+	read := func(query string) (got page) {
+		c.want(c.send("GET", "/api/logs?"+query, nil), 200, &got)
+		return got
+	}
+	c.until("五筆連線", func() bool { return read("").Matched == 5 })
+	if few := read("limit=2"); len(few.Entries) != 2 || few.Matched != 5 || few.Entries[1].URI != "/bad?again" {
+		t.Errorf("只列兩筆，但是要知道有五筆：%+v", few)
+	}
+	exported := func(query string) (rows, count int) {
+		var got struct{ Count int }
+		c.want(c.send("GET", "/api/logs/export?count=1&"+query, nil), 200, &got)
+		w := c.send("GET", "/api/logs/export?"+query, nil)
+		c.want(w, 200, nil)
+		return strings.Count(w.Body.String(), "\r\n") - 1, got.Count
+	}
+	for _, query := range []string{"", "status=problems", "status=2xx", "method=get", "method=POST", "search=again", "since=1h&status=problems", "until=1h", "host=blog.localhost"} {
+		shown := read(query).Matched
+		if rows, count := exported(query); rows != shown || count != shown {
+			t.Errorf("%q 畫面有 %d 筆，匯出 %d 筆，說會有 %d 筆", query, shown, rows, count)
+		}
+	}
+	next := read("status=problems").Next
+	c.visit("shop.localhost", "/a")
+	c.visit("shop.localhost", "/bad?third")
+	c.until("新的一筆", func() bool { return read("").Matched == 7 })
+	if more := read("status=problems&after=" + next); more.Matched != 1 || more.Entries[0].URI != "/bad?third" {
+		t.Errorf("接著讀也要照條件：%+v", more)
+	}
+
+	c.want(c.send("DELETE", "/api/logs?status=abc", nil), 400, nil)
+	c.want(c.send("DELETE", "/api/logs?host=shop.localhost&status=problems", nil), 200, nil)
+	if left := read(""); left.Matched != 4 || read("status=problems").Matched != 0 {
+		t.Errorf("清掉有問題的，剩下 %+v", left)
+	}
+	var stats struct{ Total struct{ Count, Failed int } }
+	c.want(c.send("GET", "/api/stats?range=1h", nil), 200, &stats)
+	if stats.Total.Count != 7 || stats.Total.Failed != 3 {
+		t.Errorf("清除記錄不影響統計：%+v", stats)
+	}
+	c.visit("shop.localhost", "/after")
+	c.until("清掉之後的新連線", func() bool { return read("").Matched == 5 })
+}
+
+// 事件和 Caddy 訊息也是同一套條件。
+func TestEventsAndMessagesFilter(t *testing.T) {
+	c := open(t, nil)
+	c.shopOn(server(t).URL)
+	matched := func(path string) int {
+		var got struct{ Matched int }
+		c.want(c.send("GET", path, nil), 200, &got)
+		return got.Matched
+	}
+	count := func(path string) int {
+		var got struct{ Count int }
+		c.want(c.send("GET", path, nil), 200, &got)
+		return got.Count
+	}
+	for _, query := range []string{"", "search=SHOP", "status=problems", "site=nope", "until=1h"} {
+		if shown, all := matched("/api/events?"+query), count("/api/events/export?count=1&"+query); shown != all || (query == "search=SHOP") != (shown == 1) && query != "" {
+			t.Errorf("事件 %q 畫面 %d 筆，匯出 %d 筆", query, shown, all)
+		}
+	}
+	for _, query := range []string{"", "status=problems", "search=nothing-like-this"} {
+		if shown, all := matched("/api/messages?"+query), count("/api/messages/export?count=1&"+query); shown != all {
+			t.Errorf("訊息 %q 畫面 %d 筆，匯出 %d 筆", query, shown, all)
+		}
+	}
+	for _, path := range []string{"/api/logs/export", "/api/events/export", "/api/messages/export", "/api/stats/export?range=1h"} {
+		w := c.send("GET", path+map[bool]string{true: "&", false: "?"}[strings.Contains(path, "?")]+"format=xlsx", nil)
+		if w.Code != 200 || !strings.HasPrefix(w.Body.String(), "PK") || !strings.HasSuffix(w.Header().Get("Content-Disposition"), `.xlsx"`) {
+			t.Errorf("%s 的 Excel 檔得到 %d %v", path, w.Code, w.Header())
+		}
+	}
+}
+
 func TestExport(t *testing.T) {
 	c := open(t, nil)
 	c.shopOn(server(t).URL)

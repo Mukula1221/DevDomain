@@ -60,7 +60,7 @@ func (s Source) latest(ctx context.Context) (string, error) {
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	res, err := client.Do(req)
 	if err != nil {
-		return "", lang.T("連不到 GitHub：{why}", err)
+		return "", lang.T("無法連線到 GitHub：{why}", err)
 	}
 	res.Body.Close()
 	version := path.Base(res.Header.Get("Location"))
@@ -126,10 +126,10 @@ func (s Source) fetch(ctx context.Context, version, dir string, progress func(do
 	sum := sha512.New()
 	body := download.Progress(io.LimitReader(res.Body, maxArchiveSize), res.ContentLength, progress)
 	if _, err := io.Copy(io.MultiWriter(f, sum), body); err != nil {
-		return lang.T("下載到一半中斷：{why}", err)
+		return lang.T("下載中斷：{why}", err)
 	}
 	if got := hex.EncodeToString(sum.Sum(nil)); got != want {
-		return lang.T("下載的檔案跟官方的檢查碼不一樣，已經丟掉")
+		return lang.T("下載的檔案與官方檢查碼不符，已刪除")
 	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return err

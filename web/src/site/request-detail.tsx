@@ -21,18 +21,18 @@ function Timing({ request: { wait = 0, millis } }: { request: LogEntry }) {
     <div className="timing" style={{ '--first': `${(first / millis) * 100}%` } as CSSProperties}>
       <span aria-hidden="true" />
       <small>{t('開始回應{time}', duration(first))}</small>
-      <small>{t('傳完{time}', duration(millis - first))}</small>
+      <small>{t('傳輸完成{time}', duration(millis - first))}</small>
     </div>
   )
 }
 
 /** 沒有接到伺服器的，說是誰回答的。 */
 function answeredBy({ by, uuid, running, ...rest }: RequestRow, mock: CaptureDetail['mock'] | undefined): string | false | undefined {
-  if (by) return t('{what}，沒有接到伺服器', mock ? t('假回應{path}', `${mock.method} ${mock.path}`.trim()) : byText(by))
-  return uuid && !running && !isCut(rest) && t('DevDomain 直接回答，沒有接到伺服器')
+  if (by) return t('{what}，未送到伺服器', mock ? t('假回應{path}', `${mock.method} ${mock.path}`.trim()) : byText(by))
+  return uuid && !running && !isCut(rest) && t('由 DevDomain 回應，未送到伺服器')
 }
 
-/** 一列一項。沒有記到的不顯示。detail 是有記下完整內容的。 */
+/** 一列一項。沒有記到的不顯示。detail 是有記錄完整內容的。 */
 export function Facts({ request, detail, onOrigin = () => {} }: { request: RequestRow; detail?: CaptureDetail; onOrigin?: () => void }) {
   const { status, target, branch, millis, wait, size, received = 0, proto, tls, ip, user, agent = '', referer, type, time, running } = request
   const browser = browserOf(agent)
@@ -48,7 +48,7 @@ export function Facts({ request, detail, onOrigin = () => {} }: { request: Reque
     ],
     [t('錯誤原因'), detail?.broken ? brokenText(detail) : !running && reasonOf(request)],
     [
-      t('接到哪裡'),
+      t('目的地'),
       target ? (
         <>
           <code>{target}</code> {branch && <small>{t('git 分支：{branch}', branch)}</small>}
@@ -58,7 +58,7 @@ export function Facts({ request, detail, onOrigin = () => {} }: { request: Reque
       ),
     ],
     [
-      t('花費'),
+      t('回應時間'),
       !isCut(request) && (
         <>
           {duration(millis)}
@@ -70,7 +70,7 @@ export function Facts({ request, detail, onOrigin = () => {} }: { request: Reque
     [t('大小'), status === 101 && size === 0 ? null : received > 0 ? apart(t('回應{size}', bytes(size)), t('請求{size}', bytes(received))) : bytes(size)],
     [t('內容類型'), type],
     [t('通訊協定'), apart(proto?.replace(/([23])\.0$/, '$1'), tls?.replace('tls', 'TLS '))],
-    [t('從哪裡連來'), ip === '127.0.0.1' ? t('這台電腦') : ip],
+    [t('來源 IP'), ip === '127.0.0.1' ? t('這台電腦') : ip],
     [t('帳號'), user],
     [
       t('瀏覽器'),
@@ -112,7 +112,7 @@ interface DetailProps {
   onClose: () => void
 }
 
-/** 一筆連線的詳細。有記下完整內容的，下面還有標頭和內容。按上下鍵換一筆。 */
+/** 一筆連線的詳細。有記錄完整內容的，下面還有標頭和內容。按上下鍵換一筆。 */
 export function RequestDetail({ request, newer, older, onOpen, onClose }: DetailProps) {
   const copy = useCopy()
   const here = useRef<HTMLElement>(null)
@@ -158,7 +158,7 @@ export function RequestDetail({ request, newer, older, onOpen, onClose }: Detail
           ) : (
             <Button onClick={() => copy(curlOf(now, currentOS()))}>
               <SquareTerminal />
-              {t('複製成 curl')}
+              {t('複製為 curl')}
             </Button>
           )}
           <Button data-first="" onClick={() => copy(url, t('已複製網址'))}>

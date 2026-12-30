@@ -45,12 +45,12 @@ func (s *setup) secure(certs map[string]Cert) {
 	}
 	cert, ok := certs[s.Options.CertDomain]
 	if !ok {
-		s.broken = lang.T("憑證還沒準備好")
+		s.broken = lang.T("憑證尚未就緒")
 		return
 	}
 	var err error
 	if s.accept, s.expires, err = cert.server(); err != nil {
-		s.broken = lang.T("憑證讀不出來：{why}", err)
+		s.broken = lang.T("無法讀取憑證：{why}", err)
 		return
 	}
 	if s.Options.TLS == config.TLSPostgres {
@@ -80,7 +80,7 @@ func (s *setup) welcome(ctx context.Context, c *net.TCPConn) (half, error) {
 func encrypt(ctx context.Context, c half, conf *tls.Config) (half, error) {
 	t := tls.Server(c, conf)
 	if err := t.HandshakeContext(ctx); err != nil {
-		return nil, lang.T("TLS 沒有談成：{why}", err)
+		return nil, lang.T("TLS 交握失敗：{why}", err)
 	}
 	return t, nil
 }
@@ -90,7 +90,7 @@ func (s *setup) welcomePostgres(ctx context.Context, c *net.TCPConn) (half, erro
 	for {
 		head := make([]byte, 8)
 		if _, err := io.ReadFull(c, head); err != nil {
-			return nil, lang.T("來源還沒開始就關掉了")
+			return nil, lang.T("來源在開始前關閉連線")
 		}
 		if head[0] == 0x16 && s.accept != nil { // 沒有先問，直接開始加密。PostgreSQL 17 以後可以這樣連
 			return encrypt(ctx, &peeked{c, io.MultiReader(bytes.NewReader(head), c)}, s.accept)
@@ -147,7 +147,7 @@ func (s *setup) prepare(ctx context.Context, c half, t config.Target, from, loca
 			return nil, err
 		}
 		if answer[0] != 'S' {
-			return nil, lang.T("{targets}不收 TLS", t)
+			return nil, lang.T("{targets}不支援 TLS", t)
 		}
 		conf.NextProtos = []string{postgresName}
 	}
@@ -155,10 +155,10 @@ func (s *setup) prepare(ctx context.Context, c half, t config.Target, from, loca
 	err := out.HandshakeContext(ctx)
 	var plain tls.RecordHeaderError
 	if errors.As(err, &plain) {
-		return nil, lang.T("{targets}不收 TLS", t)
+		return nil, lang.T("{targets}不支援 TLS", t)
 	}
 	if ctx.Err() == nil && (errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || dropped(err)) {
-		return nil, lang.T("{targets}在談加密的時候斷線了，可能不收 TLS", t)
+		return nil, lang.T("{targets}在 TLS 交握時中斷連線，可能不支援 TLS", t)
 	}
 	if err != nil {
 		return nil, err

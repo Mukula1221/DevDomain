@@ -15,8 +15,8 @@ export function connections(uiPort: number, token = ''): Connection[] {
   return [
     { tool: 'Claude Code', text: `claude mcp add --transport http --scope user devdomain ${url}${token && ` --header "Authorization: ${Authorization}"`}` },
     // Codex 只讀環境變數裡的 token
-    { tool: 'Codex', text: `codex mcp add devdomain --url ${url}${token && ' --bearer-token-env-var DEVDOMAIN_TOKEN'}`, ...(token && { note: t('先把環境變數 DEVDOMAIN_TOKEN 設成上面的 token。') }) },
+    { tool: 'Codex', text: `codex mcp add devdomain --url ${url}${token && ' --bearer-token-env-var DEVDOMAIN_TOKEN'}`, ...(token && { note: t('請先將環境變數 DEVDOMAIN_TOKEN 設為上方的 token。') }) },
     { tool: 'VS Code', link: `vscode:mcp/install?${encodeURIComponent(JSON.stringify({ name: 'devdomain', type: 'http', url, ...(token && { headers: { Authorization } }) }))}` },
-    { tool: t('其他工具'), text: token ? `${url}\nAuthorization: ${Authorization}` : url, note: token ? t('新增 HTTP 的 MCP server，填網址和標頭：') : t('新增 HTTP 的 MCP server，網址填：') },
+    { tool: t('其他工具'), text: token ? `${url}\nAuthorization: ${Authorization}` : url, note: token ? t('新增 HTTP MCP server，並填寫網址和標頭：') : t('新增 HTTP MCP server，網址為：') },
   ]
 }

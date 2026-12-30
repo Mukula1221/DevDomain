@@ -54,7 +54,7 @@ export function usePower(project: Project) {
     stop: (copies: ProjectCopy[], { servers, ours, done }: { servers?: string[]; ours?: boolean; done?: string } = {}) =>
       act(() => run(key, () => Promise.all(copies.map((c) => api.host.stop({ project: project.id, copy: c.key, servers, ours }))), { done })),
     restart: () => act(() => run(key, () => api.host.restart({ project: project.id, copy: project.now }))),
-    use: (copy: string, title: string) => act(() => run(key, () => api.host.use(project.id, copy), { done: t('現在用{title}，打開的頁面要重新整理', title) })),
+    use: (copy: string, title: string) => act(() => run(key, () => api.host.use(project.id, copy), { done: t('已切換到{title}，請重新整理已開啟的頁面', title) })),
   }
 }
 
@@ -77,9 +77,9 @@ export function StopAllDialog({ onClose }: { onClose: () => void }) {
   const projects = state?.host.state?.projects ?? []
   const others = projects.some((p) => p.copies.some((c) => c.servers.some((s) => !s.ours)))
   return (
-    <Confirm title={t('要停掉全部伺服器嗎？')} confirm={t('停掉')} busyKey="stop-all" onClose={onClose} onConfirm={() => run('stop-all', () => api.host.stop({ all: true }), { done: t('已停掉從這裡啟動的伺服器') })}>
+    <Confirm title={t('要停止全部伺服器嗎？')} confirm={t('停止')} busyKey="stop-all" onClose={onClose} onConfirm={() => run('stop-all', () => api.host.stop({ all: true }), { done: t('已停止由 DevDomain 啟動的伺服器') })}>
       <Going servers={stoppable(projects)} />
-      {others && <p className="fine">{t('從別的地方開的不會停，例如 Visual Studio。')}</p>}
+      {others && <p className="fine">{t('不包含由其他程式啟動的伺服器，例如 Visual Studio。')}</p>}
     </Confirm>
   )
 }
@@ -92,7 +92,7 @@ export function useStopAll() {
   useEffect(() => {
     if (none) setAsking(false) // 視窗開著時自己停掉了，沒有東西可以問
   }, [none])
-  return { label: t('停掉全部伺服器'), none, busy: isBusy('stop-all'), ask: () => setAsking(true), dialog: asking && <StopAllDialog onClose={() => setAsking(false)} /> }
+  return { label: t('停止全部伺服器'), none, busy: isBusy('stop-all'), ask: () => setAsking(true), dialog: asking && <StopAllDialog onClose={() => setAsking(false)} /> }
 }
 
 /** 暫停或恢復全部網域。server 照跑，只是網域打不開。 */
@@ -148,8 +148,8 @@ export function StopButton({ project, power, name, copy, server, icon, className
         </Button>
       )}
       {asking && (
-        <Confirm title={t('要停掉{name}的伺服器嗎？', name)} confirm={t('停掉')} busyKey={`project:${project.id}`} onClose={() => setAsking(false)} onConfirm={() => power.stop(copies, { servers, done: t('已停掉{name}', name) })}>
-          <p>{others < running.length ? t('裡面有不是從 DevDomain 啟動的。從 Visual Studio 開的話，偵錯也會結束。') : t('不是從 DevDomain 啟動的。從 Visual Studio 開的話，偵錯也會結束。')}</p>
+        <Confirm title={t('要停止{name}的伺服器嗎？', name)} confirm={t('停止')} busyKey={`project:${project.id}`} onClose={() => setAsking(false)} onConfirm={() => power.stop(copies, { servers, done: t('已停止{name}', name) })}>
+          <p>{others < running.length ? t('包含非 DevDomain 啟動的伺服器。由 Visual Studio 啟動時，偵錯也會結束。') : t('這不是由 DevDomain 啟動的伺服器。由 Visual Studio 啟動時，偵錯也會結束。')}</p>
         </Confirm>
       )}
     </>
@@ -267,7 +267,7 @@ export function OpenItem({ item, name, sites, up = item.tone === 'on' }: OpenIte
   return (
     <OpenButton url={item.url} tone={up ? 'fill' : 'plain'}>
       <ExternalLink />
-      {t('打開')}
+      {t('開啟')}
     </OpenButton>
   )
 }

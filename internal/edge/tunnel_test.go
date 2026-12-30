@@ -185,8 +185,8 @@ func TestTunnelReconnects(t *testing.T) {
 func TestTunnelStopsWhenUserIsNeeded(t *testing.T) {
 	for said, want := range map[string]string{
 		"me@bastion: Permission denied (publickey).\r\n": "金鑰",
-		"No ED25519 host key is known for [bastion]:2222 and you have requested strict checking.\r\nHost key verification failed.\r\n":                                                                              "還不認得",
-		"@@@@@@@@@@@@@@@@@@@@\r\n@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\r\n@@@@@@@@@@@@@@@@@@@@\r\nIT IS POSSIBLE THAT SOMEONE IS DOING SOMETHING NASTY!\r\nHost key verification failed.\r\n": "不一樣",
+		"No ED25519 host key is known for [bastion]:2222 and you have requested strict checking.\r\nHost key verification failed.\r\n":                                                                              "尚未信任",
+		"@@@@@@@@@@@@@@@@@@@@\r\n@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\r\n@@@@@@@@@@@@@@@@@@@@\r\nIT IS POSSIBLE THAT SOMEONE IS DOING SOMETHING NASTY!\r\nHost key verification failed.\r\n": "與上次不同",
 		"command-line: line 0: Bad configuration option: foo\r\n": "Bad configuration option",
 	} {
 		k, ssh := openSSH(t)

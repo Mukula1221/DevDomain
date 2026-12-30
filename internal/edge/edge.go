@@ -157,7 +157,7 @@ func (e *Edge) Apply(p Plan) error {
 			err = fsutil.WriteFile(e.file(), b, 0o600) // 裡面有憑證的私鑰
 		}
 		if err != nil {
-			return lang.T("轉送的設定存不進去：{why}", err)
+			return lang.T("無法儲存轉送設定：{why}", err)
 		}
 	}
 	e.follow(p)
@@ -179,7 +179,7 @@ func (e *Edge) arrange(p Plan) {
 	defer e.mu.Unlock()
 	for id, f := range e.forwards {
 		if !slices.ContainsFunc(p.Forwards, func(x config.Forward) bool { return x.ID == id }) {
-			f.end(lang.T("轉送刪掉了"))
+			f.end(lang.T("轉送已刪除"))
 			delete(e.forwards, id)
 		}
 	}

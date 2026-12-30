@@ -2,6 +2,7 @@ package accesslog
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -11,7 +12,11 @@ import (
 )
 
 // Among 看 host 是不是這幾個網域之一，*.shop.localhost 會對到所有子網域。沒有寫就是全部。
+// !api.shop.localhost 是不算，用在另外設了的子網域。
 func Among(hosts []string, host string) bool {
+	if slices.Contains(hosts, "!"+host) {
+		return false
+	}
 	for _, want := range hosts {
 		if want == host {
 			return true
@@ -23,7 +28,7 @@ func Among(hosts []string, host string) bool {
 	return len(hosts) == 0
 }
 
-// Problems 是 Filter.Status 的一種，跟畫面上的「只看有問題的」一樣。
+// Problems 是 Filter.Status 的一種，跟畫面上的「只顯示錯誤」一樣。
 const Problems = "problems"
 
 // Filter 是只要哪些連線。沒寫的就不限制。
@@ -31,6 +36,7 @@ type Filter struct {
 	Hosts        []string
 	Since, Until time.Time
 	Status       string // 4xx 這種一類的、404 這種剛好的，或 Problems
+	Method       string
 	Search       string // 不分大小寫。會找方法、網址、狀態碼、目標、分支和瀏覽器
 }
 
@@ -44,21 +50,35 @@ func Moment(text string, now time.Time) (time.Time, error) {
 			return at, nil
 		}
 	}
-	return time.Time{}, lang.T("時間「{what}」看不懂，要像 1h、7d 或 2026-12-29 這樣", text)
+	return time.Time{}, lang.T("無法辨識時間「{what}」，格式例如 1h、7d 或 2026-12-29", text)
 }
 
 var statusRE = regexp.MustCompile(`^[1-5](?:xx|\d\d)$`)
 
 func (f Filter) Check() error {
 	if f.Status != "" && f.Status != Problems && !statusRE.MatchString(f.Status) {
-		return lang.T("狀態碼「{what}」看不懂，要像 4xx、404 或 problems 這樣", f.Status)
+		return lang.T("無法辨識狀態碼「{what}」，格式例如 4xx、404 或 problems", f.Status)
 	}
 	return nil
 }
 
+// All 是沒有任何限制。
+func (f Filter) All() bool {
+	return len(f.Hosts) == 0 && f.Since.IsZero() && f.Until.IsZero() && f.Status == "" && f.Method == "" && f.Search == ""
+}
+
 func (f Filter) Match(r Request) bool {
-	return Among(f.Hosts, r.Host) && !r.Time.Before(f.Since) && (f.Until.IsZero() || r.Time.Before(f.Until)) && f.status(r) &&
+	return Among(f.Hosts, r.Host) && f.during(r.Time) && f.status(r) && (f.Method == "" || strings.EqualFold(f.Method, r.Method)) &&
 		(f.Search == "" || strings.Contains(words(r), strings.ToLower(f.Search)))
+}
+
+// MatchMessage 給 Caddy 自己的訊息用。訊息沒有網域和方法，狀態只分有沒有問題。
+func (f Filter) MatchMessage(m Message) bool {
+	return f.during(m.Time) && (f.Status == "" || m.Failed()) && strings.Contains(strings.ToLower(m.Text), strings.ToLower(f.Search))
+}
+
+func (f Filter) during(at time.Time) bool {
+	return !at.Before(f.Since) && (f.Until.IsZero() || at.Before(f.Until))
 }
 
 func (f Filter) status(r Request) bool {

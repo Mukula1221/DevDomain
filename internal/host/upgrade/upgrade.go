@@ -133,9 +133,9 @@ func (u *Upgrader) Check() string {
 }
 
 var (
-	errBusy   = lang.T("正在更新，請等這次做完")
-	errSource = lang.T("這一份是從原始碼開的，不能自己更新")
-	errLocked = lang.T("DevDomain 的資料夾不能寫入，不能自己更新")
+	errBusy   = lang.T("正在更新，請等待完成")
+	errSource = lang.T("目前由原始碼執行，不支援自動更新")
+	errLocked = lang.T("無法寫入 DevDomain 資料夾，不能自動更新")
 )
 
 // Start 開始更新到 version。prepare 是只下載，還不換上。
@@ -147,7 +147,7 @@ func (u *Upgrader) Start(version string, prepare bool) error {
 		return errLocked
 	}
 	if !semver.Newer(version, u.o.Version) {
-		return lang.T("{version}沒有比現在的{current}新", version, u.o.Version)
+		return lang.T("{version}不比目前的{current}新", version, u.o.Version)
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -238,7 +238,7 @@ func (u *Upgrader) download(ctx context.Context, m release.Manifest, quiet bool)
 		return err
 	}
 	if _, err := os.Stat(filepath.Join(fresh, "compose.yaml")); err != nil {
-		return lang.T("壓縮檔的內容不對：{name}", m.Zip.Name)
+		return lang.T("壓縮檔內容錯誤：{name}", m.Zip.Name)
 	}
 	return os.Rename(fresh, stage)
 }
@@ -311,7 +311,7 @@ func (u *Upgrader) Resume() {
 			time.Sleep(200 * time.Millisecond) // 可能剛好寫完就結束
 			r, err := readResult(u.path(resultFile))
 			if err != nil {
-				r = result{To: j.To, Why: lang.Saved{Text: lang.T("更新到一半中斷了。原本的檔案在{folder}", j.Backup)}}
+				r = result{To: j.To, Why: lang.Saved{Text: lang.T("更新中斷。原本的檔案位於{folder}", j.Backup)}}
 			}
 			u.finish(r)
 			return

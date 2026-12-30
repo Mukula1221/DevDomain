@@ -13,7 +13,7 @@ import { useApp } from '../state'
 import { Button, Field, Select } from '../ui/controls'
 import { Copyable, Dialog } from '../ui/overlay'
 
-const titleOf = (item: Item) => t('用手機看{name}', item.project && !item.site ? item.project.name : shortName(item.domain))
+const titleOf = (item: Item) => t('手機預覽{name}', item.project && !item.site ? item.project.name : shortName(item.domain))
 
 /** 正在分享的：QR code、網址、還剩多久。 */
 function Shared({ share, known, title, onClose }: { share: PhoneShare; known: ShareLink | null; title: string; onClose: () => void }) {
@@ -37,18 +37,18 @@ function Shared({ share, known, title, onClose }: { share: PhoneShare; known: Sh
     >
       <div className="share">
         {shown && (
-          <svg className="qr" viewBox={`-4 -4 ${shown.size + 8} ${shown.size + 8}`} role="img" aria-label={t('打開網址的 QR code')}>
+          <svg className="qr" viewBox={`-4 -4 ${shown.size + 8} ${shown.size + 8}`} role="img" aria-label={t('網址的 QR code')}>
             <path d={shown.path} />
           </svg>
         )}
-        <p>{t('用手機的相機掃描，或打開下面的網址。')}</p>
+        <p>{t('使用手機相機掃描，或開啟以下網址。')}</p>
         <p className="fine">
-          {t('還剩{time}', spoken(Date.parse(share.until) - now))}
-          {share.seen > 0 && <span>{t('{n}台裝置看過', share.seen)}</span>}
+          {t('剩{time}', spoken(Date.parse(share.until) - now))}
+          {share.seen > 0 && <span>{t('{n}台裝置已瀏覽', share.seen)}</span>}
         </p>
       </div>
-      {shown && <Copyable label={t('給手機打開的網址')} text={shown.url} />}
-      <p className="fine">{t('手機打不開的話，先確認跟這台電腦在同一個網路，再看防火牆有沒有擋住 devdomain-host。')}</p>
+      {shown && <Copyable label={t('手機使用的網址')} text={shown.url} />}
+      <p className="fine">{t('無法開啟時，請確認手機與這台電腦在同一個網路，且防火牆未封鎖 devdomain-host。')}</p>
     </Dialog>
   )
 }
@@ -87,16 +87,16 @@ function ShareForm({ item, title, onDone, onClose }: { item: Item; title: string
       }
     >
       <form id="share" ref={form} onSubmit={start}>
-        <p>{t('同一個網路的手機，打開連結就看得到這個網站。沒有連結的人看不到。')}</p>
+        <p>{t('同一個網路的手機可透過連結瀏覽網站，沒有連結則無法瀏覽。')}</p>
         <div className="fields">
           {list.length > 1 && (
-            <Field label={t('哪一個網路')}>{(p) => <Select {...p} value={address} options={list.map((a) => [a.ip, a.name ? t('{name}（{address}）', a.name, a.ip) : a.ip] as const)} onChange={setPicked} />}</Field>
+            <Field label={t('網路')}>{(p) => <Select {...p} value={address} options={list.map((a) => [a.ip, a.name ? t('{name}（{address}）', a.name, a.ip) : a.ip] as const)} onChange={setPicked} />}</Field>
           )}
-          <Field label={t('多久之後關掉')}>{(p) => <Select {...p} data-first="" value={long} options={durations(shareFor).map((d) => [d, spoken(d)] as const)} onChange={setLong} />}</Field>
+          <Field label={t('有效時間')}>{(p) => <Select {...p} data-first="" value={long} options={durations(shareFor).map((d) => [d, spoken(d)] as const)} onChange={setLong} />}</Field>
         </div>
-        {found && !address && <p className="error form-error">{t('這台電腦沒有連上區域網路，找不到手機連得到的位址。')}</p>}
+        {found && !address && <p className="error form-error">{t('這台電腦未連線到區域網路，沒有可供手機連線的位址。')}</p>}
         {errors.other && <p className="error form-error">{errors.other}</p>}
-        {currentOS() !== 'linux' && <p className="fine">{t('第一次用的時候，系統可能會問要不要讓 devdomain-host 接受連線，請選允許。')}</p>}
+        {currentOS() !== 'linux' && <p className="fine">{t('首次使用時，若系統詢問是否允許 devdomain-host 接受連線，請選擇允許。')}</p>}
       </form>
     </Dialog>
   )
@@ -112,11 +112,11 @@ export function ShareDialog({ item, onClose }: { item: Item; onClose: () => void
     return (
       <Dialog title={title} onClose={onClose}>
         {host.enabled ? (
-          <p>{t('背景程式沒有在跑，現在不能分享。')}</p>
+          <p>{t('背景程式未執行，無法分享。')}</p>
         ) : (
           <>
-            <p>{t('要先把 DevDomain 接上這台電腦，手機才連得到。在終端機執行這一行：')}</p>
-            <Copyable label={t('接上這台電腦的指令')} text={connectCommand(currentOS(), app.uiPort)} />
+            <p>{t('必須先連接這台電腦，手機才能連線。請在終端機執行：')}</p>
+            <Copyable label={t('連接這台電腦的指令')} text={connectCommand(currentOS(), app.uiPort)} />
           </>
         )}
       </Dialog>
@@ -136,7 +136,7 @@ export function ShareMark({ item }: { item: Item }) {
         <p className="marks">
           <button type="button" className="chip" onClick={() => setOpen(true)}>
             <Smartphone aria-hidden="true" />
-            {t('分享中，還剩{time}', spoken(Date.parse(share.until) - now))}
+            {t('分享中，剩{time}', spoken(Date.parse(share.until) - now))}
           </button>
         </p>
       )}

@@ -168,7 +168,7 @@ func TestProxy(t *testing.T) {
 		t.Errorf("長連線沒有傳回來：%q %v", buf, err)
 	}
 	s.Close()
-	for host, want := range map[string]string{"shop.localhost": "502 stopped DevDomain: shop.localhost 沒有在跑", "shop-gone.localhost": "502 stopped DevDomain: shop-gone.localhost 沒有在跑", "localhost": "404 missing DevDomain: 沒有 localhost 這個網域"} {
+	for host, want := range map[string]string{"shop.localhost": "502 stopped DevDomain: shop.localhost 未執行", "shop-gone.localhost": "502 stopped DevDomain: shop-gone.localhost 未執行", "localhost": "404 missing DevDomain: 沒有設定網域 localhost"} {
 		res, body := send(t, "GET", k.data.URL, host)
 		if got := fmt.Sprint(res.StatusCode, " ", res.Header.Get(PageHeader), " ", strings.TrimSpace(body)); got != want {
 			t.Errorf("%s 得到 %q，要的是 %q", host, got, want)

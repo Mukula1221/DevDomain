@@ -52,8 +52,8 @@ func TestServedHeader(t *testing.T) {
 			r, _ := send(t, "GET", k.data.URL, "my.test", control.ToHeader, toPort(port))
 			return r
 		}},
-		"沒有這個網域":  {"devdomain", func() *http.Response { r, _ := send(t, "GET", k.data.URL, "nope.localhost"); return r }},
-		"加進頁面的程式": {"devdomain", func() *http.Response { r, _ := send(t, "GET", k.data.URL+ConnectPath, "shop.localhost"); return r }},
+		"沒有設定這個網域": {"devdomain", func() *http.Response { r, _ := send(t, "GET", k.data.URL, "nope.localhost"); return r }},
+		"加進頁面的程式":  {"devdomain", func() *http.Response { r, _ := send(t, "GET", k.data.URL+ConnectPath, "shop.localhost"); return r }},
 		"直接同意的事前詢問": {"devdomain", func() *http.Response {
 			r, _ := send(t, "OPTIONS", k.data.URL, "api.shop.localhost", "Origin", page, "Access-Control-Request-Method", "PUT")
 			return r

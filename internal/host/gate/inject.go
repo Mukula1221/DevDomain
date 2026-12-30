@@ -46,11 +46,11 @@ func (g *Gate) serveConnect(w http.ResponseWriter, r *http.Request, host string)
 	}
 	if x.Branch != "" {
 		text := func(s string) string { b, _ := json.Marshal(s); return string(b) } // 一般的文字不會失敗
-		io.WriteString(w, strings.NewReplacer("__COLOR__", colorOf(at.Copy), "__BRANCH__", text(x.Branch), "__HIDE__", text(g.say(r, lang.T("點一下藏起來")))).Replace(badgeScript))
+		io.WriteString(w, strings.NewReplacer("__COLOR__", colorOf(at.Copy), "__BRANCH__", text(x.Branch), "__HIDE__", text(g.say(r, lang.T("點選以隱藏")))).Replace(badgeScript))
 	}
 }
 
-// WriteConnect 寫出改送請求的程式。table 是頁面裡寫的主機要換成哪一個，phone 是用手機看的時候。
+// WriteConnect 寫出改送請求的程式。table 是頁面裡寫的主機要換成哪一個，phone 是手機預覽的時候。
 func WriteConnect(w http.ResponseWriter, table map[string]string, phone bool) {
 	list, _ := json.Marshal(table) // 文字對文字的表不會失敗
 	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")

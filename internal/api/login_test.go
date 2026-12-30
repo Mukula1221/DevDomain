@@ -211,7 +211,7 @@ func TestSecretsStayHidden(t *testing.T) {
 			text += e.Text + "\n"
 		}
 	}
-	if !strings.Contains(text, "設定管理畫面的密碼") || !strings.Contains(text, "產生給程式用的 token") {
+	if !strings.Contains(text, "設定管理畫面的密碼") || !strings.Contains(text, "產生程式用的 token") {
 		t.Errorf("事件是 %s", text)
 	}
 }

@@ -12,7 +12,7 @@ import (
 	"devdomain/lang"
 )
 
-// 使用者電腦上的 devdomain-host 負責自動接上的專案，這裡只負責轉達。
+// 使用者電腦上的 devdomain-host 負責自動偵測的專案，這裡只負責轉達。
 // token 留在這裡，不會交給瀏覽器。
 
 type hostView struct {
@@ -50,7 +50,7 @@ func (s *Server) hostAction(w http.ResponseWriter, r *http.Request) error {
 	}
 	host := s.Engine.Host(c.Settings)
 	if host == nil {
-		return reply.Because(http.StatusNotFound, lang.T("這樣啟動沒有自動接上的功能，在 DevDomain 的資料夾改用{command}啟動", s.Engine.Command("up")))
+		return reply.Because(http.StatusNotFound, lang.T("目前的啟動方式不支援自動偵測。請在 DevDomain 資料夾使用{command}啟動", s.Engine.Command("up")))
 	}
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -62,7 +62,7 @@ func (s *Server) hostAction(w http.ResponseWriter, r *http.Request) error {
 	}
 	status, answer, err := host.In(s.speaks(r)).Do(r.Context(), r.Method, action, body)
 	if err != nil {
-		reply.JSON(w, http.StatusServiceUnavailable, reply.New("host-down", "", lang.T("背景程式沒有在跑。在 DevDomain 的資料夾執行{command}", s.Engine.Command("up"))).Said(s.speaks(r)))
+		reply.JSON(w, http.StatusServiceUnavailable, reply.New("host-down", "", lang.T("背景程式未執行。請在 DevDomain 資料夾執行{command}", s.Engine.Command("up"))).Said(s.speaks(r)))
 		return nil
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")

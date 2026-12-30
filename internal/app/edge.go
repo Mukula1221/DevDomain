@@ -34,7 +34,7 @@ func serveEdge(e *engine.Engine) (close func(), err error) {
 	}
 	l, err := net.Listen("unix", e.EdgeSocket())
 	if err != nil {
-		return nil, lang.T("轉送和收信開不起來：{why}", err)
+		return nil, lang.T("轉送和收信功能無法啟動：{why}", err)
 	}
 	speaks := func(r *http.Request) lang.Code {
 		if c := lang.Code(r.Header.Get(control.LangHeader)); lang.Valid(c) {

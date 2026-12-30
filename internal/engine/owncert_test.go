@@ -48,9 +48,9 @@ func TestAddCert(t *testing.T) {
 	expired, expiredKey := mine(t, now.Add(-2*time.Hour), now.Add(-time.Hour), "shop.test")
 	locked := "-----BEGIN ENCRYPTED PRIVATE KEY-----\n" + key[strings.Index(key, "\n")+1:strings.LastIndex(key, "-----END")] + "-----END ENCRYPTED PRIVATE KEY-----\n"
 	for want, x := range map[string][2]string{
-		"找不到憑證": {"hello", key}, "找不到私鑰": {cert, ""}, "不是一對": {cert, otherKey}, "過期了": {expired, expiredKey}, "私鑰有密碼": {cert, locked},
-		"憑證的內容讀不出來": {"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n", key}, "私鑰的內容讀不出來": {cert, "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n"},
-		"網站自己的要放第一張": {other + cert, key}, "太大": {cert + strings.Repeat("x", mostCert), key},
+		"找不到憑證": {"hello", key}, "找不到私鑰": {cert, ""}, "不符": {cert, otherKey}, "過期": {expired, expiredKey}, "私鑰有密碼": {cert, locked},
+		"無法讀取憑證": {"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n", key}, "無法讀取私鑰": {cert, "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n"},
+		"網站憑證必須放在第一張": {other + cert, key}, "過大": {cert + strings.Repeat("x", mostCert), key},
 	} {
 		_, err := e.AddCert([]byte(x[0]), []byte(x[1]))
 		if err == nil || !strings.Contains(err.Error(), want) {
@@ -79,7 +79,7 @@ func TestAddCert(t *testing.T) {
 		s.Domains, s.Type, s.Body, s.Options.Cert = domains, config.TypeRespond, "x", id
 		return SiteInput{Site: s}
 	}
-	if _, err := e.SaveSite(t.Context(), site(got.ID, "shop.test", "blog.test")); !strings.Contains(problemsIn(t, err)[0].Message, "沒有包含 blog.test") {
+	if _, err := e.SaveSite(t.Context(), site(got.ID, "shop.test", "blog.test")); !strings.Contains(problemsIn(t, err)[0].Message, "不包含 blog.test") {
 		t.Errorf("得到 %v", err)
 	}
 	if _, err := e.SaveSite(t.Context(), site(got.ID, "*.api.shop.test")); err == nil {

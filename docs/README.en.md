@@ -82,7 +82,7 @@ On Windows, an icon appears near the clock after `.\devdomain up`. Click it to o
 | Open DevDomain | Opens the DevDomain page |
 | Running projects | Opens a project's domain. The copy in use is shown on the right |
 | Start a project | Starts the servers that aren't running yet and notifies you when they're ready |
-| Update to 0.25.0 | Only there when a new version is out. Asks first |
+| Update to 0.26.0 | Only there when a new version is out. Asks first |
 | Close DevDomain | Same as `.\devdomain down`. Asks first |
 
 Windows 11 puts new icons under `^` at first. Drag the icon out to keep it visible. If you don't want the icon, turn it off in Windows under Settings → Personalization → Taskbar.
@@ -142,7 +142,7 @@ Except for Chinese, the translations haven't been reviewed by native speakers ye
 
 With a command, it's `.\devdomain server rm shop`. Add `--only api` to remove just one server. Stop it before removing it. Domains you saved are deleted separately with `.\devdomain rm`.
 
-## Projects are connected automatically
+## Projects are detected automatically
 
 The project has to be in git. The domain is named after the project folder, and you can change it in the project's “Settings”. This feature has been tested on Windows and Linux, but not yet on macOS.
 
@@ -199,13 +199,13 @@ With a command, it's `.\devdomain server add C:\work\shop\web`, optionally follo
 - **“Path rules”**: for example, send `/api` to the `api` server of `shop`. Both switch together when you switch branches.
 - **“Advanced”**: headers, CORS, [sign-in](#passwords-and-sign-in), [certificates](#certificates), timeouts, and your own Caddyfile directives.
 
-[Mock responses, a simulated network and more](#mock-responses-a-simulated-network-and-more) are next to it, under “Try out”.
+[Mock responses, a simulated network and more](#mock-responses-a-simulated-network-and-more) are next to it, under “Simulate”.
 
 To change an automatic domain with a command, save it first with `.\devdomain save shop`. You can add another domain name, such as `.\devdomain save shop my-shop`.
 
 ## Seeing the full content of requests
 
-Turn on “Record full content” under “Requests” of a project or domain. Click a request made after that to see its headers, body and WebSocket messages, even while it's still running.
+Click “Record full content” under “Requests” of a project or domain. Click a request made after that to see its headers, body and WebSocket messages, even while it's still running.
 
 - **“Send again”** sends the request as it was. “Edit and send” lets you change the method, path, headers and body first. The result is compared with the original. Requests only go to your own domains.
 - **“Save as mock”**: the same request gets this response from then on, without asking the server.
@@ -217,7 +217,7 @@ Requests made before you turned it on, and pages opened directly at `http://loca
 
 ## Mock responses, a simulated network and more
 
-These are under “Try out” of a domain. All of them are off by default. Whatever is on is shown below the title, so you don't forget to turn it off:
+These are under “Simulate” of a domain. All of them are off by default. Whatever is on is shown below the title, so you don't forget to turn it off:
 
 | Setting | When to use it |
 |---|---|
@@ -335,7 +335,7 @@ For example, choose “Server”, enter `shop` as the domain and `5173` as the t
 
 A domain can have several targets, such as two copies of the same backend, or a new and an old version:
 
-- **How requests are shared**: by default the targets in “How to share between targets” are used in order, and the next one is only used if the previous one is down. They can also take turns, be picked at random, or go to the least busy one. The same person can always get the same target, based on a cookie, the source address, a header or a URL parameter. When they take turns, each target can have a weight, such as 3 to 1.
+- **How requests are shared**: by default, “Load balancing” uses the targets in order, and the next one is only used if the previous one is down. They can also take turns, be picked at random, or go to the least busy one. The same person can always get the same target, based on a cookie, the source address, a header or a URL parameter. When they take turns, each target can have a weight, such as 3 to 1.
 - **Turning one off**: check “Don’t use for now” and requests go to the others. There's no need to delete it and enter it again.
 - **Failing targets are skipped**: if a target can't be reached, the next one is used right away, and the failing one is tried again after 2 seconds. Under “Advanced”, “When a target fails” can also count status codes such as `502` as failing, or check a path such as `/healthz` regularly.
 - **How they're doing**: the domain gets a “Target” tab. It shows whether each target is healthy, how many requests it's handling, and how many it got, how many failed and how fast they were in the last hour.
@@ -352,7 +352,7 @@ The path sent to the target can be replaced too. For example, `/api/users` can r
 
 ## Domains for containers
 
-Websites opened with docker or podman can get an https domain too. First turn on “Give containers a domain too” under “Auto-connect” in “Settings”.
+Websites opened with docker or podman can get an https domain too. First turn on “Give containers a domain too” under “Auto-detection” in “Settings”.
 
 | How it was started | Address |
 |---|---|
@@ -385,7 +385,7 @@ DevDomain looks every 10 seconds, which you can change on the same page. How lon
 | Tab | What it shows |
 |---|---|
 | “Requests” | Every request. Click a row for details: the target and branch it went to, how long until the first response, the browser, and why it failed |
-| “Statistics” | How many requests each domain and path gets, how many fail, and how fast they are normally and when slow, for the last hour up to 30 days |
+| “Statistics” | How many requests each domain and path gets, how many fail, and the median and P95 response time (95% of requests are faster than that), for the last hour up to 30 days |
 | “Events” | What happened and who did it, such as a server that crashed, an AI tool that switched branches, or a domain or port forward that was changed |
 | “Caddy messages” | Messages from Caddy itself. Useful when a domain can't be opened |
 
@@ -393,13 +393,19 @@ DevDomain looks every 10 seconds, which you can change on the same page. How lon
 - **Headers and contents are not recorded**, except the browser, the referring page and the type of the response, so cookies and sign-in tokens don't end up in the files. Addresses are recorded as they are, including what comes after `?`.
 - **Responses from projects have a new header**, `X-DevDomain-Served`. In the browser's developer tools it shows which port and branch answered.
 
+**Filtering and clearing**
+
+- **Filter**: click the filter icon next to the search box to choose the status, method and time, or just search. The conditions you chose are listed below and can be removed one by one. The latest 500 are listed first, and “Load more” goes further back. Below the list you see how many there are in total.
+- **Clear**: click “Clear” to choose the domain, time and status. You see how many entries will be deleted first. This can't be undone. The statistics don't change.
+
 **Exporting**
 
-Click “Export” and choose the format, domain, time and status code. The filters on the page are filled in for you. Passwords, tokens and personal data are masked first.
+Click “Export” and choose the format, domain, time and status code. The filters on the page are filled in for you, and you see how many entries the file will have. Passwords, tokens and personal data are masked first. You can keep using other pages while it exports. To stop it, click “Cancel” in the bottom right corner.
 
 | Format | `--format` | For |
 |---|---|---|
-| CSV | `csv` | Excel |
+| Excel | `xlsx` | Excel and Google Sheets. Dates and column widths are already set, and the headings use the language of the page |
+| CSV | `csv` | Other spreadsheets and databases |
 | Combined | `combined` | The format of Apache and nginx, which tools such as GoAccess read. With the domain first, it's `vcombined` |
 | Common | `common` | Older tools |
 | W3C | `w3c` | Tools that read IIS logs |
@@ -409,13 +415,15 @@ Click “Export” and choose the format, domain, time and status code. The filt
 | OTLP | `otlp` | OpenTelemetry Collector |
 | syslog | `syslog` | Tools that collect system logs. Only for events and Caddy messages |
 
+Statistics can be exported as Excel, CSV or JSON Lines.
+
 With commands, write the file to save to after `-o`:
 
 ```powershell
 .\devdomain logs export shop --since 1h -o shop.log
-.\devdomain logs export --format csv --status 5xx -o errors.csv
+.\devdomain logs export --format xlsx --status 5xx --method POST -o errors.xlsx
 .\devdomain events export -o events.csv
-.\devdomain stats export --since 7d -o stats.csv
+.\devdomain stats export --since 7d --format xlsx -o stats.xlsx
 ```
 
 Without `--format`, requests are exported as Combined. `--raw` turns masking off, so check the file before you give it to anyone. Don't use `>` to save, because Windows PowerShell changes the encoding.
@@ -446,11 +454,11 @@ Connect a port on this computer to somewhere else. It works for databases, Redis
 For example, the database of your test environment is at `db.internal:5432`. Click “Port forwarding” at the bottom left, then “Add”. Enter `5433` as “Port on this computer” and `db.internal:5432` as “Target”. Your tools and programs then just connect to `localhost:5433`.
 
 - **You can save several entries for the same port**, such as a test and a production database that both use `5433`. Only one can be open at a time. Click “Resume” on another one and you're asked whether to switch to it.
-- **With two or more targets**, the next one is used if one can't be reached. You can also choose how to share between them.
+- **With two or more targets**, the next one is used if one can't be reached. Load balancing, weights, order and turning one off work like [the targets of a domain](#several-targets).
 - **Open an entry** to see whether its targets can be reached, how many connections there are, who connected recently and why the connections ended.
 - **If the port is taken**, you're told which program has it. It connects by itself once the port is free.
 
-“Advanced” has a few more options. You usually don't need to change these:
+“Advanced” has a few more options:
 
 | What you want | What to change |
 |---|---|
@@ -458,7 +466,7 @@ For example, the database of your test environment is at `db.internal:5432`. Cli
 | Programs should connect with encryption, such as `rediss://` | “Accept TLS”. It uses DevDomain's certificate |
 | The target is inside a company network and you have to sign in to a host first | Enter `me@bastion.example.com` in “Through an SSH host”. It uses this computer's `ssh` and keys, and reconnects by itself |
 | Try out a slow network | “Simulated delay”, such as `200ms` |
-| Only let some sources connect | “Only accept these sources” |
+| Only let some sources connect | “Allowed source IPs” |
 | The target needs to know the real source | “Tell the target the real source” (PROXY protocol) |
 
 Pausing all domains doesn't affect port forwarding.
@@ -569,13 +577,13 @@ Only domains ending in `.localhost`, `.test`, `.internal` or `.home.arpa` and th
 
 In the settings of a domain, click “Use my own certificate” in “Connections” under “Advanced” and choose the files with the certificate and the private key, or paste them. They have to be in PEM format and include the domain. When 14 days are left, “Overview” and the settings of the domain remind you.
 
-## Testing the speed
+## Load testing
 
-To see how much faster a change made your code, or whether it copes with several people at once, open “Test speed” in a project or domain, enter a path and click “Test speed”.
+To see how much faster a change made your code, or whether it copes with several people at once, open “Load test” in a project or domain, enter a path and start.
 
-- **You can see** the requests per second, the average time, the slow times, the share of failed requests and how the durations are spread.
+- **You can see** the requests per second, the average, the P95, the share of failed requests and how the response times are spread.
 - **Click again after a change** to compare with the last test done the same way. It says how much faster or slower it is. You can also choose another test to compare with. Less than 10% counts as “About the same”, because two tests of the same code always differ a little.
-- **“Users at the same time”** each wait for a response before sending the next request. “Fixed requests per second” in “Advanced” doesn't wait, so time when the server is stuck is counted too. It also says how many requests couldn't be sent in time.
+- **“Connections at once”** each wait for a response before sending the next request. “Fixed requests per second” in “Requests” under “Advanced” doesn't wait, so time when the server is stuck is counted too. It also says how many requests couldn't be sent in time.
 - **You can only test your own domains.** Domains that lead to public websites or need a user name and password can't be tested, and neither can servers that aren't running. The reason is shown.
 - **It leaves nothing behind**: the requests aren't written to “Activity” or its statistics, they aren't kept by “Record full content”, and “Mirrored requests” doesn't send another copy.
 - **Methods other than GET are really sent.** A POST, for example, adds many entries.
@@ -592,7 +600,7 @@ Change the limits in “Advanced” of “Settings”, or with a command such as
 
 | Name | Default | Description |
 |---|---|---|
-| `benchClients` | `50` | The most users at the same time, up to 500 |
+| `benchClients` | `50` | The most connections at once, up to 500 |
 | `benchTime` | `1m` | The longest test, up to `30m` |
 | `benchTimeout` | `10s` | The longest wait for one response, up to `5m` |
 | `benchKeep` | `10` | How many recent tests to keep per domain, up to 100 |
@@ -641,7 +649,7 @@ The command line version can't record the full content of requests, and [mock re
 .\devdomain mail on                    # Start receiving mail. off stops
 .\devdomain mail                       # List received mail
 .\devdomain mail show 12               # Read message 12. --raw shows the source
-.\devdomain bench shop /api -c 10 -t 10s  # Test the speed: requests per second and duration, compared with last time
+.\devdomain bench shop /api -c 10 -t 10s  # Load test: requests per second and response time, compared with last time
 .\devdomain server                     # List automatically connected projects
 .\devdomain server start shop          # Start and wait until it's ready. Prints the reason if it fails
 .\devdomain server start shop fix-cart # Start the fix-cart branch. --use also switches to it

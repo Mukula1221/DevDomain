@@ -25,7 +25,7 @@ type Env struct {
 	PagesDir    string
 	SitesDir    string
 	AdminSocket string
-	HostPort    int       // devdomain-host 開在哪個 port，0 代表沒有自動接上的功能
+	HostPort    int       // devdomain-host 開在哪個 port，0 代表沒有自動偵測的功能
 	RelayDir    string    // 替每個目標開的 socket 放在哪裡。空白是沒有人開，例如 cmd 版
 	site        string    // 正在寫哪一筆網域
 	Lang        lang.Code // 註解和給程式看的一行文字用哪一種語言
@@ -33,7 +33,7 @@ type Env struct {
 
 	FilterSocket string   // 中間層收請求的 socket。空白是沒有中間層，例如 cmd 版
 	InnerSocket  string   // 中間層做完，交回內層的 socket
-	Watched      []string // 正在記下完整內容的網域，用編號找
+	Watched      []string // 正在記錄完整內容的網域，用編號找
 	WatchedHosts []string // 正在記的，專案自動的網域
 	inner        bool     // 正在寫的是內層
 
@@ -261,7 +261,7 @@ func renderBuiltin(w *writer, env Env) {
 	if env.UI {
 		w.p("reverse_proxy 127.0.0.1:%d", env.UIPort)
 	} else {
-		w.p("respond %s 404", quote(env.say("cmd 版沒有管理畫面。執行 devdomain help 看可以用的指令。")))
+		w.p("respond %s 404", quote(env.say("cmd 版沒有管理畫面。執行 devdomain help 檢視可用的指令。")))
 	}
 	w.p("}")
 	w.p("}")

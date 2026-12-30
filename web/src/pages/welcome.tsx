@@ -11,7 +11,7 @@ import { Button } from '../ui/controls'
 import { Copyable } from '../ui/overlay'
 import { Head } from '../ui/page'
 
-const page = () => `<!doctype html><meta charset="utf-8"><title>${t('接通了')}</title><body style="font:600 32px/1.5 system-ui;display:grid;place-items:center;height:100vh;margin:0"><p>${t('接通了，https 也正常。')}</p>`
+const page = () => `<!doctype html><meta charset="utf-8"><title>${t('已連線')}</title><body style="font:600 32px/1.5 system-ui;display:grid;place-items:center;height:100vh;margin:0"><p>${t('已連線，https 正常。')}</p>`
 
 /** 還沒有任何網域的時候，教使用者怎麼開始。有了第一個，這一頁就會換成那個網域。 */
 export function Welcome() {
@@ -24,23 +24,23 @@ export function Welcome() {
     {
       done: trusted === true,
       title: t('讓瀏覽器信任憑證'),
-      text: rich('<a>照著做一次</a>，之後打開網域就不會有警告。', { a: (text) => <Link to="/settings/cert">{text}</Link> }),
+      text: rich('<a>依照步驟設定</a>後，開啟網域時不會顯示警告。', { a: (text) => <Link to="/settings/cert">{text}</Link> }),
     },
     ...(state!.host.enabled
       ? []
       : [
           {
-            title: t('接上這台電腦'),
+            title: t('連接這台電腦'),
             text: (
               <>
-                {t('container 看不到這台電腦上的專案，也不能替你啟動。在終端機執行這一行，會裝上同一版，設定都留著：')}
-                <Copyable label={t('接上這台電腦的指令')} text={connectCommand(currentOS(), state!.app.uiPort)} />
+                {t('container 無法讀取或啟動這台電腦上的專案。請在終端機執行以下指令，會安裝相同版本並保留設定：')}
+                <Copyable label={t('連接這台電腦的指令')} text={connectCommand(currentOS(), state!.app.uiPort)} />
               </>
             ),
           },
         ]),
-    { title: t('把專案的伺服器開起來'), text: rich('照平常的方式開就好，Visual Studio、npm run dev 都可以，專案會自己出現在這裡。也可以<a>選資料夾新增專案</a>。', { a: (text) => <Link to="/new">{text}</Link> }) },
-    { title: t('按「打開」'), text: t('看到的就是你的專案，網址是 https。') },
+    { title: t('啟動專案的伺服器'), text: rich('以平常的方式啟動即可，例如 Visual Studio 或 npm run dev，專案會自動顯示。也可以<a>選擇資料夾新增專案</a>。', { a: (text) => <Link to="/new">{text}</Link> }) },
+    { title: t('按「開啟」'), text: t('透過 https 網址檢視專案。') },
   ]
   return (
     <>
@@ -59,8 +59,8 @@ export function Welcome() {
           ))}
         </ol>
         <section>
-          <h2>{t('不是在這台電腦上開的')}</h2>
-          <p>{t('伺服器在別台電腦或 container 裡時，自己填網域和位址。')}</p>
+          <h2>{t('伺服器不在這台電腦上')}</h2>
+          <p>{t('伺服器位於其他電腦或 container 時，請手動填寫網域和位址。')}</p>
           <div className="row">
             <Link to="/new?kind=site" className="btn btn-plain">
               <Plus />
@@ -68,7 +68,7 @@ export function Welcome() {
             </Link>
             <Button tone="quiet" busy={isBusy('sample')} disabled={!state?.config} onClick={() => run('sample', sample, { done: t('已新增 hello.localhost') })}>
               <Globe />
-              {t('先用範例試試')}
+              {t('使用範例')}
             </Button>
           </div>
         </section>

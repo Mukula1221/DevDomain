@@ -66,18 +66,18 @@ func (c *corner) deliver(mail <-chan []mailbox.Letter) {
 func (c *corner) delivered(list []mailbox.Letter) {
 	subject := func(l mailbox.Letter) *lang.Text {
 		if l.Subject == "" {
-			return lang.T("沒有標題")
+			return lang.T("無標題")
 		}
 		return lang.Raw(l.Subject)
 	}
 	path, last := "/mail", list[len(list)-1]
-	title, text := c.say("收到{n}封信", len(list)), view.Join(list, subject).In(c.own())
+	title, text := c.say("收到{n}封信件", len(list)), view.Join(list, subject).In(c.own())
 	if len(list) == 1 {
 		path += "/" + strconv.Itoa(last.ID)
 		title, text = subject(last).In(c.own()), c.say("寄給{to}", lang.Join(last.To))
 	}
 	if c.o.UIPort == 0 {
-		c.icon.Notify(title, text+"\n"+c.say("看內容：{command}", "devdomain mail show "+strconv.Itoa(last.ID)), nil)
+		c.icon.Notify(title, text+"\n"+c.say("檢視內容：{command}", "devdomain mail show "+strconv.Itoa(last.ID)), nil)
 		return
 	}
 	c.icon.Notify(title, text, func() { c.open(c.page() + path) })
@@ -111,7 +111,7 @@ var publishers = regexp.MustCompile(`(?i)^(gvproxy|wslrelay|com\.docker\.|docker
 func programName(name string) *lang.Text {
 	switch {
 	case name == "":
-		return lang.T("別的程式")
+		return lang.T("其他程式")
 	case publishers.MatchString(name):
 		return lang.T("container（{name}）", name)
 	}
@@ -145,7 +145,7 @@ func (a *agent) holder(protocol string, port int) *lang.Text {
 		}
 		if s.PID == os.Getpid() { // 已經替某個專案拿著了
 			if name := a.registry.UsualOf(port); name != "" {
-				return lang.T("專案{name}｜佔住 port 的", name)
+				return lang.T("專案{name}｜佔用 port 的", name)
 			}
 			continue
 		}

@@ -47,7 +47,7 @@ func newDiary(o control.Options, reg *registry.Registry) *diary {
 func (d *diary) note(by string, e events.Event) {
 	e.By = by
 	if err := d.log.Add(e); err != nil {
-		logf("事件寫不進去：{why}", err)
+		logf("無法寫入事件：{why}", err)
 	}
 }
 
@@ -80,7 +80,7 @@ func (d *diary) look(now time.Time) {
 			old, was := d.known[g.ID]
 			switch {
 			case !was && !fresh:
-				d.project(events.Self, events.Added, g.ID, lang.T("認出專案{name}", g.Name))
+				d.project(events.Self, events.Added, g.ID, lang.T("偵測到專案{name}", g.Name))
 			case was && old.Choice != "" && g.Choice == "" && g.Up && g.Now != old.Choice: // 選的那一份停掉一陣子了
 				d.project(events.Self, events.Switched, g.ID, lang.T("{name}改用{copy}", g.Name, registry.CopyTitle(g.Now)))
 			}
@@ -96,9 +96,9 @@ func (d *diary) look(now time.Time) {
 			v.seen = now
 			if !v.told && now.Sub(v.since) >= enough {
 				v.told = true
-				e := events.Event{At: v.since, Kind: events.Started, Project: x.Project, Say: lang.T("{server}在別的地方啟動了", d.call(x))}
+				e := events.Event{At: v.since, Kind: events.Started, Project: x.Project, Say: lang.T("{server}已在其他地方啟動", d.call(x))}
 				if x.Given {
-					e.Say = lang.T("用 devdomain run 啟動{server}", d.call(x))
+					e.Say = lang.T("使用 devdomain run 啟動{server}", d.call(x))
 				}
 				d.note(outsider(x), e)
 			}
@@ -109,7 +109,7 @@ func (d *diary) look(now time.Time) {
 			continue
 		}
 		if v.told {
-			d.note(outsider(x), events.Event{At: v.seen, Kind: events.Stopped, Project: x.Project, Say: lang.T("{server}停掉了", d.call(x))})
+			d.note(outsider(x), events.Event{At: v.seen, Kind: events.Stopped, Project: x.Project, Say: lang.T("{server}已停止", d.call(x))})
 		}
 		delete(d.others, x)
 	}
@@ -173,17 +173,17 @@ func (d *diary) failed(by string, j runner.Job) {
 	server := d.call(placeOf(j))
 	switch {
 	case j.Why != nil:
-		d.project(by, events.Failed, j.Project, lang.T("{server}沒有啟動成功：{why}", server, j.Why))
+		d.project(by, events.Failed, j.Project, lang.T("{server}啟動失敗：{why}", server, j.Why))
 	case j.Ready:
-		d.project(by, events.Crashed, j.Project, lang.T("{server}自己停掉了（結束代碼{code}）", server, j.Code))
+		d.project(by, events.Crashed, j.Project, lang.T("{server}異常停止（結束代碼{code}）", server, j.Code))
 	default:
-		d.project(by, events.Failed, j.Project, lang.T("{server}沒有啟動成功（結束代碼{code}）", server, j.Code))
+		d.project(by, events.Failed, j.Project, lang.T("{server}啟動失敗（結束代碼{code}）", server, j.Code))
 	}
 }
 
 func (d *diary) ready(j runner.Job) {
 	took := max(0.1, time.Since(j.Began).Seconds())
-	d.project(events.Self, events.Ready, j.Project, lang.T("{server}好了，花了{seconds}秒", d.call(placeOf(j)), strconv.FormatFloat(took, 'f', 1, 64)))
+	d.project(events.Self, events.Ready, j.Project, lang.T("{server}已就緒，耗時{seconds}秒", d.call(placeOf(j)), strconv.FormatFloat(took, 'f', 1, 64)))
 }
 
 // who 是誰要求的。ai 是替使用者操作的 AI 工具。

@@ -224,8 +224,8 @@ func TestHARHasWhatTheLogDoesNot(t *testing.T) {
 	if m := readHAR(t, written(t, "har", source)).Log.Entries[1].SocketMessage; m[0].Data != "token=<redacted:secret>" || m[1].Data != "" {
 		t.Errorf("訊息也要遮：%+v", m)
 	}
-	if table := written(t, "csv", source, logged("x", "/logged", 5)); strings.Count(table, "\r\n") != 2 {
-		t.Errorf("其他格式只有連線記錄的：%q", table)
+	if table := written(t, "csv", source, logged("x", "/logged", 5)); strings.Count(table, "\r\n") != 3 || !strings.Contains(table, "/again") || strings.Contains(table, "/hmr") {
+		t.Errorf("其他格式也要有重送的，但是寫不出還在進行中的：%q", table)
 	}
 }
 
@@ -236,7 +236,11 @@ func TestCutRequestsAreFilledIn(t *testing.T) {
 		return caddylog.Line(began.Add(200*time.Millisecond), "shop.localhost", "/events", 200, 0, map[string]any{"dd_id": id})
 	}
 	for id, want := range map[string]string{"": "0.0,0.0,,", "a": "200.0,150.0,localhost:5173,fix-cart"} {
-		rows, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(written(t, "csv", Source{Kept: kept}, cut(id)), bom))).ReadAll()
+		source := Source{Kept: kept}
+		if id == "" {
+			source.Kept = nil // 沒有記下內容
+		}
+		rows, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(written(t, "csv", source, cut(id)), bom))).ReadAll()
 		if err != nil || len(rows) != 2 {
 			t.Fatalf("得到 %q %v", rows, err)
 		}

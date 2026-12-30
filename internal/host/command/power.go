@@ -53,15 +53,15 @@ func parse(args []string, allowed ...string) (o options, err error) {
 			o.follow = true
 		case "--only":
 			if i++; i >= len(args) {
-				return o, term.Usage(lang.T("--only 後面要寫伺服器的名稱。"))
+				return o, term.Usage(lang.T("--only 後面必須是伺服器的名稱。"))
 			}
 			o.only = args[i]
 		case "-n":
 			if i++; i >= len(args) {
-				return o, term.Usage(lang.T("-n 後面要寫行數。"))
+				return o, term.Usage(lang.T("-n 後面必須是行數。"))
 			}
 			if o.lines, err = strconv.Atoi(args[i]); err != nil || o.lines < 1 {
-				return o, term.Usage(lang.T("-n 後面要寫行數。"))
+				return o, term.Usage(lang.T("-n 後面必須是行數。"))
 			}
 		}
 	}
@@ -129,7 +129,7 @@ func (c *command) launch(action string, p registry.ProjectState, key, title stri
 	look := func() (s view.State, err error) {
 		if !told && time.Since(begin) > 5*time.Second {
 			told = true
-			c.say("還在啟動。按 Ctrl+C 可以先離開，伺服器會繼續跑。")
+			c.say("啟動中。可按 Ctrl+C 離開，伺服器會繼續執行。")
 		}
 		c.state, err = c.client.State(context.Background())
 		return c.state, err
@@ -137,9 +137,9 @@ func (c *command) launch(action string, p registry.ProjectState, key, title stri
 	p, failures, err := view.Follow(look, p.ID, key, got.Started, func(p registry.ProjectState, path, state string) {
 		name := p.ServerTitle(view.ServerOf(p, path))
 		if state == "running" {
-			c.say("{name}好了：{address}", name, c.state.Address(p, key, view.ServerOf(p, path)))
+			c.say("{name}已就緒：{address}", name, c.state.Address(p, key, view.ServerOf(p, path)))
 		} else {
-			c.say("{name}停掉了", name)
+			c.say("{name}已停止", name)
 		}
 	})
 	if err != nil {
@@ -161,7 +161,7 @@ func (c *command) explain(p registry.ProjectState, f registry.Failure) string {
 		text += "\n  " + line
 	}
 	if f.Log {
-		text += "\n" + c.t("看全部的 log：{command}", view.LogsCommand(p, f))
+		text += "\n" + c.t("檢視完整 log：{command}", view.LogsCommand(p, f))
 	}
 	return text
 }
@@ -182,7 +182,7 @@ func (c *command) stop(p registry.ProjectState, args []string) error {
 	what := lang.T("{name}的{title}", p.Name, x.Title)
 	if len(servers) > 0 {
 		if view.StateOf(p, x.Key, servers[0]) == "" {
-			return lang.T("{server}沒有在跑", p.ServerTitle(view.ServerOf(p, servers[0])))
+			return lang.T("{server}未執行", p.ServerTitle(view.ServerOf(p, servers[0])))
 		}
 		what = lang.T("{name}的{server}", p.Name, p.ServerTitle(view.ServerOf(p, servers[0])))
 	}
@@ -190,14 +190,14 @@ func (c *command) stop(p registry.ProjectState, args []string) error {
 		return !s.Ours && (len(servers) == 0 || slices.Contains(servers, s.Path))
 	})
 	if others && !o.yes {
-		if !term.Confirm(c.in, c.out, lang.T("要停掉{what}嗎？裡面有不是從 DevDomain 啟動的。從 Visual Studio 開的話，偵錯也會結束。", what).In(c.lang)) {
-			return lang.T("沒有停掉")
+		if !term.Confirm(c.in, c.out, lang.T("要停止{what}嗎？包含非 DevDomain 啟動的伺服器。由 Visual Studio 啟動時，偵錯也會結束。", what).In(c.lang)) {
+			return lang.T("未停止")
 		}
 	}
 	if err := c.call("POST", "stop", map[string]any{"project": p.ID, "copy": x.Key, "servers": servers}, nil); err != nil {
 		return err
 	}
-	c.say("已停掉{what}。", what)
+	c.say("已停止{what}。", what)
 	return nil
 }
 
@@ -208,13 +208,13 @@ func (c *command) stopAll() error {
 		return err
 	}
 	if s.Ours() == 0 {
-		c.say("沒有從 DevDomain 啟動的伺服器。")
+		c.say("沒有由 DevDomain 啟動的伺服器。")
 		return nil
 	}
 	if err := c.call("POST", "stop", map[string]bool{"all": true}, nil); err != nil {
 		return err
 	}
-	c.say("已停掉{n}個伺服器。", s.Ours())
+	c.say("已停止{n}個伺服器。", s.Ours())
 	return nil
 }
 
@@ -261,7 +261,7 @@ func (c *command) logs(p registry.ProjectState, args []string) error {
 		}
 	}
 	if len(all) == 0 {
-		c.say("{name}的{title}還沒有 log。從 DevDomain 啟動的伺服器才有，自己開的在它自己的視窗裡。", p.Name, at.Title)
+		c.say("{name}的{title}尚無 log。僅包含由 DevDomain 啟動的伺服器。", p.Name, at.Title)
 		if len(elsewhere) > 0 {
 			c.say("有 log 的：{names}", lang.Join(elsewhere))
 		}

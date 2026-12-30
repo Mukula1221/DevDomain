@@ -25,7 +25,7 @@ const (
 	TypePHP      = "php" // .php 交給 PHP-FPM，其他的跟資料夾一樣
 	TypeRedirect = "redirect"
 	TypeRespond  = "respond"
-	TypeProject  = "project" // 自動接上的專案
+	TypeProject  = "project" // 自動偵測的專案
 )
 
 // https 的處理方式。
@@ -261,7 +261,7 @@ type Settings struct {
 	MockSize      string   `json:"mockSize"`      // 每個假回應的內容
 	HoldSize      string   `json:"holdSize"`      // 複製請求、用正規表示式取代時，先放在記憶體的內容
 
-	BenchClients int    `json:"benchClients"` // 量速度時最多同時幾個人
+	BenchClients int    `json:"benchClients"` // 壓力測試時最多同時幾個人
 	BenchTime    string `json:"benchTime"`    // 最久量多久
 	BenchTimeout string `json:"benchTimeout"` // 一次最多等多久
 	BenchKeep    int    `json:"benchKeep"`    // 每個網域留最近幾次

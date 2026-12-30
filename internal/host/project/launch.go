@@ -105,7 +105,7 @@ func NotInstalled(folder, root, command string) *lang.Text {
 	if exists(where, "package-lock.json") {
 		install = "npm ci"
 	}
-	return lang.T("還沒安裝套件。在{where}執行{install}，再啟動一次。", where, install)
+	return lang.T("尚未安裝套件。請在{where}執行{install}，再重新啟動。", where, install)
 }
 
 // 路徑有空白時會用引號包起來，整段算一個字。

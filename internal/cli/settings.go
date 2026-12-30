@@ -54,7 +54,7 @@ func (a *App) history(_ context.Context, args []string) error {
 		return err
 	}
 	if len(h) == 0 {
-		a.say("還沒有變更紀錄。")
+		a.say("尚無變更紀錄。")
 		return nil
 	}
 	rows := [][]string{{a.t("編號"), a.t("時間"), a.t("變更"), a.t("網域")}}
@@ -71,7 +71,7 @@ func (a *App) history(_ context.Context, args []string) error {
 
 func (a *App) restore(ctx context.Context, args []string) error {
 	if len(args) != 1 {
-		return term.Usage(lang.T("要寫編號，用 devdomain history 查。"))
+		return term.Usage(lang.T("請指定編號，可用 devdomain history 查詢。"))
 	}
 	h, err := a.Engine.Store.History()
 	if err != nil {
@@ -79,7 +79,7 @@ func (a *App) restore(ctx context.Context, args []string) error {
 	}
 	n, err := strconv.Atoi(args[0])
 	if err != nil || n < 1 || n > len(h) {
-		return lang.T("沒有編號{what}的變更紀錄，用 devdomain history 查", args[0])
+		return lang.T("沒有編號{what}的變更紀錄，可用 devdomain history 查詢", args[0])
 	}
 	if err := a.Engine.Restore(ctx, h[n-1].ID); err != nil {
 		return err
@@ -149,12 +149,12 @@ func (a *App) sayImported(got engine.Imported) {
 		a.say("已匯入{n}筆 port 轉送。", got.Forwards)
 	}
 	if len(got.Skipped) > 0 {
-		a.say("已經有的沒有動：{names}。", lang.Join(got.Skipped))
+		a.say("已存在而未變更：{names}。", lang.Join(got.Skipped))
 	}
 	if len(got.Waiting) > 0 {
-		a.say("{names}先暫停了。密碼和標頭裡的 token 不會匯出，用 devdomain edit 重新填好，再用 devdomain start 啟動。", lang.Join(got.Waiting))
+		a.say("{names}已暫停。匯出檔不含密碼和標頭中的 token，請使用 devdomain edit 填寫後，執行 devdomain start 啟動。", lang.Join(got.Waiting))
 	}
 	if len(got.Held) > 0 {
-		a.say("{names}先暫停了。看過接到哪裡之後，用 devdomain port start 啟動。", lang.Join(got.Held))
+		a.say("{names}已暫停。確認目標後，請執行 devdomain port start 啟動。", lang.Join(got.Held))
 	}
 }

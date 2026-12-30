@@ -103,7 +103,7 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 	})
 	answer("POST "+control.Path+"pick", func(*http.Request) (any, error) {
 		if !a.choosing.TryLock() {
-			return nil, reply.Because(http.StatusConflict, lang.T("選資料夾的視窗已經開著了"))
+			return nil, reply.Because(http.StatusConflict, lang.T("選擇資料夾的視窗已開啟"))
 		}
 		defer a.choosing.Unlock()
 		folder, err := a.choose()
@@ -144,7 +144,7 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 		if err := a.registry.Assign(b.PID, b.Project, b.Server); err != nil {
 			return refused(err)
 		}
-		a.diary.project(control.ByWho(r), events.Changed, b.Project, lang.T("指定在跑的程式是{server}", a.registry.Call(b.Project, "", b.Server)))
+		a.diary.project(control.ByWho(r), events.Changed, b.Project, lang.T("指定執行中的程式為{server}", a.registry.Call(b.Project, "", b.Server)))
 		return a.change(nil)
 	})
 	handle("PUT "+control.Path+"settings", func(r *http.Request) error {
@@ -157,7 +157,7 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 		if err := a.registry.SaveSettings(s); err != nil {
 			return err
 		}
-		a.diary.project(control.ByWho(r), events.Settings, "", lang.T("修改自動接上的設定"))
+		a.diary.project(control.ByWho(r), events.Settings, "", lang.T("修改自動偵測的設定"))
 		return nil
 	})
 	answer("GET "+control.Path+"events", a.happened)
@@ -202,7 +202,7 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 			return nil, err
 		}
 		if len(b.Ports)+len(b.Folders) > maxReach {
-			return nil, reply.Because(http.StatusUnprocessableEntity, lang.T("一次問太多"))
+			return nil, reply.Because(http.StatusUnprocessableEntity, lang.T("請求過多"))
 		}
 		return control.Reach{Ports: a.gate.Open(r.Context(), b.Ports), Folders: a.gate.Folders(b.Folders)}, nil
 	})
@@ -231,7 +231,7 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc(control.Path, func(w http.ResponseWriter, r *http.Request) {
 		if !allowed(r) {
-			reply.JSON(w, http.StatusForbidden, reply.New("failed", "", lang.T("token 不對")).Said(a.speaks(r)))
+			reply.JSON(w, http.StatusForbidden, reply.New("failed", "", lang.T("token 錯誤")).Said(a.speaks(r)))
 			return
 		}
 		api.ServeHTTP(w, r)

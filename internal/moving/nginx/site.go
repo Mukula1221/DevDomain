@@ -50,7 +50,7 @@ func (b *builder) rules() (out []does) {
 			continue
 		}
 		if first := b.before(p); first != nil {
-			b.leave(p.d, lang.T("第{line}行會先符合，這一段用不到", first.d.line))
+			b.leave(p.d, lang.T("第{line}行會優先符合，這一段不會生效", first.d.line))
 			continue
 		}
 		got := b.resolve(p)
@@ -188,7 +188,7 @@ func (b *builder) options(did []does) {
 	}
 	if d := main.one("auth_basic"); d != nil && d.args[0] != "off" {
 		o.Username = login
-		b.leave(*d, lang.T("帳號先填 {name}，密碼要重新填", login))
+		b.leave(*d, lang.T("帳號已填入 {name}，請重新填寫密碼", login))
 	}
 	seen := map[*scope]bool{main: true}
 	for _, x := range did[1:] {

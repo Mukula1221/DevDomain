@@ -54,10 +54,10 @@ export function LaunchFields({ value, look, errors, optional, onChange }: Props)
   const chosen = value.folder.trim() !== ''
   return (
     <>
-      <FolderField label={optional ? t('伺服器的資料夾') : undefined} value={value.folder} placeholder={exampleFolder('shop/web')} tip={optional ? t('選好就能從 DevDomain 啟動。') : undefined} error={(chosen ? look.error : errors.folder) || undefined} edit="folder" onChange={(folder) => onChange({ folder })}>
+      <FolderField label={optional ? t('伺服器的資料夾') : undefined} value={value.folder} placeholder={exampleFolder('shop/web')} tip={optional ? t('選擇後可從 DevDomain 啟動。') : undefined} error={(chosen ? look.error : errors.folder) || undefined} edit="folder" onChange={(folder) => onChange({ folder })}>
         {inside.length > 0 && (
           <div className="suggest">
-            <p>{t('裡面可以啟動的：')}</p>
+            <p>{t('可啟動的項目：')}</p>
             {inside.map((folder) => (
               <Button key={folder} className="btn-small" title={folder} onClick={() => onChange({ folder })}>
                 {folder.split(/[\\/]/).at(-1)}
@@ -80,7 +80,7 @@ interface OneProps<T> {
 }
 
 export const PortField = ({ value, error, onChange, children }: OneProps<number>) => (
-  <Field label={t('平常的 port')} tip={t('別的專案連過來用的，換分支也不會變。')} error={error}>
+  <Field label={t('固定 port')} tip={t('供其他專案連線，切換分支時不變。')} error={error}>
     {(p) => (
       <>
         <NumberInput {...p} min={1} max={65535} value={value} onChange={onChange} />
@@ -91,7 +91,7 @@ export const PortField = ({ value, error, onChange, children }: OneProps<number>
 )
 
 export const CommandField = ({ value, guess, error, onChange, children }: OneProps<string> & { guess: string | undefined }) => (
-  <Field label={t('啟動指令')} tip={t('port 會自動帶進去，要自己放就寫{port}。', '{port}')} error={error}>
+  <Field label={t('啟動指令')} tip={t('自動帶入 port。需要指定位置時，請使用{port}。', '{port}')} error={error}>
     {(p) => (
       <>
         <Text {...p} className="mono" data-edit={value || guess ? undefined : 'command'} value={value} placeholder={guess || 'python app.py --port {port}'} onChange={onChange} />
@@ -102,7 +102,7 @@ export const CommandField = ({ value, guess, error, onChange, children }: OnePro
 )
 
 export const EnvField = ({ value, error, onChange }: OneProps<string>) => (
-  <Field label={t('環境變數')} tip={t('一行一個。會存成文字檔，不要放密碼。')} error={error}>
+  <Field label={t('環境變數')} tip={t('每行一個。以純文字儲存，請勿包含密碼。')} error={error}>
     {(p) => <CodeInput {...p} least={2} value={value} placeholder={windows ? 'JAVA_HOME=C:\\jdk-21\nPATH=C:\\jdk-21\\bin;%PATH%' : 'JAVA_HOME=/opt/jdk-21\nPATH=/opt/jdk-21/bin:$PATH'} onChange={onChange} />}
   </Field>
 )

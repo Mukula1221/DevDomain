@@ -228,5 +228,8 @@ func unpack(v any) any {
 			args[i] = int(n)
 		}
 	}
+	if now, ok := renamed()[source]; ok {
+		source = now
+	}
 	return T(source, args...)
 }

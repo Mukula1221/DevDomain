@@ -55,7 +55,7 @@ func remembered(t *testing.T) (k *kit, main, branch string) {
 	k.until("認出兩個 server", 5*time.Second, func() bool { p := k.state().Projects; return len(p) == 1 && len(p[0].Servers) == 2 })
 	web.kill()
 	api.kill()
-	k.until("停掉", 5*time.Second, func() bool { return len(k.state().Projects[0].Copies) == 0 })
+	k.until("停止", 5*time.Second, func() bool { return len(k.state().Projects[0].Copies) == 0 })
 	k.edit(func(p *registry.Project) {
 		p.Servers[0].Port, p.Servers[0].Command = usualPort(t), self("web")
 		p.Servers[1].Port, p.Servers[1].Command = usualPort(t), self("api")
@@ -316,7 +316,7 @@ func TestAttach(t *testing.T) {
 	}
 	t.Setenv("PORT", strconv.Itoa(got.Port))
 	c := launch(t, "given", filepath.Join(main, "web"), "terminal") // 底下開的程式就算
-	k.until("平常的 port 也會通", 10*time.Second, func() bool { return k.usual(usual) == "terminal /" })
+	k.until("固定 port 也會通", 10*time.Second, func() bool { return k.usual(usual) == "terminal /" })
 	if got := k.states(); got != "main/web=running" {
 		t.Errorf("在自己終端機開的，看不到 log，狀態是 %s", got)
 	}
@@ -362,7 +362,7 @@ func TestAttachLate(t *testing.T) {
 		t.Fatalf("自己開在別的 port 的，不能佔住平常的 port：%q", got)
 	}
 	k.send("POST", "attach", map[string]any{"pid": os.Getpid(), "folder": filepath.Join(main, "web"), "port": 1})
-	k.until("平常的 port 接回來", 5*time.Second, func() bool { return k.usual(usual) == "terminal /" })
+	k.until("固定 port 接回來", 5*time.Second, func() bool { return k.usual(usual) == "terminal /" })
 }
 
 func TestFailRightAway(t *testing.T) {
@@ -428,7 +428,7 @@ func TestLaunchTogether(t *testing.T) {
 	k.want(0, []string{"server", "edit", "shop", "with=search"}, "已修改")
 	k.want(1, []string{"server", "edit", "shop", "with=nope"}, "找不到「nope」這個專案")
 
-	k.want(0, []string{"server", "start", "shop"}, "好了", "search 沒有一起啟動：不知道怎麼啟動", "用 devdomain server edit search 填啟動指令")
+	k.want(0, []string{"server", "start", "shop"}, "已就緒", "search 未一起啟動：尚未設定伺服器的啟動指令", "請使用 devdomain server edit search 填寫啟動指令")
 	k.send("POST", "stop", map[string]any{"project": project("shop").ID})
 	set("search", func(p *registry.Project) { p.Servers[0].Port, p.Servers[0].Command = usualPort(t), self("search") })
 	k.want(0, []string{"server", "start", "shop"}, "也一起啟動：search")
@@ -444,7 +444,7 @@ func TestLaunchTogether(t *testing.T) {
 	// shop 自己沒開成功時要說真正的原因，不能因為 search 開成功了就去切換
 	set("shop", func(p *registry.Project) { p.Servers[0].Command = "npm run dev" })
 	k.send("POST", "start", map[string]any{"project": project("shop").ID, "copy": "main", "servers": []string{"web"}, "use": true, "together": true})
-	if f := project("shop").Failures; len(f) != 1 || !strings.Contains(f[0].Lines[0], "還沒安裝套件") {
+	if f := project("shop").Failures; len(f) != 1 || !strings.Contains(f[0].Lines[0], "尚未安裝套件") {
 		t.Errorf("得到 %+v", f)
 	}
 }
@@ -574,7 +574,7 @@ func TestBy(t *testing.T) {
 		t.Errorf("重新啟動的第一行是 %q", first)
 	}
 	k.send("POST", "stop", web)
-	if all := lines(); !strings.HasSuffix(all[len(all)-1], "] claude-code 停掉了") {
+	if all := lines(); !strings.HasSuffix(all[len(all)-1], "] claude-code 已停止") {
 		t.Errorf("最後一行是 %q", all[len(all)-1])
 	}
 	delete(web, "by")
@@ -608,7 +608,7 @@ func TestStartAtOnce(t *testing.T) {
 				err := control.Local(k.o).Call(t.Context(), "POST", action, body, nil)
 				if err == nil {
 					done.Add(1)
-				} else if !strings.Contains(err.Error(), "都在跑了") {
+				} else if !strings.Contains(err.Error(), "都已在執行") {
 					t.Errorf("%s：%v", action, err)
 				}
 			})
@@ -647,12 +647,12 @@ func TestAdvice(t *testing.T) {
 	web := func(by string) map[string]any {
 		return map[string]any{"project": id, "copy": "main", "servers": []string{"web"}, "by": by}
 	}
-	for what, got := range map[string]string{"other 還不在清單上": refused("locate", map[string]any{"folder": other}), "不知道怎麼啟動 web": refused("start", web("claude-code"))} {
+	for what, got := range map[string]string{"other 不在清單中": refused("locate", map[string]any{"folder": other}), "尚未設定 web 的啟動指令": refused("start", web("claude-code"))} {
 		if !strings.Contains(got, what) || !strings.Contains(got, "devdomain run npm run dev") || strings.Contains(got, "按「") {
 			t.Errorf("要說「%s」，還有可以照著打的指令，得到 %s", what, got)
 		}
 	}
-	if got := refused("start", web("")); got != "不知道怎麼啟動 web" {
+	if got := refused("start", web("")); got != "尚未設定 web 的啟動指令" {
 		t.Errorf("使用者自己按的只說原因，要按哪裡由畫面說明，得到 %s", got)
 	}
 }

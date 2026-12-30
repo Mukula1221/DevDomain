@@ -31,6 +31,7 @@ type target struct {
 	why   *lang.Text
 	tried time.Time // 最後一次連的時間
 	conns int
+	owed  int // 輪流時還欠幾次，照比重分用的
 }
 
 // keepTargets 還在的目標留著原本的狀態，不用重新檢查。
@@ -56,19 +57,37 @@ func (t *target) down(retry time.Duration) bool {
 	return t.state != "" && t.state != hostaddr.Reachable && time.Since(t.tried) < retry
 }
 
+// active 是沒有停用的目標。要先拿到 forward 的鎖。
+func (f *forward) active(s *setup) []*target {
+	return slices.DeleteFunc(slices.Clone(f.targets), func(t *target) bool { return s.Share(t.address).Off })
+}
+
+// turn 是這次輪到第幾個。跟 nginx 一樣平均錯開：比重 3 和 1 是 a a b a，不是 a a a b。
+func turn(s *setup, list []*target) int {
+	next, all := 0, 0
+	for i, t := range list {
+		weight := s.Share(t.address).Weight
+		t.owed += weight
+		if all += weight; t.owed > list[next].owed {
+			next = i
+		}
+	}
+	list[next].owed -= all
+	return next
+}
+
 // choose 排出要依序試的目標。剛剛連不到的排到最後，全部都連不到時還是會試一次。
 func (f *forward) choose(s *setup, from netip.Addr) []*target {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	list := slices.Clone(f.targets)
+	list := f.active(s)
 	if len(list) == 0 {
 		return nil
 	}
 	first := 0
 	switch s.Options.Balance {
 	case "round_robin":
-		first = f.turn % len(list)
-		f.turn++
+		first = turn(s, list)
 	case "random":
 		rand.Shuffle(len(list), func(i, j int) { list[i], list[j] = list[j], list[i] })
 	case "least_conn":
@@ -139,7 +158,7 @@ func explain(t config.Target, err error) (state string, why *lang.Text) {
 	case errors.As(err, &said):
 		return failed, said
 	case errors.As(err, &dns) && !dns.IsTimeout:
-		return hostaddr.Unresolved, lang.T("找不到{host}這台主機", t.Host)
+		return hostaddr.Unresolved, lang.T("找不到主機{host}", t.Host)
 	case errors.As(err, &cert):
 		return failed, lang.T("{host}的憑證不被這台電腦信任", t.Host)
 	case errors.Is(err, connectionRefused):
@@ -147,7 +166,7 @@ func explain(t config.Target, err error) (state string, why *lang.Text) {
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, os.ErrDeadlineExceeded), errors.As(err, &slow) && slow.Timeout():
 		return hostaddr.Timeout, lang.T("{targets}沒有回應", t)
 	}
-	return failed, lang.T("連不上{host}：{why}", t, bare(err))
+	return failed, lang.T("無法連線到{host}：{why}", t, bare(err))
 }
 
 // dial 連到目標，加密和開頭要說的話都處理好。
@@ -199,7 +218,7 @@ func (f *forward) check(fresh time.Duration) {
 		return
 	}
 	f.mu.Lock()
-	list := slices.DeleteFunc(slices.Clone(f.targets), func(t *target) bool { return !t.tried.IsZero() && time.Since(t.tried) < fresh })
+	list := slices.DeleteFunc(f.active(s), func(t *target) bool { return !t.tried.IsZero() && time.Since(t.tried) < fresh })
 	for _, t := range list {
 		t.tried = time.Now() // 同時有人來問時，不要重複試
 	}
@@ -220,7 +239,7 @@ func (f *forward) check(fresh time.Duration) {
 				return
 			}
 			if err == nil && via != nil && s.Options.TargetTLS == config.TLSOff && refusedThere(c) {
-				err = lang.T("{host}連不到{targets}", s.Options.SSH, t.Target)
+				err = lang.T("{host}無法連線到{targets}", s.Options.SSH, t.Target)
 			}
 			f.mark(t, err)
 		})
@@ -231,6 +250,7 @@ func (f *forward) check(fresh time.Duration) {
 const (
 	lookedLately = 30 * time.Second
 	recheckEvery = 10 * time.Second
+	untried      = 1<<63 - 1 // 只試還沒試過的
 )
 
 // recheck 有人在看的時候，再試一次連不到的目標。連得到的不試，平常的連線就看得出來。
@@ -238,8 +258,9 @@ func (f *forward) recheck() {
 	if time.Since(time.Unix(0, f.looked.Load())) > lookedLately {
 		return
 	}
+	s := f.now.Load()
 	f.mu.Lock()
-	bad := slices.ContainsFunc(f.targets, func(t *target) bool {
+	bad := slices.ContainsFunc(f.active(s), func(t *target) bool {
 		return t.state != "" && t.state != hostaddr.Reachable && time.Since(t.tried) >= recheckEvery
 	})
 	f.mu.Unlock()

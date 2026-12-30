@@ -119,7 +119,7 @@ func TestRemoteFails(t *testing.T) {
 		t.Errorf("不檢查憑證時要會通，得到 %d", res.StatusCode)
 	}
 	s.Close()
-	check(k, "away", host, "連不上")
+	check(k, "away", host, "無法連線")
 	k, _ = away(t, "http://devdomain-no-such-host.invalid", false)
 	check(k, "away", "devdomain-no-such-host.invalid", "找不到")
 }

@@ -88,10 +88,10 @@ func readTable(from *syscall.LazyProc, family, class uintptr) ([]byte, error) {
 		case syscall.ERROR_INSUFFICIENT_BUFFER:
 			size += 4 << 10
 		default:
-			return nil, lang.T("查不到開著的 port：{why}", syscall.Errno(code))
+			return nil, lang.T("無法查詢使用中的 port：{why}", syscall.Errno(code))
 		}
 	}
-	return nil, lang.T("查不到開著的 port：一直在變")
+	return nil, lang.T("無法查詢使用中的 port：內容持續變動")
 }
 
 func rows(table []byte, size int) func(func([]byte) bool) {
@@ -110,7 +110,7 @@ func Inspect(pid int) (Process, error) {
 	if !readable {
 		// 對方是用系統管理員身分開的，只查得到指令，查不到資料夾
 		if h, err = syscall.OpenProcess(processQueryLimited, false, uint32(pid)); err != nil {
-			return Process{}, lang.T("查不到程式{pid}：{why}", pid, err)
+			return Process{}, lang.T("無法查詢程式{pid}：{why}", pid, err)
 		}
 	}
 	defer syscall.CloseHandle(h)
@@ -247,7 +247,7 @@ func Kill(pid int) error {
 			syscall.CloseHandle(h)
 		}
 		if err != nil && i == 0 {
-			first = lang.T("停不了程式{id}：{why}", id, err)
+			first = lang.T("無法停止程式{id}：{why}", id, err)
 		}
 	}
 	return first

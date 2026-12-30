@@ -62,6 +62,17 @@ func TestForwardNormalize(t *testing.T) {
 	if ps := Validate(forwarding(f), Ports{80, 443, 8900}); len(ps) > 0 {
 		t.Errorf("得到 %v", ps)
 	}
+
+	// 目標怎麼分跟網域的一樣：寫法整理過也對得上，跟平常一樣的和不在清單上的不留
+	f.Shares = map[string]Share{"5434": {Weight: 3}, "db.internal:5432": {Weight: 1}, "gone:1": {Off: true}}
+	f.Options.DialTimeout, f.Options.RetryAfter = "", ""
+	got = forwarding(f).Forwards[0]
+	if len(got.Shares) != 1 || got.Share("localhost:5434").Weight != 3 {
+		t.Errorf("得到 %+v", got.Shares)
+	}
+	if usual := NewForward().Options; got.Options.DialTimeout != usual.DialTimeout || got.Options.RetryAfter != usual.RetryAfter {
+		t.Errorf("沒有填就用預設值，得到 %+v", got.Options)
+	}
 }
 
 func TestForwardProblems(t *testing.T) {
@@ -84,7 +95,6 @@ func TestForwardProblems(t *testing.T) {
 		"沒有這種協定":          {change(func(f *Forward) { f.Protocol = "sctp" }), "protocol"},
 		"沒有這種分法":          {change(func(f *Forward) { f.Options.Balance = "cookie" }), "options.balance"},
 		"連線逾時是 0":         {change(func(f *Forward) { f.Options.DialTimeout = "0s" }), "options.dialTimeout"},
-		"連線逾時沒填":          {change(func(f *Forward) { f.Options.DialTimeout = "" }), "options.dialTimeout"},
 		"閒置時間太短":          {change(func(f *Forward) { f.Options.IdleTimeout = "10ms" }), "options.idleTimeout"},
 		"延遲太久":            {change(func(f *Forward) { f.Options.Delay = "2m" }), "options.delay"},
 		"連線數是負的":          {change(func(f *Forward) { f.Options.MaxConns = -1 }), "options.maxConns"},
@@ -98,6 +108,9 @@ func TestForwardProblems(t *testing.T) {
 		"UDP 不能用 TLS 連出去": {change(func(f *Forward) { f.Protocol, f.Options.TargetTLS = UDP, TLSOn }), "options.targetTLS"},
 		"UDP 不能用 PROXY":   {change(func(f *Forward) { f.Protocol, f.Options.ProxyProtocol = UDP, ProxyV2 }), "options.proxyProtocol"},
 		"UDP 不能用 SSH":     {change(func(f *Forward) { f.Protocol, f.Options.SSH = UDP, "me@bastion" }), "options.ssh"},
+		"重試間隔太久":          {change(func(f *Forward) { f.Options.RetryAfter = "2d" }), "options.retryAfter"},
+		"比重太大":            {change(func(f *Forward) { f.Shares = map[string]Share{"db.internal:5432": {Weight: 101}} }), "targets"},
+		"全部都停用":           {change(func(f *Forward) { f.Shares = map[string]Share{"db.internal:5432": {Weight: 1, Off: true}} }), "targets"},
 		"名稱太長":            {change(func(f *Forward) { f.Name = strings.Repeat("長", 61) }), "name"},
 	} {
 		ps := Validate(forwarding(x.f), Ports{80, 443, 8900})
@@ -247,14 +260,14 @@ func TestImportedForwardsWait(t *testing.T) {
 
 func TestForwardIndex(t *testing.T) {
 	a, b, u := forward(5433, "a:1"), forward(5433, "b:1"), forward(53, "c:53")
-	a.Name, b.Name, b.Paused, u.Protocol = "測試", "正式", true, UDP
+	a.Name, b.Name, b.Paused, u.Protocol = "模擬", "正式", true, UDP
 	c := forwarding(a, b, u)
-	for key, want := range map[string]int{a.ID: 0, "測試": 0, "正式": 1, "53": 2, "53/udp": 2, "localhost:53": 2} {
+	for key, want := range map[string]int{a.ID: 0, "模擬": 0, "正式": 1, "53": 2, "53/udp": 2, "localhost:53": 2} {
 		if got, err := c.FindForward(key); err != nil || got != want {
 			t.Errorf("%q 得到 %d %v；要的是 %d", key, got, err, want)
 		}
 	}
-	if _, err := c.FindForward("5433"); err == nil || !strings.Contains(err.Error(), "測試") || !strings.Contains(err.Error(), "正式") {
+	if _, err := c.FindForward("5433"); err == nil || !strings.Contains(err.Error(), "模擬") || !strings.Contains(err.Error(), "正式") {
 		t.Errorf("有好幾筆時要列出名稱：%v", err)
 	}
 	if _, err := c.FindForward("9999"); err == nil {

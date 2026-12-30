@@ -12,7 +12,7 @@ import (
 	"devdomain/internal/config"
 )
 
-// 量速度的請求不留記錄，伺服器也看不出來。別人自己加標頭躲不掉。
+// 壓力測試的請求不留記錄，伺服器也看不出來。別人自己加標頭躲不掉。
 func TestBenchLeavesNoTrace(t *testing.T) {
 	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -35,7 +35,7 @@ func TestBenchLeavesNoTrace(t *testing.T) {
 	s := startCaddy(t, c, nil)
 	auto := startCaddy(t, config.Default(), nil, func(e *Env) { e.HostPort = portOf(t, host.URL) })
 	if r := auto.get(t, auto.https("auto.localhost", "/a"), BenchHeader, "bench-token"); r.header.Get(BenchHeader) != strings.TrimPrefix(host.URL, "http://") || r.header.Get("X-DevDomain-Served") != "localhost:53211" || r.body != "[]" {
-		t.Errorf("自動接上的專案得到 %d %v %s", r.status, r.header, r.body)
+		t.Errorf("自動偵測的專案得到 %d %v %s", r.status, r.header, r.body)
 	}
 	for _, x := range []struct {
 		url, token, up string
@@ -65,7 +65,7 @@ func TestBenchLeavesNoTrace(t *testing.T) {
 		t.Fatal(err)
 	}
 	if text := string(b); strings.Contains(text, "?bench") || strings.Contains(text, "bench-token") {
-		t.Errorf("量速度的寫進記錄了：\n%s", text)
+		t.Errorf("壓力測試的寫進記錄了：\n%s", text)
 	}
 	if text := Render(c, s.env).Text; strings.Contains(text, "bench-token") {
 		t.Error("記號不能寫進 Caddyfile")

@@ -69,11 +69,11 @@ func Who(by string) *lang.Text {
 	case Command:
 		return lang.T("指令")
 	case Tray:
-		return lang.T("右下角的圖示")
+		return lang.T("系統匣圖示")
 	case Visit:
-		return lang.T("打開網址")
+		return lang.T("開啟網址")
 	case Outside:
-		return lang.T("別的地方")
+		return lang.T("其他地方")
 	}
 	return lang.Raw(strings.TrimPrefix(by, tool))
 }
@@ -126,6 +126,21 @@ type Entry struct {
 // Said 是換成某一種語言的。
 func (e Event) Said(c lang.Code) Entry {
 	return Entry{e.At, e.Kind, e.Say.In(c), e.By, e.Bad, e.Project, e.Site}
+}
+
+// Filter 是只要哪些事件。沒寫的就不限制。
+type Filter struct {
+	Since, Until    time.Time
+	Bad             bool   // 只要需要注意的
+	Search          string // 不分大小寫，找內容和誰做的
+	Projects, Sites []string
+}
+
+// Match 的 c 是 e 用哪一種語言寫的。
+func (f Filter) Match(e Entry, c lang.Code) bool {
+	return !e.At.Before(f.Since) && (f.Until.IsZero() || e.At.Before(f.Until)) && (e.Bad || !f.Bad) &&
+		(len(f.Projects)+len(f.Sites) == 0 || (e.Project != "" && slices.Contains(f.Projects, e.Project)) || (e.Site != "" && slices.Contains(f.Sites, e.Site))) &&
+		(f.Search == "" || strings.Contains(strings.ToLower(e.Text+" "+Who(e.By).In(c)), strings.ToLower(f.Search)))
 }
 
 // Limits 是最多留多少。

@@ -22,7 +22,7 @@ function TroubleNote({ item, failure, conflict }: Trouble) {
   if (failure) return <FailureNote item={item} project={project} failure={failure} brief />
   const { port, by } = conflict!
   return (
-    <Alarm title={rich('{name}的{port}被{by}佔住，還接不過來', { name: <Link to={item.path}>{nameOf(item)}</Link>, port, by })}>
+    <Alarm title={rich('{name}的{port}被{by}佔用，無法接管', { name: <Link to={item.path}>{nameOf(item)}</Link>, port, by })}>
       <span className="grow" />
       <FreePort project={project} conflict={conflict!} className="btn btn-plain btn-small" />
     </Alarm>
@@ -73,9 +73,9 @@ function UpRow({ line }: { line: Line }) {
         {log ? <code title={log}>{log}</code> : !shown && where && <small title={where}>{where}</small>}
       </div>
       <div className="row-actions">
-        <OpenButton className="btn-small" url={item.url} tone={tone === 'on' ? 'fill' : 'plain'} label={t('打開{name}', name)}>
+        <OpenButton className="btn-small" url={item.url} tone={tone === 'on' ? 'fill' : 'plain'} label={t('開啟{name}', name)}>
           <ExternalLink />
-          {t('打開')}
+          {t('開啟')}
         </OpenButton>
         {project ? <ProjectActions line={line} project={project} /> : <PauseButton item={item} name={name} />}
       </div>
@@ -130,7 +130,7 @@ function DownRow({ line, picked, locked, onPick }: DownRowProps) {
         ) : (
           (tone === 'paused' || project?.gone) && <small>{text}</small>
         )}
-        {needsCommand(item) && <Link to={`${item.path}/settings?edit=command`}>{t('還沒填啟動指令')}</Link>}
+        {needsCommand(item) && <Link to={`${item.path}/settings?edit=command`}>{t('尚未填寫啟動指令')}</Link>}
       </div>
       <div className="row-actions">
         <Button className="btn-small" aria-label={project ? t('啟動{name}', name) : t('恢復{name}', name)} busy={busy} disabled={locked} onClick={() => launch([line])}>
@@ -159,9 +159,9 @@ function BoxRow({ item }: { item: Item }) {
       </div>
       <div className="row-actions">
         {container!.domain && !item.wrong && tone !== 'paused' && (
-          <OpenButton className="btn-small" url={url} tone={tone === 'on' ? 'fill' : 'plain'} label={t('打開{name}', name)}>
+          <OpenButton className="btn-small" url={url} tone={tone === 'on' ? 'fill' : 'plain'} label={t('開啟{name}', name)}>
             <ExternalLink />
-            {t('打開')}
+            {t('開啟')}
           </OpenButton>
         )}
       </div>
@@ -209,7 +209,7 @@ export function OverviewPage() {
         {down.length > 0 && (
           <Button tone={chosen.length > 0 && !locked ? 'fill' : 'plain'} busy={busy} disabled={chosen.length === 0 || locked} onClick={() => run('start-picked', () => launch(chosen))}>
             {!busy && <Play />}
-            {chosen.length > 0 ? t('啟動勾選的{n}個', chosen.length) : t('啟動勾選的')}
+            {chosen.length > 0 ? t('啟動已勾選的{n}個', chosen.length) : t('啟動已勾選的')}
           </Button>
         )}
         <Button busy={pauseAll.busy} disabled={pauseAll.disabled} onClick={pauseAll.flip}>
@@ -225,7 +225,7 @@ export function OverviewPage() {
       <div className="body">
         {troubles.length + certs.length > 0 && (
           <section>
-            <h2>{t('要處理的')}</h2>
+            <h2>{t('需要處理')}</h2>
             <div className="alarms">
               {troubles.map((t) => (
                 <TroubleNote {...t} key={t.key} />

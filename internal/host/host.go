@@ -1,4 +1,4 @@
-// Package host 是在使用者電腦上跑的 devdomain-host：認出開發 server，讓網域自動接上。
+// Package host 是在使用者電腦上跑的 devdomain-host：認出開發 server，讓網域自動偵測。
 package host
 
 import (
@@ -38,13 +38,13 @@ func Serve(ctx context.Context, o control.Options) error {
 	for _, host := range o.Listen {
 		l, err := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(o.Port)))
 		if err != nil {
-			return lang.T("port {port}開不起來，可能已經有一個在跑：{why}", o.Port, err)
+			return lang.T("無法使用 port {port}，可能已有另一個執行個體：{why}", o.Port, err)
 		}
 		listeners = append(listeners, l)
 	}
 	token, err := o.ReadToken(true)
 	if err != nil {
-		return lang.T("token 讀不到：{why}", err)
+		return lang.T("無法讀取 token：{why}", err)
 	}
 	reg, err := registry.Open(o.Path("projects.json"))
 	if err != nil {
@@ -71,7 +71,7 @@ func Serve(ctx context.Context, o control.Options) error {
 	logf("devdomain-host {version}開在 port {port}", o.Version, o.Port)
 	a.diary.opened(o.Version)
 	if scan.Elevated() {
-		logf("目前是用系統管理員身分在跑")
+		logf("目前以系統管理員身分執行")
 	}
 	c := showIcon(ctx, o)
 	go c.watch(a.ended, a.upgraded)
@@ -93,6 +93,6 @@ func Serve(ctx context.Context, o control.Options) error {
 	if server.Shutdown(shutdown) != nil {
 		server.Close()
 	}
-	logf("已經停止")
+	logf("已停止")
 	return nil
 }

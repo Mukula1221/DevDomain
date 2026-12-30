@@ -104,7 +104,7 @@ func TestWakeWaitEnds(t *testing.T) {
 		waking.Store(false)
 	})
 	res, text := send(t, "GET", k.data.URL, "shop.localhost") // 沒有啟動成功就不用等了
-	if res.StatusCode != http.StatusBadGateway || res.Header.Get(PageHeader) != "failed" || res.Header.Get(DetailHeader) != "Error: 找不到 vite⏎at main.js:1" || !strings.Contains(text, "沒有啟動成功") {
+	if res.StatusCode != http.StatusBadGateway || res.Header.Get(PageHeader) != "failed" || res.Header.Get(DetailHeader) != "Error: 找不到 vite⏎at main.js:1" || !strings.Contains(text, "啟動失敗") {
 		t.Errorf("得到 %d %v %s", res.StatusCode, res.Header, text)
 	}
 }

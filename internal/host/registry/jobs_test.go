@@ -85,13 +85,13 @@ func TestPlan(t *testing.T) {
 		}
 		return list
 	}
-	want("都在跑", "", "都在跑了", "main")
+	want("都在跑", "", "都已在執行", "main")
 	set(t, r, api)
 	list := want("後端用 Visual Studio 開著", "/web:npm run dev", "", "main")
 	if s := list[0]; s.Folder != filepath.Join(main, "web") || s.Root != main || s.Usual != 3000 || s.Project != shop || s.Log == "" {
 		t.Errorf("啟動需要的資料不對：%+v", s)
 	}
-	want("指定已經在跑的", "", "已經在跑了：api", "main", "api")
+	want("指定已經在跑的", "", "已在執行：api", "main", "api")
 	set(t, r)
 	want("都沒開", "/web:npm run dev /api:dotnet run", "", "main")
 	want("只開一個", "/api:dotnet run", "", "main", "api")
@@ -99,7 +99,7 @@ func TestPlan(t *testing.T) {
 	if !strings.HasSuffix(filepath.ToSlash(list[0].Folder), "shop.worktrees/fix-cart/web") {
 		t.Errorf("要在分支的資料夾執行：%s", list[0].Folder)
 	}
-	want("指定分支沒有的", "", "沒有 api", "fix-cart", "api")
+	want("指定分支沒有的", "", "沒有資料夾 api", "fix-cart", "api")
 	want("沒有這個分支", "", "找不到 nope", "nope")
 
 	change := func(edits func(p *Project)) {
@@ -114,7 +114,7 @@ func TestPlan(t *testing.T) {
 	change(func(p *Project) {
 		p.Servers[1].Skip, p.Servers[1].Away, p.Servers[1].Remote = false, true, "https://test.example.com"
 	})
-	want("改用別台主機的不用開", "/web:npm run dev:fast", "", "main")
+	want("改用其他主機的不用開", "/web:npm run dev:fast", "", "main")
 	change(func(p *Project) { p.Servers[0].Skip = true })
 	want("沒有要一起啟動的", "", "沒有要一起啟動的", "main")
 	change(func(p *Project) { p.Servers[0].Skip, p.Servers[1].Away = false, false })
@@ -124,13 +124,13 @@ func TestPlan(t *testing.T) {
 	want("失敗的可以再開", "/web:npm run dev:fast /api:dotnet run", "", "main")
 	os.Remove(filepath.Join(main, "api", "Shop.Api.csproj"))
 	want("猜不出來的先跳過", "/web:npm run dev:fast", "", "main")
-	want("指定猜不出來的", "", "不知道怎麼啟動 api", "main", "api")
+	want("指定猜不出來的", "", "尚未設定 api 的啟動指令", "main", "api")
 	var e *reply.Error
 	if _, err := r.Plan(shop, "main", []string{"api"}); !errors.As(err, &e) || e.Code != NoCommand || e.Project != shop {
 		t.Errorf("要說是哪個專案、哪一種原因，網頁才知道要帶使用者去哪裡：%+v", e)
 	}
 	change(func(p *Project) { p.Off = true })
-	want("暫停的專案", "", "shop 暫停中", "main")
+	want("暫停的專案", "", "shop 已暫停", "main")
 	if _, err := r.Plan("nope", "main", nil); err == nil {
 		t.Error("沒有這個專案要說明")
 	}
@@ -329,7 +329,7 @@ func TestFind(t *testing.T) {
 			t.Errorf("%s 得到 %s %s %v，要的是 %s", folder, project, copy, err, want)
 		}
 	}
-	wrong := map[string]string{"": "完整路徑", "web": "完整路徑", `\\server\share`: "完整路徑", root: "不在 git 專案裡", other: "other 還不在清單上"}
+	wrong := map[string]string{"": "完整路徑", "web": "完整路徑", `\\server\share`: "完整路徑", root: "不在 git 專案中", other: "other 不在清單中"}
 	if runtime.GOOS == "windows" { // 這幾種都會連到別台主機
 		for _, folder := range []string{`//server/share`, `/\server\share`, `\/server/share`, `\??\UNC\server\share`, `\\?\UNC\server\share`, `\work\shop`} {
 			wrong[folder] = "完整路徑"

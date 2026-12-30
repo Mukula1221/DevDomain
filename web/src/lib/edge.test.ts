@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decoded, type EdgeView, type Forward, type ForwardStatus, forwardStatus, hiddenCopies, keepForward, linkify, mailFields, portText, publishFlag, sshCommand, statusTargets, troubled } from './edge'
+import { decoded, type EdgeView, type Forward, type ForwardStatus, forwardStatus, forwardTarget, hiddenCopies, keepForward, linkify, mailFields, portText, publishFlag, sshCommand, troubled } from './edge'
 import { forward, settings } from './fixtures'
 
 const listening: ForwardStatus = { state: 'listening', why: '', conns: 0, targets: [], ssh: null }
@@ -10,17 +10,18 @@ const target = (state: string, why = '') => ({ address: 'db:5432', state, why, c
 describe('一筆轉送現在怎樣', () => {
   it.each<[string, Partial<Forward>, EdgeView, string, string]>([
     ['正常', {}, edge(), 'on', '正常'],
-    ['暫停', { paused: true }, edge(), 'paused', '暫停中'],
-    ['port 被佔住', {}, edge({ state: 'busy', why: '5433 被 postgres 佔住' }), 'bad', '5433 被 postgres 佔住'],
-    ['要使用者處理', {}, edge({ state: 'broken', why: '憑證過期了' }), 'bad', '憑證過期了'],
-    ['背景程式沒開', {}, edge({}, { online: false, state: null }), 'off', '看不到狀態'],
-    ['剛存好還沒送到', { id: 'new' }, edge(), 'moving', '還沒生效'],
-    ['SSH 還在連', { options: { ...f().options, ssh: 'me@bastion' } }, edge({ ssh: { state: 'connecting', why: '' } }), 'moving', '正在連到 me@bastion'],
-    ['SSH 斷線', {}, edge({ ssh: { state: 'retrying', why: 'Connection refused' } }), 'moving', 'SSH 斷線，正在重試'],
+    ['暫停', { paused: true }, edge(), 'paused', '已暫停'],
+    ['port 被佔住', {}, edge({ state: 'busy', why: '5433 被 postgres 佔用' }), 'bad', '5433 被 postgres 佔用'],
+    ['要使用者處理', {}, edge({ state: 'broken', why: '憑證已過期' }), 'bad', '憑證已過期'],
+    ['背景程式沒開', {}, edge({}, { online: false, state: null }), 'off', '無法取得狀態'],
+    ['剛存好還沒送到', { id: 'new' }, edge(), 'moving', '尚未生效'],
+    ['SSH 還在連', { options: { ...f().options, ssh: 'me@bastion' } }, edge({ ssh: { state: 'connecting', why: '' } }), 'moving', '正在連線到 me@bastion'],
+    ['SSH 斷線', {}, edge({ ssh: { state: 'retrying', why: 'Connection refused' } }), 'moving', 'SSH 連線中斷，正在重試'],
     ['SSH 要使用者處理', {}, edge({ ssh: { state: 'stopped', why: '不接受金鑰' } }), 'bad', '不接受金鑰'],
     ['目標沒開', {}, edge({ targets: [target('refused', 'db:5432 沒有回應')] }), 'off', 'db:5432 沒有回應'],
-    ['好幾個目標都沒開', {}, edge({ targets: [target('refused', 'x'), target('timeout', 'y')] }), 'off', '2 個目標都連不到'],
+    ['好幾個目標都沒開', {}, edge({ targets: [target('refused', 'x'), target('timeout', 'y')] }), 'off', '2 個目標都無法連線'],
     ['有一個能用就好', {}, edge({ targets: [target('refused', 'x'), target('ok')] }), 'on', '正常'],
+    ['停用的不算', { shares: { 'db:5432': { weight: 1, off: true } } }, edge({ targets: [target('refused', 'x'), { ...target('refused', '另一個沒有回應'), address: 'db2:5432' }] }), 'off', '另一個沒有回應'],
     ['還不知道目標怎樣', {}, edge({ targets: [target('')] }), 'on', '正常'],
   ])('%s', (_, over, now, tone, text) => {
     expect(forwardStatus(f(over), now)).toEqual({ tone, text })
@@ -36,12 +37,13 @@ describe('一筆轉送現在怎樣', () => {
 })
 
 it('每個目標的狀態。UDP 看不出來就不寫', () => {
-  const now = { ...listening, targets: [target('ok'), { ...target('refused', 'db:5432 沒有回應'), conns: 2 }, target('')] }
+  const of = (over: Partial<Forward>, ...targets: ForwardStatus['targets']) => targets.map((x) => Object.values(forwardTarget(f(over), x)))
   // 前面已經有位址了，不用再寫一次
-  expect(statusTargets(now).map((x) => [x.tone, x.text])).toEqual([['on', '連得到'], ['bad', '連不到'], ['off', '']])
-  expect(statusTargets({ ...listening, targets: [target('unresolved', '找不到 db 這台主機'), target('failed', 'db 的憑證不被這台電腦信任')] }).map((x) => x.text)).toEqual(['找不到 db 這台主機', 'db 的憑證不被這台電腦信任'])
+  expect(of({}, target('ok'), target('refused', 'db:5432 沒有回應'), target(''))).toEqual([['on', '正常'], ['bad', '無回應'], ['off', '']])
+  expect(of({}, target('unresolved', '找不到主機 db'), target('failed', 'db 的憑證不被這台電腦信任'))).toEqual([['bad', '找不到主機 db'], ['bad', 'db 的憑證不被這台電腦信任']])
+  expect(of({ shares: { 'db:5432': { weight: 1, off: true } } }, target(''))).toEqual([['paused', '已停用']])
+  expect(of({ paused: true }, target('refused'))).toEqual([['off', '']])
 })
-
 it('位址的寫法', () => {
   expect(portText(f({ port: 5433 }))).toBe('localhost:5433')
   expect(portText(f({ port: 5353, protocol: 'udp' }))).toBe('localhost:5353/udp')

@@ -18,7 +18,7 @@ import (
 	"devdomain/lang"
 )
 
-var took = regexp.MustCompile(`花了 \d+\.\d 秒`)
+var took = regexp.MustCompile(`耗時 \d+\.\d 秒`)
 
 // happened 是 after 之後記下來的事，一件一行：種類、是誰做的、做了什麼。
 func (k *kit) happened(after int64) (lines []string, next int64) {
@@ -32,7 +32,7 @@ func (k *kit) happened(after int64) (lines []string, next int64) {
 		if e.Bad {
 			bad = "!"
 		}
-		lines = append(lines, bad+strings.Join(strings.Fields(e.Kind+" "+e.By+" "+took.ReplaceAllString(e.Text, "花了 N 秒")), " "))
+		lines = append(lines, bad+strings.Join(strings.Fields(e.Kind+" "+e.By+" "+took.ReplaceAllString(e.Text, "耗時 N 秒")), " "))
 	}
 	return lines, got.Next
 }
@@ -63,17 +63,17 @@ func TestServerEvents(t *testing.T) {
 
 	k.as(events.Web, "POST", "start", web)
 	k.until("開好", 10*time.Second, running)
-	at = k.wantHappened(at, "start web 啟動 shop 的 web", "ready shop 的 web 好了，花了 N 秒")
+	at = k.wantHappened(at, "start web 啟動 shop 的 web", "ready shop 的 web 已就緒，耗時 N 秒")
 	k.as(events.AI("claude-code"), "POST", "restart", web)
 	k.until("重新啟動", 10*time.Second, running)
-	at = k.wantHappened(at, "restart ai:claude-code 重新啟動 shop 的 web", "ready shop 的 web 好了，花了 N 秒")
+	at = k.wantHappened(at, "restart ai:claude-code 重新啟動 shop 的 web", "ready shop 的 web 已就緒，耗時 N 秒")
 
 	if err := scan.Kill(k.pid("web")); err != nil {
 		t.Fatal(err)
 	}
 	k.until("發現它自己停掉", 10*time.Second, func() bool { return len(k.shop().Failures) == 1 })
 	lines, next := k.happened(at)
-	if len(lines) != 1 || !strings.HasPrefix(lines[0], "!crash shop 的 web 自己停掉了（結束代碼") {
+	if len(lines) != 1 || !strings.HasPrefix(lines[0], "!crash shop 的 web 異常停止（結束代碼") {
 		t.Errorf("得到 %v", lines)
 	}
 	at = next
@@ -81,17 +81,17 @@ func TestServerEvents(t *testing.T) {
 	k.as(events.Tray, "POST", "start", web)
 	k.until("再開一次", 10*time.Second, running)
 	k.as(events.Command, "POST", "stop", map[string]any{"all": true})
-	at = k.wantHappened(at, "start tray 啟動 shop 的 web", "ready shop 的 web 好了，花了 N 秒", "stop command 停掉 shop 的 web")
+	at = k.wantHappened(at, "start tray 啟動 shop 的 web", "ready shop 的 web 已就緒，耗時 N 秒", "stop command 停止 shop 的 web")
 
 	k.edit(func(p *registry.Project) { p.Servers[1].Command = "echo cannot compile&& exit 3" })
 	at = k.wantHappened(at, "change 修改專案 shop")
 	k.as(events.Web, "POST", "start", map[string]any{"project": p.ID, "copy": "main", "servers": []string{"api"}})
 	k.until("說明失敗", 10*time.Second, func() bool { return len(k.shop().Failures) == 1 })
-	at = k.wantHappened(at, "start web 啟動 shop 的 api", "!fail shop 的 api 沒有啟動成功（結束代碼 3）")
+	at = k.wantHappened(at, "start web 啟動 shop 的 api", "!fail shop 的 api 啟動失敗（結束代碼 3）")
 	k.edit(func(p *registry.Project) { p.Servers[0].Command = "npm run dev" })
 	k.as(events.Web, "POST", "start", web)
 	lines, _ = k.happened(at)
-	if len(lines) != 2 || !strings.HasPrefix(lines[1], "!fail web shop 的 web 沒有啟動成功：") || !strings.Contains(lines[1], "npm install") {
+	if len(lines) != 2 || !strings.HasPrefix(lines[1], "!fail web shop 的 web 啟動失敗：") || !strings.Contains(lines[1], "npm install") {
 		t.Errorf("還沒執行就知道會失敗的，要說原因：%v", lines)
 	}
 }
@@ -113,7 +113,7 @@ func TestProjectEvents(t *testing.T) {
 	lines, next := k.happened(at)
 	lines = slices.DeleteFunc(lines, func(s string) bool { return strings.HasPrefix(s, "ready") }) // 什麼時候好不一定
 	slices.Sort(lines[4:])
-	if got, want := strings.Join(lines, "\n"), "switch web shop 改用 fix-cart\npause 暫停專案 shop\nresume 恢復專案 shop\nsettings web 修改自動接上的設定\nstop command 停掉 shop 的 web\nstop command 停掉 shop 的 web（fix-cart）"; got != want {
+	if got, want := strings.Join(lines, "\n"), "switch web shop 改用 fix-cart\npause 暫停專案 shop\nresume 恢復專案 shop\nsettings web 修改自動偵測的設定\nstop command 停止 shop 的 web\nstop command 停止 shop 的 web（fix-cart）"; got != want {
 		t.Errorf("得到\n%s\n要的是\n%s", got, want)
 	}
 	k.as(events.Web, "DELETE", "project/"+p.ID+"?server=api", nil)
@@ -136,7 +136,7 @@ func TestStopOutsideEvents(t *testing.T) {
 	k.until("記下來", 5*time.Second, func() bool { lines, _ := k.happened(at); return len(lines) == 1 })
 	k.as(events.Web, "POST", "stop", map[string]any{"project": p.ID, "copy": "main"})
 	time.Sleep(6 * time.Second)
-	k.wantHappened(at, "start outside shop 的 api 在別的地方啟動了", "stop web 停掉 shop 的 api")
+	k.wantHappened(at, "start outside shop 的 api 已在其他地方啟動", "stop web 停止 shop 的 api")
 }
 
 // book 是只有比對的部分，時間自己給。
@@ -211,7 +211,7 @@ func TestOutsideServers(t *testing.T) {
 	b.want() // 存檔就自動重開
 	b.after(time.Second)
 	b.after(6 * time.Second)
-	b.want("outside shop 停掉了")
+	b.want("outside shop 已停止")
 
 	b.after(time.Minute, server("api", "", 3))
 	b.after(4*time.Second, server("api", "", 3))
@@ -221,12 +221,12 @@ func TestOutsideServers(t *testing.T) {
 
 	b.after(time.Minute, server("api", "fix-cart", 4))
 	b.after(11*time.Second, server("api", "fix-cart", 4))
-	b.want("outside shop（fix-cart）在別的地方啟動了")
+	b.want("outside shop（fix-cart）已在其他地方啟動")
 	given := server("api", "fix-cart", 5)
 	given.Given = true
 	b.after(time.Minute, given)
 	b.after(11*time.Second, given)
-	b.want("outside shop（fix-cart）停掉了", "command 用 devdomain run 啟動 shop（fix-cart）")
+	b.want("outside shop（fix-cart）已停止", "command 使用 devdomain run 啟動 shop（fix-cart）")
 }
 
 func TestProjectsFoundAndSwitchedBack(t *testing.T) {
@@ -246,7 +246,7 @@ func TestProjectsFoundAndSwitchedBack(t *testing.T) {
 	b.want() // 可能只是跑一下測試
 	settings("0s", "10m")
 	b.after(time.Second, main, branch)
-	b.want("認出專案 shop", "outside shop 在別的地方啟動了", "outside shop（fix-cart）在別的地方啟動了")
+	b.want("偵測到專案 shop", "outside shop 已在其他地方啟動", "outside shop（fix-cart）已在其他地方啟動")
 
 	list, _, _ := b.reg.Glance()
 	if err := b.reg.Use(list[0].ID, "fix-cart"); err != nil {
@@ -255,7 +255,7 @@ func TestProjectsFoundAndSwitchedBack(t *testing.T) {
 	b.seen(list[0].ID)
 	b.after(time.Second, main, branch)
 	b.after(10*time.Second, main)
-	b.want("outside shop（fix-cart）停掉了") // 可能馬上又會開，還記得選的是哪一份
+	b.want("outside shop（fix-cart）已停止") // 可能馬上又會開，還記得選的是哪一份
 	settings("0s", "0s")
 	b.after(time.Second, main)
 	b.want("shop 改用主資料夾")

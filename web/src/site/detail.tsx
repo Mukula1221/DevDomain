@@ -6,7 +6,7 @@ import { splits } from '../lib/targets'
 import { Link } from '../router'
 import { Dot, Head, Tabs } from '../ui/page'
 import { Bench } from './bench'
-import { CaptureBar } from './capture-bar'
+import { CaptureButton } from './capture-bar'
 import { DomainTitle } from './domain-title'
 import { ActiveFilters } from './filter-fields'
 import { ItemMenu } from './item-menu'
@@ -63,9 +63,7 @@ export function Detail({ item, tab }: { item: Item; tab: DomainTab }) {
         {open === 'requests' && (
           <>
             <Recent scope={{ items: [item] }} of={item.key} />
-            <Requests scope={{ items: [item] }} of={item.key}>
-              <CaptureBar items={[item]} />
-            </Requests>
+            <Requests scope={{ items: [item] }} of={item.key} record={<CaptureButton items={[item]} />} />
           </>
         )}
         {open === 'bench' && <Bench scope={{ items: [item] }} />}

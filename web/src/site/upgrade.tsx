@@ -6,7 +6,7 @@ import { useApp } from '../state'
 import { Confirm } from '../ui/overlay'
 import { Going } from './power'
 
-export const interrupts = () => t('更新時網域會中斷幾秒，新版起不來的話會自動換回原本的版本。')
+export const interrupts = () => t('更新時網域會中斷數秒。新版無法啟動時，會自動還原到原本的版本。')
 
 /** 更新 DevDomain 自己。下載和換上都由電腦上的背景程式做。 */
 export function useUpgrade() {

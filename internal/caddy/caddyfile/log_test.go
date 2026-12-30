@@ -107,7 +107,7 @@ func TestLogTellsWhereItWent(t *testing.T) {
 	}
 
 	s.get(t, s.https("other.localhost", "/auto"))
-	s.wantLogged(t, "/auto", map[string]any{"dd_at": "localhost:53211; branch=fix-cart", "dd_type": "text/html"}) // 自動接上的網域
+	s.wantLogged(t, "/auto", map[string]any{"dd_at": "localhost:53211; branch=fix-cart", "dd_type": "text/html"}) // 自動偵測的網域
 	s.get(t, s.https("two.localhost", "/two"))
 	s.wantLogged(t, "/two", map[string]any{"dd_at": "", "dd_up": addrOf(target), "dd_type": "application/json"})
 	s.get(t, s.http("plain.localhost", "/plain"))

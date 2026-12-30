@@ -98,7 +98,7 @@ func (j job) do(out io.Writer) error {
 		j.lastWords(out)
 		say(goingBack(j.From, err))
 		if back := errors.Join(restore(j.Root, j.Backup), j.up(out, j.From)); back != nil {
-			return lang.T("{why}。換回{from}也沒有成功：{back}", err, j.From, back)
+			return lang.T("{why}。還原到{from}也失敗：{back}", err, j.From, back)
 		}
 		j.startAgain(say)
 		return err
@@ -148,11 +148,11 @@ func (j job) up(out io.Writer, version string) error {
 	select {
 	case err := <-exited:
 		if err != nil {
-			return lang.T("{version}沒有啟動成功。過程寫在{file}", version, filepath.Join(filepath.Dir(j.Backup), logName))
+			return lang.T("{version}啟動失敗。過程記錄於{file}", version, filepath.Join(filepath.Dir(j.Backup), logName))
 		}
 	case <-time.After(upLimit):
 		cmd.Process.Kill()
-		return lang.T("{version}等了{time}還沒啟動", version, upLimit)
+		return lang.T("{version}等待{time}仍未啟動", version, upLimit)
 	}
 	return j.wait(version)
 }
@@ -180,7 +180,7 @@ func (j job) wait(version string) error {
 		}
 		select {
 		case <-ctx.Done():
-			return lang.T("{version}啟動之後不能用：{why}", version, why)
+			return lang.T("{version}啟動後無法使用：{why}", version, why)
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
@@ -228,10 +228,10 @@ func (j job) serves(ctx context.Context, version string) error {
 	case got.Service.Message != "":
 		return lang.Raw(got.Service.Message)
 	}
-	return lang.T("等太久了，Caddy 還沒啟動完成")
+	return lang.T("等待逾時，Caddy 尚未啟動完成")
 }
 
-func still(version string) *lang.Text { return lang.T("現在跑的還是{version}", version) }
+func still(version string) *lang.Text { return lang.T("目前執行的仍是{version}", version) }
 
 func (j job) host() *control.Client {
 	return control.Local(control.Options{Dir: j.Dir, Port: j.Port})

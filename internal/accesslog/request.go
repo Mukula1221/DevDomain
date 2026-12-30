@@ -48,7 +48,7 @@ func (r Request) Cut() bool { return r.Millis == 0 }
 // Gone 是還沒有回應，瀏覽器就先斷線了。499 是 Caddy 給這種情況的代碼。
 func (r Request) Gone() bool { return r.Status == 0 || r.Status == 499 }
 
-// Failed 是有問題的，跟畫面上的「只看有問題的」同一個規則。
+// Failed 是有問題的，跟畫面上的「只顯示錯誤」同一個規則。
 func (r Request) Failed() bool { return r.Status >= 400 || r.Gone() }
 
 // Stays 是會一直開著的連線，花費是開了多久，不是有多慢。
@@ -62,23 +62,23 @@ func (r Request) Why() *lang.Text {
 	case "unreachable":
 		return lang.T("目標沒有回應")
 	case "nohost":
-		return lang.T("背景程式沒有在跑")
+		return lang.T("背景程式未執行")
 	case "stopped":
-		return lang.T("伺服器沒有在跑")
+		return lang.T("伺服器未執行")
 	case "starting":
-		return lang.T("伺服器還在啟動")
+		return lang.T("伺服器啟動中")
 	case "off", "paused":
-		return lang.T("暫停中")
+		return lang.T("已暫停")
 	case "missing":
-		return lang.T("沒有這個網域")
+		return lang.T("沒有設定這個網域")
 	case "away":
-		return lang.T("連不到別台主機")
+		return lang.T("無法連線到其他主機")
 	case "untrusted":
-		return lang.T("不信任別台主機的憑證")
+		return lang.T("不信任其他主機的憑證")
 	case "nofolder":
 		return lang.T("找不到這個資料夾")
 	case "container":
-		return lang.T("container 沒有在跑")
+		return lang.T("container 未執行")
 	case "nofile":
 		return lang.T("找不到這個檔案")
 	}

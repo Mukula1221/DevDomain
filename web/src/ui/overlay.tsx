@@ -165,7 +165,7 @@ export function Discard({ onStay, onLeave }: { onStay: () => void; onLeave: () =
         return false
       }}
     >
-      <p>{t('改的內容還沒有儲存。')}</p>
+      <p>{t('修改的內容尚未儲存。')}</p>
     </Confirm>
   )
 }
@@ -264,18 +264,72 @@ export function Menu({ label, children, items, className = 'icon-btn', up, align
   )
 }
 
+interface PopoverProps {
+  /** 按鈕和打開的那一塊叫什麼。 */
+  label: string
+  /** 按鈕上的圖示，名稱滑過去才看得到。 */
+  button: ReactNode
+  /** 按「完成」要關掉。 */
+  children: (close: () => void) => ReactNode
+}
+
+/** 按鈕下面打開的一小塊，可以放表單。按 Esc 或點旁邊會關掉。 */
+export function Popover({ label, button, children }: PopoverProps) {
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const id = useId()
+  useEffect(() => {
+    if (!open) return
+    root.current?.querySelector<HTMLElement>('.panel :is(select, input)')?.focus()
+    const outside = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', outside)
+    return () => document.removeEventListener('pointerdown', outside)
+  }, [open])
+  const close = () => {
+    setOpen(false)
+    root.current?.querySelector('button')?.focus()
+  }
+  return (
+    <div
+      className="menu"
+      ref={root}
+      onKeyDown={(e) => {
+        if (!open || e.key !== 'Escape') return
+        e.stopPropagation()
+        close()
+      }}
+    >
+      <Button className="btn-icon" aria-label={label} title={label} aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>
+        {button}
+      </Button>
+      {open && (
+        <div className="panel" role="dialog" id={id} aria-label={label}>
+          {children(close)}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function Toasts() {
   const { toasts, dismiss } = useApp()
   const box = useRef<HTMLDivElement>(null)
-  // 每次都重新打開，才會疊在開著的視窗上面
+  const shown = useRef(0)
+  // 有新的，或有開著的視窗時重新打開，才會疊在視窗上面。平常不重開，不然改一個字也會再跳一次
   useEffect(() => {
-    box.current?.hidePopover()
-    if (toasts.length > 0) box.current?.showPopover()
+    const newest = Math.max(0, ...toasts.map((x) => x.id))
+    const again = newest > shown.current || document.querySelector('dialog[open]') !== null
+    if (again || toasts.length === 0) box.current?.hidePopover()
+    if (again && toasts.length > 0) box.current?.showPopover()
+    shown.current = Math.max(newest, shown.current)
   }, [toasts])
   return (
     <div className="toasts" role="status" aria-live="polite" popover="manual" ref={box}>
       {toasts.map((toast) => (
         <div key={toast.id} className="toast" data-tone={toast.tone}>
+          {toast.tone === 'busy' && <i className="spin" aria-hidden="true" />}
           <span>{toast.text}</span>
           {toast.action && (
             <button
@@ -288,9 +342,11 @@ export function Toasts() {
               {toast.action.label}
             </button>
           )}
-          <IconButton label={t('關閉')} onClick={() => dismiss(toast.id)}>
-            <X />
-          </IconButton>
+          {toast.tone !== 'busy' && (
+            <IconButton label={t('關閉')} onClick={() => dismiss(toast.id)}>
+              <X />
+            </IconButton>
+          )}
         </div>
       ))}
     </div>

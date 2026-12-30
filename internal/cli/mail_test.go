@@ -17,10 +17,10 @@ const verify = "From: shop <no-reply@shop.test>\r\nSubject: =?UTF-8?B?5q2h6L+O?=
 func TestMailCommands(t *testing.T) {
 	s, _ := openEdge(t)
 	port := fmt.Sprint(freeport.Pick(t))
-	contains(t, s.ok("mail"), "沒有在收信", "devdomain mail on")
+	contains(t, s.ok("mail"), "未啟用", "devdomain mail on")
 	s.ok("settings", "mailPort="+port)
 	contains(t, s.ok("mail", "on"), "開始收信", "localhost", port)
-	contains(t, s.ok("mail"), "還沒有收到信", port)
+	contains(t, s.ok("mail"), "尚無信件", port)
 	send := func(raw string, to ...string) {
 		t.Helper()
 		if err := smtp.SendMail("127.0.0.1:"+port, nil, "no-reply@shop.test", to, []byte(raw)); err != nil {
@@ -47,11 +47,11 @@ func TestMailCommands(t *testing.T) {
 		t.Errorf("要跟收到的一模一樣：%q", raw)
 	}
 	contains(t, s.ok("mail", "rm", "1"), "已刪除")
-	s.fails(1, "已經刪掉", "mail", "show", "1")
-	s.fails(1, "沒有刪除", "mail", "rm", "--all")
+	s.fails(1, "已刪除", "mail", "show", "1")
+	s.fails(1, "未刪除", "mail", "rm", "--all")
 	contains(t, s.ok("mail", "rm", "--all", "--yes"), "已刪除全部")
 	contains(t, s.ok("mail", "off"), "已停止收信")
-	contains(t, s.ok("mail"), "沒有在收信")
+	contains(t, s.ok("mail"), "未啟用")
 	if c, err := net.Dial("tcp", "127.0.0.1:"+port); err == nil {
 		c.Close()
 		t.Error("停止之後不能還連得到")
@@ -61,17 +61,17 @@ func TestMailCommands(t *testing.T) {
 func TestMailMistakes(t *testing.T) {
 	s, _ := openEdge(t)
 	s.fails(2, "用法：devdomain mail", "mail", "fly")
-	s.fails(2, "要寫編號", "mail", "show")
-	s.fails(2, "要寫編號", "mail", "show", "abc")
-	s.fails(2, "要寫編號", "mail", "rm")
+	s.fails(2, "請指定編號", "mail", "show")
+	s.fails(2, "請指定編號", "mail", "show", "abc")
+	s.fails(2, "請指定編號", "mail", "rm")
 	taken, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer taken.Close()
 	s.ok("settings", "mailPort="+fmt.Sprint(taken.Addr().(*net.TCPAddr).Port))
-	contains(t, s.ok("mail", "on"), "被別的程式佔住")
-	contains(t, s.ok("mail"), "被別的程式佔住")
+	contains(t, s.ok("mail", "on"), "被其他程式佔用")
+	contains(t, s.ok("mail"), "被其他程式佔用")
 	s.app.Engine.HostPort = freeport.Pick(t)
-	s.fails(1, "devdomain-host 沒有在跑", "mail")
+	s.fails(1, "devdomain-host 未執行", "mail")
 }

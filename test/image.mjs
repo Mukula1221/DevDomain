@@ -75,7 +75,7 @@ try {
     const now = await ready()
     assert.match(now.app.version, /^\d+\.\d+\.\d+$/)
     assert.equal(now.release.current, now.app.version)
-    assert.equal(now.host.enabled, false, '沒有背景程式，畫面才會說明怎麼接上這台電腦')
+    assert.equal(now.host.enabled, false, '沒有背景程式，畫面才會說明怎麼連接這台電腦')
     ca = await (await send('GET', '/api/cert/root.crt')).text()
   })
   await step('新增的網域用 https 打得開，重開之後還在', async () => {

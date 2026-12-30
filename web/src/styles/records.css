@@ -300,12 +300,8 @@
   }
 }
 
-/* 量速度 */
+/* 壓力測試 */
 
-.bench-form {
-  display: grid;
-  gap: 14px;
-}
 .bench-form .method {
   flex: none;
   width: auto;

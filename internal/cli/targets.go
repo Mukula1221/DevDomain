@@ -16,7 +16,7 @@ import (
 	"devdomain/lang"
 )
 
-// adjust 改一個目標：off 是先不用，on 是恢復，數字是比重。
+// adjust 改一個目標：off 是停用，on 是恢復，數字是比重。
 func adjust(s *config.Share, how string) error {
 	switch how {
 	case "off", "on":
@@ -25,7 +25,7 @@ func adjust(s *config.Share, how string) error {
 	}
 	n, err := strconv.Atoi(how)
 	if err != nil {
-		return lang.T("「{what}」要寫成比重、on 或 off", how)
+		return lang.T("「{what}」必須是比重、on 或 off", how)
 	}
 	s.Weight = n
 	return nil
@@ -53,7 +53,7 @@ func parseShares(raw string) (map[string]config.Share, error) {
 		}
 		i := strings.LastIndex(part, "=")
 		if i < 0 {
-			return nil, lang.T("「{what}」要寫成 目標=比重 或 目標=off", part)
+			return nil, lang.T("「{what}」的格式應為 目標=比重 或 目標=off", part)
 		}
 		t, err := config.ParseTarget(part[:i])
 		if err != nil {
@@ -115,11 +115,11 @@ func (a *App) target(ctx context.Context, args []string) error {
 	}
 	switch args[2] {
 	case "off":
-		a.say("{target}先不用，請求會送到其他目標。", name)
+		a.say("已停用{target}，請求會送往其他目標。", name)
 	case "on":
-		a.say("{target}恢復使用。", name)
+		a.say("已啟用{target}。", name)
 	default:
-		a.say("{target}的比重改成{weight}。", name, args[2])
+		a.say("已將{target}的比重改為{weight}。", name, args[2])
 	}
 	return nil
 }
@@ -153,7 +153,7 @@ func (a *App) showTargets(ctx context.Context, s config.Site) error {
 		}
 	}
 	if len(rows) == 1 {
-		return lang.T("{title} 沒有接到伺服器，沒有目標可以看", s.Title())
+		return lang.T("{title} 未設定伺服器，沒有目標", s.Title())
 	}
 	term.Colored(a.Out, rows, colors, 0)
 	return nil
@@ -162,11 +162,11 @@ func (a *App) showTargets(ctx context.Context, s config.Site) error {
 func targetState(share config.Share, reach string, now caddy.Target) (*lang.Text, string) {
 	switch {
 	case share.Off:
-		return lang.T("○ 先不用"), term.Gray
+		return lang.T("○ 已停用"), term.Gray
 	case reach != hostaddr.Reachable:
 		return lang.T("○ 沒有回應"), term.Gray
 	case now.Skipped:
-		return lang.T("◌ 壞掉，先跳過"), term.Yellow
+		return lang.T("◌ 異常，暫時略過"), term.Yellow
 	}
 	return lang.T("● 正常"), term.Green
 }
@@ -174,7 +174,7 @@ func targetState(share config.Share, reach string, now caddy.Target) (*lang.Text
 // parseWhen 讀「header X-Version is 2」。方法可以只寫「method GET POST」。
 func parseWhen(raw string) (config.Condition, error) {
 	words := strings.Fields(raw)
-	bad := lang.T("「{what}」要寫成 header X-Version is 2 這樣", raw)
+	bad := lang.T("「{what}」的格式應為 header X-Version is 2", raw)
 	if len(words) < 2 || !slices.Contains(config.Kinds, words[0]) {
 		return config.Condition{}, bad
 	}

@@ -96,7 +96,7 @@ func (s *Server) edgeRoutes(handle func(pattern string, h func(w http.ResponseWr
 		case "check":
 			return ask(w, r, http.MethodPost, "/check")
 		}
-		return reply.Because(http.StatusNotFound, lang.T("沒有這個動作"))
+		return reply.Because(http.StatusNotFound, lang.T("不支援這個動作"))
 	})
 }
 
@@ -157,7 +157,7 @@ func (s *Server) askEdge(w http.ResponseWriter, r *http.Request, method, action 
 	}
 	client := s.Engine.Edge(c.Settings)
 	if client == nil {
-		return reply.Because(http.StatusNotFound, lang.T("這樣啟動的 DevDomain 不能轉送 port，也不能收信"))
+		return reply.Because(http.StatusNotFound, lang.T("目前的啟動方式不支援 port 轉送和收信"))
 	}
 	res, err := client.In(s.speaks(r)).Open(r.Context(), method, action, nil)
 	if err != nil {
@@ -180,7 +180,7 @@ func (s *Server) askEdge(w http.ResponseWriter, r *http.Request, method, action 
 // edgeDown 是連不到執行的那一邊。
 func (s *Server) edgeDown() error {
 	if s.Engine.HostToken == "" {
-		return reply.Because(http.StatusServiceUnavailable, lang.T("轉送和收信還沒啟動完成"))
+		return reply.Because(http.StatusServiceUnavailable, lang.T("轉送和收信功能啟動中"))
 	}
-	return reply.Because(http.StatusServiceUnavailable, lang.T("背景程式沒有在跑。在 DevDomain 的資料夾執行{command}", s.Engine.Command("up")))
+	return reply.Because(http.StatusServiceUnavailable, lang.T("背景程式未執行。請在 DevDomain 資料夾執行{command}", s.Engine.Command("up")))
 }

@@ -123,7 +123,7 @@ func TestForwardAndMailChangesAreRecorded(t *testing.T) {
 	}
 	want := `add web 新增 port 轉送「測試資料庫」
 change command 修改 port 轉送「測試資料庫」
-add web 加進匯入的設定
+add web 加入匯入的設定
 pause web 暫停 port 轉送「測試資料庫」
 resume web 恢復 port 轉送「測試資料庫」
 resume web 開始收信
@@ -162,7 +162,7 @@ func TestClearingMailIsRecorded(t *testing.T) {
 		t.Errorf("得到 %v", err)
 	}
 	e.HostToken = ""
-	if got := happened(t, e); got != "remove web 刪除全部的信" {
+	if got := happened(t, e); got != "remove web 刪除全部信件" {
 		t.Errorf("得到 %q", got)
 	}
 }
@@ -253,5 +253,23 @@ func TestClearBothSides(t *testing.T) {
 	}
 	if (*asked)[0] != "DELETE events" {
 		t.Errorf("電腦那邊的也要清：%v", *asked)
+	}
+}
+
+// 有些事情過了才知道，記的是發生的時間，寫進檔案時排在後面
+func TestLateEventsAreInOrder(t *testing.T) {
+	t.Parallel()
+	e := testkit.Open(t, nil)
+	base := time.Now().Truncate(time.Second)
+	for _, second := range []int{1, 7, 5} {
+		e.Note(t.Context(), events.Event{At: base.Add(time.Duration(second) * time.Second), Kind: events.App, Say: lang.Wrap(errors.New("這邊 " + strconv.Itoa(second)))})
+	}
+	computer(t, e, base, 2, 8, 6)
+	var all []string
+	if err := e.EachEvent(t.Context(), lang.Source, func(x events.Entry) error { all = append(all, x.Text); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(all, "、"); got != "這邊 1、電腦 2、這邊 5、電腦 6、這邊 7、電腦 8" {
+		t.Errorf("得到 %s", got)
 	}
 }

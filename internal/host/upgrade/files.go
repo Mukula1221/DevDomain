@@ -47,7 +47,7 @@ func extract(file, into string) error {
 		}
 		all += int64(f.UncompressedSize64)
 		if !filepath.IsLocal(filepath.FromSlash(name)) || !f.Mode().IsRegular() || f.UncompressedSize64 > maxFile || all > maxAll {
-			return lang.T("壓縮檔的內容不對：{name}", f.Name)
+			return lang.T("壓縮檔內容錯誤：{name}", f.Name)
 		}
 		if err := extractOne(f, filepath.Join(into, filepath.FromSlash(name))); err != nil {
 			return lang.T("解壓縮失敗：{why}", err)
@@ -156,7 +156,7 @@ func swap(root, stage, backup string) (err error) {
 			return err
 		}
 		if err := errors.Join(note(), copyFile(from, to)); err != nil {
-			return lang.T("{name}換不掉：{why}", name, err)
+			return lang.T("無法取代{name}：{why}", name, err)
 		}
 	}
 	for _, name := range before {
@@ -168,7 +168,7 @@ func swap(root, stage, backup string) (err error) {
 		}
 		did.Changed = append(did.Changed, name)
 		if err := errors.Join(copyFile(at(root, name), at(backup, name)), note(), os.Remove(at(root, name))); err != nil {
-			return lang.T("{name}換不掉：{why}", name, err)
+			return lang.T("無法取代{name}：{why}", name, err)
 		}
 	}
 	return nil

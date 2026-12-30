@@ -55,7 +55,7 @@ func (a *App) update(ctx context.Context, args []string) error {
 			return err
 		}
 		if !s.Newer {
-			a.say("Caddy {current}已經是最新的穩定版。", s.Current)
+			a.say("Caddy {current}已是最新穩定版。", s.Current)
 			return nil
 		}
 		a.say("有新版 Caddy {latest}，目前是{current}。\n更新內容：{url}\n要更新的話，執行 devdomain update apply。", s.Latest, s.Current, s.NotesURL)
@@ -66,14 +66,14 @@ func (a *App) update(ctx context.Context, args []string) error {
 			return err
 		}
 		if !s.Newer {
-			a.say("Caddy {current}已經是最新的穩定版。", s.Current)
+			a.say("Caddy {current}已是最新穩定版。", s.Current)
 			return nil
 		}
 		return a.switchTo(ctx, s.Latest)
 	case "rollback":
 		s := v.Status()
 		if s.Previous == "" {
-			return lang.T("沒有上一版可以換回去")
+			return lang.T("沒有可還原的上一版")
 		}
 		return a.switchTo(ctx, s.Previous)
 	case "skip":
@@ -84,14 +84,14 @@ func (a *App) update(ctx context.Context, args []string) error {
 		if err := v.Skip(s.Latest); err != nil {
 			return err
 		}
-		a.say("不會再提醒{latest}。下一版出來時會再通知。", s.Latest)
+		a.say("不再提醒{latest}，下一版推出時會再通知。", s.Latest)
 		return nil
 	}
 	return term.Usage(nil)
 }
 
 func (a *App) switchTo(ctx context.Context, version string) error {
-	a.say("正在換成 Caddy {version}……", version)
+	a.say("正在切換到 Caddy {version}……", version)
 	if err := a.Engine.Update(ctx, version, nil); err != nil {
 		return err
 	}
@@ -102,9 +102,9 @@ func (a *App) switchTo(ctx context.Context, version string) error {
 		return nil
 	}
 	if _, now := a.Engine.Caddy.Versions.Active(); now != version {
-		return lang.T("Caddy {version}起不來，已經換回{now}", version, now)
+		return lang.T("Caddy {version}無法啟動，已還原到{now}", version, now)
 	}
-	a.say("現在是 Caddy {version}。", version)
+	a.say("目前使用 Caddy {version}。", version)
 	return nil
 }
 

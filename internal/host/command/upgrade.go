@@ -39,7 +39,7 @@ func (c *command) upgrade(args []string) error {
 		return err
 	}
 	if !semver.Newer(m.Version, c.options.Version) {
-		c.say("DevDomain {version}已經是最新的。", c.options.Version)
+		c.say("DevDomain {version}已是最新版本。", c.options.Version)
 		return nil
 	}
 	c.say("有新版 DevDomain {latest}，目前是{current}。更新內容：{url}", m.Version, c.options.Version, source.PageURL(m.Version))
@@ -50,12 +50,12 @@ func (c *command) upgrade(args []string) error {
 	if err != nil {
 		return err
 	}
-	question := c.t("要更新嗎？網域會中斷幾秒。")
+	question := c.t("要更新嗎？網域會中斷數秒。")
 	if n := s.Ours(); n > 0 {
-		question = c.t("要更新嗎？網域會中斷幾秒，從 DevDomain 啟動的{n}個伺服器會重新啟動。", n)
+		question = c.t("要更新嗎？網域會中斷數秒，由 DevDomain 啟動的{n}個伺服器會重新啟動。", n)
 	}
 	if !yes && !term.Confirm(c.in, c.out, question) {
-		return lang.T("沒有更新")
+		return lang.T("未更新")
 	}
 	if err := c.call("POST", "update", map[string]string{"version": m.Version}, nil); err != nil {
 		return err
@@ -75,9 +75,9 @@ func (c *command) follow(version string) error {
 		case upgrade.Downloading:
 			c.say("正在下載 DevDomain {version}", version)
 		case upgrade.Pulling:
-			c.say("正在下載 image，大約一分鐘")
+			c.say("正在下載 image，約需一分鐘")
 		case upgrade.Switching:
-			c.say("正在換上新版")
+			c.say("正在安裝新版")
 		}
 	}
 	for end := time.Now().Add(backLimit); time.Now().Before(end); time.Sleep(300 * time.Millisecond) {
@@ -90,12 +90,12 @@ func (c *command) follow(version string) error {
 		}
 		switch s.Update.Step {
 		case upgrade.Done:
-			c.say("已經更新到 {version}。", version)
+			c.say("已更新到 {version}。", version)
 			return nil
 		case upgrade.Failed:
-			return lang.T("更新沒有成功，還在用 {version}。{why}", s.Version, lang.Raw(s.Update.Why))
+			return lang.T("更新失敗，目前仍使用 {version}。{why}", s.Version, lang.Raw(s.Update.Why))
 		}
 		tell(s.Update.Step)
 	}
-	return lang.T("等太久了，看不到更新的結果。過程寫在 {file}", c.options.Path("update/update.log"))
+	return lang.T("等待逾時，無法取得更新結果。過程記錄於 {file}", c.options.Path("update/update.log"))
 }

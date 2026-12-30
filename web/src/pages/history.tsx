@@ -17,13 +17,13 @@ function Changes({ all }: { all: Change[] }) {
     <dl className="changes">
       {back.length > 0 && (
         <div>
-          <dt data-kind="add">{t('會加回來')}</dt>
+          <dt data-kind="add">{t('將重新加入')}</dt>
           <dd>{list(back)}</dd>
         </div>
       )}
       {gone.length > 0 && (
         <div>
-          <dt data-kind="remove">{t('會刪掉')}</dt>
+          <dt data-kind="remove">{t('將刪除')}</dt>
           <dd>{list(gone)}</dd>
         </div>
       )}
@@ -31,7 +31,7 @@ function Changes({ all }: { all: Change[] }) {
         ({ kind, title, details }) =>
           kind === 'change' && (
             <div key={title}>
-              <dt data-kind="change">{t('{title}會改變', title)}</dt>
+              <dt data-kind="change">{t('{title}將變更', title)}</dt>
               <dd>
                 {details.map((d) => (
                   <span key={d}>{d}</span>
@@ -61,7 +61,7 @@ function Restore({ entry, onClose }: { entry: HistoryEntry; onClose: () => void 
     <Confirm title={t('還原到{when}？', dateTime(entry.at))} confirm={t('還原')} safe busyKey={`restore:${entry.id}`} onClose={onClose} onConfirm={() => run(`restore:${entry.id}`, () => api.restore(entry.id), { done: t('已還原到{when}', dateTime(entry.at)) })}>
       {error && <p className="error">{error}</p>}
       {!error && list === null && <Loading />}
-      {list?.length === 0 && <p>{now ? t('跟現在的設定一樣。') : t('會換成當時的{n}個網域。', entry.sites)}</p>}
+      {list?.length === 0 && <p>{now ? t('與目前設定相同。') : t('將還原為當時的{n}個網域。', entry.sites)}</p>}
       {list && list.length > 0 && <Changes all={list} />}
     </Confirm>
   )
@@ -88,7 +88,7 @@ export function History() {
 
   if (error) return <p className="error">{error}</p>
   if (entries === null) return <Loading />
-  if (entries.length === 0) return <Empty>{t('還沒有變更。新增或修改網域之後，會在這裡留下紀錄。')}</Empty>
+  if (entries.length === 0) return <Empty>{t('尚無變更紀錄。新增或修改網域後會顯示在這裡。')}</Empty>
   return (
     <>
       <ol className="history">

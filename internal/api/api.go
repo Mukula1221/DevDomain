@@ -115,7 +115,7 @@ func (s *Server) Handler() http.Handler {
 	s.edgeRoutes(handle)
 	s.mailRoutes(handle)
 	handle("/api/", func(http.ResponseWriter, *http.Request) error {
-		return reply.Because(http.StatusNotFound, lang.T("沒有這個功能"))
+		return reply.Because(http.StatusNotFound, lang.T("不支援這個功能"))
 	})
 	mux.Handle("/mcp", s.signIn(assistant.New(s.Engine, s.Filter, s.Version), s.byProgram))
 	mux.Handle("/", s.static())
@@ -142,7 +142,7 @@ func (s *Server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 		case errors.Is(err, config.ErrBroken):
 			body.Code = "broken"
 		case errors.Is(err, caddy.ErrDown):
-			status, body = http.StatusServiceUnavailable, *reply.New("down", "", lang.T("Caddy 還沒啟動完成，等一下再試"))
+			status, body = http.StatusServiceUnavailable, *reply.New("down", "", lang.T("Caddy 尚未啟動完成，請稍後再試"))
 		}
 	}
 	if status == http.StatusInternalServerError {

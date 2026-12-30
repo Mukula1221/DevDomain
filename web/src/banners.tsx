@@ -26,7 +26,7 @@ function Banner({ tone, children, onClose }: { tone: 'info' | 'bad' | 'ok'; chil
 
 const Switching = ({ to }: { to: string }) => (
   <Banner tone="info">
-    <span>{t('正在換上 DevDomain {version}，好了這一頁會自己重新整理。', to)}</span>
+    <span>{t('正在更新到 DevDomain {version}，完成後會自動重新整理。', to)}</span>
     <progress aria-label={t('更新進度')} />
   </Banner>
 )
@@ -43,7 +43,7 @@ function OwnRelease() {
     <>
       {outdated && (
         <Banner tone="info">
-          <span>{t('DevDomain 更新過了，重新整理才會換成新的畫面。')}</span>
+          <span>{t('DevDomain 已更新，重新整理後顯示新版畫面。')}</span>
           <Button className="btn-small" onClick={() => location.reload()}>
             {t('重新整理')}
           </Button>
@@ -51,31 +51,31 @@ function OwnRelease() {
       )}
       {now?.step === 'failed' && (
         <Banner tone="bad" onClose={close}>
-          {sentences(t('更新沒有成功，還在用 DevDomain {version}。', app.version), now.why)}
+          {sentences(t('更新失敗，目前仍使用 DevDomain {version}。', app.version), now.why)}
         </Banner>
       )}
       {now?.step === 'done' && (
         <Banner tone="ok" onClose={close}>
-          {t('已經更新到 DevDomain {version}。', app.version)}
+          {t('已更新到 DevDomain {version}。', app.version)}
         </Banner>
       )}
       {(now?.step === 'downloading' || now?.step === 'pulling') && (
         <Banner tone="info">
-          <span>{now.step === 'downloading' ? t('正在下載 DevDomain {version}', now.to) : t('正在下載 DevDomain {version} 的 image，大約一分鐘', now.to)}</span>
+          <span>{now.step === 'downloading' ? t('正在下載 DevDomain {version}', now.to) : t('正在下載 DevDomain {version} 的 image，約需一分鐘', now.to)}</span>
           <progress max={now.total || 1} value={now.step === 'pulling' ? undefined : now.done} aria-label={t('更新進度')} />
         </Banner>
       )}
       {release.newer && !release.skipped && !now?.step && upgrade.blocked === '' && (
         <Banner tone="info">
           <span>
-            {t('DevDomain {latest}出了，目前是{version}。', release.latest, release.current)} <Link to="/settings/version">{t('看更新內容')}</Link>
+            {t('DevDomain {latest}已推出，目前版本為{version}。', release.latest, release.current)} <Link to="/settings/version">{t('檢視更新內容')}</Link>
           </span>
           <span className="row">
             <Button tone="fill" className="btn-small" onClick={upgrade.ask}>
               {t('更新')}
             </Button>
-            <Button className="btn-small" busy={isBusy('skip-own')} onClick={() => run('skip-own', () => api.skipRelease(release.latest), { done: t('這一版不會再提醒') })}>
-              {t('略過這一版')}
+            <Button className="btn-small" busy={isBusy('skip-own')} onClick={() => run('skip-own', () => api.skipRelease(release.latest), { done: t('不再提醒這個版本') })}>
+              {t('略過這個版本')}
             </Button>
           </span>
         </Banner>
@@ -97,8 +97,8 @@ export function Banners({ cert }: { cert: boolean }) {
       <Banner tone="bad">
         <span>
           {state && !state.host.enabled
-            ? rich('連不到 DevDomain，container 可能停了。執行{command}就會恢復。', { command: <code>docker start devdomain</code> })
-            : rich('連不到 DevDomain，container 可能停了。在 DevDomain 的資料夾執行{command}就會恢復。', { command: up })}
+            ? rich('無法連線到 DevDomain，container 可能已停止。請執行{command}。', { command: <code>docker start devdomain</code> })
+            : rich('無法連線到 DevDomain，container 可能已停止。請在 DevDomain 資料夾執行{command}。', { command: up })}
         </span>
       </Banner>
     )
@@ -113,24 +113,24 @@ export function Banners({ cert }: { cert: boolean }) {
       {error && (
         <Banner tone="bad">
           {error.message}
-          {error.code === 'broken' && <Link to="/settings/backup">{t('打開變更紀錄')}</Link>}
+          {error.code === 'broken' && <Link to="/settings/backup">{t('開啟變更紀錄')}</Link>}
         </Banner>
       )}
       <OwnRelease />
       {!host.enabled && alone === '' && (
         <Banner tone="info" onClose={() => hideAlone('1')}>
-          <span>{t('接上這台電腦之後，專案會自己出現，也能從這裡啟動。')}</span>
-          <Link to="/help">{t('怎麼接上')}</Link>
+          <span>{t('連接這台電腦後，會自動顯示專案，並可在此啟動。')}</span>
+          <Link to="/help">{t('連接方式')}</Link>
         </Banner>
       )}
       {host.enabled && !host.online && !upgrading && (
         <Banner tone="bad">
-          <span>{rich('現在認不到這台電腦上的伺服器。在 DevDomain 的資料夾執行{command}就會恢復。', { command: up })}</span>
+          <span>{rich('無法偵測這台電腦上的伺服器。請在 DevDomain 資料夾執行{command}。', { command: up })}</span>
         </Banner>
       )}
       {config?.paused && (
         <Banner tone="info">
-          <span>{t('全部網域都暫停中。')}</span>
+          <span>{t('全部網域已暫停。')}</span>
           <Button tone="fill" className="btn-small" busy={pauseAll.busy} disabled={pauseAll.disabled} onClick={pauseAll.flip}>
             {pauseAll.label}
           </Button>
@@ -138,8 +138,8 @@ export function Banners({ cert }: { cert: boolean }) {
       )}
       {cert && trusted === false && (
         <Banner tone="info">
-          <span>{t('這個瀏覽器還不信任憑證，打開網域會看到警告。')}</span>
-          <Link to="/settings/cert">{t('現在處理')}</Link>
+          <span>{t('這個瀏覽器尚未信任憑證，開啟網域時會顯示警告。')}</span>
+          <Link to="/settings/cert">{t('立即處理')}</Link>
         </Banner>
       )}
       {service.notice && (
@@ -149,34 +149,34 @@ export function Banners({ cert }: { cert: boolean }) {
       )}
       {update?.step === 'failed' && (
         <Banner tone="bad" onClose={clear}>
-          {sentences(t('更新沒有成功，還在用 Caddy {version}。', caddy.current), update.error)}
+          {sentences(t('更新失敗，目前仍使用 Caddy {version}。', caddy.current), update.error)}
         </Banner>
       )}
       {update?.step === 'done' && (
         <Banner tone="ok" onClose={clear}>
-          {t('現在是 Caddy {version}。', caddy.current)}
+          {t('目前使用 Caddy {version}。', caddy.current)}
         </Banner>
       )}
       {(update?.step === 'downloading' || update?.step === 'switching') && (
         <Banner tone="info">
-          <span>{update.step === 'downloading' ? t('正在下載 Caddy {version}', update.version) : t('正在換成 Caddy {version}', update.version)}</span>
+          <span>{update.step === 'downloading' ? t('正在下載 Caddy {version}', update.version) : t('正在切換到 Caddy {version}', update.version)}</span>
           <progress max={update.total || 1} value={update.step === 'switching' ? undefined : update.done} aria-label={t('更新進度')} />
         </Banner>
       )}
       {caddy.newer && !caddy.skipped && !update && (
         <Banner tone="info">
           <span>
-            {t('Caddy {latest}出了，目前是{version}。', caddy.latest, caddy.current)}{' '}
+            {t('Caddy {latest}已推出，目前版本為{version}。', caddy.latest, caddy.current)}{' '}
             <a href={caddy.notesUrl} target="_blank" rel="noreferrer">
-              {t('看更新內容')}
+              {t('檢視更新內容')}
             </a>
           </span>
           <span className="row">
             <Button tone="fill" className="btn-small" busy={isBusy('update')} onClick={() => run('update', () => api.applyUpdate(caddy.latest))}>
               {t('更新')}
             </Button>
-            <Button className="btn-small" busy={isBusy('skip')} onClick={() => run('skip', () => api.skipUpdate(caddy.latest), { done: t('這一版不會再提醒') })}>
-              {t('略過這一版')}
+            <Button className="btn-small" busy={isBusy('skip')} onClick={() => run('skip', () => api.skipUpdate(caddy.latest), { done: t('不再提醒這個版本') })}>
+              {t('略過這個版本')}
             </Button>
           </span>
         </Banner>

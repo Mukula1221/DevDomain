@@ -1,5 +1,5 @@
 // Package filter 是中間層，夾在 Caddy 的外層和內層中間，做官方版 Caddy 沒有的事：
-// 記下完整內容、重送、假回應、模擬網路、限制次數、快取、複製請求、取代文字、自訂錯誤頁。
+// 記錄完整內容、重送、假回應、模擬網路、限制次數、快取、複製請求、取代文字、自訂錯誤頁。
 // 只有用到這些功能的網域才會經過，怎麼接在 internal/caddy/caddyfile/filter.go。
 package filter
 
@@ -86,7 +86,7 @@ type trip struct {
 	rec      *record  // 沒有在記是 nil
 	asked    bool     // 請求的內容已經記好了
 	plain    bool     // 請伺服器不要壓縮
-	quiet    bool     // 量速度的，不要留下痕跡
+	quiet    bool     // 壓力測試的，不要留下痕跡
 }
 
 type tripKey struct{}
@@ -342,5 +342,5 @@ func (f *Filter) fail(w http.ResponseWriter, r *http.Request, err error) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusBadGateway)
-	io.WriteString(w, "DevDomain: "+lang.T("Caddy 正在換設定，再試一次").In(f.engine.Speaks())+"\n")
+	io.WriteString(w, "DevDomain: "+lang.T("Caddy 正在套用設定，請重試").In(f.engine.Speaks())+"\n")
 }

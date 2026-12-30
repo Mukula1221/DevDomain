@@ -31,7 +31,7 @@ func (s *Server) service(w http.ResponseWriter, r *http.Request) error {
 			err = s.Supervisor.WaitStarted(ctx, before)
 		}
 	default:
-		return reply.Because(http.StatusNotFound, lang.T("沒有這個動作"))
+		return reply.Because(http.StatusNotFound, lang.T("不支援這個動作"))
 	}
 	if err != nil {
 		return err
@@ -111,7 +111,7 @@ func (s *Server) testAlert(w http.ResponseWriter, r *http.Request) error {
 	err := s.Engine.TestAlert(r.Context(), b.To, strings.TrimSpace(b.URL), s.speaks(r))
 	var failure *alerts.Failure
 	if errors.As(err, &failure) {
-		return reply.Because(http.StatusBadGateway, lang.T("通知送不出去：{why}", failure.Text))
+		return reply.Because(http.StatusBadGateway, lang.T("無法傳送通知：{why}", failure.Text))
 	}
 	if err != nil {
 		return err
@@ -186,7 +186,7 @@ func (s *Server) getRootCert(w http.ResponseWriter, _ *http.Request) error {
 
 func (s *Server) detectHost(w http.ResponseWriter, r *http.Request) error {
 	if s.Detect == nil {
-		return reply.Because(http.StatusNotImplemented, lang.T("這裡不能偵測"))
+		return reply.Because(http.StatusNotImplemented, lang.T("目前環境不支援偵測"))
 	}
 	if err := s.Detect(r.Context()); err != nil {
 		return err

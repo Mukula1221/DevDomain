@@ -33,8 +33,8 @@ import (
 )
 
 var (
-	ErrStale = lang.T("這筆網域剛剛在別的地方改過了，再試一次")
-	ErrGone  = lang.T("找不到這筆網域，可能已經刪掉了")
+	ErrStale = lang.T("這筆網域已在其他地方修改，請重試")
+	ErrGone  = lang.T("找不到這筆網域，可能已刪除")
 )
 
 type Options struct {
@@ -52,7 +52,7 @@ type Options struct {
 
 	HostOverride string
 	HostPort     int    // devdomain-host 開在哪個 port
-	HostToken    string // 跟 devdomain-host 說話要帶的密碼。空白代表沒有自動接上的功能
+	HostToken    string // 跟 devdomain-host 說話要帶的密碼。空白代表沒有自動偵測的功能
 	HostOS       string // 使用者電腦的系統，請使用者執行指令時，寫法不一樣
 	Source       caddy.Source
 	Releases     release.Source // DevDomain 自己的新版從哪裡來
@@ -195,7 +195,7 @@ func (e *Engine) HostAddress(s config.Settings) (addr string, detected bool) {
 // RelayDir 是替每個目標開的 socket 放在哪裡。
 func (e *Engine) RelayDir() string { return filepath.Join(e.RunDir, "to") }
 
-// Host 是使用者電腦上的 devdomain-host。沒有自動接上的功能時是 nil。
+// Host 是使用者電腦上的 devdomain-host。沒有自動偵測的功能時是 nil。
 func (e *Engine) Host(s config.Settings) *control.Client {
 	if e.HostToken == "" {
 		return nil
@@ -222,7 +222,7 @@ func (e *Engine) RememberHost(addr string) (changed bool, err error) {
 	return true, fsutil.WriteFile(e.hostFile(), []byte(addr+"\n"), 0o600)
 }
 
-// hostPort 是 devdomain-host 開在哪個 port，沒有自動接上的功能時是 0。
+// hostPort 是 devdomain-host 開在哪個 port，沒有自動偵測的功能時是 0。
 func (e *Engine) hostPort() int {
 	if e.HostToken == "" {
 		return 0
@@ -423,7 +423,7 @@ func (e *Engine) SaveSite(ctx context.Context, in SiteInput) (config.Site, error
 	if in.Password != "" {
 		hash, err := e.Caddy.HashPassword(ctx, in.Password)
 		if err != nil {
-			return site, lang.T("密碼存不進去：{why}", err)
+			return site, lang.T("無法儲存密碼：{why}", err)
 		}
 		site.Options.PasswordHash = hash
 	}
@@ -525,7 +525,7 @@ func (e *Engine) PauseSite(ctx context.Context, key string, paused bool) error {
 		}
 		// 匯入之後還沒選資料夾的。空白是 sites 最上層，不擋的話會打開別的東西
 		if !paused && e.Host(c.Settings) != nil && slices.ContainsFunc(c.Sites[i].Actions(), func(a *config.Action) bool { return a.HasFolder() && a.Folder == "" }) {
-			return config.Problems{config.NewProblem(s.ID, "folder", lang.T("{name} 還沒選資料夾", s.Title()))}
+			return config.Problems{config.NewProblem(s.ID, "folder", lang.T("{name} 尚未選擇資料夾", s.Title()))}
 		}
 		c.Sites[i].Paused = paused
 		c.Sites[i].Rev++
@@ -606,7 +606,7 @@ type Imported struct {
 
 // Merge 只加進現在沒有的網域，已經有的和整體設定都不動。
 func (e *Engine) Merge(ctx context.Context, c config.Config) (got Imported, err error) {
-	err = e.Change(ctx, lang.T("加進匯入的設定"), func(current *config.Config) error {
+	err = e.Change(ctx, lang.T("加入匯入的設定"), func(current *config.Config) error {
 		waiting, held := c.Refill(*current), c.HoldForwards(*current)
 		got = Imported{Skipped: []string{}, Waiting: []string{}, Held: []string{}}
 		for _, s := range c.Sites {
@@ -644,7 +644,7 @@ func (e *Engine) Merge(ctx context.Context, c config.Config) (got Imported, err 
 	return got, err
 }
 
-var errNothingNew = lang.T("裡面的都已經有了，沒有可以加進來的")
+var errNothingNew = lang.T("所有項目都已存在，沒有可加入的項目")
 
 // Import 整份換成匯出檔的內容。
 func (e *Engine) Import(ctx context.Context, c config.Config) (got Imported, err error) {
@@ -711,7 +711,7 @@ func (e *Engine) Restart(ctx context.Context) error {
 	if err := e.stopCaddy(ctx); err != nil {
 		return err
 	}
-	e.Note(ctx, events.Event{Kind: events.Caddy, Say: lang.T("重新啟動了 Caddy")})
+	e.Note(ctx, events.Event{Kind: events.Caddy, Say: lang.T("重新啟動 Caddy")})
 	return nil
 }
 
@@ -745,7 +745,7 @@ func (e *Engine) Update(ctx context.Context, version string, progress func(done,
 		return err
 	}
 	if err := e.Caddy.Check(ctx, version, e.Render(c)); err != nil {
-		return lang.T("Caddy {version}不接受目前的設定，先留在原本的版本。{why}", version, err)
+		return lang.T("Caddy {version}不接受目前的設定，已保留原本的版本。{why}", version, err)
 	}
 	if err := e.Caddy.Versions.Switch(version); err != nil {
 		return err
@@ -753,6 +753,6 @@ func (e *Engine) Update(ctx context.Context, version string, progress func(done,
 	if err := e.stopCaddy(ctx); err != nil && !errors.Is(err, caddy.ErrDown) {
 		return err
 	}
-	e.Note(ctx, events.Event{Kind: events.Caddy, Say: lang.T("把 Caddy 換成{version}", version)})
+	e.Note(ctx, events.Event{Kind: events.Caddy, Say: lang.T("將 Caddy 切換到{version}", version)})
 	return nil
 }

@@ -54,7 +54,7 @@ func TestHostProgram(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/.devdomain/host/use" {
 			w.WriteHeader(http.StatusConflict)
-			io.WriteString(w, `{"code":"failed","message":"fix-cart 沒有在跑"}`)
+			io.WriteString(w, `{"code":"failed","message":"fix-cart 未執行"}`)
 			return
 		}
 		io.WriteString(w, `{"version":"9.9.9"}`)
@@ -91,7 +91,7 @@ func TestHostProgram(t *testing.T) {
 	slow.Store(false)
 	var failed struct{ Message string }
 	c.want(c.send("POST", "/api/host/use", map[string]string{"copy": "fix-cart"}), 409, &failed)
-	if failed.Message != "fix-cart 沒有在跑" || seen.Load() != `POST /.devdomain/host/use {"copy":"fix-cart"}` {
+	if failed.Message != "fix-cart 未執行" || seen.Load() != `POST /.devdomain/host/use {"copy":"fix-cart"}` {
 		t.Errorf("沒有照原樣轉達：%q %q", failed.Message, seen.Load())
 	}
 	c.want(c.send("GET", "/api/host/log?project=a&after=12", nil), 200, nil)
@@ -161,10 +161,10 @@ func TestFolderSite(t *testing.T) {
 		return out
 	}
 
-	refused(docs("docs", `C:\work\docs`), "folder", "看不到電腦上的資料夾") // 沒有 devdomain-host 可以幫忙讀
-	inside := saved(docs("inside", ""))                           // 空白是 sites 最上層
+	refused(docs("docs", `C:\work\docs`), "folder", "無法讀取電腦上的資料夾") // 沒有 devdomain-host 可以幫忙讀
+	inside := saved(docs("inside", ""))                            // 空白是 sites 最上層
 	c.s.Engine.HostToken = "secret"
-	refused(docs("docs", ""), "folder", "還沒選資料夾")
+	refused(docs("docs", ""), "folder", "尚未選擇資料夾")
 	refused(docs("docs", `C:\work\nope`), "folder", "找不到這個資料夾")
 	ruled := site("shop")
 	ruled.Rules = []config.Rule{{Path: "/docs", Action: docs("x", `C:\work\nope`).Action}}
@@ -194,7 +194,7 @@ func TestFolderSite(t *testing.T) {
 	one.Folder, one.Paused = "", true // 剛匯入的，還沒選
 	one = saved(one)
 	var body struct{ Problems config.Problems }
-	if c.want(c.send("POST", "/api/sites/"+one.ID+"/start", nil), 422, &body); len(body.Problems) != 1 || !strings.Contains(body.Problems[0].Message, "還沒選資料夾") {
+	if c.want(c.send("POST", "/api/sites/"+one.ID+"/start", nil), 422, &body); len(body.Problems) != 1 || !strings.Contains(body.Problems[0].Message, "尚未選擇資料夾") {
 		t.Errorf("沒選好不能恢復，得到 %v", body.Problems)
 	}
 	one.Folder = `C:\work\docs`

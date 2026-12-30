@@ -32,7 +32,7 @@ func (b Book) List() ([]Result, error) {
 	}
 	var s saved
 	if err := json.Unmarshal(text, &s); err != nil {
-		return nil, lang.T("量過的結果讀不出來：{why}", err)
+		return nil, lang.T("無法讀取測試結果：{why}", err)
 	}
 	return append([]Result{}, s.Runs...), nil
 }

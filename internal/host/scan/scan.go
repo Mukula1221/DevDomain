@@ -23,4 +23,4 @@ type Process struct {
 }
 
 // ErrGone 代表程式已經結束。
-var ErrGone = lang.T("程式已經結束")
+var ErrGone = lang.T("程式已結束")

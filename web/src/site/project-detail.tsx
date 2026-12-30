@@ -4,7 +4,7 @@ import { type DomainTab, type Tab, tabPath, tabs } from '../lib/places'
 import { Dot, Head, Tabs } from '../ui/page'
 import { Bench } from './bench'
 import { Branches } from './branches'
-import { CaptureBar } from './capture-bar'
+import { CaptureButton } from './capture-bar'
 import { ActiveFilters } from './filter-fields'
 import { ItemMenu } from './item-menu'
 import { ServerLog } from './log'
@@ -15,7 +15,7 @@ import { Requests } from './requests'
 import { ShareMark } from './share'
 import { FailureNote, Notes } from './status'
 
-export const titles = (): Record<Tab | DomainTab, string> => ({ status: t('狀態'), log: t('log｜分頁的名稱'), targets: t('目標'), requests: t('連線'), bench: t('量速度'), try: t('測試｜分頁的名稱'), settings: t('設定') })
+export const titles = (): Record<Tab | DomainTab, string> => ({ status: t('狀態'), log: t('log｜分頁的名稱'), targets: t('目標'), requests: t('連線'), bench: t('壓力測試'), try: t('模擬｜分頁的名稱'), settings: t('設定') })
 
 /** 整個專案：每個分支在不在跑、哪些網址會打開它、log 和設定。 */
 export function ProjectDetail({ group, tab: open }: { group: Group; tab: Tab }) {
@@ -61,9 +61,7 @@ export function ProjectDetail({ group, tab: open }: { group: Group; tab: Tab }) 
         {open === 'requests' && (
           <>
             <Recent scope={{ items: domains }} of={of} />
-            <Requests scope={{ items: domains }} of={of}>
-              <CaptureBar items={domains} />
-            </Requests>
+            <Requests scope={{ items: domains }} of={of} record={<CaptureButton items={domains} />} />
           </>
         )}
         {open === 'bench' && <Bench scope={{ items: domains }} />}

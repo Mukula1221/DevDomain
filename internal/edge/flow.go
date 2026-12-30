@@ -93,13 +93,13 @@ func (w *flow) run() (why *lang.Text, bad bool) {
 	case w.leaving.Load():
 		why = lang.Wrap(context.Cause(w.link.round))
 	case errors.Is(first.err, errIdle):
-		why = lang.T("閒置太久")
+		why = lang.T("閒置逾時")
 	case first.err == nil && first.of == w.client:
-		why = lang.T("來源關掉了")
+		why = lang.T("來源關閉連線")
 	case first.err == nil:
-		why = lang.T("目標關掉了")
+		why = lang.T("目標關閉連線")
 	default:
-		why, bad = lang.T("連線中斷了"), true
+		why, bad = lang.T("連線中斷"), true
 	}
 	w.shorten(halfClosed)
 	<-ends

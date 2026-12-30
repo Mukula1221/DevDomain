@@ -156,7 +156,7 @@ func TestRest(t *testing.T) {
 		}
 	}
 	run := runner.Runs(log)[0]
-	if c, err := a.runner.Read(log, run.ID, 0, 64<<10); err != nil || !strings.Contains(c.Text, "1m 沒有人用，先停掉了") {
+	if c, err := a.runner.Read(log, run.ID, 0, 64<<10); err != nil || !strings.Contains(c.Text, "閒置 1m，已自動停止") {
 		t.Errorf("log 要說是為什麼停的：%s %v", c.Text, err)
 	}
 }

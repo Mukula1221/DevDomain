@@ -42,7 +42,7 @@ type (
 // TrustPath 是檢查瀏覽器有沒有信任憑證用的網址路徑。
 const TrustPath = caddyfile.TrustPath
 
-// BenchHeader 是量速度送的請求帶的記號，值要是 Options.BenchToken。回應裡的是 Caddy 實際連到哪個位址。
+// BenchHeader 是壓力測試送的請求帶的記號，值要是 Options.BenchToken。回應裡的是 Caddy 實際連到哪個位址。
 const BenchHeader = caddyfile.BenchHeader
 
 // Caddy 和中間層（internal/filter）說話用的標頭，各自的說明在 caddyfile/filter.go。
@@ -64,7 +64,7 @@ type Options struct {
 	Seed    string // image 裡附的執行檔
 	Source  Source // 從哪裡下載新版
 
-	BenchToken string // 量速度的請求要帶的記號
+	BenchToken string // 壓力測試的請求要帶的記號
 }
 
 // Server 是背後的 Caddy。

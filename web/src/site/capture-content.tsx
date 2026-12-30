@@ -65,12 +65,12 @@ function Seen({ id, part, label, seen }: { id: string; part: Part; label: string
         </div>
       )
   }
-  return <p>{t('不是文字，要下載才能看。')}</p>
+  return <p>{t('非文字內容，請下載檢視。')}</p>
 }
 
 /** 照內容的類型顯示。label 是「請求的內容」這種稱呼。 */
 export function ContentView({ id, part, label, info, content }: { id: string; part: Part; label: string; info: CapturedContent; content: Uint8Array | null | undefined }) {
-  if (info.size === 0) return <Empty>{t('沒有內容。')}</Empty>
+  if (info.size === 0) return <Empty>{t('無內容。')}</Empty>
   if (content === undefined) return <Loading />
   if (content === null) return null
   const packed = unreadable(info.encoding)
@@ -78,12 +78,12 @@ export function ContentView({ id, part, label, info, content }: { id: string; pa
   const long = !packed && 'text' in seen && seen.text.length > SHOWN
   return (
     <>
-      {packed ? <p>{t('用{way}壓縮過，這裡解不開。', packed)}</p> : <Seen id={id} part={part} label={label} seen={seen} />}
+      {packed ? <p>{t('無法解開{way}壓縮的內容。', packed)}</p> : <Seen id={id} part={part} label={label} seen={seen} />}
       <p className="fine capture-about">
-        <span>{info.type || t('沒有寫是什麼類型')}</span>
+        <span>{info.type || t('未指定內容類型')}</span>
         <span>{bytes(info.size)}</span>
-        {info.kept < info.size && <span>{t('只記下前面的{size}', bytes(info.kept))}</span>}
-        {long && <span>{t('太長，只列出前面的')}</span>}
+        {info.kept < info.size && <span>{t('僅記錄前{size}', bytes(info.kept))}</span>}
+        {long && <span>{t('內容過長，僅顯示部分')}</span>}
         <a href={contentUrl(id, part, true)} download>
           {t('下載')}
         </a>
@@ -101,7 +101,7 @@ function JWT({ value }: { value: string }) {
   const when = expires && dateTime(expires.toISOString())
   return (
     <div className="jwt">
-      <small>{!when ? t('JWT，沒有寫到期時間') : expires.getTime() < Date.now() ? t('JWT，{time}已經過期', when) : t('JWT，{time}到期', when)}</small>
+      <small>{!when ? t('JWT，未指定到期時間') : expires.getTime() < Date.now() ? t('JWT，已於{time}過期', when) : t('JWT，將於{time}到期', when)}</small>
       <pre>{`${JSON.stringify(header)}\n${JSON.stringify(payload, null, 2)}`}</pre>
     </div>
   )
@@ -181,7 +181,7 @@ function Words({ text }: { text: string }) {
 
 export function MessageList({ messages }: { messages: CapturedMessage[] | undefined }) {
   if (!messages) return <Loading />
-  if (messages.length === 0) return <Empty>{t('還沒有訊息。')}</Empty>
+  if (messages.length === 0) return <Empty>{t('尚無訊息。')}</Empty>
   return (
     <div className="scroll">
       <table className="log">
@@ -198,7 +198,7 @@ export function MessageList({ messages }: { messages: CapturedMessage[] | undefi
             <tr key={i}>
               <td>{clock(m.at)}</td>
               <td>{m.sent ? t('↑ 送出') : t('↓ 收到')}</td>
-              <td className="url mono">{m.kind === 'text' ? <Words text={decode(messageBytes(m.data))} /> : m.kind === 'close' ? t('關閉連線') : t('不是文字')}</td>
+              <td className="url mono">{m.kind === 'text' ? <Words text={decode(messageBytes(m.data))} /> : m.kind === 'close' ? t('關閉連線') : t('非文字內容')}</td>
               <td className="num">{bytes(m.size)}</td>
             </tr>
           ))}

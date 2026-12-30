@@ -67,7 +67,7 @@ func (d *door) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		ModifyResponse: func(res *http.Response) error { d.receive(res, r, table); return nil },
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, _ error) {
 			if r.Context().Err() == nil {
-				d.say(w, r, http.StatusBadGateway, lang.T("DevDomain 沒有在跑"))
+				d.say(w, r, http.StatusBadGateway, lang.T("DevDomain 未執行"))
 			}
 		},
 	}).ServeHTTP(w, r)
@@ -116,7 +116,7 @@ func (d *door) enter(w http.ResponseWriter, r *http.Request, key string) bool {
 }
 
 func (d *door) refuse(w http.ResponseWriter, r *http.Request) {
-	d.say(w, r, http.StatusForbidden, lang.T("這個連結不能用了。請在電腦上重新分享"))
+	d.say(w, r, http.StatusForbidden, lang.T("這個連結已失效，請在電腦上重新分享"))
 }
 
 // say 是手機上看到的說明。不能寫是哪個專案，沒有打開過連結的人也看得到。

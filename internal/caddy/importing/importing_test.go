@@ -66,8 +66,8 @@ import sites/*`, `
 		  responseHeaders=[{"op":"set","name":"X-From","value":"shop"}]
 		example.localhost 轉到 https://shop.localhost 301 true
 		其他
-		  24：沒有讀這個檔案，要的話另外匯入
-		  35：沒有讀這個檔案，要的話另外匯入`)
+		  24：未讀取這個檔案，如有需要請另外匯入
+		  35：未讀取這個檔案，如有需要請另外匯入`)
 }
 
 func TestOnlyWWW(t *testing.T) {
@@ -80,7 +80,7 @@ func TestOneSite(t *testing.T) {
 	want(t, "{$DOMAIN:shop.test}\n\nreverse_proxy {$APP}localhost:3000\nroot * /srv\n", `
 		shop.localhost http localhost:3000
 		其他
-		  3：看不到環境變數 APP 的內容，先當成空白`)
+		  3：無法讀取環境變數 APP，視為空白`)
 	want(t, ":8080\nrespond \"a { b\"\n", `
 		site.localhost 回 200 "a { b" text/plain; charset=utf-8`)
 }
@@ -139,17 +139,17 @@ c.localhost {
 		  healthStatus="200"
 		  requestHeaders=[{"op":"remove","name":"Cookie","value":""},{"op":"set","name":"X-Real-Ip","value":"{http.request.remote.host}"}]
 		  responseHeaders=[{"op":"remove","name":"Server","value":""}]
-		  2：app 看起來是 container 的名稱，在同一個網路才連得到。連不到的話改成 localhost
-		  2：這裡改的標頭，其他路徑也會一起改
-		  11：這裡沒有這個功能
-		  19：這裡沒有這個功能
-		  23：只能整個網域一起設，不能每個路徑分開
+		  2：app 可能是 container 的名稱，必須在同一個網路才能連線。無法連線時請改為 localhost
+		  2：這裡修改的標頭也會套用到其他路徑
+		  11：不支援這個功能
+		  19：不支援這個功能
+		  23：只能套用到整個網域，無法依路徑分別設定
 		b.localhost https api.example.com:443
 		  /grpc h2c localhost:50051
 		  hostHeader="target"
 		  verifyTarget="off"
-		  32：只能整個網域一起設，不能每個路徑分開
-		  33：連不到 unix socket，要改用 port
+		  32：只能套用到整個網域，無法依路徑分別設定
+		  33：無法連線到 unix socket，請改用 port
 		c.localhost http localhost:1 localhost:2
 		  balance="random"`)
 }
@@ -185,7 +185,7 @@ blog.localhost {
 		  maxBody="10MB"
 		  username="bob"
 		  passwordHash="$2a$14$Zkx19XLiW6VYouLHR5NmfOFU0z2GTNmpkT/5qqR7hx4IjWJPDhjvG"
-		  8：這裡沒有這個功能
+		  8：不支援這個功能
 		blog.localhost PHP localhost:9000 /srv/blog（/var/www/html）`)
 }
 
@@ -222,23 +222,23 @@ func TestTheRestIsKept(t *testing.T) {
 		  / [header User-Agent has bot] 回 403 "" text/plain; charset=utf-8
 		  /api [header X-V is 2] [method is POST] [query debug exists] http localhost:4000
 		  custom="@odd remote_ip 10.0.0.0/8\nrespond @odd \"no\" 403\nheader /assets/* Cache-Control max-age=60\nuri replace /a /b\nhandle_errors 404 {\n\trespond \"nothing here\"\n}"
-		  16：這種條件換不過來
+		  16：無法轉換這種條件
 		  18：Caddy 說：unrecognized directive: rate_limit
-		  20：只能整個網域一起設，不能每個路徑分開`)
+		  20：只能套用到整個網域，無法依路徑分別設定`)
 }
 
 // 片段引用自己、大括號很多層，都不能把記憶體用完。
 func TestHugeFile(t *testing.T) {
 	bomb := "(a) {\n" + strings.Repeat("\timport a\n", 20) + "\trespond ok\n}\nshop.localhost {\n\timport a\n}\n"
-	want(t, bomb, "錯誤：檔案太大了，最多 3000 條指令")
-	want(t, "a {\n"+strings.Repeat("handle {\n", 100_000), "錯誤：第 50 行看不懂")
+	want(t, bomb, "錯誤：檔案過大，上限為 3000 條指令")
+	want(t, "a {\n"+strings.Repeat("handle {\n", 100_000), "錯誤：無法辨識第 50 行")
 }
 
 func TestWrongFile(t *testing.T) {
 	want(t, "shop.localhost {\n\trespond ok\n", "錯誤：第 1 行的 { 沒有結束")
 	want(t, "respond ok\n}\n", "錯誤：第 2 行多了一個 }")
 	for _, text := range []string{"{\n\tadmin off\n}\n", "hello\nthis is a note\n", ""} {
-		want(t, text, "錯誤：看不懂這個檔案。可以匯入的是 DevDomain 匯出的設定檔、nginx 的設定檔和 Caddyfile")
+		want(t, text, "錯誤：無法辨識這個檔案。支援 DevDomain 匯出的設定檔、nginx 設定檔和 Caddyfile")
 	}
 }
 
@@ -255,10 +255,10 @@ func TestReadsInside(t *testing.T) {
 }`, `
 		shop.localhost http example.org:80
 		  requestHeaders=[{"op":"set","name":"X-D","value":"ok"}]
-		  2：裡面有變數，換不過來
-		  3：裡面有變數，換不過來
+		  2：包含變數，無法轉換
+		  3：包含變數，無法轉換
 		  4：Caddy 說：parsing caddyfile tokens for 'respond': unrecognized matcher name: @me
-		  6：裡面有變數，換不過來`)
+		  6：包含變數，無法轉換`)
 }
 
 // 檔案可能是別人給的，DevDomain 的環境變數不能跑進去。

@@ -15,7 +15,7 @@ import (
 	"devdomain/lang"
 )
 
-// captures 看「記下完整內容」記下的。要不要記由使用者決定，這裡只能看，不能打開。
+// captures 看「記錄完整內容」記下的。要不要記由使用者決定，這裡只能看，不能打開。
 func (s *assistant) captures(ctx context.Context, c mcp.Call) (string, error) {
 	var t struct {
 		Folder, Project, Copy, Domain, Search, ID string
@@ -38,7 +38,7 @@ func (s *assistant) captures(ctx context.Context, c mcp.Call) (string, error) {
 	}
 	all := s.filter.List()
 	if len(all) == 0 && len(s.engine.Watching()) == 0 {
-		return "", lang.T("沒有在記。請使用者打開 DevDomain，在專案或網域的「連線」勾選「記下完整內容」，再操作一次")
+		return "", lang.T("目前沒有記錄。請使用者開啟 DevDomain，在專案或網域的「連線」按「記錄完整內容」，再操作一次")
 	}
 	if len(all) == 0 {
 		return "", lang.T("還沒有記下任何請求。打開之後的請求才有")

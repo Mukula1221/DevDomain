@@ -35,22 +35,22 @@ const (
 
 // 每筆轉送可以選的值。
 var (
-	Protocols       = []string{TCP, UDP}
-	ForwardBalances = []string{"first", "round_robin", "random", "least_conn", "ip_hash"}
-	TLSModes        = []string{TLSOff, TLSOn, TLSPostgres}
-	ProxyVersions   = []string{ProxyOff, ProxyV1, ProxyV2}
+	Protocols     = []string{TCP, UDP}
+	TLSModes      = []string{TLSOff, TLSOn, TLSPostgres}
+	ProxyVersions = []string{ProxyOff, ProxyV1, ProxyV2}
 )
 
 // Forward 把這台電腦的一個 port 接到別的地方。
 type Forward struct {
-	ID       string         `json:"id"`
-	Rev      int            `json:"rev"`
-	Name     string         `json:"name"`
-	Protocol string         `json:"protocol"`
-	Port     int            `json:"port"`
-	Targets  []string       `json:"targets"`
-	Paused   bool           `json:"paused"`
-	Options  ForwardOptions `json:"options"`
+	ID       string           `json:"id"`
+	Rev      int              `json:"rev"`
+	Name     string           `json:"name"`
+	Protocol string           `json:"protocol"`
+	Port     int              `json:"port"`
+	Targets  []string         `json:"targets"`
+	Shares   map[string]Share `json:"shares"` // 目標 → 怎麼分，沒有寫的照平常的
+	Paused   bool             `json:"paused"`
+	Options  ForwardOptions   `json:"options"`
 }
 
 type ForwardOptions struct {
@@ -76,7 +76,7 @@ const UDPIdle = time.Minute
 
 func NewForward() Forward {
 	return Forward{
-		Protocol: TCP, Targets: []string{},
+		Protocol: TCP, Targets: []string{}, Shares: map[string]Share{},
 		Options: ForwardOptions{
 			Balance: ForwardBalances[0], RetryAfter: "10s", DialTimeout: "5s", MaxConns: 1000, Allow: []string{},
 			ProxyProtocol: ProxyOff, TLS: TLSOff, TargetTLS: TLSOff, VerifyTarget: VerifyAuto,
@@ -131,7 +131,7 @@ func ParseEndpoint(raw string) (Target, error) {
 		}
 	}
 	if s == "" {
-		return Target{}, lang.T("還沒填目標，例如 localhost:5432")
+		return Target{}, lang.T("尚未填寫目標，例如 localhost:5432")
 	}
 	return ParseTarget(s)
 }
@@ -146,7 +146,7 @@ func ParseSSH(raw string) (user, host string, port int, err error) {
 		port, _ = strconv.Atoi(m[3])
 	}
 	if m == nil || (m[3] != "" && (port < 1 || port > 65535)) {
-		return "", "", 0, lang.T("「{what}」不對，要像 me@bastion.example.com 這樣", raw)
+		return "", "", 0, lang.T("「{what}」格式錯誤，格式例如 me@bastion.example.com", raw)
 	}
 	return m[1], m[2], port, nil
 }
@@ -175,16 +175,16 @@ func (f *Forward) normalize() {
 			targets = append(targets, raw)
 		}
 	}
-	f.Targets = targets
+	f.Targets, f.Shares = targets, tidyShares(targets, f.Shares, ParseEndpoint)
 
-	o := &f.Options
+	o, usual := &f.Options, NewForward().Options
 	for _, d := range []*string{&o.RetryAfter, &o.DialTimeout, &o.IdleTimeout, &o.Delay} {
 		*d = tidyDuration(*d)
 	}
 	for _, choice := range []struct {
 		value    *string
 		fallback string
-	}{{&f.Protocol, TCP}, {&o.Balance, ForwardBalances[0]}, {&o.ProxyProtocol, ProxyOff}, {&o.TLS, TLSOff}, {&o.TargetTLS, TLSOff}, {&o.VerifyTarget, VerifyAuto}} {
+	}{{&f.Protocol, TCP}, {&o.RetryAfter, usual.RetryAfter}, {&o.DialTimeout, usual.DialTimeout}, {&o.Balance, usual.Balance}, {&o.ProxyProtocol, ProxyOff}, {&o.TLS, TLSOff}, {&o.TargetTLS, TLSOff}, {&o.VerifyTarget, VerifyAuto}} {
 		if *choice.value == "" {
 			*choice.value = choice.fallback
 		}
@@ -210,37 +210,30 @@ func (f *Forward) normalize() {
 	o.SSH = strings.TrimSpace(o.SSH)
 }
 
-// within 檢查時間有沒有在範圍裡。
-func within(report func(field string, msg *lang.Text), field, value, least, most string) {
-	d, err := ParseDuration(value)
-	low, _ := ParseDuration(least)
-	high, _ := ParseDuration(most)
-	if err != nil || d < low || d > high {
-		report(field, lang.T("要在{min}到{max}之間", least, most))
-	}
-}
-
 func validateForward(f Forward, ports Ports, report func(field string, msg *lang.Text)) {
 	if len([]rune(f.Name)) > 60 {
 		report("name", lang.T("名稱最多 60 個字"))
 	}
 	if !slices.Contains(Protocols, f.Protocol) {
-		report("protocol", lang.T("協定要選 TCP 或 UDP"))
+		report("protocol", lang.T("通訊協定必須是 TCP 或 UDP"))
 	}
 	switch {
 	case f.Port < 1 || f.Port > 65535:
-		report("port", lang.T("port 要在 1 到 65535 之間"))
+		report("port", lang.T("port 必須介於 1 到 65535"))
 	case slices.Contains([]int{ports.HTTP, ports.HTTPS, ports.UI}, f.Port):
-		report("port", lang.T("{port}是 DevDomain 自己的 port，請換一個", f.Port))
+		report("port", lang.T("{port}是 DevDomain 使用的 port，請使用其他 port", f.Port))
 	}
 	if len(f.Targets) == 0 {
-		report("targets", lang.T("還沒填目標，例如 localhost:5432"))
+		report("targets", lang.T("尚未填寫目標，例如 localhost:5432"))
 	}
 	for _, raw := range f.Targets {
 		if _, err := ParseEndpoint(raw); err != nil {
 			report("targets", lang.Wrap(err))
 			break
 		}
+	}
+	if len(f.Targets) > 0 {
+		validateShares(f.Targets, f.Shares, report)
 	}
 	validateForwardOptions(f, func(field string, msg *lang.Text) { report("options."+field, msg) })
 }
@@ -250,15 +243,14 @@ func validateForwardOptions(f Forward, report func(field string, msg *lang.Text)
 	for _, x := range []struct {
 		field, value string
 		allowed      []string
-	}{{"balance", o.Balance, ForwardBalances}, {"proxyProtocol", o.ProxyProtocol, ProxyVersions}, {"tls", o.TLS, TLSModes}, {"targetTLS", o.TargetTLS, TLSModes}, {"verifyTarget", o.VerifyTarget, []string{VerifyAuto, VerifyOn, VerifyOff}}} {
+	}{{"proxyProtocol", o.ProxyProtocol, ProxyVersions}, {"tls", o.TLS, TLSModes}, {"targetTLS", o.TargetTLS, TLSModes}} {
 		if !slices.Contains(x.allowed, x.value) {
 			report(x.field, lang.T("「{what}」不是可以選的值", x.value))
-		} else if f.Protocol == UDP && x.field != "balance" && x.field != "verifyTarget" && x.value != TLSOff { // ProxyOff 也是 off
-			report(x.field, lang.T("UDP 不能用這一項，只有 TCP 可以"))
+		} else if f.Protocol == UDP && x.value != TLSOff { // ProxyOff 也是 off
+			report(x.field, lang.T("UDP 不支援這個項目，僅限 TCP"))
 		}
 	}
-	within(report, "dialTimeout", o.DialTimeout, "100ms", "5m")
-	within(report, "retryAfter", o.RetryAfter, "0s", "1h")
+	dialing{o.Balance, ForwardBalances, o.DialTimeout, o.RetryAfter, "0s", o.VerifyTarget}.validate(report)
 	if o.IdleTimeout != "" {
 		within(report, "idleTimeout", o.IdleTimeout, "1s", "30d")
 	}
@@ -266,11 +258,11 @@ func validateForwardOptions(f Forward, report func(field string, msg *lang.Text)
 		within(report, "delay", o.Delay, "0s", "1m")
 	}
 	if o.MaxConns < 0 || o.MaxConns > 100_000 {
-		report("maxConns", lang.T("要在 0 到 100000 之間，0 是不限"))
+		report("maxConns", lang.T("必須介於 0 到 100000，0 代表不限"))
 	}
 	for _, raw := range o.Allow {
 		if _, err := parseAllow(raw); err != nil {
-			report("allow", lang.T("「{what}」不對，要像 172.17.0.0/16 這樣", raw))
+			report("allow", lang.T("「{what}」格式錯誤，格式例如 172.17.0.0/16", raw))
 			break
 		}
 	}
@@ -285,7 +277,7 @@ func validateForwardOptions(f Forward, report func(field string, msg *lang.Text)
 	if _, _, _, err := ParseSSH(o.SSH); err != nil {
 		report("ssh", lang.Wrap(err))
 	} else if f.Protocol == UDP {
-		report("ssh", lang.T("UDP 不能用這一項，只有 TCP 可以"))
+		report("ssh", lang.T("UDP 不支援這個項目，僅限 TCP"))
 	}
 }
 
@@ -306,21 +298,21 @@ func validateForwards(c Config, ports Ports, report func(id, field string, msg *
 		}
 		d := door{f.Protocol, f.Port}
 		if other, taken := open[d]; taken {
-			at("port", lang.T("{what}已經用在「{other}」", f.Port, other.Title()))
+			at("port", lang.T("{what}已由「{other}」使用", f.Port, other.Title()))
 			continue
 		}
 		if c.Settings.MailOn && d == (door{TCP, c.Settings.MailPort}) {
-			at("port", lang.T("{port}正在用來收信", f.Port))
+			at("port", lang.T("{port}已用於收信", f.Port))
 		}
 		open[d] = f
 	}
 	for _, f := range c.Forwards {
 		if !f.Paused && loops(f, open) {
-			report(f.ID, "targets", lang.T("目標會繞回{address}自己", f.Address()))
+			report(f.ID, "targets", lang.T("目標指向{address}本身，會造成循環", f.Address()))
 		}
 	}
 	if c.Settings.MailOn && slices.Contains([]int{ports.HTTP, ports.HTTPS, ports.UI}, c.Settings.MailPort) {
-		report("", "settings.mailPort", lang.T("{port}是 DevDomain 自己的 port，請換一個", c.Settings.MailPort))
+		report("", "settings.mailPort", lang.T("{port}是 DevDomain 使用的 port，請使用其他 port", c.Settings.MailPort))
 	}
 }
 
@@ -375,9 +367,9 @@ func (c Config) FindForward(key string) (int, error) {
 	case len(found) == 1:
 		return found[0], nil
 	case len(found) > 1:
-		return -1, lang.T("{what}有好幾筆，要寫名稱：{names}", key, lang.Join(names))
+		return -1, lang.T("{what}有多筆符合，請指定名稱：{names}", key, lang.Join(names))
 	case len(names) == 0:
-		return -1, lang.T("還沒有任何 port 轉送")
+		return -1, lang.T("尚無 port 轉送")
 	}
 	return -1, lang.T("找不到「{what}」。目前有：{names}", key, lang.Join(names))
 }

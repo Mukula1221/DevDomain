@@ -28,7 +28,7 @@ func (s *sent) Write(b []byte) (int, error) {
 
 // download 邊產生邊送。還沒送出內容就出錯的，照平常的錯誤回答。
 // 已經送了一部分就只能斷線，瀏覽器才會說下載失敗，不會留下不完整的檔案。
-func download(w http.ResponseWriter, f export.Format, what string, write func(io.Writer) error) error {
+func download(w http.ResponseWriter, r *http.Request, f export.Format, what string, write func(io.Writer) error) error {
 	head := w.Header()
 	head.Set("Content-Type", f.Type)
 	head.Set("Content-Disposition", `attachment; filename="`+f.File(what, time.Now())+`"`)
@@ -41,15 +41,17 @@ func download(w http.ResponseWriter, f export.Format, what string, write func(io
 		}
 		return err
 	}
-	log.Printf("%s: %s", what, mask.Text(lang.Say(lang.Console(), err)))
+	if r.Context().Err() == nil { // 使用者按「取消」的不是錯誤
+		log.Printf("%s: %s", what, mask.Text(lang.Say(lang.Console(), err)))
+	}
 	panic(http.ErrAbortHandler)
 }
 
-// formatOf 是網址上選的格式，沒寫就用 CSV。
+// formatOf 是網址上選的格式，沒寫就用 CSV。以前沒有寫格式的網址，下載到的要一樣。
 func formatOf(r *http.Request, all []export.Format) (export.Format, error) {
 	name := r.URL.Query().Get("format")
 	if name == "" {
-		return export.Table, nil
+		name = "csv"
 	}
 	f, err := export.Find(all, name)
 	if err != nil {
@@ -58,29 +60,32 @@ func formatOf(r *http.Request, all []export.Format) (export.Format, error) {
 	return f, nil
 }
 
+// counting 是只問會匯出幾筆，還不下載。
+func counting(w http.ResponseWriter, r *http.Request, count func() (int, error)) (asked bool, err error) {
+	if r.URL.Query().Get("count") != "1" {
+		return false, nil
+	}
+	n, err := count()
+	if err == nil {
+		reply.JSON(w, http.StatusOK, map[string]int{"count": n})
+	}
+	return true, err
+}
+
 func (s *Server) exportLogs(w http.ResponseWriter, r *http.Request) error {
 	f, err := formatOf(r, export.Requests)
 	if err != nil {
 		return err
 	}
-	q, now := r.URL.Query(), time.Now()
-	filter := accesslog.Filter{Hosts: q["host"], Status: q.Get("status"), Search: q.Get("search")}
-	for _, x := range []struct {
-		name string
-		at   *time.Time
-	}{{"since", &filter.Since}, {"until", &filter.Until}} {
-		if text := q.Get(x.name); text != "" {
-			if *x.at, err = accesslog.Moment(text, now); err != nil {
-				return reply.Because(http.StatusBadRequest, err)
-			}
-		}
+	filter, err := filterOf(r)
+	if err != nil {
+		return err
 	}
-	if err := filter.Check(); err != nil {
-		return reply.Because(http.StatusBadRequest, err)
+	from := export.Source{Path: s.Engine.AccessLog(), Here: s.Engine.Here(), Filter: filter, Raw: r.URL.Query().Get("raw") == "1", Version: s.Version, Kept: s.Filter, Lang: s.speaks(r)}
+	if asked, err := counting(w, r, func() (int, error) { return export.Count(f, from) }); asked {
+		return err
 	}
-	return download(w, f, "requests", func(out io.Writer) error {
-		return export.Write(out, f, export.Source{Path: s.Engine.AccessLog(), Here: s.Engine.Here(), Filter: filter, Raw: q.Get("raw") == "1", Version: s.Version, Kept: s.Filter})
-	})
+	return download(w, r, f, "requests", func(out io.Writer) error { return export.Write(out, f, from) })
 }
 
 func (s *Server) exportMessages(w http.ResponseWriter, r *http.Request) error {
@@ -88,8 +93,18 @@ func (s *Server) exportMessages(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return download(w, f, "caddy", func(out io.Writer) error {
-		return export.WriteMessages(out, f, s.Engine.RuntimeLog(), time.Time{})
+	filter, err := filterOf(r)
+	if err != nil {
+		return err
+	}
+	if asked, err := counting(w, r, func() (int, error) {
+		page, err := accesslog.Messages(s.Engine.RuntimeLog(), "", filter, 1)
+		return page.Matched, err
+	}); asked {
+		return err
+	}
+	return download(w, r, f, "caddy", func(out io.Writer) error {
+		return export.WriteMessages(out, f, s.speaks(r), s.Engine.RuntimeLog(), filter)
 	})
 }
 
@@ -98,13 +113,34 @@ func (s *Server) exportEvents(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	filter, err := eventsOf(r)
+	if err != nil {
+		return err
+	}
 	c := s.speaks(r)
-	return download(w, f, "events", func(out io.Writer) error {
-		return export.WriteEvents(out, f, c, func(add func(events.Entry) error) error { return s.Engine.EachEvent(r.Context(), c, add) })
+	if asked, err := counting(w, r, func() (int, error) {
+		page, err := s.Engine.EventsPage(r.Context(), "", filter, 1, c)
+		return page.Matched, err
+	}); asked {
+		return err
+	}
+	return download(w, r, f, "events", func(out io.Writer) error {
+		return export.WriteEvents(out, f, c, func(add func(events.Entry) error) error {
+			return s.Engine.EachEvent(r.Context(), c, func(e events.Entry) error {
+				if !filter.Match(e, c) {
+					return nil
+				}
+				return add(e)
+			})
+		})
 	})
 }
 
 func (s *Server) exportStats(w http.ResponseWriter, r *http.Request) error {
+	f, err := formatOf(r, export.Tables)
+	if err != nil {
+		return err
+	}
 	window, err := spanOf(r)
 	if err != nil {
 		return err
@@ -113,14 +149,13 @@ func (s *Server) exportStats(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return download(w, export.Table, "stats", func(out io.Writer) error { return export.WriteStats(out, table) })
+	return download(w, r, f, "stats", func(out io.Writer) error { return export.WriteStats(out, f, s.speaks(r), table) })
 }
-
 func spanOf(r *http.Request) (stats.Window, error) {
 	name := r.URL.Query().Get("range")
 	window, known := stats.Span(name, time.Now())
 	if !known {
-		return window, reply.Because(http.StatusBadRequest, lang.T("沒有{range}這個範圍", name))
+		return window, reply.Because(http.StatusBadRequest, lang.T("不支援{range}這個範圍", name))
 	}
 	return window, nil
 }

@@ -81,7 +81,7 @@ describe('色系', () => {
   it.each([['淺色', false], ['深色', true]])('圖上的狀態碼在%s下，看不出紅綠的人也分得開', (_mode, dark) => {
     const names = ['chart-ok', 'chart-moved', 'chart-refused', 'chart-broken', 'chart-gone']
     const marks = names.map((name) => shown(name, variables('blue'), dark))
-    const close = Object.entries(eyes).flatMap(([who, eye]) => marks.flatMap((a, i) => marks.slice(i + 1).flatMap((b, j) => (apart(a, b, eye) < (who === '一般' ? 15 : 8) ? [`${who}：${names[i]} 和 ${names[i + 1 + j]}`] : []))))
+    const close = Object.entries(eyes).flatMap(([who, eye]) => marks.flatMap((a, i) => marks.slice(i + 1).flatMap((b, j) => (apart(a, b, eye) < (who === '中位數' ? 15 : 8) ? [`${who}：${names[i]} 和 ${names[i + 1 + j]}`] : []))))
     expect(close).toEqual([])
   })
 

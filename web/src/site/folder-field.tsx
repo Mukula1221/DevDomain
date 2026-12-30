@@ -41,7 +41,7 @@ export function FolderField({ label = t('資料夾'), value, placeholder, tip, e
             {windows && (
               <Button busy={isBusy('pick')} onClick={pick}>
                 {!isBusy('pick') && <FolderOpen />}
-                {t('選資料夾')}
+                {t('選擇資料夾')}
               </Button>
             )}
           </div>

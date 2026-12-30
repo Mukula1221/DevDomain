@@ -194,7 +194,7 @@ async function launch(folder, label, address, port) {
   child.stderr.on('data', (d) => (server.errors += d))
   launched.add(server)
   await Promise.race([new Promise((r) => child.stdout.once('data', r)), new Promise((r) => child.once('exit', r))])
-  if (!server.alive) throw new Error(`${label} 開不起來：${server.errors}`)
+  if (!server.alive) throw new Error(`無法使用 ${label}：${server.errors}`)
   return server
 }
 
@@ -230,7 +230,7 @@ async function dial(port, secure) {
   socket.on('error', () => {})
   const say = (text) =>
     new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('沒有回答')), 5000)
+      const timer = setTimeout(() => reject(new Error('無回應')), 5000)
       socket.once('data', (d) => (clearTimeout(timer), resolve(`${d}`)))
       if (text) socket.write(text)
     })
@@ -421,7 +421,7 @@ try {
     await api('POST', `/api/sites/${shop.id}/pause`)
     const paused = await open(at('shop.localhost'), { headers: { Accept: 'text/html' } })
     assert.equal(paused.status, 503)
-    assert.match(paused.text, /shop\.localhost 暫停中/)
+    assert.match(paused.text, /shop\.localhost 已暫停/)
     assert.equal((await api('PUT', `/api/sites/${shop.id}`, { site: shop })).status, 409, '別的地方改過了要提醒')
     await api('POST', `/api/sites/${shop.id}/start`)
     await api('POST', '/api/service/pause')
@@ -462,7 +462,7 @@ try {
       server { server_name shop.example.com; return 204; }`
     try {
       assert.match(await send(nginx, '--from', 'nginx'), /moved\.localhost[^]*\/api → [^]*shop\.localhost/)
-      assert.deepEqual((await state()).config.sites.map((s) => s.domains[0]), before, '只是看，不能加進來')
+      assert.deepEqual((await state()).config.sites.map((s) => s.domains[0]), before, '只是看，無法加入')
       await send(nginx, '--from', 'nginx', '--yes')
       await send(`tidy.example.com {\n\thandle_path /x/* {\n\t\treverse_proxy localhost:${back.port}\n\t}\n\trespond "hi"\n}\n`, '--from', 'caddy', '--yes')
       assert.deepEqual((await state()).config.sites.map((s) => s.domains[0]), [...before, 'moved.localhost', 'tidy.localhost'])
@@ -481,7 +481,7 @@ try {
     assert.equal((await open(at('shop.localhost'))).status, 200)
   })
 
-  await step('記下完整內容：標頭、內容和 WebSocket 的訊息都看得到，可以再送一次和匯出，沒打開的網域不記', async () => {
+  await step('記錄完整內容：標頭、內容和 WebSocket 的訊息都看得到，可以再送一次和匯出，沒打開的網域不記', async () => {
     const tape = await tapeServer()
     const made = await create(site('tape', tape.port))
     const of = [`site:${made.id}`]
@@ -606,7 +606,7 @@ try {
   await step('換語言：提示頁、訊息和 devdomain-host 都跟著換，沒有選就看瀏覽器', async () => {
     const lost = async (accept) => (await open(at('nobody.localhost'), { headers: { Accept: 'text/html', ...(accept && { 'Accept-Language': accept }) } })).text
     const chosen = () => (fs.existsSync(path.join(path.dirname(program), 'language')) ? fs.readFileSync(path.join(path.dirname(program), 'language'), 'utf8').trim() : '')
-    assert.match(await lost(), /<h1>沒有 nobody\.localhost 這個網域<\/h1>/)
+    assert.match(await lost(), /<h1>沒有設定網域 nobody\.localhost<\/h1>/)
     assert.match(await lost('de'), /<h1>Die Domain nobody\.localhost gibt es nicht<\/h1>/)
     assert.equal((await api('PATCH', '/api/preferences', { lang: 'fr' })).status, 200)
     await until('提示頁換成法文', async () => (await lost('de')).includes('<h1>Le domaine nobody.localhost n’existe pas</h1>'))
@@ -614,7 +614,7 @@ try {
     assert.equal((await api('GET', '/api/nothing')).body.message, 'Cette fonction n’existe pas')
     assert.match((await run(engine, ['exec', '-e', 'DEVDOMAIN_LANG=fr', name, 'devdomain', 'help'])).stdout, /add <domain> <target>/)
     await api('PATCH', '/api/preferences', { lang: 'auto' })
-    await until('改回跟著瀏覽器', async () => (await lost('de')).includes('gibt es nicht') && (await state(), chosen() === ''))
+    await until('改回依瀏覽器設定', async () => (await lost('de')).includes('gibt es nicht') && (await state(), chosen() === ''))
   })
   await step('後端只認平常的網址，從 https 網域呼叫會成功', async () => {
     const page = at('cart.localhost', '')
@@ -681,7 +681,7 @@ try {
     assert.ok((await download('/api/logs/export?format=jsonl&raw=1')).body.includes('e2e-export-secret'))
     const failures = (await download('/api/logs/export?format=jsonl&status=problems')).body.trim().split('\n').map((l) => JSON.parse(l))
     assert.ok(failures.length > 0 && failures.every((e) => e.status >= 400 || e.status === 0))
-    assert.match(await cli('logs', 'export', 'api.cart', '--format', 'common', '--search', '/strict'), /"GET \/strict HTTP\/1\.1" 200 \d+\n/, '自動接上的網域也可以')
+    assert.match(await cli('logs', 'export', 'api.cart', '--format', 'common', '--search', '/strict'), /"GET \/strict HTTP\/1\.1" 200 \d+\n/, '自動偵測的網域也可以')
   })
 
   await step('統計：每個網域、目標和路徑都算到，Prometheus 也讀得到', async () => {
@@ -701,12 +701,12 @@ try {
     assert.match(await cli('stats', 'shop'), /shop\.localhost\/seen/)
   })
 
-  await step('量速度：自己新增的和自動接上的網域都能量，不會算進記錄和統計', async () => {
+  await step('壓力測試：自己新增的和自動偵測的網域都能量，不會算進記錄和統計', async () => {
     const counted = async () => (await api('GET', '/api/stats?range=1h')).body.total.count
     const before = await counted()
     const text = await cli('bench', 'shop', '/bench-here', '-c', '2', '-n', '20')
-    assert.match(text, new RegExp(`接到 localhost:${front.port}。[^]*一共 +20\\n[^]*200 +20\\n`))
-    assert.match(await cli('bench', 'shop', '/bench-here', '-c', '2', '-n', '20'), /跟上一次/)
+    assert.match(text, new RegExp(`目標：localhost:${front.port}。[^]*請求數 +20\\n[^]*200 +20\\n`))
+    assert.match(await cli('bench', 'shop', '/bench-here', '-c', '2', '-n', '20'), /與上一次/)
 
     assert.equal((await api('POST', '/api/bench', { host: 'cart.localhost', clients: 2, time: '20s' })).status, 200)
     const seen = async () => (await api('GET', '/api/bench')).body
@@ -725,7 +725,7 @@ try {
 
   await step('切換分支，網址和平常的 port 都不變', async () => {
     branch = await launch(path.join(project.branch, 'web'), 'branch-web', '0.0.0.0', await freePort())
-    await until('分支的網域', async () => (await text(at('cart-fix-cart.localhost'))) === 'branch-web', 8000)
+    await until('分支網域', async () => (await text(at('cart-fix-cart.localhost'))) === 'branch-web', 8000)
     assert.equal(await text(at('cart.localhost')), 'main-web', '不能自己切過去')
     await refreshCart()
     assert.equal((await api('POST', '/api/host/use', { project: cart.id, copy: 'fix-cart' })).status, 200)
@@ -739,7 +739,7 @@ try {
     await host('server', 'use', 'cart')
   })
 
-  await step('在專案打開「記下完整內容」：每個分支的網址都記，別的網域不記', async () => {
+  await step('在專案打開「記錄完整內容」：每個分支的網址都記，別的網域不記', async () => {
     const of = [`project:${cart.id}`]
     assert.equal((await api('POST', '/api/captures/watch', { of, on: true })).status, 200)
     for (const domain of ['cart.localhost', 'cart-main.localhost', 'api.cart.localhost', 'shop.localhost']) assert.equal((await open(at(domain))).status, 200)
@@ -833,7 +833,7 @@ try {
 
       await cli('edit', 'pair', 'waitFor=15s')
       a.close()
-      await until('發現停掉了', async () => (await state()).reach[one] === 'refused')
+      await until('發現已停止', async () => (await state()).reach[one] === 'refused')
       const waiting = label()
       setTimeout(async () => (a = await devServer('back', '::1', a.port)), 1500)
       assert.equal(await waiting, 'back', '要等伺服器重開，不能直接出錯')
@@ -891,7 +891,7 @@ try {
     assert.deepEqual([r.status, r.headers['x-devdomain-page']], [502, 'nohost'])
     assert.equal((await state()).host.online, false)
     assert.equal(JSON.parse(await text(at('shop.localhost'))).label, 'front', '自己新增的網域改成直接連')
-    assert.equal((await usual(web.port)).text, 'main-web', '平常的 port 要還給開發 server')
+    assert.equal((await usual(web.port)).text, 'main-web', '固定 port 要還給開發 server')
 
     await host('start')
     await until('恢復', async () => (await text(at('cart.localhost'))) === 'main-web', 8000)
@@ -929,7 +929,7 @@ try {
     }
   }
 
-  await step('devdomain run：在自己的終端機啟動，用空的 port，並接上專案', async () => {
+  await step('devdomain run：在自己的終端機啟動，用空的 port，並加入專案', async () => {
     deskPorts = [await freePort(), await freePort()]
     // 平常的 port 寫在檔案裡，不然會用 3000，可能影響到正在開發的 server
     makeProject(desk, { scripts: { dev: `node server.mjs -p ${deskPorts[0]}` } })
@@ -941,7 +941,7 @@ try {
     }
     const [front, back] = [runHere('web', 'terminal'), runHere('api', 'terminal-api')]
     await until('網域', async () => (await text(at('desk.localhost'))) === 'terminal' && (await text(at('api.desk.localhost'))) === 'terminal-api', 8000)
-    await until('平常的 port', async () => (await usual(deskPorts[0])).text === 'terminal', 3000)
+    await until('固定 port', async () => (await usual(deskPorts[0])).text === 'terminal', 3000)
     assert.deepEqual([front.said.includes(at('desk.localhost', '')), back.said.includes(at('api.desk.localhost', ''))], [true, true], front.said + back.said)
     const [web, api] = await Promise.all(['desk.localhost', 'api.desk.localhost'].map(async (d) => Number(await text(at(d, '/pid')))))
     process.kill(api, 'SIGKILL')
@@ -974,8 +974,8 @@ try {
     assert.equal(web.alive && back2.alive, true, '自己開的不能受影響')
     await act('start', { copy: 'main' })
     await until('都開好', async () => (await states()) === 'main/web=running main/api=running', 10_000)
-    assert.match(await host('server', 'stop', '--all'), /已停掉 2 個伺服器/)
-    assert.deepEqual([await states(), web.alive && back2.alive], ['', true], '全部停掉也只停從這裡啟動的')
+    assert.match(await host('server', 'stop', '--all'), /已停止 2 個伺服器/)
+    assert.deepEqual([await states(), web.alive && back2.alive], ['', true], '全部停掉也只停從 DevDomain 啟動的')
   })
 
   await step('事件：container 和電腦這邊的排在一起，寫得出是誰做的', async () => {
@@ -983,12 +983,12 @@ try {
     const has = (text, by) => assert.ok(entries.some((e) => text.test(e.text) && (e.by ?? '') === by), `${text} ${by}：\n${entries.map((e) => `${e.by ?? ''} ${e.text}`).join('\n')}`)
     has(/^新增 shop\.localhost$/, 'web')
     has(/^全部重設$|^重設/, 'web')
-    has(/^Caddy v[\d.]+ 已經啟動$/, '')
+    has(/^Caddy v[\d.]+ 已啟動$/, '')
     if (windows) has(/^修改專案 cart$/, 'web') // 上面打開自動轉址的那一段，只有 Windows 會跑
     has(/^cart 改用 fix-cart$/, 'web')
     has(/^啟動 desk 的 web$/, 'web')
-    has(/^desk 的 web 好了，花了 [\d.]+ 秒$/, '')
-    has(/^停掉 desk 的 web$/, 'command')
+    has(/^desk 的 web 已就緒，耗時 [\d.]+ 秒$/, '')
+    has(/^停止 desk 的 web$/, 'command')
     const times = entries.map((e) => Date.parse(e.at))
     assert.deepEqual(times, times.toSorted((a, b) => a - b), '兩邊的照時間排')
     assert.match(await cli('events', '-n', '3'), /^(\d\d\/\d\d \d\d:\d\d:\d\d {2}.+\n){3}$/)
@@ -1009,13 +1009,13 @@ try {
       await until('網域', async () => (await text(at('box.e2e.localhost'))) === 'from the box', 15_000)
       const [found] = await seen()
       assert.deepEqual([found.name, found.domain, found.port, found.inside, found.running], [box, 'box.e2e.localhost', base + 700, 8080, true])
-      assert.match(await host('server'), new RegExp(`${box}\\s+● 在跑\\s+${base + 700}\\s+${at('box.e2e.localhost', '')}`))
+      assert.match(await host('server'), new RegExp(`${box}\\s+● 執行中\\s+${base + 700}\\s+${at('box.e2e.localhost', '')}`))
       await run(engine, ['rm', '-f', box])
-      const down = await until('停掉', async () => {
+      const down = await until('停止', async () => {
         const page = await open(at('box.e2e.localhost'), { headers: { Accept: 'text/html' } })
         return page.headers['x-devdomain-page'] === 'container' && page
       }, 10_000)
-      assert.match(down.text, /<h1>box\.e2e\.localhost 沒有在跑<\/h1>[^]*把 container 開起來/)
+      assert.match(down.text, /<h1>box\.e2e\.localhost 未執行<\/h1>[^]*啟動 container 後/)
       await open1()
       await until('重新建立之後恢復', async () => (await text(at('box.e2e.localhost'))) === 'from the box', 15_000)
       const saved = await create(site('box.e2e', base + 700))
@@ -1028,7 +1028,7 @@ try {
     assert.deepEqual(await seen(), [])
   })
 
-  await step('出事時通知：伺服器自己停掉、目標壞掉和恢復都收得到，網址不會外流', async () => {
+  await step('異常通知：伺服器自己停掉、目標壞掉和恢復都收得到，網址不會外流', async () => {
     const got = []
     const inbox = http.createServer((req, res) => {
       let body = ''
@@ -1050,7 +1050,7 @@ try {
       await act('start', { copy: 'main', servers: ['web'] })
       await until('開好', async () => /main\/web=running/.test(await states()), 10_000)
       process.kill(Number(await text(at('desk.localhost', '/pid'))), 'SIGKILL')
-      await heard(/^desk 的 web 自己停掉了/, 12_000)
+      await heard(/^desk 的 web 異常停止/, 12_000)
       const [crash] = got
       assert.deepEqual([crash.url, crash.type, crash.events[0].kind, crash.events[0].count], ['/hook-secret', 'devdomain.alert', 'crash', 1])
       await act('start', { copy: 'main', servers: ['web'] }) // 停掉的原因還留著的話，後面會看到
@@ -1059,9 +1059,9 @@ try {
       await sleep(5000) // 要先看過好的樣子
       b.close()
       const target = `localhost:${b.port}`
-      await heard(new RegExp(`^pair\\.localhost 的目標 ${target} 壞掉了$`), 50_000)
+      await heard(new RegExp(`^pair\\.localhost 的目標 ${target} 無法連線$`), 50_000)
       again = await devServer('b', '127.0.0.1', b.port)
-      await heard(new RegExp(`^pair\\.localhost 的目標 ${target} 恢復了$`), 40_000)
+      await heard(new RegExp(`^pair\\.localhost 的目標 ${target} 已恢復$`), 40_000)
       assert.equal(got.length, 3, JSON.stringify(got.map((m) => m.text)))
       const seen = [JSON.stringify(await state()), JSON.stringify((await api('GET', '/api/events?limit=2000')).body), await cli('settings'), (await run(engine, ['logs', name])).stdout]
       for (const [i, text] of seen.entries()) assert.ok(!text.includes('hook-secret'), `第 ${i + 1} 個地方看得到網址`)
@@ -1074,7 +1074,7 @@ try {
     }
   })
 
-  await step('自己新增專案：有網域的 server 補上資料夾，網域不中斷，兩個伺服器各自啟動、各自移除', async () => {
+  await step('手動新增專案：有網域的 server 補上資料夾，網域不中斷，兩個伺服器各自啟動、各自移除', async () => {
     const post = async (action, body) => {
       const { status, body: answer } = await api('POST', `/api/host/${action}`, body)
       assert.equal(status, 200, JSON.stringify(answer))
@@ -1110,7 +1110,7 @@ try {
     assert.equal((await open(at('depot-api.localhost'))).status, 502, '沒有按啟動的那一個不能跟著開')
     await post('start', { project: first.project, copy: 'main', servers: [first.server] })
     await until('另一個也好了', async () => (await text(at('depot-api.localhost'))) === 'new-api', 15_000)
-    await until('平常的 port 也接到從這裡啟動的', async () => (await usual(old.port)).text === 'new-api', 5000)
+    await until('固定 port 也接到從 DevDomain 啟動的', async () => (await usual(old.port)).text === 'new-api', 5000)
 
     await post('stop', { project: first.project, copy: 'main', servers: [second.server] })
     const only = await api('DELETE', `/api/host/project/${first.project}?${new URLSearchParams({ server: second.server })}`)
@@ -1121,7 +1121,7 @@ try {
     await until('都停掉', async () => (await api('DELETE', `/api/host/project/${first.project}`)).status === 200, 10_000)
   })
 
-  await step('打開網址就自動啟動，網頁的錯誤寫進 log，角落標示分支', async () => {
+  await step('打開網址就自動啟動，網頁的錯誤寫進 log，在角落顯示分支名稱', async () => {
     const page = { headers: { Accept: 'text/html', 'Sec-Fetch-Dest': 'document' } }
     await host('server', 'edit', 'desk', 'wake=on', 'idle=30m', 'console=on', 'badge=on')
     await host('server', 'stop', 'desk').catch(() => {})
@@ -1142,7 +1142,7 @@ try {
   })
 
   await step('用指令啟動分支：不會自己切換，加 --use 才會；失敗時說明原因', async () => {
-    assert.match(await host('server', 'start', 'desk'), /web 好了/)
+    assert.match(await host('server', 'start', 'desk'), /web 已就緒/)
     fs.writeFileSync(path.join(desk.branch, 'web', 'server.mjs'), serverCode.replace("res.end(label)", "res.end('branch of ' + label)"))
     assert.match(await host('server', 'start', 'desk', 'fix-cart', '--only', 'web'), /desk-fix-cart\.localhost/)
     assert.equal(await text(at('desk.localhost')), 'desk-web')
@@ -1161,7 +1161,7 @@ try {
     assert.equal((await deskNow()).failures.length, 0)
   })
 
-  await step('改用別台主機：平常的 port 和網域都轉過去，關掉就恢復', async () => {
+  await step('改用其他主機：平常的 port 和網域都轉過去，關掉就恢復', async () => {
     const strict = http.createServer((req, res) => res.end(`${req.headers.host} ${req.url} ${req.headers['x-forwarded-host'] ?? ''}`))
     await new Promise((r) => strict.listen(0, '127.0.0.1', r))
     try {
@@ -1175,9 +1175,9 @@ try {
       strict.closeAllConnections()
       const down = await open(at('api.desk.localhost'), { headers: { Accept: 'text/html' } })
       assert.equal(down.status, 502)
-      assert.match(down.text, new RegExp(`連不上 ${there}`))
+      assert.match(down.text, new RegExp(`無法連線到 ${there}`))
       await change(([, back]) => (back.away = false))
-      assert.match(await host('server', 'start', 'desk', '--only', 'api'), /api 好了/)
+      assert.match(await host('server', 'start', 'desk', '--only', 'api'), /api 已就緒/)
       assert.equal((await usual(deskPorts[1])).text, 'desk-api')
     } finally {
       strict.close()
@@ -1236,7 +1236,7 @@ try {
       assert.match(await good('read_events', { folder: desk.branch }), /啟動 desk 的 web（fix-cart）（e2e-agent）/)
 
       const off = await use('read_captures', { folder: desk.branch })
-      assert.ok(off.failed && off.text.includes('「記下完整內容」'), off.text) // 只能請使用者打開
+      assert.ok(off.failed && off.text.includes('「記錄完整內容」'), off.text) // 只能請使用者打開
       const of = [`project:${(await deskNow()).id}`]
       await api('POST', '/api/captures/watch', { of, on: true })
       await open(`${home}/say?id=8&access_token=${secret}`, { headers: { Cookie: `sid=${secret}` } })
@@ -1259,11 +1259,11 @@ try {
       assert.ok(refused.failed && refused.text.includes('不是從 DevDomain 啟動的'), refused.text)
       assert.equal(web.alive && back2.alive, true, '自己開的不能受影響')
       const unknown = await use('start_server', { folder: work })
-      assert.ok(unknown.failed && unknown.text.includes('不在 git 專案裡'), unknown.text)
+      assert.ok(unknown.failed && unknown.text.includes('不在 git 專案中'), unknown.text)
       const fresh = folders(`fresh-${version}`)
       makeProject(fresh)
       const first = await use('start_server', { folder: path.join(fresh.main, 'web') })
-      assert.ok(first.failed && first.text.includes('還不在清單上') && first.text.includes('devdomain run npm run dev'), first.text)
+      assert.ok(first.failed && first.text.includes('不在清單中') && first.text.includes('devdomain run npm run dev'), first.text)
       assert.equal((await api('POST', '/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, { Origin: 'https://evil.test' })).status, 403)
     })
   }
@@ -1292,7 +1292,7 @@ try {
       assert.deepEqual([total, recent.length, recent.at(-1).to], [3, 3, `localhost:${one.port}`])
       assert.match(await cli('port'), new RegExp(`● 正常.*localhost:${port}.*測試資料庫`))
       const twice = await forwarding('POST', '', forward(port, two.port), 422)
-      assert.match(twice.problems[0].message, /已經用在「測試資料庫」/)
+      assert.match(twice.problems[0].message, /^\d+ 已由「測試資料庫」使用/)
       const own = await forwarding('POST', '', forward(ports.host, two.port), 422)
       assert.equal(own.problems[0].field, 'port', 'DevDomain 自己的 port 不能用')
 
@@ -1329,7 +1329,7 @@ try {
       const taken = await forwarding('POST', '', forward(busy.port, plain.port))
       const { state: is, why } = (await state()).edge.state.forwards[taken.id]
       assert.equal(is, 'busy')
-      assert.match(why, new RegExp(`${busy.port} 被 node 佔住`), '要說是哪個程式')
+      assert.match(why, new RegExp(`${busy.port} 被 node 佔用`), '要說是哪個程式')
       busy.close()
       await until('對方放掉就接上', async () => (await state()).edge.state.forwards[taken.id].state === 'listening', 6000)
       for (const { id } of [f, taken]) await forwarding('DELETE', `/${id}`)
@@ -1370,7 +1370,7 @@ try {
     assert.equal((await api('POST', '/api/mail/stop')).status, 200)
     await assert.rejects(sendMail(port, ['amy@shop.test'], letter))
     const happened = (await api('GET', '/api/events?limit=2000')).body.entries.map((e) => e.text)
-    assert.deepEqual(happened.slice(happened.indexOf('修改收信的設定')), ['修改收信的設定', '開始收信', '刪除全部的信', '停止收信'])
+    assert.deepEqual(happened.slice(happened.indexOf('修改收信的設定')), ['修改收信的設定', '開始收信', '刪除全部信件', '停止收信'])
   })
 
   await step('只有 container 的時候，由它自己轉送和收信，說得出不能用 SSH', async () => {
@@ -1410,7 +1410,7 @@ try {
     }
   })
 
-  await step('用手機看：有連結才看得到，前端和後端一起分享，停止就馬上斷線', async () => {
+  await step('手機預覽：有連結才看得到，前端和後端一起分享，停止就馬上斷線', async () => {
     const id = (await state()).host.state.projects.find((p) => p.name === 'cart').id
     const { status, body: link } = await api('POST', '/api/share', { of: [`project:${id}`], for: '10m' })
     assert.equal(status, 200, JSON.stringify(link))
@@ -1507,7 +1507,7 @@ try {
     await new Promise((r) => server.listen(0, '127.0.0.1', r))
     assert.equal(await text(`https://127.0.0.1:${server.address().port}/`), 'secure', '信任根憑證就信任這張')
     server.close()
-    await assert.rejects(cli('cert', 'new', 'google.com'), /只能簽/)
+    await assert.rejects(cli('cert', 'new', 'google.com'), /僅支援/)
 
     const { status, body: cert } = await api('POST', '/api/certs', { cert: pem, key: '' })
     assert.equal(status, 200, JSON.stringify(cert))
@@ -1578,14 +1578,14 @@ try {
     await until('cmd 版啟動', async () => (await open(at('shop.localhost'))).status === 200)
     await assert.rejects(fetch(ui))
     assert.equal(await inside('cat /proc/1/comm'), 'caddy')
-    assert.equal(await text(at('cart.localhost')), 'main-web', '自動接上的專案也要能用')
+    assert.equal(await text(at('cart.localhost')), 'main-web', '自動偵測的專案也要能用')
     assert.match(await cli('status'), /cmd 版/)
-    assert.match(await host('server', 'start', 'desk', '--only', 'api'), /api 好了/)
+    assert.match(await host('server', 'start', 'desk', '--only', 'api'), /api 已就緒/)
     assert.equal(await text(at('api.desk.localhost')), 'desk-api', '沒有網頁也能啟動')
     assert.match(await cli('logs', 'export', 'shop', '--format', 'common'), /"GET \//)
     assert.match(await cli('stats', 'shop'), /shop\.localhost/)
     assert.match(await cli('events', '-n', '200'), /啟動 desk 的 api（指令）/)
-    assert.match(await cli('save', 'cart', 'my-cart'), /已把 cart 的網域存起來/)
+    assert.match(await cli('save', 'cart', 'my-cart'), /已儲存 cart 的網域/)
     assert.equal(await text(at('my-cart.localhost')), 'main-web')
     await cli('rm', 'my-cart')
 

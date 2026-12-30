@@ -95,8 +95,8 @@ describe('每個分支現在怎樣', () => {
   const states = (over: Partial<Project>) => look(app([], [project(over)])).branches.map((b) => `${b.key} ${b.tone} ${b.text}`)
 
   it('各看各的，不會用到別的分支的狀態', () => {
-    expect(states({ copies: [copy('main', { web: [3000], api: [5000] })], failures: [failure] })).toEqual(['main on 在跑', 'fix-cart bad web 沒有啟動成功'])
-    expect(states({ copies: [started(copy('fix-cart', {}), 'web', 'starting')] })).toEqual(['main off 沒有在跑', 'fix-cart moving web 啟動中'])
+    expect(states({ copies: [copy('main', { web: [3000], api: [5000] })], failures: [failure] })).toEqual(['main on 執行中', 'fix-cart bad web 啟動失敗'])
+    expect(states({ copies: [started(copy('fix-cart', {}), 'web', 'starting')] })).toEqual(['main off 未執行', 'fix-cart moving web 啟動中'])
     expect(states({ copies: [started(copy('main', { api: [5000] }), 'web', 'stopping')] })[0]).toBe('main moving web 停止中')
   })
 

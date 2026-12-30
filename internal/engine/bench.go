@@ -98,13 +98,13 @@ func (e *Engine) Benches() ([]bench.Result, error) { return e.benchBook().List()
 func (e *Engine) RemoveBench(id string) error {
 	found, err := e.benchBook().Remove(id)
 	if err == nil && !found {
-		return lang.T("找不到這次結果，可能已經刪掉了")
+		return lang.T("找不到這次的結果，可能已刪除")
 	}
 	return err
 }
 
 // ErrBenching 是已經有人在量了。
-var ErrBenching = lang.T("正在量別的，等它量完或先停下來")
+var ErrBenching = lang.T("另一項測試進行中，請等待完成或先停止")
 
 // PrepareBench 檢查可不可以量，並先送一次，看接到哪裡。這一次不算在結果裡。
 func (e *Engine) PrepareBench(ctx context.Context, in BenchInput) (*Bench, error) {
@@ -149,17 +149,17 @@ func (e *Engine) planBench(c config.Config, in BenchInput) (*Bench, error) {
 	plain := site.Options.HTTPS == config.HTTPSOff
 	path, err := url.Parse(in.Path)
 	if err != nil || !strings.HasPrefix(in.Path, "/") || path.Host != "" || strings.ContainsAny(in.Path, " \t\r\n\\") {
-		report("path", lang.T("路徑「{path}」不能用，要像 /api 這樣", in.Path))
+		report("path", lang.T("路徑「{path}」格式錯誤，格式例如 /api", in.Path))
 		path = &url.URL{Path: "/"}
 	}
 	if !slices.Contains(benchMethods, in.Method) {
 		report("method", lang.T("「{what}」不是可以選的值", in.Method))
 	}
 	if in.Body != "" && (in.Method == "GET" || in.Method == "HEAD") {
-		report("body", lang.T("{method}不能帶內容", in.Method))
+		report("body", lang.T("{method}不能包含內容", in.Method))
 	}
 	if in.Clients < 1 || in.Clients > s.BenchClients {
-		report("clients", lang.T("人數要在 1 到{most}之間", s.BenchClients))
+		report("clients", lang.T("連線數必須介於 1 到{most}", s.BenchClients))
 	}
 	longest, _ := config.ParseDuration(s.BenchTime) // 存進來時檢查過了
 	timeout, _ := config.ParseDuration(s.BenchTimeout)
@@ -168,10 +168,10 @@ func (e *Engine) planBench(c config.Config, in BenchInput) (*Bench, error) {
 		report("time", lang.T("最多{most}，例如 10s", s.BenchTime))
 	}
 	if in.Count < 0 || in.Count > benchMost {
-		report("count", lang.T("次數要在 1 到{most}之間", benchMost))
+		report("count", lang.T("請求數必須介於 1 到{most}", benchMost))
 	}
 	if in.Rate < 0 || in.Rate > benchFastest {
-		report("rate", lang.T("次數要在 1 到{most}之間", benchFastest))
+		report("rate", lang.T("請求數必須介於 1 到{most}", benchFastest))
 	}
 	if len(ps) > 0 {
 		return nil, ps
@@ -207,16 +207,16 @@ func (e *Engine) planBench(c config.Config, in BenchInput) (*Bench, error) {
 	return b, nil
 }
 
-// benchSite 找出是哪一筆網域。自動接上的專案沒有存過，回傳預設的設定。
+// benchSite 找出是哪一筆網域。自動偵測的專案沒有存過，回傳預設的設定。
 func benchSite(c config.Config, name string) (config.Site, string, error) {
 	host, err := config.NormalizeDomain(name)
 	switch {
 	case err != nil:
 		return config.NewSite(), "", err
 	case strings.HasPrefix(host, "*"):
-		return config.NewSite(), "", lang.T("要寫完整的網域，例如 shop.localhost")
+		return config.NewSite(), "", lang.T("請填寫完整網域，例如 shop.localhost")
 	case host == config.ReservedDomain:
-		return config.NewSite(), "", lang.T("{domain}是 DevDomain 自己要用的，請換一個", host)
+		return config.NewSite(), "", lang.T("{domain}是 DevDomain 保留的網域，請使用其他名稱", host)
 	}
 	_, parent, _ := strings.Cut(host, ".")
 	for _, want := range []string{host, "*." + parent} {
@@ -225,13 +225,13 @@ func benchSite(c config.Config, name string) (config.Site, string, error) {
 				continue
 			}
 			if s.Options.Username != "" || s.Options.AuthURL != "" {
-				return s, "", lang.T("{domain}要登入才打得開，先在「設定」的「登入」關掉再量", host)
+				return s, "", lang.T("{domain}需要登入，請先在「設定」的「登入」停用後再測試", host)
 			}
 			return s, host, nil
 		}
 	}
 	if !strings.HasSuffix(host, ".localhost") {
-		return config.NewSite(), "", lang.T("{domain}不是 DevDomain 的網域，只能量自己的", host)
+		return config.NewSite(), "", lang.T("{domain}不是 DevDomain 的網域，無法測試", host)
 	}
 	return config.NewSite(), host, nil
 }
@@ -243,11 +243,11 @@ func (b *Bench) try(ctx context.Context) error {
 		return lang.T("{address}沒有回應：{why}", b.Plan.URL, cause(a.Why))
 	}
 	if page := a.Header.Get("X-Devdomain-Page"); page != "" { // 量提示頁沒有意義
-		return lang.T("{address}現在量不了：{why}", b.Plan.URL, cmp.Or(accesslog.Request{Page: page}.Why(), lang.T("目標沒有回應")))
+		return lang.T("目前無法測試{address}：{why}", b.Plan.URL, cmp.Or(accesslog.Request{Page: page}.Why(), lang.T("目標沒有回應")))
 	}
 	target := b.served(a.Header)
 	if public(target) {
-		return lang.T("{address}會接到{target}。只能量這台電腦和同一個網路裡的，不能對別人的網站送很多請求", b.Plan.URL, target)
+		return lang.T("{address}會送往{target}。僅能測試這台電腦和同一個網路中的伺服器，不能對外部網站大量送出請求", b.Plan.URL, target)
 	}
 	b.Target = target
 	return nil

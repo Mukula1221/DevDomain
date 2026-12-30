@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"devdomain/internal/accesslog"
@@ -134,27 +135,34 @@ func (s *assistant) requests(ctx context.Context, c mcp.Call) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	entries, _, err := accesslog.Requests(s.engine.AccessLog(), s.engine.Here(), "", 0)
-	if err != nil {
-		return "", err
+	filter := accesslog.Filter{Hosts: hosts}
+	if t.ErrorsOnly {
+		filter.Status = accesslog.Problems
 	}
-	var out []string
-	for _, e := range entries {
-		if !accesslog.Among(hosts, e.Host) || (t.ErrorsOnly && !e.Failed()) || e.Millis < float64(t.SlowerThan) {
-			continue
+	var out accesslog.Page[accesslog.Request]
+	if err := accesslog.Each(s.engine.AccessLog(), s.engine.Here(), time.Time{}, func(e accesslog.Request) error {
+		if !filter.Match(e) || e.Millis < float64(t.SlowerThan) {
+			return nil
 		}
 		if t.Search != "" {
 			e.URI = mask.TextIn(s.lang, e.URI) // 先遮再找，不然可以用 search 試出密碼
 		}
-		if !strings.Contains(strings.ToLower(e.URI), strings.ToLower(t.Search)) {
-			continue
+		if strings.Contains(strings.ToLower(e.URI), strings.ToLower(t.Search)) {
+			out.Keep(e, t.Lines)
 		}
-		out = append(out, s.line(e))
+		return nil
+	}); err != nil {
+		return "", err
 	}
-	if len(out) == 0 {
+	if out.Matched == 0 {
 		return s.t("沒有符合的連線記錄。從 https 網域打開的才有記錄。"), nil
 	}
-	return s.lastPart(mask.TextIn(s.lang, strings.Join(out[max(0, len(out)-t.Lines):], "\n")), s.engine.MCPMaxText), nil
+	out.Last(t.Lines)
+	said := make([]string, len(out.Entries))
+	for i, e := range out.Entries {
+		said[i] = s.line(e)
+	}
+	return s.lastPart(mask.TextIn(s.lang, strings.Join(said, "\n")), s.engine.MCPMaxText), nil
 }
 
 // hosts 是要看哪些網域的。都沒有寫是 nil，代表全部。

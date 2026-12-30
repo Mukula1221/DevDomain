@@ -2,16 +2,56 @@ import { type RefObject, useEffect, useMemo, useRef, useState, useSyncExternalSt
 import { copyText } from './lib/browser'
 import { catchUp, fresh, isDirty, land, sent } from './lib/draft'
 import { t } from './lib/lang'
-import type { Live, Row } from './lib/live'
+import { api, type LogPage } from './lib/api'
+import { Live, type Row } from './lib/live'
 import { errorsFrom, type FieldErrors, messageOf } from './lib/problems'
 import { useSearch, useUnsaved } from './router'
 import { useApp } from './state'
 
-const nothing = () => () => {}
+/** 持續更新的記錄。 */
+export function useLive<T>(live: Live<T>): Row<T>[] | null {
+  return useSyncExternalStore(live.subscribe, live.rows)
+}
 
-/** 持續更新的記錄。on 是 false 時先不問，用在切到別的分類的時候。 */
-export function useLive<T>(live: Live<T>, on = true): Row<T>[] | null {
-  return useSyncExternalStore(on ? live.subscribe : nothing, live.get)
+/** 「載入更多」一次多幾筆。 */
+const PART = 500
+
+/** 照條件讀記錄。換了條件就重新讀，讀好之前先留著原本的，畫面才不會閃。 */
+export function useLog<T>(read: (query: string, cursor: string, limit: number) => Promise<LogPage<T>>, query: string) {
+  const [keep, setKeep] = useState(PART)
+  const live = useMemo(() => new Live((cursor) => read(query, cursor, keep), { keep }), [read, query, keep])
+  const now = useSyncExternalStore(live.subscribe, live.page)
+  const [last, setLast] = useState(now)
+  if (now && now !== last) setLast(now)
+  return { page: now ?? last, loading: !now, more: () => setKeep((n) => n + PART), restart: () => live.restart() }
+}
+
+/** 下載這個網址會有幾筆。還不知道，或 url 是空白時是 undefined。 */
+export function useCount(url: string): number | undefined {
+  const settled = useSettled(url)
+  const [got, setGot] = useState<{ url: string; n?: number }>()
+  useEffect(() => {
+    if (!settled) return
+    let left = false
+    api.countOf(settled).then(
+      (n) => left || setGot({ url: settled, n }),
+      () => left || setGot({ url: settled }), // 問不到就不寫筆數，還是可以下載
+    )
+    return () => {
+      left = true
+    }
+  }, [settled])
+  return got?.url === url ? got.n : undefined
+}
+
+/** 停下來一下子才算數，打字的時候不用每個字都去問。 */
+export function useSettled<T>(value: T, wait = 250): T {
+  const [settled, setSettled] = useState(value)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(value), wait)
+    return () => window.clearTimeout(timer)
+  }, [value, wait])
+  return settled
 }
 
 /** 現在的時間，每隔一段時間更新一次。 */
@@ -26,7 +66,7 @@ export function useNow(every: number): number {
 
 export function useCopy() {
   const { notify } = useApp()
-  return async (text: string, done = t('已複製')) => ((await copyText(text)) ? notify(done) : notify(t('複製不了，請自己選取文字'), 'bad'))
+  return async (text: string, done = t('已複製')) => ((await copyText(text)) ? notify(done) : notify(t('無法複製，請手動選取文字'), 'bad'))
 }
 
 /** 從別的地方的按鈕過來填東西時，網址的 edit 是哪一格，直接把游標放過去。 */

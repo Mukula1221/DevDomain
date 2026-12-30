@@ -14,7 +14,7 @@ import (
 )
 
 // ErrNoCert 代表 Caddy 還沒產生根憑證。
-var ErrNoCert = lang.T("根憑證還沒準備好，等 Caddy 啟動完再試一次")
+var ErrNoCert = lang.T("根憑證尚未就緒，請等待 Caddy 啟動完成後重試")
 
 // CertInfo 是根憑證的資訊。SHA1 是 Windows 憑證視窗裡顯示的「憑證指紋」。
 type CertInfo struct {
@@ -40,11 +40,11 @@ func (e *Engine) CertInfo() (CertInfo, error) {
 	}
 	block, _ := pem.Decode(b)
 	if block == nil {
-		return CertInfo{}, lang.T("根憑證的內容讀不出來")
+		return CertInfo{}, lang.T("無法讀取根憑證")
 	}
 	c, err := x509.ParseCertificate(block.Bytes)
 	if err != nil {
-		return CertInfo{}, lang.T("根憑證的內容讀不出來：{why}", err)
+		return CertInfo{}, lang.T("無法讀取根憑證：{why}", err)
 	}
 	return CertInfo{
 		Name:     c.Subject.CommonName,

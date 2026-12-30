@@ -1,11 +1,13 @@
 package export
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -98,7 +100,7 @@ func TestW3C(t *testing.T) {
 func TestCSV(t *testing.T) {
 	r := apache
 	r.Agent, r.Referer, r.Target = "=HYPERLINK(\"http://evil\")", "a,\"b\"\nc", "+1"
-	raw := one(t, func(w *bytes.Buffer) encoder { return newSheet(w) }, r)
+	raw := one(t, func(w *bytes.Buffer) encoder { return &requests{w: w, format: csvFile} }, r)
 	if !strings.HasPrefix(raw, "\xEF\xBB\xBFtime,host,method,url,") || strings.Count(raw, "\r\n") != 3 { // 欄位名稱、內容裡的換行、內容
 		t.Errorf("要有 BOM，用 CRLF 換行：%q", raw)
 	}
@@ -290,6 +292,44 @@ func TestAnsweredBy(t *testing.T) {
 	}
 }
 
+// inside 是 Excel 檔裡第一張工作表的內容。
+func inside(t *testing.T, b []byte) string {
+	t.Helper()
+	z, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := z.Open("xl/worksheets/sheet1.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	text, err := io.ReadAll(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(text)
+}
+
+// Excel 的標題用使用者的語言，CSV 的欄位名稱給程式讀，不能跟著變。
+func TestExcelSpeaksTheirLanguage(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "access.log")
+	caddylog.Append(t, path, caddylog.Line(time.Now(), "shop.localhost", "/a", 200, 5, nil))
+	for _, f := range []Format{excelFile, csvFile} {
+		var b bytes.Buffer
+		if err := Write(&b, f, Source{Path: path, Lang: lang.English}); err != nil {
+			t.Fatal(err)
+		}
+		if f.Name == "xlsx" {
+			if got := inside(t, b.Bytes()); !strings.Contains(got, ">Domain<") || strings.Contains(got, "網域") {
+				t.Errorf("標題要是英文：%.900s", got)
+			}
+		} else if !strings.HasPrefix(b.String(), bom+"time,host,method,") {
+			t.Errorf("得到 %.200s", b.String())
+		}
+	}
+}
+
 func TestWriteFilters(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "access.log")
 	now := time.Now().Truncate(time.Second)
@@ -306,6 +346,12 @@ func TestWriteFilters(t *testing.T) {
 		var b bytes.Buffer
 		if err := Write(&b, f, s); err != nil {
 			t.Fatal(err)
+		}
+		if n, err := Count(f, s); err != nil || (name == "combined" && n != strings.Count(b.String(), "\n")) {
+			t.Errorf("%s 說會有 %d 筆，%v", name, n, err)
+		}
+		if name == "xlsx" {
+			return inside(t, b.Bytes())
 		}
 		return b.String()
 	}
@@ -336,7 +382,7 @@ var rfc5424 = regexp.MustCompile(`^<(\d{1,3})>1 (\S+) (-|[!-~]{1,255}) (-|[!-~]{
 
 func TestEventsAndMessages(t *testing.T) {
 	when := time.Date(2026, 12, 29, 14, 3, 5, 123456789, time.FixedZone("", 8*3600))
-	list := []events.Entry{{At: when, Kind: events.Crashed, Text: "shop 的 web 自己停掉了\ntoken=abcdef123456", Bad: true, Project: "ab12", By: events.AI("claude-code")}, {At: when, Kind: events.Changed, Text: "=1", By: events.Web}}
+	list := []events.Entry{{At: when, Kind: events.Crashed, Text: "shop 的 web 異常停止\ntoken=abcdef123456", Bad: true, Project: "ab12", By: events.AI("claude-code")}, {At: when, Kind: events.Changed, Text: "=1", By: events.Web}}
 	each := func(add func(events.Entry) error) error {
 		for _, e := range list {
 			if err := add(e); err != nil {
@@ -357,7 +403,7 @@ func TestEventsAndMessages(t *testing.T) {
 	}
 	line, _, _ := strings.Cut(got["syslog"], "\n")
 	m := rfc5424.FindStringSubmatch(line)
-	if m == nil || m[1] != "131" || m[2] != "2026-12-29T14:03:05.123456+08:00" || m[4] != "devdomain" || m[6] != "crash" || !strings.HasPrefix(m[8], "shop 的 web 自己停掉了 token=") || !strings.HasSuffix(m[8], "（claude-code）") {
+	if m == nil || m[1] != "131" || m[2] != "2026-12-29T14:03:05.123456+08:00" || m[4] != "devdomain" || m[6] != "crash" || !strings.HasPrefix(m[8], "shop 的 web 異常停止 token=") || !strings.HasSuffix(m[8], "（claude-code）") {
 		t.Errorf("syslog 是 %q，讀到 %q", line, m) // local0 是 16，錯誤是 3：16*8+3
 	}
 	rows, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(got["csv"], bom))).ReadAll()
@@ -370,7 +416,7 @@ func TestEventsAndMessages(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "caddy.log")
 	caddylog.Append(t, path, `{"level":"warn","ts":1798524185.5,"logger":"tls","msg":"certificate expiring"}`+"\n", `{"level":"info","ts":1798524186,"msg":"ok"}`+"\n")
 	var b bytes.Buffer
-	if err := WriteMessages(&b, syslog, path, time.Time{}); err != nil {
+	if err := WriteMessages(&b, syslog, lang.Source, path, accesslog.Filter{}); err != nil {
 		t.Fatal(err)
 	}
 	if m := rfc5424.FindStringSubmatch(strings.SplitN(b.String(), "\n", 2)[0]); m == nil || m[1] != "132" || m[4] != "caddy" || m[8] != "certificate expiring" {
@@ -389,7 +435,7 @@ func TestStatsCSV(t *testing.T) {
 		t.Fatal(err)
 	}
 	var b bytes.Buffer
-	if err := WriteStats(&b, table); err != nil {
+	if err := WriteStats(&b, csvFile, lang.Source, table); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(b.String(), bom))).ReadAll()

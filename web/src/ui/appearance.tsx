@@ -23,7 +23,7 @@ export function Appearance() {
         </div>
       </Field>
       <Field label={t('語言')}>
-        {(p) => <Select {...p} value={preferences.lang} options={[[auto, t('跟著瀏覽器')], ...languages.map((l) => [l.code, l.name, l.tag] as const)]} onChange={(lang) => change({ lang })} />}
+        {(p) => <Select {...p} value={preferences.lang} options={[[auto, t('依瀏覽器設定')], ...languages.map((l) => [l.code, l.name, l.tag] as const)]} onChange={(lang) => change({ lang })} />}
       </Field>
     </div>
   )

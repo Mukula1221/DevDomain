@@ -32,7 +32,7 @@ func TestLanguage(t *testing.T) {
 		c.want(c.send("PATCH", "/api/preferences", map[string]any{"lang": lang}), status, nil)
 	}
 
-	says("不知道是什麼語言", "沒有這個功能", "新增 shop.localhost", `data-lang="auto" lang="zh-Hant-TW" dir="ltr"`)
+	says("不知道是什麼語言", "不支援這個功能", "新增 shop.localhost", `data-lang="auto" lang="zh-Hant-TW" dir="ltr"`)
 	says("瀏覽器是德文", "Diese Funktion gibt es nicht", "shop.localhost hinzugefügt", `data-lang="auto" lang="de" dir="ltr"`, accept, "de-DE,de;q=0.9")
 	says("瀏覽器是沒有支援的語言", "There's no such feature", "Added shop.localhost", `data-lang="auto" lang="en" dir="ltr"`, accept, "sv-SE")
 	choose("ja", http.StatusOK)
@@ -41,7 +41,7 @@ func TestLanguage(t *testing.T) {
 	says("選了阿拉伯文", "هذه الميزة غير موجودة", "إضافة \u2068shop.localhost\u2069", `data-lang="ar" lang="ar" dir="rtl"`, accept, "de-DE")
 	choose("xx", http.StatusUnprocessableEntity)
 	choose("auto", http.StatusOK)
-	says("改回跟著瀏覽器", "Diese Funktion gibt es nicht", "shop.localhost hinzugefügt", `data-lang="auto" lang="de"`, accept, "de-DE")
+	says("改回依瀏覽器設定", "Diese Funktion gibt es nicht", "shop.localhost hinzugefügt", `data-lang="auto" lang="de"`, accept, "de-DE")
 }
 
 // 設定檔壞掉時要請使用者去還原，看不懂那句話的人要能先換語言。

@@ -145,9 +145,9 @@ type limit struct {
 func containerTimes(s *Settings) []limit {
 	d := DefaultSettings()
 	return []limit{
-		{"containerEvery", &s.ContainerEvery, d.ContainerEvery, 2 * time.Second, 10 * time.Minute, lang.T("要在 2s 到 10m 之間，例如 10s")},
+		{"containerEvery", &s.ContainerEvery, d.ContainerEvery, 2 * time.Second, 10 * time.Minute, lang.T("必須介於 2s 到 10m，例如 10s")},
 		{"containerKeep", &s.ContainerKeep, d.ContainerKeep, 0, 24 * time.Hour, lang.T("最多 24h，例如 10m")},
-		{"containerWait", &s.ContainerWait, d.ContainerWait, time.Second, time.Minute, lang.T("要在 1s 到 1m 之間，例如 10s")},
+		{"containerWait", &s.ContainerWait, d.ContainerWait, time.Second, time.Minute, lang.T("必須介於 1s 到 1m，例如 10s")},
 	}
 }
 
@@ -221,13 +221,13 @@ func Open(file string) (*Registry, error) {
 		return r, nil
 	}
 	if err != nil {
-		return nil, lang.T("讀不到專案的設定：{why}", err)
+		return nil, lang.T("無法讀取專案設定：{why}", err)
 	}
 	data := r.data
 	if err := json.Unmarshal(b, &data); err != nil {
 		// 專案會自己重新出現，不用讓使用者卡在這裡。原本的檔案留著，還救得回來
 		if err := os.WriteFile(file+".broken", b, 0o600); err != nil {
-			return nil, lang.T("專案的設定壞了，也備份不了：{why}", err)
+			return nil, lang.T("專案設定已損毀，且無法備份：{why}", err)
 		}
 		return r, nil
 	}
@@ -271,7 +271,7 @@ func (r *Registry) save() error {
 		return err
 	}
 	if err := fsutil.WriteFile(r.file, b, 0o600); err != nil {
-		return lang.T("專案的設定存不進去：{why}", err)
+		return lang.T("無法儲存專案設定：{why}", err)
 	}
 	r.written = b
 	return nil
@@ -436,7 +436,7 @@ func (r *Registry) SetBlocked(ports map[int]bool) {
 }
 
 var (
-	errGone     = lang.T("找不到這個專案，可能已經移除了")
+	errGone     = lang.T("找不到這個專案，可能已移除")
 	errNoServer = lang.T("這個專案沒有這個伺服器")
 )
 
@@ -449,7 +449,7 @@ func (r *Registry) Use(id, copy string) error {
 	}
 	copy = CopyName(copy)
 	if !r.up(id, copy) {
-		return lang.T("{copy}沒有在跑，先把伺服器開起來", titleOf(copy))
+		return lang.T("{copy}未執行，請先啟動伺服器", titleOf(copy))
 	}
 	r.picked[id] = choice{copy, r.now()}
 	return nil
@@ -457,7 +457,7 @@ func (r *Registry) Use(id, copy string) error {
 
 var (
 	nameRE  = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,28}[a-z0-9])?$`)
-	badName = lang.T("網域只能用英文、數字和 -，最多 30 個字")
+	badName = lang.T("網域僅能使用英文、數字和 -，最多 30 個字")
 )
 
 // cleanEnv 是使用者填的環境變數，換行統一成一種。
@@ -474,11 +474,11 @@ func (r *Registry) nameProblem(id, name string) *lang.Text {
 	case !nameRE.MatchString(name):
 		return badName
 	case name == reserved:
-		return lang.T("{domain}是 DevDomain 自己要用的，請換一個", reserved+".localhost")
+		return lang.T("{domain}是 DevDomain 保留的網域，請使用其他名稱", reserved+".localhost")
 	}
 	for _, other := range r.data.Projects {
 		if other.ID != id && other.Name == name {
-			return lang.T("{name}.localhost 已經用在{folder}", name, other.Folder)
+			return lang.T("{name}.localhost 已由{folder}使用", name, other.Folder)
 		}
 	}
 	return nil
@@ -527,15 +527,15 @@ func (r *Registry) Save(next Project) error {
 		at := fmt.Sprintf("servers[%d].", j)
 		switch {
 		case used[s.Label] && s.Label == "":
-			report(at+"label", lang.T("只能有一個不填"))
+			report(at+"label", lang.T("僅能有一個留空"))
 		case used[s.Label]:
-			report(at+"label", lang.T("「{label}」已經用在別的伺服器", s.Label))
+			report(at+"label", lang.T("其他伺服器已使用「{label}」", s.Label))
 		case s.Label != "" && !nameRE.MatchString(s.Label):
 			report(at+"label", badName)
 		}
 		used[s.Label] = true
 		if s.Port < 1 || s.Port > 65535 {
-			report(at+"port", lang.T("port 要在 1 到 65535 之間"))
+			report(at+"port", lang.T("port 必須介於 1 到 65535"))
 		}
 		if err := sdk.Check(s.Env); err != nil {
 			report(at+"env", lang.Wrap(err))
@@ -593,7 +593,7 @@ func (r *Registry) SaveSettings(s Settings) error {
 		min, max     time.Duration
 		message      *lang.Text
 	}{
-		{"checkEvery", s.CheckEvery, 200 * time.Millisecond, time.Minute, lang.T("要在 200ms 到 1m 之間，例如 1s")},
+		{"checkEvery", s.CheckEvery, 200 * time.Millisecond, time.Minute, lang.T("必須介於 200ms 到 1m，例如 1s")},
 		{"keepChoice", s.KeepChoice, 0, time.Hour, lang.T("最多 1h，例如 30s")},
 		{"askAfter", s.AskAfter, 0, askAfterMax, lang.T("最多 10m，例如 3s")},
 		{"rememberAfter", s.RememberAfter, 0, 10 * time.Minute, lang.T("最多 10m，例如 10s")},
@@ -605,16 +605,16 @@ func (r *Registry) SaveSettings(s Settings) error {
 		}
 	}
 	if s.LogRuns < 1 || s.LogRuns > 100 {
-		ps = append(ps, config.NewProblem("", "host.logRuns", lang.T("要在 1 到 100 之間")))
+		ps = append(ps, config.NewProblem("", "host.logRuns", lang.T("必須介於 1 到 100")))
 	}
 	if n, err := config.ParseSize(s.LogSize); err != nil || n < 100_000 || n > 1_000_000_000 {
-		ps = append(ps, config.NewProblem("", "host.logSize", lang.T("要在 100KB 到 1GB 之間，例如 5MB")))
+		ps = append(ps, config.NewProblem("", "host.logSize", lang.T("必須介於 100KB 到 1GB，例如 5MB")))
 	}
 	if _, ok := eventSize(s.EventSize); !ok {
-		ps = append(ps, config.NewProblem("", "host.eventSize", lang.T("大小要在 10KB 到 100MB 之間，例如 1MB")))
+		ps = append(ps, config.NewProblem("", "host.eventSize", lang.T("大小必須介於 10KB 到 100MB，例如 1MB")))
 	}
 	if !eventKeep(s.EventKeep) {
-		ps = append(ps, config.NewProblem("", "host.eventKeep", lang.T("要在 1 到 100 之間")))
+		ps = append(ps, config.NewProblem("", "host.eventKeep", lang.T("必須介於 1 到 100")))
 	}
 	for _, x := range containerTimes(&s) {
 		if d, err := config.ParseDuration(*x.value); err != nil || d < x.min || d > x.max {

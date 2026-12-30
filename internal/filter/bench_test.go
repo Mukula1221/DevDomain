@@ -19,7 +19,7 @@ import (
 	"devdomain/lang"
 )
 
-// bench 只有中間層，前後都用假的，不用等 Caddy 啟動。網域的編號是 shop，正在記下完整內容。
+// bench 只有中間層，前後都用假的，不用等 Caddy 啟動。網域的編號是 shop，正在記錄完整內容。
 type bench struct {
 	t   *testing.T
 	e   *engine.Engine
@@ -72,12 +72,12 @@ func (b *bench) set(change func(*config.Config)) {
 	if ps := config.Validate(c, config.Ports{HTTP: 80, HTTPS: 443, UI: 8900}); len(ps) > 0 {
 		b.t.Fatalf("測試資料本身不對：%v", ps)
 	}
-	if err := b.e.Store.Save(c, lang.T("測試")); err != nil {
+	if err := b.e.Store.Save(c, lang.T("模擬")); err != nil {
 		b.t.Fatal(err)
 	}
 }
 
-// unwatch 關掉「記下完整內容」。
+// unwatch 關掉「記錄完整內容」。
 func (b *bench) unwatch() {
 	b.t.Helper()
 	if err := os.WriteFile(b.e.WatchFile(), []byte(`{}`), 0o600); err != nil {

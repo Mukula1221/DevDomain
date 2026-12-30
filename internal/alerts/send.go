@@ -56,7 +56,7 @@ func (s Sender) Send(ctx context.Context, to, address string, m Message) *Failur
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(body))
 	if err != nil {
-		return &Failure{Text: lang.T("網址不對，要從 https:// 開始完整貼上")} // 原本的錯誤裡有網址
+		return &Failure{Text: lang.T("網址格式錯誤，請貼上以 https:// 開頭的完整網址")} // 原本的錯誤裡有網址
 	}
 	m.headers(to, req.Header)
 	res, err := s.client(u).Do(req)
@@ -69,9 +69,9 @@ func (s Sender) Send(ctx context.Context, to, address string, m Message) *Failur
 	case code < 300:
 		return nil
 	case code < 400:
-		return &Failure{Text: lang.T("對方回應{code}，要轉到別的網址", code)}
+		return &Failure{Text: lang.T("對方回應{code}，要求轉址到其他網址", code)}
 	case code == http.StatusUnauthorized, code == http.StatusForbidden, code == http.StatusNotFound, code == http.StatusGone:
-		return &Failure{Text: lang.T("對方回應{code}，網址可能已經停用了", code)}
+		return &Failure{Text: lang.T("對方回應{code}，網址可能已停用", code)}
 	default:
 		seconds, _ := strconv.ParseFloat(res.Header.Get("Retry-After"), 64) // 沒寫或寫成日期的，照平常的間隔
 		return &Failure{Text: lang.T("對方回應{code}", code), Again: code == http.StatusTooManyRequests || code >= 500, After: time.Duration(seconds * float64(time.Second))}
@@ -83,7 +83,7 @@ func reason(err error) *lang.Text {
 	var outer *url.Error
 	if errors.As(err, &outer) {
 		if outer.Timeout() {
-			return lang.T("等了{time}沒有回答", answerLimit)
+			return lang.T("等待{time}仍無回應", answerLimit)
 		}
 		err = outer.Err
 	}

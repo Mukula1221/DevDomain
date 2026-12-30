@@ -21,5 +21,5 @@ func dropped(err error) bool {
 
 // forbidden Hyper-V 和 WSL 會先保留一整段 port，沒有程式在用也開不了。
 func forbidden(port int) *lang.Text {
-	return lang.T("{port}被 Windows 保留了，換一個 port", port)
+	return lang.T("{port}已被 Windows 保留，請使用其他 port", port)
 }

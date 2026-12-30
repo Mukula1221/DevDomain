@@ -24,7 +24,7 @@ func idleProblem(text string) *lang.Text {
 		return nil
 	}
 	if d, err := config.ParseDuration(text); err != nil || d < shortestIdle || d > longestIdle {
-		return lang.T("要在 1m 到 24h 之間，例如 30m。空白是不停")
+		return lang.T("必須介於 1m 到 24h，例如 30m。留空代表不停止")
 	}
 	return nil
 }

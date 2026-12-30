@@ -56,7 +56,7 @@ func Choose(title string) (folder string, err error) {
 	}()
 	<-done
 	if err != nil {
-		return "", lang.T("選資料夾的視窗開不起來：{why}", err)
+		return "", lang.T("無法開啟選擇資料夾的視窗：{why}", err)
 	}
 	return folder, nil
 }

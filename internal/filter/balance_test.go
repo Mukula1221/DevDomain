@@ -51,11 +51,11 @@ func (w *world) twice(kind string, change func(*config.Site)) (one, two config.S
 func (w *world) lines(domain string, n int) (out []accesslog.Request) {
 	w.t.Helper()
 	for range 200 {
-		all, _, err := accesslog.Requests(w.e.AccessLog(), w.e.Here(), "", 0)
+		all, err := accesslog.Requests(w.e.AccessLog(), w.e.Here(), "", accesslog.Filter{}, 0)
 		if err != nil {
 			w.t.Fatal(err)
 		}
-		if out = slices.DeleteFunc(all, func(r accesslog.Request) bool { return r.Host != domain+".localhost" }); len(out) >= n {
+		if out = slices.DeleteFunc(all.Entries, func(r accesslog.Request) bool { return r.Host != domain+".localhost" }); len(out) >= n {
 			return out
 		}
 		time.Sleep(20 * time.Millisecond)

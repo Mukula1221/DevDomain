@@ -27,23 +27,23 @@ main() {
   base=${DEVDOMAIN_RELEASES:-https://github.com/Mukula1221/DevDomain/releases}
   folder=${DEVDOMAIN_FOLDER:-$HOME/.local/share/devdomain}
 
-  command -v docker >/dev/null 2>&1 || command -v podman >/dev/null 2>&1 || die "$(t '找不到 Docker 或 Podman。先安裝其中一個，再執行一次。' "Can't find Docker or Podman. Install one of them, then run this again.")"
+  command -v docker >/dev/null 2>&1 || command -v podman >/dev/null 2>&1 || die "$(t '找不到 Docker 或 Podman。請安裝其中一個，再重新執行。' "Can't find Docker or Podman. Install one of them, then run this again.")"
 
   work=$(mktemp -d)
   trap 'rm -rf "$work"' EXIT
   if [ -z "$version" ]; then
     curl -fsSL "$base/latest/download/devdomain.json" -o "$work/devdomain.json"
     version=$(sed -n 's/^  "version": "\([0-9.]*\)",*$/\1/p' "$work/devdomain.json")
-    [ -n "$version" ] || die "$(t '查不到最新的版本。' "Couldn't find the latest version.")"
+    [ -n "$version" ] || die "$(t '無法取得最新版本。' "Couldn't find the latest version.")"
   fi
   t "正在下載 DevDomain $version" "Downloading DevDomain $version"
   file=DevDomain-$version.tar.gz
   curl -fsSL "$base/download/v$version/$file" -o "$work/$file"
   curl -fsSL "$base/download/v$version/$file.sha256" -o "$work/sum"
-  [ "$(hash_of "$work/$file")" = "$(cut -d' ' -f1 "$work/sum")" ] || die "$(t '下載的檔案跟檢查碼不一樣，沒有安裝。' "The downloaded file doesn't match its checksum, so nothing was installed.")"
+  [ "$(hash_of "$work/$file")" = "$(cut -d' ' -f1 "$work/sum")" ] || die "$(t '下載的檔案與檢查碼不符，未安裝。' "The downloaded file doesn't match its checksum, so nothing was installed.")"
 
   # host、.env 和 sites 裡自己的檔案不在發布的檔案裡，會照原樣留著
-  t "安裝到 $folder" "Installing to $folder"
+  t "正在安裝到 $folder" "Installing to $folder"
   mkdir -p "$folder"
   tar -xzf "$work/$file" -C "$folder" --strip-components=1
   "$folder/devdomain.sh" install

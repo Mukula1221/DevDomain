@@ -53,7 +53,7 @@ func TestBench(t *testing.T) {
 		t.Errorf("量到一半是 %+v", v.Running)
 	}
 	c.want(c.send("POST", "/api/bench", map[string]any{"host": "shop"}), 409, &failed)
-	if failed.Message != "正在量別的，等它量完或先停下來" {
+	if failed.Message != "另一項測試進行中，請等待完成或先停止" {
 		t.Errorf("得到 %q", failed.Message)
 	}
 	c.want(c.send("POST", "/api/bench/stop", nil), 200, nil)

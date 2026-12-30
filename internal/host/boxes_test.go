@@ -182,15 +182,15 @@ func TestContainersComeAndGo(t *testing.T) {
 		t.Errorf("資料庫被連了 %d 次", n)
 	}
 
-	k.want(0, []string{"server"}, "container：", "shop-web-1", "● 在跑", fmt.Sprint(c.Port), "https://web.shop.localhost")
+	k.want(0, []string{"server"}, "container：", "shop-web-1", "● 執行中", fmt.Sprint(c.Port), "https://web.shop.localhost")
 
 	// 有人打開還不認得的網域時馬上再看一次。podman 剛剛失敗過，還是會再試
 	says("podman", ran("5", "blog", portOn(blog.Listener.Addr(), 3000)))
 	k.until("剛開好的", 5*time.Second, func() bool { return strings.HasPrefix(k.get("blog.localhost", "/"), "blog ") })
 
 	says("docker", "")
-	k.until("停掉", 5*time.Second, func() bool { return k.containers() == "blog.localhost true, web.shop.localhost false" })
-	if page, text := k.open("web.shop.localhost"); page != "container" || !strings.Contains(text, "沒有在跑") {
+	k.until("停止", 5*time.Second, func() bool { return k.containers() == "blog.localhost true, web.shop.localhost false" })
+	if page, text := k.open("web.shop.localhost"); page != "container" || !strings.Contains(text, "未執行") {
 		t.Errorf("停掉的網域得到 %s %q", page, text)
 	}
 	says("docker", strings.Replace(webRow, `"1"`, `"9"`, 1)) // docker compose up 重新建立

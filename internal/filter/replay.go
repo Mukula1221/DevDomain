@@ -19,7 +19,7 @@ import (
 	"devdomain/lang"
 )
 
-// Change 是「改一改再送」要改成什麼。
+// Change 是「編輯後重送」要改成什麼。
 type Change struct {
 	Method  string          `json:"method"`
 	URI     string          `json:"uri"` // 路徑和參數。網域不能改，不能借 DevDomain 連到別的地方
@@ -28,11 +28,11 @@ type Change struct {
 }
 
 var (
-	ErrNoRecord  = lang.T("這一筆已經不在了")
-	errNotStored = lang.T("現在沒有在記這個網域，送了也看不到結果")
-	errSocket    = lang.T("WebSocket 不能再送一次")
-	errRunning   = lang.T("這一筆還沒結束")
-	errCut       = lang.T("請求的內容太大，沒有全部記下來")
+	ErrNoRecord  = lang.T("這筆記錄已不存在")
+	errNotStored = lang.T("目前未記錄這個網域，無法檢視重送的結果")
+	errSocket    = lang.T("WebSocket 無法重送")
+	errRunning   = lang.T("這筆請求尚未結束")
+	errCut       = lang.T("請求內容過大，未完整記錄")
 )
 
 // Replay 把記下的請求再送一次，回傳新的一筆的編號。change 是 nil 就照原樣。
@@ -110,7 +110,7 @@ func again(old record, change *Change) (*http.Request, []byte, error) {
 		wanted := http.Header{}
 		for _, h := range change.Headers {
 			if !config.ValidHeader(h.Name) {
-				return nil, nil, lang.T("標頭名稱「{name}」不能用，要像 X-Debug 這樣", h.Name)
+				return nil, nil, lang.T("標頭名稱「{name}」格式錯誤，格式例如 X-Debug", h.Name)
 			}
 			if strings.ContainsAny(h.Value, "\r\n") {
 				return nil, nil, lang.T("標頭內容不能換行")
@@ -118,7 +118,7 @@ func again(old record, change *Change) (*http.Request, []byte, error) {
 			wanted.Add(h.Name, h.Value)
 		}
 		if headers = endToEnd(wanted); !config.ValidMethod(method) {
-			return nil, nil, lang.T("方法「{name}」不能用，要像 GET 這樣", method)
+			return nil, nil, lang.T("方法「{name}」格式錯誤，格式例如 GET", method)
 		}
 	}
 	for _, name := range forwarded { // 外層加的不讓改，伺服器才知道網域和 https
@@ -131,7 +131,7 @@ func again(old record, change *Change) (*http.Request, []byte, error) {
 	delete(headers, "Host") // Go 把 Host 另外放
 	u, err := url.ParseRequestURI(uri)
 	if err != nil || !strings.HasPrefix(uri, "/") {
-		return nil, nil, lang.T("路徑「{path}」不能用，要像 /api 這樣", uri)
+		return nil, nil, lang.T("路徑「{path}」格式錯誤，格式例如 /api", uri)
 	}
 	return &http.Request{Method: method, URL: u, RequestURI: uri, Host: old.host, Header: headers, ContentLength: int64(len(body)), Proto: "HTTP/2.0", ProtoMajor: 2}, body, nil
 }

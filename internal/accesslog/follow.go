@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -106,6 +107,9 @@ func lines(r io.Reader, each func(line []byte) error) (done int64, err error) {
 }
 
 func timeOf(line []byte) float64 {
+	if empty(line) {
+		return 0
+	}
 	var e struct{ TS float64 }
 	if json.Unmarshal(line, &e) != nil {
 		return 0
@@ -179,9 +183,41 @@ func find(list []string, m Mark) (index int, offset int64, after float64) {
 	return len(list) - 1, 0, m.Last
 }
 
+// String 是放在網址上的寫法。還沒讀過是空白。
+func (m Mark) String() string {
+	if m == (Mark{}) {
+		return ""
+	}
+	return strconv.FormatInt(m.Offset, 10) + "-" + strconv.FormatFloat(m.Last, 'f', -1, 64)
+}
+
+// parseMark 看不懂的當作還沒讀過，從頭開始。
+func parseMark(text string) Mark {
+	offset, last, _ := strings.Cut(text, "-")
+	m := Mark{}
+	var a, b error
+	m.Offset, a = strconv.ParseInt(offset, 10, 64)
+	m.Last, b = strconv.ParseFloat(last, 64)
+	if a != nil || b != nil || m.Offset < 0 {
+		return Mark{}
+	}
+	return m
+}
+
 // Follow 接著上次的位置，把新的一筆一筆交給 each，包含已經換下來的舊檔。空的 Mark 是從最舊的開始。
 // 回傳讀到哪裡，給下一次用。有檔案壞掉時會跳過，回傳錯誤，位置還是可以用。
 func Follow(path string, here Here, from Mark, each func(Request)) (Mark, error) {
+	return follow(path, from, func(line []byte, after float64) float64 {
+		r, ts, ok := here.read(line)
+		if ok && ts > after {
+			each(r)
+		}
+		return ts
+	})
+}
+
+// follow 把新的一行一行交給 each。時間不比 after 晚的已經讀過了，each 自己跳過。each 回傳那一行的時間，沒有是 0。
+func follow(path string, from Mark, each func(line []byte, after float64) float64) (Mark, error) {
 	list, err := files(path, time.Time{})
 	if err != nil {
 		return from, err
@@ -201,11 +237,10 @@ func Follow(path string, here Here, from Mark, each func(Request)) (Mark, error)
 			failed = errors.Join(failed, err)
 		}
 		done, err := lines(f, func(line []byte) error {
-			r, ts, ok := here.read(line)
-			if ok && ts > after {
-				each(r)
+			if empty(line) {
+				return nil
 			}
-			if ts != 0 {
+			if ts := each(line, after); ts != 0 {
 				mark.Last = ts
 			}
 			return nil
@@ -233,7 +268,7 @@ func Each(path string, here Here, since time.Time, each func(Request) error) err
 // EachMessage 跟 Each 一樣，給 Caddy 自己的訊息用。
 func EachMessage(path string, since time.Time, each func(Message) error) error {
 	return eachLine(path, since, func(line []byte) error {
-		if m, ok := readMessage(line); ok && !m.Time.Before(since) {
+		if m, _, ok := readMessage(line); ok && !m.Time.Before(since) {
 			return each(m)
 		}
 		return nil

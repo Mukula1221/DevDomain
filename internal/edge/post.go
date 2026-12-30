@@ -66,7 +66,7 @@ func newPost(e *Edge) *post {
 	p.round, p.hang = context.WithCancel(context.Background())
 	var err error
 	if p.box, err = mailbox.Open(filepath.Join(e.o.Dir, "mail")); err != nil {
-		p.broken = lang.T("放信的資料夾打不開：{why}", bare(err))
+		p.broken = lang.T("無法開啟信件資料夾：{why}", bare(err))
 	}
 	return p
 }
@@ -166,7 +166,7 @@ func notStored(err error) *lang.Text {
 	if err == nil {
 		return nil
 	}
-	return lang.T("信存不進去：{why}", bare(err))
+	return lang.T("無法儲存信件：{why}", bare(err))
 }
 
 // stored 記下有沒有存好，要通知的就通知。

@@ -25,7 +25,7 @@ func (s *assistant) tell(ctx context.Context, method, action string, body, into 
 	}
 	host := s.engine.Host(c.Settings)
 	if host == nil {
-		return lang.T("DevDomain 這樣啟動沒有自動接上專案的功能。請使用者在 DevDomain 的資料夾改用{command}啟動", s.engine.Command("up"))
+		return lang.T("DevDomain 目前的啟動方式不支援自動偵測專案。請使用者在 DevDomain 的資料夾改用{command}啟動", s.engine.Command("up"))
 	}
 	if err = host.In(s.lang).Call(ctx, method, action, body, into); errors.Is(err, control.ErrDown) {
 		return s.hostDown()

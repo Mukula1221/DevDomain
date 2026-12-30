@@ -19,7 +19,7 @@ func (s *Server) onlyLocalHost(next http.Handler) http.Handler {
 			host = h
 		}
 		if !slices.Contains(allowed, strings.Trim(strings.ToLower(host), "[]")) {
-			s.writeError(w, r, reply.Because(http.StatusForbidden, lang.T("管理畫面只能從 localhost 打開")))
+			s.writeError(w, r, reply.Because(http.StatusForbidden, lang.T("管理畫面只能從 localhost 開啟")))
 			return
 		}
 		next.ServeHTTP(w, r)

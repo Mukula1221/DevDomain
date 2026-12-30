@@ -59,7 +59,7 @@ func Open(target string) error {
 			return
 		}
 		if got, _, err := shellExecute.Call(0, uintptr(unsafe.Pointer(verb)), uintptr(unsafe.Pointer(file)), 0, 0, showNormal); got <= 32 {
-			done <- lang.T("打不開{target}：{why}", target, err)
+			done <- lang.T("無法開啟{target}：{why}", target, err)
 			return
 		}
 		done <- nil

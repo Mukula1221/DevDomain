@@ -25,24 +25,23 @@ func (a *App) logs(ctx context.Context, args []string) error {
 		return err
 	}
 	cursor := ""
-	return l.print(ctx, a, lang.T("還沒有記錄。"), func() (lines []string, err error) {
+	limit, _ := strconv.Atoi(l.count) // 寫錯的，print 會說
+	return l.print(ctx, a, lang.T("尚無記錄。"), func() (lines []string, err error) {
 		if caddyOnly {
-			lines, cursor, err = a.messageLines(cursor)
+			lines, cursor, err = a.messageLines(cursor, limit)
 		} else {
-			lines, cursor, err = a.requestLines(cursor, hosts)
+			lines, cursor, err = a.requestLines(cursor, hosts, limit)
 		}
+		limit = 0 // 第一次才要限制，之後有多少印多少
 		return lines, err
 	})
 }
 
-func (a *App) requestLines(cursor string, hosts []string) ([]string, string, error) {
-	entries, next, err := accesslog.Requests(a.Engine.AccessLog(), a.Engine.Here(), cursor, 0)
+func (a *App) requestLines(cursor string, hosts []string, limit int) ([]string, string, error) {
+	page, err := accesslog.Requests(a.Engine.AccessLog(), a.Engine.Here(), cursor, accesslog.Filter{Hosts: hosts}, limit)
 	paint := term.Painter(a.Out)
 	var lines []string
-	for _, r := range entries {
-		if !accesslog.Among(hosts, r.Host) {
-			continue
-		}
+	for _, r := range page.Entries {
 		color := term.Green
 		if r.Status >= 500 {
 			color = term.Red
@@ -59,20 +58,20 @@ func (a *App) requestLines(cursor string, hosts []string) ([]string, string, err
 		}
 		lines = append(lines, line)
 	}
-	return lines, next, err
+	return lines, page.Next, err
 }
 
-func (a *App) messageLines(cursor string) ([]string, string, error) {
-	entries, next, err := accesslog.Messages(a.Engine.RuntimeLog(), cursor, 0)
+func (a *App) messageLines(cursor string, limit int) ([]string, string, error) {
+	page, err := accesslog.Messages(a.Engine.RuntimeLog(), cursor, accesslog.Filter{}, limit)
 	paint := term.Painter(a.Out)
 	colors := map[string]string{"ERROR": term.Red, "WARN": term.Yellow}
 	var lines []string
-	for _, m := range entries {
+	for _, m := range page.Entries {
 		level := fmt.Sprintf("%-5s", m.Level)
 		if c := colors[m.Level]; c != "" {
 			level = paint(c, level)
 		}
 		lines = append(lines, fmt.Sprintf("%s  %s  %s", m.Time.Local().Format("15:04:05"), level, m.Text))
 	}
-	return lines, next, err
+	return lines, page.Next, err
 }

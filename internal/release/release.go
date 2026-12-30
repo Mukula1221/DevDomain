@@ -79,7 +79,7 @@ func (m Manifest) check() error {
 		good = good && imageRE.MatchString(m.Image.Name) && (m.Image.Digest == "" || digestRE.MatchString(m.Image.Digest))
 	}
 	if !good {
-		return lang.T("發布的說明檔內容不對")
+		return lang.T("發布說明檔內容錯誤")
 	}
 	return nil
 }
@@ -112,7 +112,7 @@ func (s Source) open(ctx context.Context, address string) (*http.Response, error
 	}
 	res, err := s.HTTP.Do(req)
 	if err != nil {
-		return nil, lang.T("連不到 GitHub：{why}", err)
+		return nil, lang.T("無法連線到 GitHub：{why}", err)
 	}
 	if res.StatusCode != http.StatusOK {
 		res.Body.Close()
@@ -130,7 +130,7 @@ func (s Source) manifest(ctx context.Context, address string) (m Manifest, err e
 	}
 	defer res.Body.Close()
 	if err := json.NewDecoder(io.LimitReader(res.Body, maxManifest)).Decode(&m); err != nil {
-		return m, lang.T("發布的說明檔讀不懂：{why}", err)
+		return m, lang.T("無法解析發布說明檔：{why}", err)
 	}
 	return m, m.check()
 }
@@ -143,11 +143,11 @@ func (s Source) Latest(ctx context.Context) (Manifest, error) {
 // Of 是指定的那一版。
 func (s Source) Of(ctx context.Context, version string) (Manifest, error) {
 	if !semver.Stable(version) || strings.HasPrefix(version, "v") {
-		return Manifest{}, lang.T("版本號不對：「{version}」", version)
+		return Manifest{}, lang.T("版本號格式錯誤：「{version}」", version)
 	}
 	m, err := s.manifest(ctx, s.Base+"/download/v"+version+"/"+manifestName)
 	if err == nil && m.Version != version {
-		return m, lang.T("發布的說明檔內容不對")
+		return m, lang.T("發布說明檔內容錯誤")
 	}
 	return m, err
 }
@@ -171,10 +171,10 @@ func (s Source) Fetch(ctx context.Context, m Manifest, file string, progress fun
 	sum := sha256.New()
 	body := download.Progress(io.LimitReader(res.Body, m.Zip.Size+1), m.Zip.Size, progress)
 	if _, err := io.Copy(io.MultiWriter(out, sum), body); err != nil {
-		return lang.T("下載到一半中斷：{why}", err)
+		return lang.T("下載中斷：{why}", err)
 	}
 	if hex.EncodeToString(sum.Sum(nil)) != m.Zip.SHA256 {
-		return lang.T("下載的檔案跟官方的檢查碼不一樣，已經丟掉")
+		return lang.T("下載的檔案與官方檢查碼不符，已刪除")
 	}
 	return nil
 }

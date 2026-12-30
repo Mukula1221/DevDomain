@@ -1,31 +1,33 @@
 import type { Status } from './items'
 import { t } from './lang'
 import { dials } from './sites'
-import type { Action, AppState, Condition, Rule, Share, Site, StatsReport, StatsRow } from './types'
+import type { Action, AppState, Condition, Pool, Rule, Share, Site, StatsReport, StatsRow } from './types'
 
 const plain: Share = { weight: 1, off: false }
 
 /** 某個目標怎麼分，沒有填的照平常的。 */
-export const shareOf = (a: Pick<Action, 'shares'>, target: string): Share => a.shares[target] ?? plain
+export const shareOf = (a: Pick<Pool, 'shares'>, target: string): Share => a.shares[target] ?? plain
 
-/** 現在要送請求過去的，不含先不用的。 */
-export const activeTargets = (a: Action): string[] => a.targets.filter((target) => !shareOf(a, target).off)
+/** 現在要送過去的，不含停用的。 */
+export const activeTargets = (a: Pool): string[] => a.targets.filter((target) => !shareOf(a, target).off)
 
 /** 填了兩個以上的目標，要決定怎麼分。 */
-export const isSplit = (a: Action): boolean => dials(a) && a.targets.filter((target) => target.trim()).length > 1
+export const isSeveral = (a: Pick<Pool, 'targets'>): boolean => a.targets.filter((target) => target.trim()).length > 1
+
+export const isSplit = (a: Action): boolean => dials(a) && isSeveral(a)
 
 /** 有好幾個目標的每一組：整個網域，和路徑規則。rule 是第幾條規則，整個網域是 -1。 */
 export const splits = (site: Site): { action: Action; rule: number }[] => [site, ...site.rules].map((action, i) => ({ action, rule: i - 1 })).filter(({ action }) => isSplit(action))
 
 /** 改一個目標。跟平常一樣的就不用留著。 */
-export function withShare(a: Pick<Action, 'shares'>, target: string, part: Partial<Share>): Action['shares'] {
+export function withShare(a: Pick<Pool, 'shares'>, target: string, part: Partial<Share>): Pool['shares'] {
   const next = { ...shareOf(a, target), ...part }
   const { [target]: _, ...rest } = a.shares
   return next.off || next.weight !== 1 ? { ...rest, [target]: next } : rest
 }
 
-/** 改某一格的位址。比重和先不用跟著走。 */
-export function retarget(a: Action, at: number, to: string): Pick<Action, 'targets' | 'shares'> {
+/** 改某一格的位址。比重和停用跟著走。 */
+export function retarget(a: Pool, at: number, to: string): Pool {
   const from = a.targets[at] ?? ''
   const targets = (a.targets.length > 0 ? a.targets : ['']).map((old, i) => (i === at ? to : old))
   if (!a.shares[from] || targets.includes(from)) return { targets, shares: a.shares }
@@ -35,11 +37,11 @@ export function retarget(a: Action, at: number, to: string): Pick<Action, 'targe
 
 /** 一個目標現在怎樣。 */
 export function targetStatus(state: Pick<AppState, 'reach' | 'targets'>, site: string, action: Action, target: string): Status {
-  if (shareOf(action, target).off) return { tone: 'paused', text: t('先不用') }
+  if (shareOf(action, target).off) return { tone: 'paused', text: t('已停用') }
   const reach = state.reach[target]
   if (!reach) return { tone: 'off', text: t('檢查中') }
-  if (reach !== 'ok') return { tone: 'off', text: t('沒有在跑') }
-  if (state.targets[site]?.[target]?.skipped) return { tone: 'bad', text: t('壞掉，先跳過') }
+  if (reach !== 'ok') return { tone: 'off', text: t('未執行') }
+  if (state.targets[site]?.[target]?.skipped) return { tone: 'bad', text: t('異常，暫時略過') }
   return { tone: 'on', text: t('正常') }
 }
 

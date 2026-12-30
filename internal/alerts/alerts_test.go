@@ -25,15 +25,15 @@ func item(text string, count int) Item {
 
 // 跟官方文件的範例一樣，連結在設計文件。
 func TestFormats(t *testing.T) {
-	m := New([]Item{item("shop 的 my_api 停掉了 <a&b>", 1), item("blog 停掉了", 12)}, noon, lang.Source)
+	m := New([]Item{item("shop 的 my_api 已停止 <a&b>", 1), item("blog 已停止", 12)}, noon, lang.Source)
 	for to, want := range map[string]string{
-		config.AlertSlack:   `{"text":"*DevDomain*\nshop 的 my_api 停掉了 &lt;a&amp;b&gt;\nblog 停掉了 ×12"}`,
-		config.AlertDiscord: `{"allowed_mentions":{"parse":[]},"content":"**DevDomain**\nshop 的 my\\_api 停掉了 <a&b>\nblog 停掉了 ×12"}`,
+		config.AlertSlack:   `{"text":"*DevDomain*\nshop 的 my_api 已停止 &lt;a&amp;b&gt;\nblog 已停止 ×12"}`,
+		config.AlertDiscord: `{"allowed_mentions":{"parse":[]},"content":"**DevDomain**\nshop 的 my\\_api 已停止 <a&b>\nblog 已停止 ×12"}`,
 		config.AlertTeams: `{"attachments":[{"content":{"$schema":"http://adaptivecards.io/schemas/adaptive-card.json","body":[{"text":"DevDomain","type":"TextBlock","weight":"Bolder"},` +
-			`{"spacing":"Small","text":"shop 的 my_api 停掉了 <a&b>","type":"TextBlock","wrap":true},{"spacing":"Small","text":"blog 停掉了 ×12","type":"TextBlock","wrap":true}],"type":"AdaptiveCard","version":"1.2"},` +
+			`{"spacing":"Small","text":"shop 的 my_api 已停止 <a&b>","type":"TextBlock","wrap":true},{"spacing":"Small","text":"blog 已停止 ×12","type":"TextBlock","wrap":true}],"type":"AdaptiveCard","version":"1.2"},` +
 			`"contentType":"application/vnd.microsoft.card.adaptive","contentUrl":null}],"type":"message"}`,
-		config.AlertJSON: `{"events":[{"at":"2026-12-30T12:00:00Z","kind":"crash","text":"shop 的 my_api 停掉了 <a&b>","count":1,"project":"p1"},` +
-			`{"at":"2026-12-30T12:00:00Z","kind":"crash","text":"blog 停掉了","count":12,"project":"p1"}],"text":"shop 的 my_api 停掉了 <a&b>\nblog 停掉了 ×12"}`,
+		config.AlertJSON: `{"events":[{"at":"2026-12-30T12:00:00Z","kind":"crash","text":"shop 的 my_api 已停止 <a&b>","count":1,"project":"p1"},` +
+			`{"at":"2026-12-30T12:00:00Z","kind":"crash","text":"blog 已停止","count":12,"project":"p1"}],"text":"shop 的 my_api 已停止 <a&b>\nblog 已停止 ×12"}`,
 	} {
 		body, err := m.body(to)
 		if err != nil {
@@ -46,7 +46,7 @@ func TestFormats(t *testing.T) {
 }
 
 func TestLimits(t *testing.T) {
-	list := []Item{item("連不到 password=hunter2 的\n資料庫", 1)}
+	list := []Item{item("無法連線到 password=hunter2 的\n資料庫", 1)}
 	for i := range 14 {
 		list = append(list, item(strings.Repeat("_", 400)+fmt.Sprint(i), 1))
 	}
@@ -67,7 +67,7 @@ func TestLimits(t *testing.T) {
 			t.Errorf("Discord 最多 2000 個字，有 %d", len([]rune(got.Content)))
 		}
 	}
-	if len(m.lines) != 11 || !strings.Contains(m.lines[0], "的 資料庫") || !strings.Contains(m.lines[10], "還有 5 件") {
+	if len(m.lines) != 11 || !strings.Contains(m.lines[0], "的 資料庫") || !strings.Contains(m.lines[10], "另有 5 件") {
 		t.Errorf("得到 %q", m.lines)
 	}
 }
@@ -156,7 +156,7 @@ func TestSend(t *testing.T) {
 		}
 		return net.Dial("tcp", computer.Listener.Addr().String())
 	}}
-	m := New([]Item{item("shop 停掉了", 1)}, noon, lang.Source)
+	m := New([]Item{item("shop 已停止", 1)}, noon, lang.Source)
 	web.URL = "https://example.com" // web.Client() 會把這個網域接到測試的伺服器，不會真的連出去
 
 	if err := s.Send(t.Context(), config.AlertSlack, web.URL+"/ok?key=1", m); err != nil || got.path != "POST "+strings.TrimPrefix(web.URL, "https://")+"/ok?key=1" || got.head.Get("Content-Type") != "application/json" || got.head.Get("ce-id") != "" {
@@ -170,13 +170,13 @@ func TestSend(t *testing.T) {
 		again bool
 		after time.Duration
 	}{
-		web.URL + "/404/secret":     {"對方回應 404，網址可能已經停用了", false, 0},
+		web.URL + "/404/secret":     {"對方回應 404，網址可能已停用", false, 0},
 		web.URL + "/400/secret":     {"對方回應 400", false, 7500 * time.Millisecond},
-		web.URL + "/302/secret":     {"對方回應 302，要轉到別的網址", false, 0},
+		web.URL + "/302/secret":     {"對方回應 302，要求轉址到其他網址", false, 0},
 		web.URL + "/429/secret":     {"對方回應 429", true, 7500 * time.Millisecond},
 		web.URL + "/503/secret":     {"對方回應 503", true, 7500 * time.Millisecond},
 		"http://127.0.0.1:1/secret": {"localhost:1 沒有回應", true, 0},
-		"http://example.com/secret": {"http 只能是這台電腦的 localhost，其他的要用 https", false, 0},
+		"http://example.com/secret": {"http 僅限 localhost，其他網址必須使用 https", false, 0},
 	} {
 		err := s.Send(t.Context(), config.AlertSlack, address, m)
 		if err == nil || err.Error() != want.text || err.Again != want.again || err.After != want.after {

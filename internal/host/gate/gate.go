@@ -353,19 +353,19 @@ func (g *Gate) fail(w http.ResponseWriter, r *http.Request, err error) {
 
 // page 說明為什麼沒有內容。host 是使用者打開的網域。用瀏覽器看的時候，Caddy 會換成好看的提示頁。
 func (g *Gate) page(w http.ResponseWriter, r *http.Request, host string, route registry.Route) {
-	name, status, text := "missing", http.StatusNotFound, lang.T("沒有{host}這個網域", host)
+	name, status, text := "missing", http.StatusNotFound, lang.T("沒有設定網域{host}", host)
 	switch route.Kind {
 	case registry.Stopped:
-		name, status, text = "stopped", http.StatusBadGateway, lang.T("{name}沒有在跑", host)
+		name, status, text = "stopped", http.StatusBadGateway, lang.T("{name}未執行", host)
 		if lines, failed := g.registry.Failed(route.Target.At); failed {
-			name, text = "failed", lang.T("{name}沒有啟動成功", host)
+			name, text = "failed", lang.T("{name}啟動失敗", host)
 			w.Header().Set(DetailHeader, registry.OneLine(lines))
 		}
 		if route.Target.Container {
 			name = "container"
 		}
 	case registry.Off:
-		name, status, text = "off", http.StatusServiceUnavailable, lang.T("{name}暫停中", host)
+		name, status, text = "off", http.StatusServiceUnavailable, lang.T("{name}已暫停", host)
 	case registry.Starting:
 		name, status, text = "starting", http.StatusServiceUnavailable, lang.T("{name}正在啟動", host)
 	}

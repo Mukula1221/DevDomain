@@ -26,23 +26,23 @@ export function PickCert({ onPick, onClose }: { onPick: (cert: OwnCert) => void;
     })
   return (
     <Dialog
-      title={t('用自己的憑證')}
+      title={t('使用自訂憑證')}
       onClose={onClose}
       wide
       footer={
         <>
           <Button onClick={onClose}>{t('取消')}</Button>
           <Button tone="fill" busy={busy} disabled={!text.trim()} onClick={() => void save()}>
-            {t('使用這張憑證')}
+            {t('使用憑證')}
           </Button>
         </>
       }
     >
       <form className="own-cert" ref={form} onSubmit={(e) => e.preventDefault()}>
-        <p>{t('選憑證和私鑰的檔案，可以一次選兩個。也可以把內容都貼在下面，要 PEM 格式。')}</p>
+        <p>{t('選擇憑證和私鑰檔案，或貼上 PEM 格式的內容。')}</p>
         <Button onClick={() => file.current?.click()}>
           <Upload />
-          {t('選檔案')}
+          {t('選擇檔案')}
         </Button>
         <input ref={file} type="file" multiple accept=".pem,.crt,.cer,.key,.txt" hidden onChange={(e) => void pick(e)} />
         <Field label={t('憑證和私鑰')} error={errors['options.cert'] ?? errors.other}>
@@ -60,19 +60,23 @@ export function CertField({ value, error, onChange }: { value: string; error?: s
   const [picked, setPicked] = useState<OwnCert | null>(null) // 剛選好、還沒儲存的，後端的狀態裡沒有
   const cert = state!.certs[value] ?? (picked?.id === value ? picked : undefined)
   const says = !value
-    ? t('DevDomain 簽的')
+    ? t('由 DevDomain 簽發')
     : !cert || cert.broken
-      ? t('自己的憑證讀不出來，先用 DevDomain 簽的')
-      : t('自己的：{names}，{issuer}簽的，{date}到期', list(cert.names), cert.issuer || '?', fullDate(cert.notAfter))
+      ? t('無法讀取自訂憑證，暫時使用 DevDomain 簽發的憑證')
+      : t('{names}，由{issuer}簽發，{date}到期', list(cert.names), cert.issuer || '?', fullDate(cert.notAfter))
   return (
     <>
       <Field label={t('憑證')} error={error}>
-        <div className="stack">
-          <p>{says}</p>
-          <div className="row row-tight">
-            <Button onClick={() => setOpen(true)}>{value ? t('換一張') : t('用自己的憑證')}</Button>
-            {value && <Button onClick={() => onChange('')}>{t('改回 DevDomain 簽的')}</Button>}
-          </div>
+        <div className="row cert-row">
+          <span>{says}</span>
+          <Button className="btn-small" onClick={() => setOpen(true)}>
+            {t('更換')}
+          </Button>
+          {value && (
+            <Button className="btn-small" onClick={() => onChange('')}>
+              {t('改用 DevDomain 憑證')}
+            </Button>
+          )}
         </div>
       </Field>
       {open && (

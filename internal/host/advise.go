@@ -14,7 +14,7 @@ func (a *agent) advise(err error) error {
 	var unlisted registry.Unlisted
 	var fixable *reply.Error
 	run := a.o.Command() + " run"
-	how := lang.T("在伺服器的資料夾執行 {run} 加上平常的啟動指令，例如 {example}。", run, run+" npm run dev")
+	how := lang.T("請在伺服器的資料夾執行 {run} 加上啟動指令，例如 {example}。", run, run+" npm run dev")
 	switch {
 	case errors.As(err, &unlisted):
 		return lang.T("{why}。{how}開過一次就會記住，之後可以用 start_server。", err, how)

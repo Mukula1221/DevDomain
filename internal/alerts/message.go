@@ -43,7 +43,7 @@ func New(items []Item, now time.Time, c lang.Code) Message {
 		m.lines = append(m.lines, line)
 	}
 	if more := len(items) - mostItems; more > 0 {
-		m.lines = append(m.lines, lang.T("還有{n}件，在 DevDomain 的「記錄」看", more).In(c))
+		m.lines = append(m.lines, lang.T("另有{n}件，請在 DevDomain 的「記錄」檢視", more).In(c))
 	}
 	return m
 }
@@ -51,7 +51,7 @@ func New(items []Item, now time.Time, c lang.Code) Message {
 // Test 是測試用的那一則。
 func Test(now time.Time, c lang.Code) Message {
 	m := New(nil, now, c)
-	m.lines = []string{lang.T("這是測試，之後出事會通知到這裡。").In(c)}
+	m.lines = []string{lang.T("這是測試通知，之後的異常會傳送到這裡。").In(c)}
 	return m
 }
 

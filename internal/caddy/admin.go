@@ -14,7 +14,7 @@ import (
 )
 
 // ErrDown 代表 Caddy 沒有在跑。
-var ErrDown = lang.T("Caddy 沒有在執行")
+var ErrDown = lang.T("Caddy 未執行")
 
 // admin 透過 container 內部的 socket 控制正在跑的 Caddy。
 type admin struct{ http *http.Client }

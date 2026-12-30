@@ -15,11 +15,11 @@ func parse(t *testing.T, text string) Request {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "access.log")
 	write(t, path, text+"\n")
-	rs, _, err := Requests(path, here, "", 10)
-	if err != nil || len(rs) != 1 {
-		t.Fatalf("讀到 %d 筆，%v", len(rs), err)
+	page, err := Requests(path, here, "", Filter{}, 10)
+	if err != nil || len(page.Entries) != 1 {
+		t.Fatalf("讀到 %d 筆，%v", len(page.Entries), err)
 	}
-	return rs[0]
+	return page.Entries[0]
 }
 
 func TestEveryField(t *testing.T) {

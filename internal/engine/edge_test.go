@@ -290,7 +290,7 @@ func TestMergeForwardsOnTheSamePort(t *testing.T) {
 	}
 	c := config.Default()
 	production, testing, unnamed := to(5433, "prod.internal:5432"), to(5433, "test.internal:5432"), to(5433, "elsewhere.test:5432")
-	production.Name, testing.Name, testing.Paused = "正式", "測試", true
+	production.Name, testing.Name, testing.Paused = "正式", "模擬", true
 	c.Forwards = []config.Forward{production, testing, unnamed}
 	got, err := e.Merge(ctx, c.Clone())
 	if err != nil || got.Forwards != 2 || !slices.Equal(got.Skipped, []string{"localhost:5433"}) || !slices.Equal(got.Held, []string{"正式"}) {

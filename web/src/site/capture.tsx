@@ -20,7 +20,7 @@ import { ReplayDialog } from './replay'
 
 /** 清單上網址旁邊的小標籤：不是伺服器回答的、重送的、沒送完的、WebSocket 有幾則訊息。 */
 export function Marks({ row: { by, capture } }: { row: RequestRow }) {
-  const marks = [capture?.replay && t('重送'), by && byText(by), capture?.broken === 'broken' && t('沒送完'), capture !== undefined && capture.messages > 0 && t('{n}則訊息', capture.messages)].filter(Boolean)
+  const marks = [capture?.replay && t('重送'), by && byText(by), capture?.broken === 'broken' && t('未完成'), capture !== undefined && capture.messages > 0 && t('{n}則訊息', capture.messages)].filter(Boolean)
   return marks.map((text) => (
     <span key={`${text}`} className="chip">
       {text}
@@ -55,40 +55,40 @@ export function useCapture(id: string): { detail?: CaptureDetail; failed?: strin
   return got.id === id ? got : {}
 }
 
-export const brokenText = (d: CaptureDetail): string => ({ '': '', gone: t('瀏覽器中途關掉了'), broken: t('伺服器送到一半斷掉了'), dropped: t('模擬網路斷線了') })[d.broken]
+export const brokenText = (d: CaptureDetail): string => ({ '': '', gone: t('瀏覽器中斷連線'), broken: t('伺服器中斷連線'), dropped: t('模擬網路中斷連線') })[d.broken]
 
 function mirrorText({ target, status, millis, error, done }: NonNullable<CaptureDetail['mirror']>): string {
-  if (!done) return t('還在等{target}回應', target)
+  if (!done) return t('等待{target}回應', target)
   if (error === '') return t('{target}：{status}，{time}', target, status, duration(millis))
-  return { 'no-answer': t('{names}沒有回應', target), timeout: t('{target}太久沒有回應', target), 'too-big': t('內容太大，沒有送'), busy: t('還在送的太多，這個沒有送'), unsent: t('伺服器沒有收完內容就回應了，沒有送') }[error]
+  return { 'no-answer': t('{names}沒有回應', target), timeout: t('{target}回應逾時', target), 'too-big': t('內容過大，未送出'), busy: t('處理中的請求過多，未送出'), unsent: t('伺服器提前回應，未送出') }[error]
 }
 
 /** 中間做了什麼，有做的才列。onOpen 是打開另一筆。 */
 export function captureFacts({ origin, network, mirror, replaced }: CaptureDetail, onOrigin: () => void): [name: string, value: ReactNode][] {
   return [
     [
-      t('跟原本比'),
+      t('與原請求比較'),
       origin && (
         <>
-          {origin.same === null ? t('還在比') : origin.same ? t('內容一樣') : t('內容不一樣')}
+          {origin.same === null ? t('比較中') : origin.same ? t('內容相同') : t('內容不同')}
           {t('，')}
-          {t('原本是{status}，{time}', origin.status || t('中斷'), duration(origin.millis))}{' '}
+          {t('原為{status}，{time}', origin.status || t('中斷'), duration(origin.millis))}{' '}
           <button type="button" className="text-btn" onClick={onOrigin}>
-            {t('看原本的')}
+            {t('檢視原請求')}
           </button>
         </>
       ),
     ],
-    [t('模擬網路'), network && (network.failed ? t('延遲{time}，然後失敗', duration(network.delay)) : t('延遲{time}', duration(network.delay)))],
+    [t('模擬網路'), network && (network.failed ? t('延遲{time}後失敗', duration(network.delay)) : t('延遲{time}', duration(network.delay)))],
     [t('複製請求'), mirror && mirrorText(mirror)],
-    [t('取代文字'), replaced > 0 && t('換掉{n}個地方', replaced)],
+    [t('取代文字'), replaced > 0 && t('取代{n}處', replaced)],
   ]
 }
 
 /** 記下來之後，網域的設定還會改哪些回應的標頭。不寫的話，會以為設定沒有作用。 */
 export function changedAfter(site: Site | undefined): string | undefined {
   const names = site ? [...site.options.responseHeaders.map((h) => h.name), ...(site.options.cors ? ['Access-Control-Allow-Origin'] : [])] : []
-  return names.length > 0 ? t('送回瀏覽器之前，還會照網域的設定改{names}。', list(names)) : undefined
+  return names.length > 0 ? t('傳回瀏覽器前，會依網域設定修改{names}。', list(names)) : undefined
 }
 
 /** 沒有記下內容的，說怎麼才看得到。 */
@@ -100,14 +100,14 @@ export function NotKept({ host }: { host: string }) {
   const on = of.every((key) => Date.parse(state!.watching[key] ?? '') > Date.now())
   return (
     <p className="fine">
-      {t('這一筆沒有記下標頭和內容。')}
+      {t('這筆連線未記錄標頭和內容。')}
       {on ? (
-        t('已經在記了，再操作一次就看得到。')
+        t('正在記錄，請再操作一次。')
       ) : (
         <>
           {' '}
           <button type="button" className="text-btn" disabled={isBusy('watch')} onClick={() => void run('watch', () => api.watchCaptures(of, true))}>
-            {t('記下完整內容')}
+            {t('記錄完整內容')}
           </button>
         </>
       )}
@@ -123,18 +123,18 @@ export function CopyAs({ detail, asked }: { detail: CaptureDetail; asked: Conten
   const copy = useCopy()
   const text = asked && plainText(asked)
   const request: Copied = { method: detail.method, url: urlOf(detail), headers: detail.requestHeaders ?? [], body: text ?? '' }
-  const said = text === null ? t('已複製，內容不是文字，沒有放進去') : detail.request.kept < detail.request.size ? t('已複製，內容太大，只有前面的一段') : t('已複製')
+  const said = text === null ? t('已複製，不含非文字內容') : detail.request.kept < detail.request.size ? t('已複製，內容過大，僅包含部分') : t('已複製')
   const as = (label: string, make: (r: Copied) => string) => ({ label, icon: <Terminal />, run: () => void copy(make(request), said) })
   return (
     <Menu
-      label={t('複製成')}
+      label={t('複製為')}
       className="btn btn-plain"
       up
       disabled={asked === undefined}
       items={[[as(t('curl（{shell}）', 'bash'), curl), as(t('curl（{shell}）', 'cmd'), curlCmd), as('PowerShell 7', powerShell), as('fetch', fetchCode)]]}
     >
       <Copy />
-      {t('複製成')}
+      {t('複製為')}
       <ChevronDown />
     </Menu>
   )
@@ -162,11 +162,11 @@ export function Actions({ detail, asked, replied, onOpen }: ActionsProps) {
       <div className="row">
         <Button busy={isBusy('replay')} disabled={running || !watched || cut} onClick={() => void run('replay', async () => open(await api.replay(detail.uuid)))}>
           <Send />
-          {t('再送一次')}
+          {t('重新送出')}
         </Button>
         <Button disabled={running || !watched || !asked} onClick={() => setDialog('replay')}>
           <Pencil />
-          {t('改一改再送')}
+          {t('編輯後重送')}
         </Button>
         <Button disabled={running || detail.status < 200 || !home || !replied} onClick={() => setDialog('mock')}>
           <BookmarkPlus />
@@ -176,8 +176,8 @@ export function Actions({ detail, asked, replied, onOpen }: ActionsProps) {
       {(!watched || cut || !home) && (
         <p className="fine">
           {sentences(
-            !watched ? t('要先勾選「記下完整內容」才能再送。') : cut && t('請求的內容沒有全部記下來，只能「改一改再送」。'),
-            !home && t('這個網址固定接到某個分支，不能存假回應。'),
+            !watched ? t('必須先開啟「記錄完整內容」才能重送。') : cut && t('請求內容未完整記錄，僅能「編輯後重送」。'),
+            !home && t('這個網址固定對應分支，無法儲存假回應。'),
           )}
         </p>
       )}
@@ -207,7 +207,7 @@ export function Contents({ detail, asked, replied, view: chosen, onView }: Conte
   const messages = useMessages(detail.uuid, socket && isZeroTime(detail.ended))
   return (
     <>
-      <Segmented label={t('要看哪一部分')} value={view} options={views} onChange={onView} />
+      <Segmented label={t('檢視項目')} value={view} options={views} onChange={onView} />
       {view === 'messages' && <MessageList messages={messages} />}
       {view === 'response' && <ContentView id={detail.uuid} part="response" label={t('回應的內容')} info={detail.response} content={replied} />}
       {view === 'request' && <ContentView id={detail.uuid} part="request" label={t('請求的內容')} info={detail.request} content={asked} />}
@@ -215,7 +215,7 @@ export function Contents({ detail, asked, replied, view: chosen, onView }: Conte
         <>
           <HeaderTable title={t('請求')} lines={detail.requestHeaders} />
           <HeaderTable title={t('回應')} lines={detail.responseHeaders} changed={changedAfter(homeOf(detail.host, state!))} />
-          <HeaderTable title={t('最後才送的標頭')} lines={detail.trailers} />
+          <HeaderTable title={t('結尾標頭')} lines={detail.trailers} />
         </>
       )}
     </>

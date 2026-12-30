@@ -98,7 +98,7 @@ func (r *Runner) Start(s Spec, l Limits) (Job, error) {
 		return Job{}, errClosed
 	}
 	if slices.ContainsFunc(r.jobs, func(j *job) bool { return !j.Failed && j.same(s) }) {
-		return Job{}, lang.T("已經啟動了")
+		return Job{}, lang.T("已啟動")
 	}
 	if info, err := os.Stat(s.Folder); err != nil || !info.IsDir() {
 		return Job{}, lang.T("找不到資料夾{folder}", s.Folder)
@@ -119,7 +119,7 @@ func (r *Runner) Start(s Spec, l Limits) (Job, error) {
 		return slices.ContainsFunc(r.jobs, func(j *job) bool { return !j.Failed && j.log.path == path })
 	})
 	if err != nil {
-		return Job{}, lang.T("log 開不起來：{why}", err)
+		return Job{}, lang.T("無法建立 log：{why}", err)
 	}
 	started := false
 	defer func() {
@@ -128,7 +128,7 @@ func (r *Runner) Start(s Spec, l Limits) (Job, error) {
 		}
 	}()
 	if err := log.note(lang.Sentences(r.speaks(), r.say(lang.T("在{folder}執行{command}", s.Folder, s.Command)), s.Note)); err != nil {
-		return Job{}, lang.T("log 寫不進去：{why}", err)
+		return Job{}, lang.T("無法寫入 log：{why}", err)
 	}
 	log.header = log.size
 
@@ -148,7 +148,7 @@ func (r *Runner) Start(s Spec, l Limits) (Job, error) {
 	in.Close()
 	if err != nil {
 		out.Close()
-		return Job{}, lang.T("開不起來：{why}", err)
+		return Job{}, lang.T("無法啟動：{why}", err)
 	}
 	started = true
 	run := strings.TrimSuffix(filepath.Base(log.path), ".log")
@@ -181,7 +181,7 @@ func (r *Runner) watch(j *job, cmd *exec.Cmd, out *os.File) {
 		r.jobs = slices.DeleteFunc(r.jobs, func(x *job) bool { return x == j })
 	} else {
 		j.Failed, j.Code, j.Lines = true, ExitCode(cmd.ProcessState), j.log.tail(failureLines)
-		last = r.say(lang.T("自己結束了，結束代碼{code}", j.Code))
+		last = r.say(lang.T("已自行結束，結束代碼{code}", j.Code))
 	}
 	r.mu.Unlock()
 	j.log.finish(last) // 少了最後一行不影響使用
@@ -300,7 +300,7 @@ func (r *Runner) Latest() map[[3]string]string {
 // Read 讀某一次的 log。after 是上次讀到哪裡，0 代表從最後一段開始。
 func (r *Runner) Read(folder, run string, after int64, limit int) (Chunk, error) {
 	if !slices.ContainsFunc(Runs(folder), func(x Run) bool { return x.ID == run }) {
-		return Chunk{}, lang.T("找不到這次的 log，可能已經清掉了")
+		return Chunk{}, lang.T("找不到這次的 log，可能已清除")
 	}
 	path := filepath.Join(folder, run+".log")
 	r.mu.Lock()

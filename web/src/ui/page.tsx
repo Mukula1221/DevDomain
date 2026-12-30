@@ -1,8 +1,9 @@
 import { ArrowLeft, ChevronRight } from 'lucide-react'
 import { type FormEvent, type ReactNode, type Ref, useEffect, useRef, useState } from 'react'
 import type { Status } from '../lib/items'
-import { t } from '../lib/lang'
+import { list, t } from '../lib/lang'
 import type { FieldErrors } from '../lib/problems'
+import { same } from '../lib/same'
 import { Link } from '../router'
 import { Button } from './controls'
 
@@ -76,7 +77,7 @@ export function Fold({ title, note, changed = 0, broken = false, children }: Fol
             <ChevronRight />
             <span>
               {title}
-              {changed > 0 && <small>{t('改了{n}項', changed)}</small>}
+              {changed > 0 && <small>{t('已修改{n}項', changed)}</small>}
             </span>
           </span>
           {note && <small>{note}</small>}
@@ -84,6 +85,34 @@ export function Fold({ title, note, changed = 0, broken = false, children }: Fol
       </summary>
       {children}
     </details>
+  )
+}
+
+interface GroupProps<T> {
+  title: string
+  /** 裡面有什麼。沒有寫就列出欄位的名稱。 */
+  note?: string
+  /** 這一組有哪些欄位，用來算改了幾項、有沒有欄位要修改。 */
+  keys: readonly (keyof T & string)[]
+  values: T
+  defaults: T
+  /** 錯誤的欄位名稱前面那一段，例如 options. */
+  at: string
+  errors: FieldErrors
+  names?: Partial<Record<keyof T, string>>
+  /** 平常看不到的欄位，不用列在 note。 */
+  later?: readonly (keyof T)[]
+  children: ReactNode
+}
+
+/** 收合的一組設定。網域、port 轉送和「設定」頁都用這個。 */
+export function Group<T extends object>({ title, note, keys, values, defaults, at, errors, names, later = [], children }: GroupProps<T>) {
+  const about = note ?? (names && list(keys.filter((k) => !later.includes(k)).flatMap((k) => names[k] ?? [])))
+  const broken = Object.keys(errors).some((e) => keys.some((k) => e === at + k || e.startsWith(`${at + k}[`)))
+  return (
+    <Fold title={title} note={about} changed={keys.filter((k) => !same(values[k], defaults[k])).length} broken={broken}>
+      {children}
+    </Fold>
   )
 }
 
@@ -143,7 +172,7 @@ export function Form({ form, dirty, busy, errors, adding, submit = t('新增'), 
       )}
       {children}
       <div className="save-bar" data-show={active || undefined}>
-        {!adding && <span>{t('有修改還沒儲存')}</span>}
+        {!adding && <span>{t('有未儲存的修改')}</span>}
         <Button disabled={!active} onClick={onDiscard}>
           {adding ? t('取消') : t('放棄修改')}
         </Button>

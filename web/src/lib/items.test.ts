@@ -17,7 +17,7 @@ describe('左邊的清單', () => {
     const front = project({ copies: [copy('main', { web: [3000] })], missing: ['api'] })
     const { own: top, auto } = itemsOf(app([own('shop-api', { server: 'api' })], [front]))
     const [item] = top
-    expect([item!.key, item!.text, item!.hint, item!.project!.only]).toEqual(['s-shop-api', '沒有在跑', '', ['api']])
+    expect([item!.key, item!.text, item!.hint, item!.project!.only]).toEqual(['s-shop-api', '未執行', '', ['api']])
     expect(powerOf(item!.project!)).toBe('start')
     expect(auto.map((i) => [i.key, i.project!.servers.length])).toEqual([['x', 2]])
     expect(itemOfHost([...top, ...auto], 'shop.localhost')!.key).toBe('x')
@@ -28,7 +28,7 @@ describe('左邊的清單', () => {
   it('兩個 server 各有自己的網域時，各管各的', () => {
     const state = app([own('shop'), own('shop-api', { server: 'api' })], [project({ copies: [copy('main', { api: [5000] })], missing: ['web'] })])
     const { own: top, auto } = itemsOf(state)
-    expect([top.map((i) => i.text), top.map((i) => i.project!.only), auto.length]).toEqual([['沒有在跑', '在跑'], [['web'], ['api']], 0])
+    expect([top.map((i) => i.text), top.map((i) => i.project!.only), auto.length]).toEqual([['未執行', '執行中'], [['web'], ['api']], 0])
     expect(itemOfHost(top, 'api.shop.localhost')!.key).toBe('s-shop-api')
   })
 
@@ -39,7 +39,7 @@ describe('左邊的清單', () => {
 
   it('只接到後端的網域，前端沒開也算在跑', () => {
     const [item] = itemsOf(app([own('shop-api', { server: 'api' })], [project({ copies: [copy('main', { api: [5000] })] })])).own
-    expect([item!.text, item!.hint]).toEqual(['在跑', ':5000'])
+    expect([item!.text, item!.hint]).toEqual(['執行中', ':5000'])
   })
 
   it('右邊一律寫 port，平常的 port 接得過來就寫平常的', () => {
@@ -54,40 +54,40 @@ describe('左邊的清單', () => {
     ['server 有開', app([site('a')], [], { reach: { 'localhost:5173': 'ok' } }), 'on'],
     ['server 沒開', app([site('a')], [], { reach: { 'localhost:5173': 'refused' } }), 'off'],
     ['https 的目標連不到', app([site('a', { scheme: 'https' })], [], { reach: { 'localhost:5173': 'refused' } }), 'off'],
-    ['還沒檢查過', app([site('a')]), 'off'],
+    ['還沒已檢查', app([site('a')]), 'off'],
     ['別台主機連不到', app([site('a', { targets: ['nas:80'] })], [], { reach: { 'nas:80': 'timeout' } }), 'off'],
     ['名稱打錯，找不到主機', app([site('a', { targets: ['nsa:80'] })], [], { reach: { 'nsa:80': 'unresolved' } }), 'bad'],
     ['其中一個目標連得到', app([site('a', { targets: ['nas:80', 'nas:81'] })], [], { reach: { 'nas:80': 'timeout', 'nas:81': 'ok' } }), 'on'],
-    ['暫停中', app([site('a', { paused: true })], [], { reach: { 'localhost:5173': 'ok' } }), 'paused'],
+    ['已暫停', app([site('a', { paused: true })], [], { reach: { 'localhost:5173': 'ok' } }), 'paused'],
     ['固定回應不用檢查', app([site('a', { type: 'respond' })]), 'on'],
     ['接到專案', app([own('a')], [up]), 'on'],
     ['接到的專案不見了', app([own('a')]), 'off'],
   ])('%s', (_name, state, tone) => expect(itemsOf(state).own[0]!.tone).toBe(tone))
 
   it.each<[string, Partial<Site>, Record<string, string>, string]>([
-    ['連得到', {}, { 'localhost:5173': 'ok' }, '在跑'],
-    ['還沒檢查過', {}, {}, '檢查中'],
+    ['連得到', {}, { 'localhost:5173': 'ok' }, '執行中'],
+    ['還沒已檢查', {}, {}, '檢查中'],
     ['沒有回應的寫出是哪個 port', {}, { 'localhost:5173': 'refused' }, 'localhost:5173 沒有回應'],
     ['好幾個都沒有回應', { targets: ['localhost:1', 'localhost:2'] }, { 'localhost:1': 'refused', 'localhost:2': 'timeout' }, 'localhost:1、localhost:2 都沒有回應'],
-    ['只開了一個', { targets: ['localhost:1', 'localhost:2'] }, { 'localhost:1': 'ok', 'localhost:2': 'refused' }, '在跑，localhost:2 沒有回應'],
+    ['只開了一個', { targets: ['localhost:1', 'localhost:2'] }, { 'localhost:1': 'ok', 'localhost:2': 'refused' }, '執行中，localhost:2 沒有回應'],
     ['一個還沒檢查完', { targets: ['localhost:1', 'localhost:2'] }, { 'localhost:1': 'refused' }, '檢查中'],
-    ['別台主機', { targets: ['nas:80'] }, { 'nas:80': 'timeout' }, 'nas:80 沒有回應'],
-    ['名稱打錯', { targets: ['nsa:80'] }, { 'nsa:80': 'unresolved' }, '找不到 nsa 這台主機'],
-    ['好幾台的名稱都打錯', { targets: ['nsa:80', 'nsb:80'] }, { 'nsa:80': 'unresolved', 'nsb:80': 'unresolved' }, '找不到 nsa、nsb 這幾台主機'],
-    ['有開，但是 container 連不到', { scheme: 'https' }, { 'localhost:5173': 'hidden' }, '連不到 localhost:5173'],
+    ['其他主機', { targets: ['nas:80'] }, { 'nas:80': 'timeout' }, 'nas:80 沒有回應'],
+    ['名稱打錯', { targets: ['nsa:80'] }, { 'nsa:80': 'unresolved' }, '找不到主機 nsa'],
+    ['好幾台的名稱都打錯', { targets: ['nsa:80', 'nsb:80'] }, { 'nsa:80': 'unresolved', 'nsb:80': 'unresolved' }, '找不到主機 nsa、nsb'],
+    ['有開，但是 container 連不到', { scheme: 'https' }, { 'localhost:5173': 'hidden' }, '無法連線到 localhost:5173'],
     ['電腦上的資料夾還在', { type: 'files', folder: 'C:\\work\\docs' }, { 'C:\\work\\docs': 'ok' }, '正常'],
     ['電腦上的資料夾不見了', { type: 'files', folder: 'C:\\work\\docs' }, { 'C:\\work\\docs': 'gone' }, '找不到 C:\\work\\docs'],
     ['電腦上的資料夾還沒檢查', { type: 'files', folder: 'C:\\work\\docs' }, {}, '檢查中'],
     ['sites 裡面的不用檢查', { type: 'files', folder: 'docs' }, {}, '正常'],
-    ['每個目標的原因不一樣', { targets: ['localhost:1', 'nsa:80'] }, { 'localhost:1': 'refused', 'nsa:80': 'unresolved' }, '找不到 nsa 這台主機，localhost:1 沒有回應'],
+    ['每個目標的原因不一樣', { targets: ['localhost:1', 'nsa:80'] }, { 'localhost:1': 'refused', 'nsa:80': 'unresolved' }, '找不到主機 nsa，localhost:1 沒有回應'],
   ])('沒有專案的網域，狀態寫得出是哪個目標：%s', (_name, over, reach, want) => expect(itemsOf(app([site('a', over)], [], { reach })).own[0]!.text).toBe(want))
 
   it('背景程式沒開時，不會說專案不在清單上', () => {
     const text = (host: object) => itemsOf(app([own('a')], [], { host })).own[0]!.text
-    expect(text({ enabled: true, online: false, state: null })).toBe('現在看不到狀態')
-    expect(text({ enabled: true, online: true, state: { projects: [], unknown: [] } })).toBe('專案不在清單上')
+    expect(text({ enabled: true, online: false, state: null })).toBe('無法取得狀態')
+    expect(text({ enabled: true, online: true, state: { projects: [], unknown: [] } })).toBe('專案不在清單中')
     const files = app([site('docs', { type: 'files', folder: 'C:\\work\\docs' })], [], { host: { enabled: true, online: false, state: null } })
-    expect([itemsOf(files).own[0]!.text, isSettling(files)]).toEqual(['現在看不到狀態', false]) // 問不到的時候不用一直急著問
+    expect([itemsOf(files).own[0]!.text, isSettling(files)]).toEqual(['無法取得狀態', false]) // 問不到的時候不用一直急著問
   })
 
   it('設定好網域的 server，不再列在還沒有網域的', () => {
@@ -103,11 +103,11 @@ describe('左邊的清單', () => {
     const failure = { job: 'j', copy: 'main', title: '主資料夾', path: 'api', ran: false, code: 1, lines: [], log: true }
     const main = copy('main', { web: [3000] })
     const status = (over: Partial<Project>) => Object.values(projectStatus(project(over))).join(' ')
-    expect(status({ copies: [main], failures: [failure] })).toBe('bad api 沒有啟動成功')
+    expect(status({ copies: [main], failures: [failure] })).toBe('bad api 啟動失敗')
     expect(status({ copies: [started(main, 'web', 'starting')], failures: [failure] })).toBe('moving web 啟動中')
-    expect(status({ copies: [main] })).toBe('on web 在跑')
-    expect(status({ copies: up.copies })).toBe('on 在跑')
-    expect(status({ off: true, copies: [main] })).toBe('paused 暫停中')
+    expect(status({ copies: [main] })).toBe('on web 執行中')
+    expect(status({ copies: up.copies })).toBe('on 執行中')
+    expect(status({ off: true, copies: [main] })).toBe('paused 已暫停')
     expect(status({ gone: true })).toBe('off 找不到資料夾')
   })
 

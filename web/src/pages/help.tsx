@@ -11,7 +11,7 @@ import { Copyable } from '../ui/overlay'
 import { Fold, Head, Tabs } from '../ui/page'
 
 const icons = { ok: CircleCheck, warn: TriangleAlert, bad: CircleAlert, wait: LoaderCircle }
-const spoken = () => ({ ok: t('正常'), warn: t('注意'), bad: t('有問題'), wait: t('還沒好') })
+const spoken = () => ({ ok: t('正常'), warn: t('警告'), bad: t('異常'), wait: t('尚未完成') })
 const urgency: Check['tone'][] = ['bad', 'warn', 'wait', 'ok']
 
 function CheckRow({ check }: { check: Check }) {
@@ -32,73 +32,73 @@ function CheckRow({ check }: { check: Check }) {
 /** 照想做的事分組。 */
 const uses = (): [group: string, all: [string, ReactNode][]][] => [
   [t('專案和分支'), [
-    [t('專案自己出現'), t('照平常的方式開伺服器就會接上，專案要在 git 裡。網域是 https://資料夾名稱.localhost，在專案的「設定」可以改。')],
-    [t('自己新增專案'), t('按搜尋上面的 +，選資料夾就好。已經有網域、只填了 port 的，在網域的「設定」填「伺服器的資料夾」。')],
-    [t('從這裡啟動'), t('按「啟動」，開好會通知。指令猜錯時在專案的「設定」改。伺服器印出來的內容在「log」。')],
-    [t('一次開好幾個'), t('在「總覽」勾選，按「啟動勾選的」就一次開好。勾過的會記住，下次還是勾著。')],
-    [t('一起啟動'), t('常常要一起開的專案，在「設定」勾選「一起啟動的專案」。之後按一次「啟動」就全部開好。')],
-    [t('好幾個分支一起開'), t('每個分支有自己的網址，寫在「狀態」裡。平常的網址只能接到其中一個，按「改用這個分支」就接過去，已經打開的頁面要重新整理。')],
-    [t('看有哪些專案'), t('「總覽」一個專案一列，點進去看得到每個分支，和哪些網址會打開它。不要的在「更多操作」按「刪除」，電腦上的資料夾不會動到。')],
-    [t('改用別台主機'), t('不想在這台電腦開某個服務時，在專案的「設定」填測試環境的網址。其他專案的設定檔不用改。')],
-    [t('用手機看'), t('在專案或網域的「更多操作」按「用手機看」，用手機掃 QR code。手機要跟這台電腦在同一個網路，時間到會自己關掉。')],
+    [t('自動偵測專案'), t('啟動 git 專案的伺服器後，會自動建立網域 https://資料夾名稱.localhost，可在專案的「設定」變更。')],
+    [t('手動新增專案'), t('按搜尋上方的 + 並選擇資料夾。若網域只設定了 port，請在網域的「設定」填寫「伺服器的資料夾」。')],
+    [t('從 DevDomain 啟動'), t('按「啟動」，完成時會通知。啟動指令可在專案的「設定」變更，伺服器輸出可在「log」檢視。')],
+    [t('同時啟動多個專案'), t('在「總覽」勾選專案，再按「啟動已勾選的」。系統會記住勾選的專案。')],
+    [t('一起啟動'), t('在專案的「設定」勾選「一起啟動的專案」，之後按一次「啟動」即可全部啟動。')],
+    [t('同時執行多個分支'), t('每個分支都有專屬網址，列於「狀態」。主要網址一次只能對應一個分支，按「改用這個分支」即可切換，已開啟的頁面需重新整理。')],
+    [t('檢視所有專案'), t('「總覽」列出所有專案，點選後可檢視分支和網址。要移除專案，請在「更多操作」按「刪除」，電腦上的資料夾不受影響。')],
+    [t('改用其他主機'), t('不在這台電腦執行某個服務時，可在專案的「設定」填寫測試環境的網址，不需修改其他專案的設定檔。')],
+    [t('手機預覽'), t('在專案或網域的「更多操作」按「手機預覽」，並以手機掃描 QR code。手機必須與這台電腦在同一個網路，到期後自動關閉。')],
   ]],
   [t('網域'), [
-    [t('自己新增網域'), t('按搜尋上面的 +，選「網域」。可以接到別台電腦或 container 裡的伺服器，也可以直接看電腦上的一個資料夾。')],
-    [t('container 的網域'), t('在「設定」的「自動接上」打開「container 也自動有網域」。用 compose 開的是 https://服務.專案.localhost，其他的用 container 的名稱。')],
-    [t('路徑規則、標頭、密碼'), t('在網域的「設定」裡。改用別的分支時照舊。')],
-    [t('自動轉到 https'), t('在專案的「設定」打開。打開 http://localhost:3000 就會轉到 https 網域。')],
+    [t('手動新增網域'), t('按搜尋上方的 + 並選擇「網域」。可連線到其他電腦或 container 中的伺服器，或直接瀏覽電腦上的資料夾。')],
+    [t('container 的網域'), t('在「設定」的「自動偵測」開啟「自動為 container 建立網域」。compose 服務為 https://服務.專案.localhost，其他使用 container 名稱。')],
+    [t('路徑規則、標頭、密碼'), t('在網域的「設定」調整，切換分支後仍然有效。')],
+    [t('自動轉址到 https'), t('在專案的「設定」啟用。開啟 http://localhost:3000 時會轉址到 https 網域。')],
   ]],
-  [t('查問題'), [
-    [t('查哪裡出錯或變慢'), t('在「記錄」看每一筆連線、每個網域的速度，還有發生過什麼事、是誰做的。點一筆連線，看得到接到哪個目標和錯誤原因。')],
-    [t('看請求的完整內容'), t('在「連線」勾選「記下完整內容」，之後的請求點進去看得到標頭和內容，可以改一改再送，也可以存成假回應。')],
-    [t('後端還沒好，或想試很慢的網路'), t('在網域的「測試」寫「假回應」，或打開「模擬網路」。開著的會寫在標題下面。')],
-    [t('比較改之前和改之後的速度'), t('在專案或網域的「量速度」按一下，看得到每秒幾次、平均多快。改完程式再按一次，會跟上一次比。')],
-    [t('出事時通知我'), t('在「設定」的「通知」選 Slack、Microsoft Teams、Discord 或自己的網址。伺服器自己停掉、沒有啟動成功時就會收到。')],
-    [t('把記錄交給別的工具'), t('在「記錄」按「匯出」。可以用 Excel 打開，也有 Apache、瀏覽器和 OpenTelemetry 的格式。密碼和 token 會先遮掉。')],
+  [t('問題排查'), [
+    [t('找出錯誤或回應緩慢的原因'), t('在「記錄」檢視連線、各網域的回應時間和事件。點選一筆連線，可檢視目標和錯誤原因。')],
+    [t('檢視請求的完整內容'), t('在「連線」按「記錄完整內容」，之後的請求會保留標頭和內容，可編輯後重送，或存成假回應。')],
+    [t('後端尚未完成，或測試緩慢的網路'), t('在網域的「模擬」新增「假回應」，或啟用「模擬網路」。')],
+    [t('比較修改前後的效能'), t('在專案或網域的「壓力測試」執行測試，可檢視每秒請求數和回應時間，並與上一次的結果比較。')],
+    [t('異常通知'), t('在「設定」的「通知」選擇 Slack、Microsoft Teams、Discord 或自訂網址。伺服器異常停止或啟動失敗時會傳送通知。')],
+    [t('匯出記錄'), t('在「記錄」按「匯出」，支援 Excel、Apache、瀏覽器和 OpenTelemetry 等格式，並自動遮蔽密碼和 token。')],
   ]],
   [t('資料庫和信件'), [
-    [t('連到別台主機的資料庫'), t('在「Port 轉送」把這台電腦的一個 port 接過去，工具連 localhost 就好。Redis、MQTT 這些也可以，也能透過 SSH 主機。')],
-    [t('看程式寄出的信'), t('在「信件」按「開始收信」，程式寄信的主機填 localhost、port 填 1025。信會留在這裡，不會真的寄出去。')],
+    [t('連線到其他主機的資料庫'), t('在「Port 轉送」將本機 port 轉送到目標，工具連線到 localhost 即可。支援 Redis、MQTT 等服務，也可透過 SSH 主機。')],
+    [t('檢視程式寄出的信件'), t('在「信件」按「開始收信」，並將程式的寄信主機設為 localhost、port 設為 1025。信件不會實際寄出。')],
   ]],
   [t('密碼'), [
-    [t('不讓別人改設定'), t('在「設定」的「密碼」設一個密碼，打開這個畫面就要先登入。')],
-    [t('打開網站之前先登入'), t('在網域的「設定」的「登入」填帳號密碼，或填登入服務的網址，例如 Authelia、oauth2-proxy。')],
+    [t('限制他人修改設定'), t('在「設定」的「密碼」設定密碼，開啟管理畫面時需先登入。')],
+    [t('網站登入保護'), t('在網域「設定」的「登入」填寫帳號密碼，或登入服務的網址，例如 Authelia、oauth2-proxy。')],
   ]],
 ]
 
 const troubles = (): [string, ReactNode][] => [
-  [t('打開網域有「不安全」的警告'), rich('還沒信任憑證，<a>照著做一次</a>。做過了還有的話，把瀏覽器全部關掉再打開。', { a: (text) => <Link to="/settings/cert">{text}</Link> })],
-  [t('專案沒有出現'), t('確認專案在 git 裡，而且伺服器不是用系統管理員身分開的。認不出來的會列在清單最下面，可以取網域、新增專案，或指定是哪個專案。放在 test、tests 資料夾裡的不會列出來。')],
-  [t('專案停掉了還在清單上'), t('看過的會一直留著，下次可以直接按「啟動」。不要的話，在「更多操作」按「刪除」，之後再開它的伺服器才會重新出現。')],
-  [t('網頁寫「沒有回應」'), t('伺服器還沒開，或開在別的 port。開好之後，網頁會自己打開。')],
-  [t('改用別的分支時說 port 被佔住'), t('有別的伺服器開在同一個 port，按旁邊的「停掉佔住的」。')],
-  [t('按「啟動」說還沒安裝套件'), t('新的 worktree 沒有 node_modules。照說明執行一次，再按「再試一次」。')],
-  [t('按「啟動」說要某個版本'), t('這台電腦沒有專案要的 SDK 或 Node。照說明裝好，再按「再試一次」。')],
-  [t('Visual Studio 說 port 被佔用'), t('專案已經從 DevDomain 啟動了。先按「停止」，再從 Visual Studio 開。')],
-  [t('分支的網址不能登入'), t('登入服務通常只認登記過的網址。先按那個分支的「改用這個分支」，再從平常的網址登入。')],
-  [t('電腦重開機之後打不開'), t('先開 Docker 或 Podman，再啟動 DevDomain。設定和憑證都還在。')],
-  [t('程式寄不出信'), t('先看「信件」有沒有寫「收信中」。程式在 container 裡的話不能填 localhost，要填的位址寫在「信件」的「設定」。程式說憑證不對的話，把那裡的「可以加密（STARTTLS）」關掉。')],
-  [t('AI 工具說連不上 DevDomain'), t('通常是 AI 工具比 DevDomain 早開。這個畫面打得開的話，開一個新的對話就好。')],
+  [t('開啟網域時顯示「不安全」的警告'), rich('尚未信任憑證，請<a>依照步驟設定</a>。若設定後仍顯示警告，請關閉所有瀏覽器視窗後重新開啟。', { a: (text) => <Link to="/settings/cert">{text}</Link> })],
+  [t('未顯示專案'), t('請確認專案位於 git 儲存庫，且伺服器未以系統管理員身分執行。無法辨識的伺服器列於清單最下方，可設定網域、新增專案或指定專案。test、tests 資料夾中的不會列出。')],
+  [t('已停止的專案仍在清單中'), t('偵測過的專案會保留，方便下次啟動。要移除請在「更多操作」按「刪除」，再次啟動伺服器時會重新顯示。')],
+  [t('網頁顯示「沒有回應」'), t('伺服器尚未啟動，或使用其他 port。啟動後網頁會自動開啟。')],
+  [t('切換分支時 port 被佔用'), t('其他伺服器使用相同的 port，請按「停止佔用的程式」。')],
+  [t('啟動時顯示尚未安裝套件'), t('新的 worktree 沒有 node_modules。請依說明執行安裝指令，再按「重試」。')],
+  [t('啟動時顯示需要特定版本'), t('這台電腦缺少專案需要的 SDK 或 Node。請依說明安裝後按「重試」。')],
+  [t('Visual Studio 顯示 port 被佔用'), t('專案已由 DevDomain 啟動。請先按「停止」，再從 Visual Studio 啟動。')],
+  [t('分支網址無法登入'), t('登入服務通常只接受已登記的網址。請先按「改用這個分支」，再從主要網址登入。')],
+  [t('電腦重新開機後無法開啟'), t('請先啟動 Docker 或 Podman，再啟動 DevDomain。設定和憑證會保留。')],
+  [t('程式無法寄信'), t('請確認「信件」顯示「收信中」。程式在 container 中執行時，主機請填寫「信件」設定頁列出的位址。若顯示憑證錯誤，請關閉「支援加密（STARTTLS）」。')],
+  [t('AI 工具無法連線到 DevDomain'), t('AI 工具可能在 DevDomain 啟動前已開啟。若管理畫面正常，請開啟新的對話。')],
 ]
 
 const commands = (): [string, string][] => [
   ['server', t('列出專案、分支和 port')],
-  ['server start shop', t('啟動專案，等到打得開才結束')],
-  ['server use shop fix-cart', t('切換到 fix-cart 這個分支')],
-  ['server logs shop -f', t('持續看伺服器印出來的內容')],
-  ['run npm run dev', t('在目前的終端機啟動，並接上專案')],
-  ['save shop', t('把 shop 的網域存起來，才能改路徑規則、標頭和密碼')],
-  ['events -f', t('持續看發生了什麼事，和是誰做的')],
-  ['logs export -o requests.log', t('把連線記錄存成檔案')],
-  ['port add 5433 db.internal:5432', t('程式連 localhost:5433 就會到 db.internal:5432')],
-  ['mail', t('列出收到的信')],
-  ['share shop', t('用手機掃 QR code 看 shop')],
+  ['server start shop', t('啟動專案，並等到可以開啟為止')],
+  ['server use shop fix-cart', t('切換到 fix-cart 分支')],
+  ['server logs shop -f', t('持續顯示伺服器輸出')],
+  ['run npm run dev', t('在目前的終端機啟動，並加入專案')],
+  ['save shop', t('儲存 shop 的網域，以便設定路徑規則、標頭和密碼')],
+  ['events -f', t('持續顯示事件和操作者')],
+  ['logs export -o requests.log', t('將連線記錄存成檔案')],
+  ['port add 5433 db.internal:5432', t('將 localhost:5433 轉送到 db.internal:5432')],
+  ['mail', t('列出收到的信件')],
+  ['share shop', t('以手機掃描 QR code 預覽 shop')],
   ['password', t('重設管理畫面的密碼')],
-  ['doctor', t('檢查環境。這個畫面打不開時用')],
-  ['help', t('全部的指令')],
+  ['doctor', t('檢查環境，適用於無法開啟管理畫面時')],
+  ['help', t('所有指令')],
 ]
 
-const titles = (): Record<HelpTopic, string> => ({ check: t('檢查環境'), uses: t('怎麼用'), troubles: t('遇到問題'), ai: t('AI 工具'), commands: t('指令') })
+const titles = (): Record<HelpTopic, string> => ({ check: t('檢查環境'), uses: t('使用教學'), troubles: t('疑難排解'), ai: t('AI 工具'), commands: t('指令') })
 
 function Checks() {
   const { state, trusted } = useApp()
@@ -106,7 +106,7 @@ function Checks() {
   const wrong = checks.filter((c) => c.tone === 'bad' || c.tone === 'warn').length
   return (
     <section>
-      <p role="status">{wrong === 0 ? t('都正常。') : t('有{n}項可以處理。', wrong)}</p>
+      <p role="status">{wrong === 0 ? t('一切正常。') : t('有{n}項需要處理。', wrong)}</p>
       <ul className="checks-list">
         {checks.map((c) => (
           <CheckRow key={c.id} check={c} />
@@ -143,12 +143,12 @@ const Troubles = () => (
 
 function Assistants() {
   const { app, login } = useApp().state!
-  const words = t('接好之後，AI 可以查專案、看 log 和信件、啟動和停止伺服器，但是不能改設定。')
+  const words = t('設定後，AI 可查詢專案、檢視 log 和信件、啟動和停止伺服器，但無法修改設定。')
   if (login.on)
     return (
       <section>
         <p>{words}</p>
-        <p>{rich('管理畫面有設密碼，要帶 token。在<a>「設定」的「密碼」</a>產生，那裡也有完整的指令。', { a: (text) => <Link to="/settings/password">{text}</Link> })}</p>
+        <p>{rich('管理畫面已設定密碼，需要 token。請在<a>「設定」的「密碼」</a>產生，並可檢視完整指令。', { a: (text) => <Link to="/settings/password">{text}</Link> })}</p>
       </section>
     )
   return (
@@ -160,24 +160,24 @@ function Assistants() {
             <dt>{tool}</dt>
             <dd>
               {note}
-              {text && <Copyable label={t('{tool}的接法', tool)} text={text} />}
+              {text && <Copyable label={t('{tool}的設定方式', tool)} text={text} />}
               {link && (
                 <a className="btn btn-plain" href={link}>
-                  {t('加到{tool}', tool)}
+                  {t('加入{tool}', tool)}
                 </a>
               )}
             </dd>
           </div>
         ))}
       </dl>
-      <p>{t('接好之後開一個新的對話，請 AI「列出 DevDomain 的專案」。')}</p>
+      <p>{t('設定後開啟新的對話，並輸入「列出 DevDomain 的專案」。')}</p>
     </section>
   )
 }
 
 const Commands = () => (
   <section>
-    <p>{t('在 DevDomain 的資料夾打開終端機執行。')}</p>
+    <p>{t('請在 DevDomain 資料夾開啟終端機執行。')}</p>
     <dl className="commands">
       {commands().map(([command, text]) => (
         <div key={command}>

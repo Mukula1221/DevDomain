@@ -67,7 +67,7 @@ func (a *App) mails(ctx context.Context) error {
 		}
 		term.Headed(a.Out, term.Bold, rows)
 		if list.More {
-			a.say("只列出最新的{n}封，總共{total}封。", len(list.Letters), list.Total)
+			a.say("僅列出最新的{n}封，共{total}封。", len(list.Letters), list.Total)
 		}
 		a.say("")
 	}
@@ -75,9 +75,9 @@ func (a *App) mails(ctx context.Context) error {
 	case m.Why != "":
 		fmt.Fprintln(a.Out, m.Why)
 	case m.State != edge.Listening:
-		a.say("沒有在收信。用 devdomain mail on 開始，程式寄出的信都會留在這裡，不會真的寄出去。")
+		a.say("收信功能未啟用。執行 devdomain mail on 啟用後，會攔截程式寄出的信件，不會實際寄出。")
 	case len(list.Letters) == 0:
-		a.say("還沒有收到信。程式寄信的主機填 localhost，port 填{port}。", s.MailPort)
+		a.say("尚無信件。請將程式的寄信主機設為 localhost，port 設為{port}。", s.MailPort)
 	}
 	return nil
 }
@@ -88,7 +88,7 @@ func mailID(args []string) (int, error) {
 			return id, nil
 		}
 	}
-	return 0, term.Usage(lang.T("要寫編號，例如 12。"))
+	return 0, term.Usage(lang.T("請指定編號，例如 12。"))
 }
 
 func (a *App) showMail(ctx context.Context, args []string) error {
@@ -144,9 +144,9 @@ func (a *App) printMail(m edge.MailDetail) {
 	a.say("")
 	switch {
 	case m.Text.Charset != "":
-		a.say("內容用的文字編碼是{charset}，這裡顯示不出來。用 --raw 看原始的內容。", m.Text.Charset)
+		a.say("無法顯示{charset}編碼的內容。使用 --raw 檢視原始內容。", m.Text.Charset)
 	case m.Converted:
-		fmt.Fprintln(a.Out, paint(term.Gray, a.t("這封信只有網頁格式，下面是轉成文字的。")))
+		fmt.Fprintln(a.Out, paint(term.Gray, a.t("這封信只有網頁格式，以下為轉換後的文字。")))
 	}
 	fmt.Fprintln(a.Out, strings.TrimRight(term.Clean(m.Text.Text), "\r\n"))
 }
@@ -164,13 +164,13 @@ func (a *App) removeMail(ctx context.Context, args []string) error {
 		a.say("已刪除第{id}封。", id)
 		return nil
 	}
-	if !yes && !term.Confirm(a.In, a.Out, a.t("要刪除全部的信嗎？刪掉就找不回來了。")) {
-		return lang.T("沒有刪除")
+	if !yes && !term.Confirm(a.In, a.Out, a.t("要刪除全部信件嗎？刪除後無法復原。")) {
+		return lang.T("未刪除")
 	}
 	if err := a.Engine.ClearMail(ctx); err != nil {
 		return err
 	}
-	a.say("已刪除全部的信。")
+	a.say("已刪除全部信件。")
 	return nil
 }
 
@@ -179,13 +179,13 @@ func (a *App) receive(ctx context.Context, on bool) error {
 		return err
 	}
 	if !on {
-		a.say("已停止收信。收到的信還在。")
+		a.say("已停止收信，已收到的信件會保留。")
 		return nil
 	}
 	port := a.settingsOrDefault().MailPort
-	a.say("已開始收信。程式寄信的主機填 localhost，port 填{port}。", port)
+	a.say("已開始收信。請將程式的寄信主機設為 localhost，port 設為{port}。", port)
 	if a.Engine.HostToken == "" {
-		a.say("建立 container 時要加上 -p {ports}，這台電腦才連得到。", fmt.Sprintf("127.0.0.1:%d:%d", port, port))
+		a.say("建立 container 時請加上 -p {ports}，才能從這台電腦連線。", fmt.Sprintf("127.0.0.1:%d:%d", port, port))
 	}
 	now, err := a.edgeState(ctx)
 	a.notYet(err, now.Mail.Why)

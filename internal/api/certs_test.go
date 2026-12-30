@@ -41,7 +41,7 @@ func TestDownloadCertificate(t *testing.T) {
 		if strings.Contains(text, secret) {
 			t.Errorf("%s 有私鑰", path)
 		}
-		if path == "/api/events?limit=50" && !strings.Contains(text, "簽了一張憑證：db.shop.test、127.0.0.1") {
+		if path == "/api/events?limit=50" && !strings.Contains(text, "簽發憑證：db.shop.test、127.0.0.1") {
 			t.Errorf("事件是 %s", text)
 		}
 	}

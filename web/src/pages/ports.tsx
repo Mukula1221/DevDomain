@@ -1,22 +1,26 @@
 import { Copy, CopyPlus, Ellipsis, Play, Plus, Trash2 } from 'lucide-react'
-import { type ReactNode, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useCopy, useDraft, useSubmit } from '../hooks'
 import { api } from '../lib/api'
-import { type Forward, type ForwardConn, type ForwardDetail, type ForwardOptions, forwardStatus, forwardTitle, keepForward, portTaker, portText, publishFlag, sshCommand, statusTargets } from '../lib/edge'
-import { forwardBalances, forwardLabels, forwardProtocols, proxyVersions, tlsModes, verifyModes } from '../lib/labels'
+import { type Forward, type ForwardConn, type ForwardDetail, type ForwardOptions, forwardStatus, forwardTarget, forwardTitle, keepForward, portTaker, portText, publishFlag, sshCommand } from '../lib/edge'
+import { forwardLabels, forwardProtocols, proxyVersions, tlsModes } from '../lib/labels'
 import { leftToRight, list, t } from '../lib/lang'
 import type { PortTab } from '../lib/places'
 import { poll } from '../lib/poll'
 import type { FieldErrors } from '../lib/problems'
 import { bytes, duration } from '../lib/requests'
+import { same } from '../lib/same'
+import { isSeveral } from '../lib/targets'
 import { clock } from '../lib/time'
 import { Link, navigate, useSearch } from '../router'
+import { BalanceField, VerifyField } from '../site/dial-fields'
 import { Alarm } from '../site/status'
+import { TargetList } from '../site/target-list'
 import { useApp } from '../state'
-import { Button, Field, IconButton, NumberInput, PauseIcon, Segmented, Select, Text } from '../ui/controls'
+import { Button, Field, IconButton, NumberInput, PauseIcon, Segmented, Select, Text, TextField } from '../ui/controls'
 import { TextList } from '../ui/lists'
 import { Confirm, Copyable, Menu } from '../ui/overlay'
-import { Dot, Empty, Fold, Form, Head, Loading, Tabs } from '../ui/page'
+import { Dot, Empty, Form, Group, Head, Loading, Tabs } from '../ui/page'
 
 const busyKey = (f: Forward) => `forward:${f.id}`
 
@@ -26,8 +30,8 @@ export function PublishHint({ port, protocol = 'tcp' }: { port: number; protocol
   if (edge.by !== 'container' || !port) return null
   return (
     <div className="hosts">
-      <p>{t('建立 container 時要加上這一段，這台電腦才連得到。')}</p>
-      <Copyable label={t('要加上的參數')} text={publishFlag(port, protocol)} />
+      <p>{t('建立 container 時請加上以下參數，才能從這台電腦連線。')}</p>
+      <Copyable label={t('需要的參數')} text={publishFlag(port, protocol)} />
     </div>
   )
 }
@@ -47,8 +51,8 @@ export function SwapDialog({ forward: f, other, onClose }: { forward: Forward; o
     }
   }
   return (
-    <Confirm title={t('要換成{name}嗎？', name)} confirm={t('換過來')} safe busyKey={busyKey(f)} onClose={onClose} onConfirm={() => run(busyKey(f), swap, { done: t('{port}換成{name}了', f.port, name) })}>
-      <p>{t('{port}現在給{name}用，會先暫停。', f.port, called(other))}</p>
+    <Confirm title={t('要切換為{name}嗎？', name)} confirm={t('切換')} safe busyKey={busyKey(f)} onClose={onClose} onConfirm={() => run(busyKey(f), swap, { done: t('{port}已切換為{name}', f.port, name) })}>
+      <p>{t('{port}目前由{name}使用，切換時會將其暫停。', f.port, called(other))}</p>
     </Confirm>
   )
 }
@@ -126,8 +130,7 @@ function PortList({ all }: { all: Forward[] }) {
           </ul>
         ) : (
           <Empty>
-            <p>{t('把這台電腦的一個 port 接到別的地方。資料庫、Redis、MQTT 這些不是網站的也可以。')}</p>
-            <p>{t('例如程式連 localhost:5433，就會到測試環境的 db.internal:5432。')}</p>
+            <p>{t('將本機的 port 轉送到其他主機，支援 TCP 和 UDP，例如資料庫、Redis。')}</p>
             {add}
           </Empty>
         )}
@@ -168,7 +171,7 @@ function Connections({ rows, several }: { rows: ForwardConn[]; several: boolean 
             {several && <th>{t('目標')}</th>}
             <th className="num">{t('送出｜資料量')}</th>
             <th className="num">{t('收到｜資料量')}</th>
-            <th className="num">{t('花費')}</th>
+            <th className="num">{t('連線時間')}</th>
             <th>{t('結果')}</th>
           </tr>
         </thead>
@@ -182,7 +185,7 @@ function Connections({ rows, several }: { rows: ForwardConn[]; several: boolean 
               <td className="num">{bytes(c.received)}</td>
               <td className="num">{lasted(c.millis)}</td>
               <td className="result" data-tone={c.bad ? 'bad' : undefined}>
-                {c.open ? t('連著') : c.end}
+                {c.open ? t('連線中') : c.end}
               </td>
             </tr>
           ))}
@@ -199,14 +202,14 @@ function Trouble({ forward: f }: { forward: Forward }) {
   if (!now) return null
   const again = (
     <Button className="btn-small" busy={isBusy('check')} onClick={() => run('check', () => api.forwards.act(f.id, 'check'))}>
-      {t('再試一次')}
+      {t('重試')}
     </Button>
   )
-  if (now.state === 'busy') return <Alarm title={now.why}>{t('對方放掉之後會自己接上。')}</Alarm>
+  if (now.state === 'busy') return <Alarm title={now.why}>{t('釋放後會自動恢復。')}</Alarm>
   if (now.state === 'broken') return <Alarm title={now.why}>{again}</Alarm>
   if (now.ssh?.state === 'retrying')
     return (
-      <Alarm title={t('SSH 斷線，正在重試')} detail={now.ssh.why}>
+      <Alarm title={t('SSH 連線中斷，正在重試')} detail={now.ssh.why}>
         <span className="grow" />
         {again}
       </Alarm>
@@ -219,8 +222,8 @@ function Trouble({ forward: f }: { forward: Forward }) {
         {again}
       </Alarm>
       <div className="hosts">
-        <p>{t('先在終端機執行這一行，登入得了再按「再試一次」。')}</p>
-        <Copyable label={t('連到 SSH 主機的指令')} text={sshCommand(f.options.ssh)} />
+        <p>{t('請先在終端機執行以下指令，確認可以登入後按「重試」。')}</p>
+        <Copyable label={t('連線到 SSH 主機的指令')} text={sshCommand(f.options.ssh)} />
       </div>
     </div>
   )
@@ -231,7 +234,7 @@ function PortStatus({ forward: f }: { forward: Forward }) {
   const detail = useDetail(f.id)
   const several = f.targets.length > 1
   if (!edge.online)
-    return <Empty>{edge.by === 'host' ? t('背景程式沒有在跑，看不到狀態。恢復之後會照原本的設定繼續轉送。') : t('轉送還沒啟動完成。')}</Empty>
+    return <Empty>{edge.by === 'host' ? t('背景程式未執行，無法取得狀態。恢復執行後會繼續轉送。') : t('轉送功能啟動中。')}</Empty>
   return (
     <>
       <Trouble forward={f} />
@@ -242,8 +245,8 @@ function PortStatus({ forward: f }: { forward: Forward }) {
         <>
           <dl className="figures">
             {[
-              [t('現在的連線'), detail.conns],
-              [t('總共'), detail.total],
+              [t('目前連線'), detail.conns],
+              [t('總計'), detail.total],
               [t('送出｜資料量'), bytes(detail.sent)],
               [t('收到｜資料量'), bytes(detail.received)],
             ].map(([name, value]) => (
@@ -255,20 +258,23 @@ function PortStatus({ forward: f }: { forward: Forward }) {
           </dl>
           <section>
             <h2>{t('目標')}</h2>
-            <ul className="targets">
-              {statusTargets(detail).map((x) => (
-                <li key={x.address}>
-                  <Dot tone={f.paused ? 'off' : x.tone} />
-                  <code>{x.address}</code>
-                  {!f.paused && x.text && <small data-tone={x.tone}>{x.text}</small>}
-                  {x.conns > 0 && <small>{t('{n}條連線', x.conns)}</small>}
-                </li>
-              ))}
+            <ul className="endpoints">
+              {detail.targets.map((x) => {
+                const { tone, text } = forwardTarget(f, x)
+                return (
+                  <li key={x.address}>
+                    <Dot tone={tone} />
+                    <code>{x.address}</code>
+                    {text && <small data-tone={tone}>{text}</small>}
+                    {x.conns > 0 && <small>{t('{n}條連線', x.conns)}</small>}
+                  </li>
+                )
+              })}
             </ul>
           </section>
           <section>
             <h2>{t('最近的連線')}</h2>
-            {detail.recent.length > 0 ? <Connections rows={detail.recent} several={several} /> : <Empty>{t('還沒有人連過。程式連{address}就會出現在這裡。', portText(f))}</Empty>}
+            {detail.recent.length > 0 ? <Connections rows={detail.recent} several={several} /> : <Empty>{t('尚無連線。程式連線到{address}後會顯示在這裡。', portText(f))}</Empty>}
           </section>
         </>
       )}
@@ -287,8 +293,6 @@ const later: (keyof ForwardOptions)[] = ['retryAfter', 'certDomain', 'verifyTarg
 /** 只有 TCP 能用的，換成 UDP 時要清掉。留著的話存不進去，又看不到是哪一格。 */
 const onlyTCP = { tls: 'off', targetTLS: 'off', proxyProtocol: 'off', ssh: '' } satisfies Partial<ForwardOptions>
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
-
 interface AdvancedProps {
   forward: Forward
   errors: FieldErrors
@@ -301,79 +305,53 @@ function Advanced({ forward: f, errors, onChange }: AdvancedProps) {
   const o = f.options
   const udp = f.protocol === 'udp'
   const names = forwardLabels()
-  const several = f.targets.filter((x) => x.trim()).length > 1
   const err = (name: keyof ForwardOptions) => errors[`options.${name}`]
-  const fold = (title: string, keys: (keyof ForwardOptions)[], children: ReactNode) => (
-    <Fold title={title} note={list(keys.filter((k) => !later.includes(k) && !(udp && k in onlyTCP)).map((k) => names[k]))} changed={keys.filter((k) => !same(o[k], defaults[k])).length} broken={keys.some((k) => err(k))}>
-      {children}
-    </Fold>
-  )
-  const text = (name: 'dialTimeout' | 'retryAfter' | 'idleTimeout' | 'delay', placeholder: string, tip?: string) => (
-    <Field label={names[name]} tip={tip} error={err(name)}>
-      {(p) => <Text {...p} className="input-short" value={o[name]} placeholder={placeholder} onChange={(v) => onChange({ [name]: v })} />}
-    </Field>
+  const group = { values: o, defaults, at: 'options.', errors, names, later: udp ? [...later, ...(Object.keys(onlyTCP) as (keyof ForwardOptions)[])] : later }
+  const text = (name: 'dialTimeout' | 'retryAfter' | 'idleTimeout' | 'delay' | 'certDomain' | 'ssh', placeholder: string, tip?: string) => (
+    <TextField label={names[name]} tip={tip} error={err(name)} wide={name === 'certDomain' || name === 'ssh'} value={o[name]} placeholder={placeholder} onChange={(v) => onChange({ [name]: v })} />
   )
   return (
     <>
       <div className="fields">
-        {fold(
-          t('連線｜設定的分類'),
-          sections.connection,
-          <>
-            {text('dialTimeout', '5s')}
-            {several && text('retryAfter', '10s')}
-            {text('idleTimeout', udp ? '1m' : t('不限'))}
-            <Field label={names.maxConns} tip={t('填 0 就不限。')} error={err('maxConns')}>
-              {(p) => <NumberInput {...p} min={0} value={o.maxConns} onChange={(maxConns) => onChange({ maxConns })} />}
+        <Group {...group} title={t('連線｜設定的分類')} keys={sections.connection}>
+          {text('dialTimeout', '5s')}
+          {isSeveral(f) && text('retryAfter', '10s', t('無法連線的目標，經過這段時間後再次嘗試。'))}
+          {text('idleTimeout', udp ? '1m' : t('不限'))}
+          <Field label={names.maxConns} tip={t('0 代表不限。')} error={err('maxConns')}>
+            {(p) => <NumberInput {...p} min={0} value={o.maxConns} onChange={(maxConns) => onChange({ maxConns })} />}
+          </Field>
+          {text('delay', t('不延遲'), t('延後傳回目標的回應，例如 200ms。'))}
+          <Field label={names.allow} tip={t('IP 位址或範圍，例如 172.17.0.0/16。')} error={err('allow')}>
+            {(p) => <TextList {...p} label={t('來源｜連線')} placeholder={t('全部允許')} add={t('新增來源')} values={o.allow} onChange={(allow) => onChange({ allow })} />}
+          </Field>
+          {!udp && (
+            <Field label={names.proxyProtocol} tip={t('使用 PROXY protocol，目標必須支援。')} error={err('proxyProtocol')}>
+              {(p) => <Select {...p} value={o.proxyProtocol} options={proxyVersions()} onChange={(proxyProtocol) => onChange({ proxyProtocol })} />}
             </Field>
-            {text('delay', t('不延遲'), t('目標的回應晚一點才送到，例如 200ms。用來試網路很慢的時候。'))}
-            <Field label={names.allow} tip={t('一個位址，或像 172.17.0.0/16 這樣的範圍。')} error={err('allow')}>
-              {(p) => <TextList {...p} label={t('來源｜連線')} placeholder={t('全部都收')} add={t('再加一個來源｜連線')} values={o.allow} onChange={(allow) => onChange({ allow })} />}
+          )}
+        </Group>
+        {!udp && (
+          <Group {...group} title="TLS" keys={sections.tls}>
+            <Field label={names.tls} tip={t('接收程式的加密連線，例如 rediss://，解密後再傳給目標。')} error={err('tls')}>
+              {(p) => <Select {...p} value={o.tls} options={tlsModes()} onChange={(tls) => onChange({ tls })} />}
             </Field>
-            {!udp && (
-              <Field label={names.proxyProtocol} tip={t('用 PROXY protocol。目標要支援，不然會連不上。')} error={err('proxyProtocol')}>
-                {(p) => <Select {...p} value={o.proxyProtocol} options={proxyVersions()} onChange={(proxyProtocol) => onChange({ proxyProtocol })} />}
-              </Field>
-            )}
-          </>,
+            {o.tls !== 'off' && text('certDomain', 'cache.localhost', t('使用 localhost 連線時不需填寫。'))}
+            <Field label={names.targetTLS} tip={t('目標只接受加密連線時使用，例如雲端資料庫。')} error={err('targetTLS')}>
+              {(p) => <Select {...p} value={o.targetTLS} options={tlsModes()} onChange={(targetTLS) => onChange({ targetTLS })} />}
+            </Field>
+            {o.targetTLS !== 'off' && <VerifyField value={o.verifyTarget} error={err('verifyTarget')} onChange={(verifyTarget) => onChange({ verifyTarget })} />}
+          </Group>
         )}
-        {!udp &&
-          fold(
-            'TLS',
-            sections.tls,
-            <>
-              <Field label={names.tls} tip={t('程式用加密連進來，例如 rediss://，解開之後再送給目標。')} error={err('tls')}>
-                {(p) => <Select {...p} value={o.tls} options={tlsModes()} onChange={(tls) => onChange({ tls })} />}
-              </Field>
-              {o.tls !== 'off' && (
-                <Field label={names.certDomain} tip={t('用 localhost 連的話不用填。')} error={err('certDomain')}>
-                  {(p) => <Text {...p} value={o.certDomain} placeholder="cache.localhost" autoCapitalize="none" onChange={(certDomain) => onChange({ certDomain })} />}
-                </Field>
-              )}
-              <Field label={names.targetTLS} tip={t('目標只收加密的連線時用，例如雲端的資料庫。')} error={err('targetTLS')}>
-                {(p) => <Select {...p} value={o.targetTLS} options={tlsModes()} onChange={(targetTLS) => onChange({ targetTLS })} />}
-              </Field>
-              {o.targetTLS !== 'off' && (
-                <Field label={names.verifyTarget} tip={t('自動：這台電腦上的伺服器不檢查，外部網站才檢查。')} error={err('verifyTarget')}>
-                  {(p) => <Select {...p} value={o.verifyTarget} options={verifyModes()} onChange={(verifyTarget) => onChange({ verifyTarget })} />}
-                </Field>
-              )}
-            </>,
-          )}
-        {!udp &&
-          state!.edge.by === 'host' &&
-          fold(
-            'SSH',
-            sections.ssh,
-            <Field label={names.ssh} tip={t('用這台電腦的 ssh 登入。目標填那台主機看得到的位址。')} error={err('ssh')}>
-              {(p) => <Text {...p} value={o.ssh} placeholder="me@bastion.example.com" autoCapitalize="none" onChange={(ssh) => onChange({ ssh })} />}
-            </Field>,
-          )}
+        {!udp && state!.edge.by === 'host' && (
+          <Group {...group} title="SSH" keys={sections.ssh}>
+            {text('ssh', 'me@bastion.example.com', t('使用這台電腦的 ssh 登入。目標請填 SSH 主機可連線的位址。'))}
+          </Group>
+        )}
       </div>
       {!same(o, defaults) && (
         <div className="row">
           <Button tone="quiet" className="add" onClick={() => onChange(structuredClone(defaults))}>
-            {t('進階設定換回預設值')}
+            {t('還原進階設定的預設值')}
           </Button>
         </div>
       )}
@@ -392,7 +370,11 @@ export function PortForm({ forward: saved }: { forward: Forward }) {
     if (adding) form.current?.querySelector('input')?.focus({ preventScroll: true })
   }, [adding, form])
   const names = forwardLabels()
-  const several = draft.targets.filter((x) => x.trim()).length > 1
+  const states = state!.edge.state?.forwards[saved.id]?.targets ?? []
+  const statusOf = (target: string) => {
+    const now = states.find((x) => x.address === target)
+    return now && !saved.paused ? forwardTarget(draft, now) : undefined
+  }
   const show = (f: Forward) => navigate(`/ports/${f.id}`, { replace: true })
   const save = () =>
     submit(async () => {
@@ -404,19 +386,19 @@ export function PortForm({ forward: saved }: { forward: Forward }) {
       else if (adding) show(result)
     })
   const options = (part: Partial<ForwardOptions>) => set({ options: { ...draft.options, ...part } })
-  const advanced = <Advanced forward={draft} errors={errors} onChange={options} />
   return (
     <>
       <Form form={form} dirty={dirty} adding={adding} busy={busy} errors={errors} onSubmit={() => void save()} onDiscard={() => (clear(), adding ? navigate('/ports') : discard())}>
         <section>
+          <h2>{t('基本')}</h2>
           <div className="fields">
             <Field label={names.name} error={errors.name}>
-              {(p) => <Text {...p} value={draft.name} placeholder={t('可以不填')} onChange={(name) => set({ name })} />}
+              {(p) => <Text {...p} value={draft.name} placeholder={t('選填')} onChange={(name) => set({ name })} />}
             </Field>
             <Field label={names.protocol} error={errors.protocol}>
               <Segmented label={names.protocol} value={draft.protocol} options={forwardProtocols} onChange={(protocol) => set({ protocol, ...(protocol === 'udp' && { options: { ...draft.options, ...onlyTCP } }) })} />
             </Field>
-            <Field label={names.port} tip={t('程式要連的 port。')} error={errors.port}>
+            <Field label={names.port} tip={t('程式連線使用的 port。')} error={errors.port}>
               {(p) => (
                 <>
                   <NumberInput {...p} min={1} max={65535} placeholder="5433" value={draft.port} onChange={(port) => set({ port })} />
@@ -425,28 +407,15 @@ export function PortForm({ forward: saved }: { forward: Forward }) {
               )}
             </Field>
             <Field label={names.targets} error={errors.targets}>
-              {(p) => <TextList {...p} label={names.targets} placeholder="db.internal:5432" add={t('再加一個目標')} values={draft.targets} onChange={(targets) => set({ targets })} />}
+              {(p) => <TargetList {...p} value={draft} placeholder="db.internal:5432" balance={draft.options.balance} statusOf={statusOf} onChange={set} />}
             </Field>
-            {several && (
-              <Field label={names.balance} error={errors['options.balance']}>
-                {(p) => <Select {...p} value={draft.options.balance} options={forwardBalances()} onChange={(balance) => options({ balance })} />}
-              </Field>
-            )}
+            {isSeveral(draft) && <BalanceField forward value={draft.options.balance} error={errors['options.balance']} onChange={(balance) => options({ balance })} />}
           </div>
         </section>
-        {adding ? (
-          <div className="more">
-            <Fold title={t('進階')} broken={Object.keys(errors).some((e) => e.startsWith('options.') && e !== 'options.balance')}>
-              <div className="form">{advanced}</div>
-            </Fold>
-          </div>
-        ) : (
-          <section>
-            <h2>{t('進階')}</h2>
-            <p className="fine">{t('平常不用改。')}</p>
-            {advanced}
-          </section>
-        )}
+        <section>
+          <h2>{t('進階')}</h2>
+          <Advanced forward={draft} errors={errors} onChange={options} />
+        </section>
       </Form>
       {swapping && <SwapDialog forward={swapping.made} other={swapping.other} onClose={() => show(swapping.made)} />}
     </>
@@ -499,7 +468,7 @@ function PortMenu({ forward: f }: { forward: Forward }) {
       </Menu>
       {asking && (
         <Confirm title={t('要刪除{what}嗎？', name)} confirm={t('刪除')} busyKey={busyKey(f)} onClose={() => setAsking(false)} onConfirm={() => run(busyKey(f), remove, { done: t('已刪除{what}', name), action: { label: t('復原'), run: undo } })}>
-          <p>{t('連{address}的程式會連不上。', portText(f))}</p>
+          <p>{t('使用{address}的程式將無法連線。', portText(f))}</p>
         </Confirm>
       )}
     </>
@@ -513,7 +482,7 @@ function PortDetail({ forward: f, tab }: { forward: Forward; tab: PortTab }) {
   const { tone, text } = forwardStatus(f, edge)
   const service = edge.services?.[f.id]
   // 原因很長，寫在下面紅色的那一塊
-  const short = tone !== 'bad' ? text : edge.state?.forwards[f.id]?.state === 'listening' ? t('SSH 沒有接上') : t('開不起來')
+  const short = tone !== 'bad' ? text : edge.state?.forwards[f.id]?.state === 'listening' ? t('SSH 未連線') : t('無法啟動')
   return (
     <>
       <title>{`${name} - DevDomain`}</title>
@@ -563,7 +532,7 @@ export function PortsPage({ id, tab }: { id: string; tab: PortTab }) {
       <Head title={t('找不到這筆轉送')} />
       <div className="body">
         <Empty>
-          {t('可能已經刪除了。')}
+          {t('可能已刪除。')}
           <Link to="/ports">{t('回到 port 轉送')}</Link>
         </Empty>
       </div>

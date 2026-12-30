@@ -31,7 +31,7 @@ type stateBody struct {
 	Host     hostView             `json:"host"`
 	Edge     edgeView             `json:"edge"`
 	Prefs    Preferences          `json:"preferences"`
-	Watching map[string]time.Time `json:"watching"` // 正在記下完整內容的網域和專案，記到什麼時候
+	Watching map[string]time.Time `json:"watching"` // 正在記錄完整內容的網域和專案，記到什麼時候
 	Login    loginView            `json:"login"`
 
 	Certs map[string]engine.OwnCert `json:"certs"` // 使用者自己的憑證，用編號找。私鑰不在裡面

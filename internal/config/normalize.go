@@ -80,7 +80,7 @@ func (a *Action) normalize() {
 		}
 	}
 	a.Targets = targets
-	a.tidyShares()
+	a.Shares = tidyShares(targets, a.Shares, ParseTarget)
 	if scheme != "" {
 		a.Scheme = scheme
 	}
@@ -114,6 +114,9 @@ func (o *Options) normalize() {
 	}
 	if o.RetryAfter == "" {
 		o.RetryAfter = DefaultOptions().RetryAfter
+	}
+	if o.DialTimeout == "" {
+		o.DialTimeout = DefaultOptions().DialTimeout
 	}
 	o.BalanceKey = strings.TrimSpace(o.BalanceKey)
 	o.FailStatus, o.HealthStatus = tidyStatus(o.FailStatus), tidyStatus(o.HealthStatus)

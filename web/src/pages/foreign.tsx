@@ -47,7 +47,7 @@ function One({ found, choice, taken, usual, onChange }: { found: Found; choice: 
   const { site, names, left, problems, waits } = found
   const labels = optionLabels()
   const also = (Object.keys(labels) as (keyof Options)[]).filter((k) => !quiet.includes(k) && JSON.stringify(site.options[k]) !== JSON.stringify(usual[k])).map((k) => labels[k])
-  const error = problems.length > 0 ? t('不能加進來：{why}', problems.join(' ')) : taken.length > 0 ? t('已經有{names}了，要換一個名稱', list(taken)) : ''
+  const error = problems.length > 0 ? t('無法加入：{why}', problems.join(' ')) : taken.length > 0 ? t('{names}已存在，請使用其他名稱', list(taken)) : ''
   return (
     <li className="found" data-off={!choice.on || undefined}>
       <Check checked={choice.on} label={names.length > 0 ? list(names) : t('第{line}行', found.line)} onChange={(on) => onChange({ ...choice, on })} />
@@ -55,20 +55,20 @@ function One({ found, choice, taken, usual, onChange }: { found: Found; choice: 
         {(p) => <Text {...p} value={choice.domains} onChange={(domains) => onChange({ on: true, domains })} />}
       </Field>
       <dl className="changes">
-        <dt>{t('接到哪裡')}</dt>
+        <dt>{t('目的地')}</dt>
         <dd>
           <span>
             <bdi>{describeAction(site)}</bdi>
           </span>
           {site.rules.map((r, i) => (
             <span key={i}>
-              <bdi>{[`${ruleName(r)} → ${describeAction(r)}`, r.rewrite ? t('換成{path}', r.rewrite) : r.stripPrefix ? t('去掉{path}', r.path) : ''].filter(Boolean).join(' · ')}</bdi>
+              <bdi>{[`${ruleName(r)} → ${describeAction(r)}`, r.rewrite ? t('改為{path}', r.rewrite) : r.stripPrefix ? t('移除{path}', r.path) : ''].filter(Boolean).join(' · ')}</bdi>
             </span>
           ))}
         </dd>
         {also.length > 0 && (
           <>
-            <dt>{t('也設好了')}</dt>
+            <dt>{t('同時設定')}</dt>
             <dd>{list(also)}</dd>
           </>
         )}
@@ -82,14 +82,14 @@ function One({ found, choice, taken, usual, onChange }: { found: Found; choice: 
         )}
         {left.length > 0 && (
           <>
-            <dt>{t('要注意的')}</dt>
+            <dt>{t('注意事項')}</dt>
             <dd>
               <Left all={left} />
             </dd>
           </>
         )}
       </dl>
-      {waits && <p className="fine">{t('會先暫停。看過資料夾和密碼，再按「恢復」。')}</p>}
+      {waits && <p className="fine">{t('加入後為暫停狀態。確認資料夾和密碼後，請按「恢復」。')}</p>}
     </li>
   )
 }
@@ -105,7 +105,7 @@ export function Foreign({ plan, config, usual, onClose }: { plan: ForeignPlan; c
   const load = async () => {
     const names = new Map(plan.sites.map((f, i) => [f.site.domains[0]!, domains[i]![0] ?? '']))
     const { waiting } = await api.importConfig({ ...config, sites: rename(chosen, names), forwards: [] }, true)
-    if (waiting.length > 0) notify(t('{names}先暫停了。看過資料夾和密碼，再按「恢復」。', list(waiting)), 'bad')
+    if (waiting.length > 0) notify(t('{names}已暫停。確認資料夾和密碼後，請按「恢復」。', list(waiting)), 'bad')
   }
   return (
     <Dialog
@@ -117,8 +117,8 @@ export function Foreign({ plan, config, usual, onClose }: { plan: ForeignPlan; c
           <Button data-first="" onClick={onClose}>
             {t('取消')}
           </Button>
-          <Button tone="fill" busy={isBusy('import')} disabled={chosen.length === 0} onClick={async () => (await run('import', load, { done: t('已加進{what}', t('{n}個網域', chosen.length)) })) && onClose()}>
-            {t('加進{what}', t('{n}個網域', chosen.length))}
+          <Button tone="fill" busy={isBusy('import')} disabled={chosen.length === 0} onClick={async () => (await run('import', load, { done: t('已加入{what}', t('{n}個網域', chosen.length)) })) && onClose()}>
+            {t('加入{what}', t('{n}個網域', chosen.length))}
           </Button>
         </>
       }
@@ -132,7 +132,7 @@ export function Foreign({ plan, config, usual, onClose }: { plan: ForeignPlan; c
         <dl className="changes">
           {plan.left.length > 0 && (
             <>
-              <dt>{t('沒有加進來')}</dt>
+              <dt>{t('未加入')}</dt>
               <dd>
                 <Left all={plan.left} />
               </dd>
@@ -140,7 +140,7 @@ export function Foreign({ plan, config, usual, onClose }: { plan: ForeignPlan; c
           )}
           {plan.unused.length > 0 && (
             <>
-              <dt>{t('在這裡用不到')}</dt>
+              <dt>{t('不適用')}</dt>
               <dd>
                 <bdi>{plan.unused.join(' ')}</bdi>
               </dd>

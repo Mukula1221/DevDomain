@@ -29,11 +29,11 @@ function Addresses({ list, several }: { list: Address[]; several: boolean }) {
     <ul className="addresses">
       {list.map((a) => (
         <li key={a.text}>
-          <a href={a.url} target="_blank" rel="noreferrer" data-follows={a.follows || undefined} title={several ? (a.follows ? t('跟著使用中的分支換') : t('固定打開這個分支')) : undefined}>
+          <a href={a.url} target="_blank" rel="noreferrer" data-follows={a.follows || undefined} title={several ? (a.follows ? t('隨使用中的分支切換') : t('固定對應這個分支')) : undefined}>
             <Globe />
             {a.text}
           </a>
-          {a.paused && <small>{t('暫停中')}</small>}
+          {a.paused && <small>{t('已暫停')}</small>}
         </li>
       ))}
     </ul>
@@ -134,14 +134,14 @@ function RemoteRow({ project, remote, several }: { project: Project; remote: Rem
   return (
     <li>
       <div className="branch-head">
-        <Dot tone="on" label={t('改用別台主機')} />
+        <Dot tone="on" label={t('改用其他主機')} />
         <div className="branch-name">
           <b>{remote.host}</b>
           {remote.title && <small>{remote.title}</small>}
         </div>
         <div className="row-actions">
-          <Button className="btn-small" aria-label={remote.title ? t('{server}改回這台電腦', remote.title) : t('改回這台電腦')} busy={isBusy(`project:${project.id}`)} onClick={() => flip(remote.server)}>
-            {t('改回這台電腦')}
+          <Button className="btn-small" aria-label={remote.title ? t('{server}改用這台電腦', remote.title) : t('改用這台電腦')} busy={isBusy(`project:${project.id}`)} onClick={() => flip(remote.server)}>
+            {t('改用這台電腦')}
           </Button>
         </div>
       </div>

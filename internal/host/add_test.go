@@ -16,19 +16,19 @@ func TestAddCommand(t *testing.T) {
 	k := serve(t, root)
 	web, port := filepath.Join(main, "web"), usualPort(t)
 
-	k.want(2, []string{"server", "add"}, "要寫資料夾", "用法")
+	k.want(2, []string{"server", "add"}, "請指定資料夾", "用法")
 	k.want(1, []string{"server", "add", filepath.Join(root, "nope")}, "找不到這個資料夾")
 	k.want(1, []string{"server", "add", web, "color=red"}, "沒有「color=red」這個參數", "command")
-	k.want(1, []string{"server", "add", web}, "看不出怎麼啟動")
+	k.want(1, []string{"server", "add", web}, "無法判斷啟動方式")
 	if n := len(k.state().Projects); n != 0 {
 		t.Fatalf("沒加成功，清單上卻有 %d 個", n)
 	}
 
-	k.want(0, []string{"server", "add", web, "command=" + self("added"), "name=my-shop", "port=" + strconv.Itoa(port)}, "已加進 my-shop", "https://my-shop.localhost", "devdomain server start my-shop")
+	k.want(0, []string{"server", "add", web, "command=" + self("added"), "name=my-shop", "port=" + strconv.Itoa(port)}, "已加入 my-shop", "https://my-shop.localhost", "devdomain server start my-shop")
 	if s := k.shop().Servers; len(s) != 1 || s[0].Path != "web" || s[0].Port != port {
 		t.Errorf("得到 %+v", s)
 	}
-	k.want(0, []string{"server", "start", "my-shop"}, "好了")
+	k.want(0, []string{"server", "start", "my-shop"}, "已就緒")
 	if got := k.get("my-shop.localhost", "/a"); got != "added /a" {
 		t.Errorf("網域要接得到，得到 %q", got)
 	}

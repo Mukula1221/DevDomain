@@ -139,7 +139,7 @@ func TestFirstStartFallsBackToBundled(t *testing.T) {
 	broken.cutAfter = 20
 	same := &fakeGitHub{}
 	same.publish(t, "v2.11.9", "caddy", "不會被下載")
-	for name, g := range map[string]*fakeGitHub{"查不到": {}, "下載中斷": broken, "已經是最新": same} {
+	for name, g := range map[string]*fakeGitHub{"查不到": {}, "下載中斷": broken, "已是最新": same} {
 		t.Run(name, func(t *testing.T) {
 			m, dir := setup(t, g, "v2.11.9")
 			if v := first(t, m); v != "v2.11.9" {

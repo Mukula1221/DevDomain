@@ -18,7 +18,7 @@ import (
 // 內容從 stdin 來的沒辦法問，只列出來，加 --yes 才會加進來。從本機執行時，問的是電腦上的腳本。
 func (a *App) importForeign(ctx context.Context, args []string) error {
 	if len(args) == 0 || args[0] != moving.FromNginx && args[0] != moving.FromCaddy {
-		return term.Usage(lang.T("--from 後面要寫 nginx 或 caddy。"))
+		return term.Usage(lang.T("--from 後面必須是 nginx 或 caddy。"))
 	}
 	from, yes, file := args[0], false, ""
 	for _, arg := range args[1:] {
@@ -54,13 +54,13 @@ func (a *App) importForeign(ctx context.Context, args []string) error {
 	}
 	switch {
 	case len(chosen) == 0:
-		return lang.T("沒有可以加進來的網域")
+		return lang.T("沒有可以加入的網域")
 	case !yes && file == "":
 		return nil
 	case !yes:
 		a.say("")
-		if !term.Confirm(a.In, a.Out, a.t("要加進這{n}個網域嗎？", len(chosen))) {
-			a.say("沒有加進來。")
+		if !term.Confirm(a.In, a.Out, a.t("要加入這{n}個網域嗎？", len(chosen))) {
+			a.say("未加入。")
 			return nil
 		}
 	}
@@ -77,7 +77,7 @@ func (a *App) importForeign(ctx context.Context, args []string) error {
 	got.Waiting = nil
 	a.sayImported(got)
 	if len(waiting) > 0 {
-		a.say("{names}先暫停了。看過資料夾和密碼，再用 devdomain start 啟動。", lang.Join(waiting))
+		a.say("{names}已暫停。確認資料夾和密碼後，請執行 devdomain start 啟動。", lang.Join(waiting))
 	}
 	return nil
 }
@@ -94,7 +94,7 @@ func (a *App) showPlan(plan moving.Plan) {
 	for _, f := range plan.Sites {
 		title := strings.Join(f.Site.Domains, " ")
 		if names := strings.Join(f.Names, " "); names != "" && names != title {
-			title = a.t("{name}（原本是{old}）", title, names)
+			title = a.t("{name}（原為{old}）", title, names)
 		}
 		a.write(paint(term.Bold, title))
 		a.write("  " + describe(f.Site.Action, view.State{}).In(a.Lang))
@@ -103,21 +103,21 @@ func (a *App) showPlan(plan moving.Plan) {
 		}
 		switch {
 		case len(f.Taken) > 0:
-			a.write("  " + paint(term.Yellow, a.t("已經有{names}了，不會加進來", lang.Join(f.Taken))))
+			a.write("  " + paint(term.Yellow, a.t("{names}已存在，不會加入", lang.Join(f.Taken))))
 		case len(f.Problems) > 0:
-			a.write("  " + paint(term.Yellow, a.t("不能加進來：{why}", strings.Join(f.Problems, " "))))
+			a.write("  " + paint(term.Yellow, a.t("無法加入：{why}", strings.Join(f.Problems, " "))))
 		case f.Waits:
-			a.write("  " + a.t("會先暫停。資料夾和密碼要看過，再用 devdomain start 啟動"))
+			a.write("  " + a.t("加入後為暫停狀態。確認資料夾和密碼後，請執行 devdomain start 啟動"))
 		}
 		left("  ", f.Left)
 		a.write("")
 	}
 	if len(plan.Left) > 0 {
-		a.say("這幾行沒有加進來：")
+		a.say("以下幾行未加入：")
 		left("  ", plan.Left)
 	}
 	if len(plan.Unused) > 0 {
-		a.say("在這裡用不到的：{names}", strings.Join(plan.Unused, " "))
+		a.say("不適用的項目：{names}", strings.Join(plan.Unused, " "))
 	}
 }
 

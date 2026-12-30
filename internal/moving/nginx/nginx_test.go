@@ -32,7 +32,7 @@ func TestSyntax(t *testing.T) {
 	}
 	for text, why := range map[string]string{
 		"server {\n listen 80;": "第 1 行的 { 沒有結束", "a b;\n}": "第 2 行多了一個 }", "server {\n listen 80\n}": "第 2 行最後少了 ;", "a \"b;\n": "第 1 行的引號沒有結束",
-		"shop.localhost\nreverse_proxy 3000\n": "第 1 行最後少了 ;", "server { {": "第 1 行看不懂",
+		"shop.localhost\nreverse_proxy 3000\n": "第 1 行最後少了 ;", "server { {": "無法辨識第 1 行",
 	} {
 		if _, err := parse(text); err == nil || err.Error() != why {
 			t.Errorf("%q 要說 %s，得到 %v", text, why, err)
@@ -68,7 +68,7 @@ func TestProxyPass(t *testing.T) {
 		  /api 換成 /v2 http localhost:4000
 		  /old http localhost:4000
 		  custom="@rest not path /api /api/* /old /old/*\nrewrite @rest /app{uri}"
-		  4：用正規表示式選路徑，換不過來`)
+		  4：無法轉換以正規表示式指定的路徑`)
 	want(t, `server { listen 443 ssl; server_name shop.localhost; location / { proxy_pass http://localhost:3000/app/; } }`, `
 		shop.localhost http localhost:3000
 		  custom="rewrite * /app{uri}"`)
@@ -97,21 +97,21 @@ func TestUpstream(t *testing.T) {
 		  retryAfter="30s"
 		  maxFails=2
 		  failStatus="502 503"
-		  2：備用的先標成「先不用」，其他的壞掉時要自己打開
-		  7：這裡沒有這個功能
+		  2：備用目標已設為「停用」，其他目標異常時需手動啟用
+		  7：不支援這個功能
 		b.localhost http localhost:5000 10.0.0.9:5000
 		  /x http api.internal:80 api2.internal:8080
-		  4：連不到 unix socket，要改用 port
-		  8：只能整個網域一起設，不能每個路徑分開
+		  4：無法連線到 unix socket，請改用 port
+		  8：只能套用到整個網域，無法依路徑分別設定
 		c.localhost http localhost:1 localhost:2
 		  /x 去掉 http api.internal:80 api2.internal:8080
 		  balance="header"
 		  balanceKey="X-User"
-		  4：連不到 unix socket，要改用 port
-		  9：只能整個網域一起設，不能每個路徑分開
+		  4：無法連線到 unix socket，請改用 port
+		  9：只能套用到整個網域，無法依路徑分別設定
 		d.localhost http localhost:1 localhost:2
 		  balance="round_robin"
-		  6：這裡沒有這個功能`)
+		  6：不支援這個功能`)
 }
 
 // 常見的寫法：http 和 https 分開寫、標頭、上傳大小、密碼、錯誤頁。
@@ -151,17 +151,17 @@ http {
 		  requestHeaders=[{"op":"set","name":"X-Real-IP","value":"{client_ip}"},{"op":"set","name":"X-Id","value":"{header.X-Request-Id}"},{"op":"remove","name":"Cookie","value":""}]
 		  responseHeaders=[{"op":"add","name":"X-Frame-Options","value":"DENY"}]
 		  username="admin"
-		  18：裡面有變數，換不過來
-		  19：帳號先填 admin，密碼要重新填
-		  22：這裡改的標頭，其他路徑也會一起改
-		  22：這裡沒有這個功能
-		  23：只能整個網域一起設，不能每個路徑分開
-		  24：用正規表示式選路徑，換不過來
-		  25：chat 看起來是 container 的名稱，在同一個網路才連得到。連不到的話改成 localhost
-		  25：只能整個網域一起設，不能每個路徑分開
+		  18：包含變數，無法轉換
+		  19：帳號已填入 admin，請重新填寫密碼
+		  22：這裡修改的標頭也會套用到其他路徑
+		  22：不支援這個功能
+		  23：只能套用到整個網域，無法依路徑分別設定
+		  24：無法轉換以正規表示式指定的路徑
+		  25：chat 可能是 container 的名稱，必須在同一個網路才能連線。無法連線時請改為 localhost
+		  25：只能套用到整個網域，無法依路徑分別設定
 		其他
-		  7：這裡沒有這個功能
-		  10：這裡沒有這個功能`)
+		  7：不支援這個功能
+		  10：不支援這個功能`)
 }
 
 func TestFiles(t *testing.T) {
@@ -182,14 +182,14 @@ func TestFiles(t *testing.T) {
 		  = /health 回 200 "ok" text/plain
 		  = /favicon.ico 資料夾 /srv/docs
 		  errorPages=[{"off":false,"status":"404","path":"/404.html","body":""}]
-		  4：這裡沒有這個功能
-		  8：用正規表示式選路徑，換不過來`)
+		  4：不支援這個功能
+		  8：無法轉換以正規表示式指定的路徑`)
 	// 先找檔案，找不到再接到伺服器
 	want(t, `upstream rails { server localhost:3000; }
 	server { listen 443 ssl; server_name shop.localhost; root /srv/shop/public; try_files $uri/index.html $uri @app; location @app { proxy_pass http://rails; proxy_set_header Host $http_host; } }`, `
 		shop.localhost http localhost:3000
 		  hostHeader="keep"
-		  2：不能先找檔案，找不到再接到伺服器。這裡全部接到 localhost:3000`)
+		  2：不支援找不到檔案時才送往伺服器，全部請求都會送往 localhost:3000`)
 }
 
 func TestPHP(t *testing.T) {
@@ -200,13 +200,13 @@ func TestPHP(t *testing.T) {
 	}`, `
 		blog.localhost PHP php:9000 /var/www/html（/var/www/html）
 		  responseTimeout="120s"
-		  3：php 看起來是 container 的名稱，在同一個網路才連得到。連不到的話改成 localhost
-		  4：用正規表示式選路徑，換不過來`)
+		  3：php 可能是 container 的名稱，必須在同一個網路才能連線。無法連線時請改為 localhost
+		  4：無法轉換以正規表示式指定的路徑`)
 	want(t, `server { listen 443 ssl; server_name blog.localhost; root C:/www/blog;
 		location ~ ^/index\.php(/|$) { fastcgi_pass unix:/run/php/php8.3-fpm.sock; fastcgi_param SCRIPT_FILENAME /app/public$fastcgi_script_name; }
 	}`, `
 		blog.localhost PHP localhost:9000 C:\www\blog（/app/public）
-		  2：連不到 unix socket，先填 localhost:9000。要讓 PHP-FPM 改用 port`)
+		  2：無法連線到 unix socket，已填入 localhost:9000。請將 PHP-FPM 改為使用 port`)
 }
 
 // certbot 產生的樣子，和 www 轉到主要的那一個。
@@ -223,7 +223,7 @@ server { listen 80; server_name only.example.com; return 301 https://$server_nam
 		go.localhost 轉到 https://other.org 301 true
 		  https="both"
 		其他
-		  6：只是把 http 轉到 https，本來就會這樣`)
+		  6：http 轉址到 https 為預設行為，不需設定`)
 }
 
 // 有 www 和沒有 www 的在這裡是同一個名稱，兩個都列出來就好。
@@ -261,8 +261,8 @@ func TestNames(t *testing.T) {
 }
 
 func TestNothingInside(t *testing.T) {
-	want(t, "events {}\nhttp { include mime.types; include /etc/nginx/conf.d/*.conf; }", "錯誤：裡面沒有網站，寫在別的檔案：/etc/nginx/conf.d/*.conf。請匯入那些檔案")
-	want(t, "events {}", "錯誤：裡面沒有網站的設定")
+	want(t, "events {}\nhttp { include mime.types; include /etc/nginx/conf.d/*.conf; }", "錯誤：檔案中沒有網站，設定位於：/etc/nginx/conf.d/*.conf。請匯入這些檔案")
+	want(t, "events {}", "錯誤：檔案中沒有網站設定")
 	for text, yes := range map[string]bool{"server { listen 80; }": true, "http {}": true, "shop.localhost {\n\treverse_proxy 3000\n}": false, "{\n\temail a@b.c\n}": false, `{"schema":1}`: false} {
 		if Looks(text) != yes {
 			t.Errorf("%q 要是 %v", text, yes)
@@ -272,8 +272,8 @@ func TestNothingInside(t *testing.T) {
 
 // 不能讓亂寫的檔案跑很久。
 func TestHugeFile(t *testing.T) {
-	want(t, strings.Repeat("server {}\n", 100_000), "錯誤：檔案太大了，最多 3000 條指令")
-	want(t, strings.Repeat("a {", 100_000), "錯誤：第 1 行看不懂")
+	want(t, strings.Repeat("server {}\n", 100_000), "錯誤：檔案過大，上限為 3000 條指令")
+	want(t, strings.Repeat("a {", 100_000), "錯誤：無法辨識第 1 行")
 	began := time.Now()
 	for _, text := range []string{
 		strings.Repeat("server {}\n", 3000),

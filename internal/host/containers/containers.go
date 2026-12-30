@@ -150,9 +150,9 @@ func asked(domain string) string {
 func (c Container) Wrong() *lang.Text {
 	switch {
 	case c.domain != "" && !c.Chosen():
-		return lang.T("標籤 devdomain.domain 寫的「{what}」不能用，要像 shop 或 api.shop", c.domain)
+		return lang.T("標籤 devdomain.domain 的「{what}」格式錯誤，格式例如 shop 或 api.shop", c.domain)
 	case c.port != "" && len(c.Asks()) == 0:
-		return lang.T("標籤 devdomain.port 寫的 {port}沒有對外開", c.port)
+		return lang.T("標籤 devdomain.port 指定的 {port}未對外開放", c.port)
 	}
 	return nil
 }

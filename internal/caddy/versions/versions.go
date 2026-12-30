@@ -144,7 +144,7 @@ func (m *Manager) EnsureFirst(ctx context.Context, progress func(done, total int
 	}
 	bundled, err := command.Version(ctx, m.seed)
 	if err != nil {
-		return lang.T("image 裡的 Caddy 不能用：{why}", err)
+		return lang.T("無法使用 image 中的 Caddy：{why}", err)
 	}
 	chosen := bundled
 	if s.Active == "" {
@@ -232,7 +232,7 @@ func (m *Manager) Check(ctx context.Context) (Status, error) {
 // Install 下載指定的版本，還不會切換過去。
 func (m *Manager) Install(ctx context.Context, version string, progress func(done, total int64)) error {
 	if !stableRE.MatchString(version) {
-		return lang.T("版本號不對：「{version}」", version)
+		return lang.T("版本號格式錯誤：「{version}」", version)
 	}
 	if m.installed(version) {
 		return nil
@@ -243,7 +243,7 @@ func (m *Manager) Install(ctx context.Context, version string, progress func(don
 		}
 		got, err := command.Version(ctx, filepath.Join(dir, "caddy"))
 		if err != nil {
-			return lang.T("下載的 Caddy 不能執行：{why}", err)
+			return lang.T("無法執行下載的 Caddy：{why}", err)
 		}
 		if got != version {
 			return lang.T("下載的 Caddy 是{got}，不是{version}", got, version)
@@ -255,7 +255,7 @@ func (m *Manager) Install(ctx context.Context, version string, progress func(don
 // Binary 回傳已經下載好的版本的執行檔。
 func (m *Manager) Binary(version string) (string, error) {
 	if !m.installed(version) {
-		return "", lang.T("還沒有下載 Caddy {version}", version)
+		return "", lang.T("尚未下載 Caddy {version}", version)
 	}
 	return m.binary(version), nil
 }

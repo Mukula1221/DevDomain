@@ -236,7 +236,7 @@ func TestReadForeign(t *testing.T) {
 		return plan
 	}
 	plan := read("nginx.conf", "server { server_name shop.example.com; location / { proxy_pass http://localhost:3000; } }\nserver { server_name docs.example.com; root /srv; limit_req x; }")
-	if plan.From != "nginx" || len(plan.Sites) != 2 || plan.Sites[0].Taken[0] != "shop.localhost" || plan.Sites[0].Waits || !plan.Sites[1].Waits || plan.Sites[1].Left[0].Why != "這裡沒有這個功能" {
+	if plan.From != "nginx" || len(plan.Sites) != 2 || plan.Sites[0].Taken[0] != "shop.localhost" || plan.Sites[0].Waits || !plan.Sites[1].Waits || plan.Sites[1].Left[0].Why != "不支援這個功能" {
 		t.Errorf("得到 %+v", plan)
 	}
 	if plan = read("Caddyfile", "api.example.com {\n\treverse_proxy localhost:4000\n}\n"); plan.From != "caddy" || plan.Sites[0].Site.Targets[0] != "localhost:4000" {

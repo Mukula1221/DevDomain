@@ -171,13 +171,13 @@ func TestOtherLanguages(t *testing.T) {
 
 func TestSecretsAreMasked(t *testing.T) {
 	k := open(t)
-	if err := k.Add(Event{Kind: Failed, Say: lang.T("{server}沒有啟動成功：{why}", "shop", errors.New("DB_PASSWORD=hunter2 不對"))}); err != nil {
+	if err := k.Add(Event{Kind: Failed, Say: lang.T("{server} 啟動失敗：{why}", "shop", errors.New("DB_PASSWORD=hunter2 不對"))}); err != nil {
 		t.Fatal(err)
 	}
 	if b, err := os.ReadFile(k.path); err != nil || strings.Contains(string(b), "hunter2") {
 		t.Errorf("密碼不能寫進檔案：%s %v", b, err)
 	}
-	if got := k.read(0, 1, false)[0].Said(lang.Source).Text; !strings.HasPrefix(got, "shop 沒有啟動成功：") {
+	if got := k.read(0, 1, false)[0].Said(lang.Source).Text; !strings.HasPrefix(got, "shop 啟動失敗：") {
 		t.Errorf("得到 %s", got)
 	}
 }

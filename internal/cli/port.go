@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -48,7 +49,7 @@ func forwardParams(f *config.Forward) []param {
 func (a *App) edgeState(ctx context.Context) (s edge.State, err error) {
 	client := a.Engine.Edge(a.settingsOrDefault())
 	if client == nil {
-		return s, lang.T("這樣啟動的 DevDomain 不能轉送 port")
+		return s, lang.T("目前的啟動方式不支援 port 轉送")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
@@ -58,7 +59,7 @@ func (a *App) edgeState(ctx context.Context) (s edge.State, err error) {
 
 func (a *App) findPort(args []string) (config.Forward, error) {
 	if len(args) == 0 {
-		return config.Forward{}, term.Usage(lang.T("要寫是哪一筆，port 或名稱都可以。"))
+		return config.Forward{}, term.Usage(lang.T("請指定 port 或名稱。"))
 	}
 	return a.Engine.Forward(args[0])
 }
@@ -67,19 +68,20 @@ func (a *App) findPort(args []string) (config.Forward, error) {
 func portState(f config.Forward, s edge.Status, known bool) (*lang.Text, string) {
 	switch {
 	case f.Paused:
-		return lang.T("○ 暫停"), term.Gray
+		return lang.T("○ 已暫停"), term.Gray
 	case !known:
-		return lang.T("○ 看不到狀態"), term.Gray
+		return lang.T("○ 無法取得狀態"), term.Gray
 	case s.State != edge.Listening:
-		return lang.T("○ 開不起來"), term.Red
+		return lang.T("○ 無法啟動"), term.Red
 	}
 	bad := 0
-	for _, t := range s.Targets {
+	used := slices.DeleteFunc(slices.Clone(s.Targets), func(t edge.Target) bool { return f.Share(t.Address).Off })
+	for _, t := range used {
 		if t.State != "" && t.State != hostaddr.Reachable {
 			bad++
 		}
 	}
-	if len(s.Targets) > 0 && bad == len(s.Targets) {
+	if len(used) > 0 && bad == len(used) {
 		return lang.T("○ 沒有回應"), term.Yellow
 	}
 	return lang.T("● 正常"), term.Green
@@ -91,7 +93,7 @@ func (a *App) ports(ctx context.Context) error {
 		return err
 	}
 	if len(c.Forwards) == 0 {
-		a.say("還沒有任何 port 轉送。用 devdomain port add 5433 db.internal:5432 新增，程式連 localhost:5433 就會到 db.internal:5432。")
+		a.say("尚無 port 轉送。執行 devdomain port add 5433 db.internal:5432，即可將 localhost:5433 轉送到 db.internal:5432。")
 		return nil
 	}
 	now, failed := a.edgeState(ctx)
@@ -129,7 +131,7 @@ func (a *App) ports(ctx context.Context) error {
 
 func (a *App) addPort(ctx context.Context, args []string) error {
 	if len(args) < 2 {
-		return term.Usage(lang.T("要寫 port 和目標。"))
+		return term.Usage(lang.T("請指定 port 和目標。"))
 	}
 	f := config.NewForward()
 	if err := assign(forwardParams(&f), append([]string{"port=" + args[0], "targets=" + args[1]}, args[2:]...), a.stdin); err != nil {
@@ -139,9 +141,9 @@ func (a *App) addPort(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	a.say("已新增{name}。程式連{address}就會到{target}。", saved.Title(), saved.Address(), lang.Join(saved.Targets))
+	a.say("已新增{name}，將{address}轉送到{target}。", saved.Title(), saved.Address(), lang.Join(saved.Targets))
 	if a.Engine.HostToken == "" {
-		a.say("建立 container 時要加上 -p {ports}，這台電腦才連得到。", published(saved))
+		a.say("建立 container 時請加上 -p {ports}，才能從這台電腦連線。", published(saved))
 	}
 	a.portNote(ctx, saved)
 	return nil
@@ -164,9 +166,9 @@ func (a *App) portNote(ctx context.Context, f config.Forward) {
 
 func (a *App) notYet(err error, why string) {
 	if err != nil {
-		a.say("已經存好了，還沒生效：{why}。", err)
+		a.say("已儲存，但尚未生效：{why}。", err)
 	} else if why != "" {
-		a.say("還沒開起來：{why}。", why)
+		a.say("尚未啟動：{why}。", why)
 	}
 }
 
@@ -199,7 +201,7 @@ func (a *App) removePort(ctx context.Context, args []string) error {
 	if err := a.Engine.DeleteForward(ctx, f.ID); err != nil {
 		return err
 	}
-	a.say("已刪除{name}。要復原的話，執行 devdomain restore 2。", f.Title())
+	a.say("已刪除{name}。如需復原，請執行 devdomain restore 2。", f.Title())
 	return nil
 }
 
@@ -228,7 +230,7 @@ func (a *App) showPort(ctx context.Context, args []string) error {
 	var d edge.Detail
 	client := a.Engine.Edge(a.settingsOrDefault())
 	if client == nil {
-		return lang.T("這樣啟動的 DevDomain 不能轉送 port")
+		return lang.T("目前的啟動方式不支援 port 轉送")
 	}
 	if err := client.In(a.Lang).Call(ctx, http.MethodGet, "edge/forward/"+f.ID, nil, &d); err != nil {
 		return err
@@ -239,14 +241,14 @@ func (a *App) showPort(ctx context.Context, args []string) error {
 	if d.Why != "" {
 		fmt.Fprintln(a.Out, d.Why)
 	}
-	a.say("現在 {conns} 條連線，總共 {total} 條。送出{sent}，收到{received}。", d.Conns, d.Total, term.Size(d.Sent), term.Size(d.Received))
+	a.say("目前 {conns} 條連線，共 {total} 條。送出{sent}，收到{received}。", d.Conns, d.Total, term.Size(d.Sent), term.Size(d.Received))
 	a.say("")
 	fmt.Fprintln(a.Out, paint(term.Bold, a.t("目標")))
 	rows := [][]string{}
 	for _, t := range d.Targets {
 		said := t.Why
 		if t.State == hostaddr.Reachable {
-			said = a.t("連得到")
+			said = a.t("可連線")
 		}
 		rows = append(rows, []string{"  " + t.Address, said, a.t("{n}條連線", t.Conns)})
 	}
@@ -256,11 +258,11 @@ func (a *App) showPort(ctx context.Context, args []string) error {
 	}
 	a.say("")
 	fmt.Fprintln(a.Out, paint(term.Bold, a.t("最近的連線")))
-	rows = [][]string{{a.t("時間"), a.t("來源"), a.t("目標"), a.t("送出"), a.t("收到"), a.t("花費"), a.t("結果")}}
+	rows = [][]string{{a.t("時間"), a.t("來源"), a.t("目標"), a.t("送出"), a.t("收到"), a.t("連線時間"), a.t("結果")}}
 	for _, c := range d.Recent {
 		end := c.End
 		if c.Open {
-			end = a.t("連著")
+			end = a.t("連線中")
 		}
 		rows = append(rows, []string{c.At.Local().Format("15:04:05"), c.From, c.To, term.Size(c.Sent), term.Size(c.Received), (time.Duration(c.Millis) * time.Millisecond).Round(time.Millisecond).String(), end})
 	}

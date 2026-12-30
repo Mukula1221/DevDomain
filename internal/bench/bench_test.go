@@ -57,7 +57,7 @@ func TestNumbersAddUp(t *testing.T) {
 	if r.Fastest < 20 || r.Slowest < r.Average || r.Average < r.Fastest || *r.P50 < r.Fastest || *r.P50 > *r.P95 || *r.P95 > *r.P99 || *r.P99 > r.Slowest {
 		t.Errorf("快慢的順序不對：%+v", r)
 	}
-	about(t, "每秒幾次", r.PerSecond, float64(r.Sent)/r.Took, 0.01)
+	about(t, "每秒請求數", r.PerSecond, float64(r.Sent)/r.Took, 0.01)
 	about(t, "平均", r.Average, 4*r.Took*1000/float64(r.Sent), 0.2) // 四個人一直在等，等的時間加起來就是全部的時間
 	if r.Took < 0.9 || r.Took > 1.6 {
 		t.Errorf("量了 %.2f 秒", r.Took)

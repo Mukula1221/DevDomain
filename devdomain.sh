@@ -33,7 +33,7 @@ find_engine() {
       return
     fi
   done
-  [ -n "$first" ] || die "$(t '找不到 Docker 或 Podman。先安裝其中一個，再執行一次。' "Can't find Docker or Podman. Install one of them, then run this again.")"
+  [ -n "$first" ] || die "$(t '找不到 Docker 或 Podman。請安裝其中一個，再重新執行。' "Can't find Docker or Podman. Install one of them, then run this again.")"
   echo "$first"
 }
 
@@ -41,9 +41,9 @@ engine_works() { "$engine" ps >/dev/null 2>&1; }
 
 engine_fix() {
   if [ "$(uname)" = Darwin ] && [ "$engine" = podman ]; then
-    t 'Podman 還沒開。執行 podman machine start，好了再試一次。' "Podman isn't running. Run podman machine start, then try again."
+    t 'Podman 尚未啟動。請執行 podman machine start，啟動後再試一次。' "Podman isn't running. Run podman machine start, then try again."
   elif [ "$(uname)" = Darwin ]; then
-    t 'Docker 還沒開。打開 Docker Desktop，等它準備好再試一次。' "Docker isn't running. Open Docker Desktop, wait until it's ready, then try again."
+    t 'Docker 尚未啟動。請開啟 Docker Desktop，就緒後再試一次。' "Docker isn't running. Open Docker Desktop, wait until it's ready, then try again."
   else
     # 沒有權限的時候，原因寫在它自己的訊息裡
     t "$engine 沒有回應：$("$engine" ps 2>&1 | head -1)" "$engine isn't responding: $("$engine" ps 2>&1 | head -1)"
@@ -64,7 +64,7 @@ ready_image() {
   image=$(image_name)
   "$engine" image inspect "$image" >/dev/null 2>&1 && return
   t "正在下載 $image" "Downloading $image"
-  "$engine" pull "$image" || t '下載不到現成的，改在這台電腦建立，大約幾分鐘。' "Couldn't download it, so it will be built on this computer. This takes a few minutes."
+  "$engine" pull "$image" || t '無法下載 image，改為在這台電腦建立，需要數分鐘。' "Couldn't download it, so it will be built on this computer. This takes a few minutes."
 }
 
 # 原本用 docker run 直接開的，換成 compose 管理的，才接得上這台電腦。設定和憑證都留著
@@ -73,8 +73,8 @@ adopt_plain() {
   [ -n "$from" ] || return 0
   # 不能看 com.docker.compose.project。用 compose 建的 image 也帶著，docker run 開的會跟著有
   [ -z "$("$engine" ps -a --filter "name=^$name\$" --filter label=com.docker.compose.container-number --format '{{.Names}}' 2>/dev/null)" ] || return 0
-  printf '%s' "$from" | grep -qE '(^|/)devdomain([:@]|$)' || die "$(t "已經有別的 container 叫 $name，先把它改名或移除。" "Another container is already named $name. Rename or remove it first.")"
-  t '把原本用 docker run 開的 DevDomain 換過來，設定和憑證都會留著。' 'Taking over the DevDomain you started with docker run. Your settings and certificate are kept.'
+  printf '%s' "$from" | grep -qE '(^|/)devdomain([:@]|$)' || die "$(t "已有其他 container 使用 $name 這個名稱，請先重新命名或移除。" "Another container is already named $name. Rename or remove it first.")"
+  t '正在移轉以 docker run 啟動的 DevDomain，設定和憑證會保留。' 'Taking over the DevDomain you started with docker run. Your settings and certificate are kept.'
   for key in DEVDOMAIN_HTTP_PORT DEVDOMAIN_HTTPS_PORT DEVDOMAIN_UI_PORT DEVDOMAIN_HOST_PORT; do
     value=$("$engine" inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$name" | sed -n "s/^$key=//p")
     if [ -n "$value" ] && [ -z "$(planned $key '')" ]; then
@@ -86,7 +86,7 @@ adopt_plain() {
   if [ -n "$volume" ] && [ "$volume" != "${name}_data" ]; then
     if ! "$engine" run --rm --user 0 --entrypoint cp -v "$volume:/from" -v "${name}_data:/to" "$(image_name)" -a /from/. /to/; then
       "$engine" start "$name" >/dev/null 2>&1
-      die "$(t '原本的設定搬不過來，先維持原樣。原因在上面。' "Couldn't move your settings, so nothing was changed. The reason is shown above.")"
+      die "$(t '無法移轉原本的設定，未做任何變更。原因請見上方訊息。' "Couldn't move your settings, so nothing was changed. The reason is shown above.")"
     fi
   fi
   "$engine" rm "$name" >/dev/null 2>&1
@@ -138,7 +138,7 @@ inside_hash() { "$engine" exec "$name" cat "$(host_inside).sha256" 2>/dev/null; 
 start_host() {
   new=$(inside_hash)
   if [ -z "$new" ]; then
-    t '這個 image 沒有 devdomain-host，不會自動接上專案。執行 ./devdomain.sh up --build 重新建立。' "This image has no devdomain-host, so projects won't be connected automatically. Run ./devdomain.sh up --build to rebuild it."
+    t '這個 image 沒有 devdomain-host，無法自動偵測專案。請執行 ./devdomain.sh up --build 重新建立。' "This image has no devdomain-host, so projects won't be detected automatically. Run ./devdomain.sh up --build to rebuild it."
     return
   fi
   DEVDOMAIN_HOST_PORT=$(setting DEVDOMAIN_HOST_PORT 8901)
@@ -163,11 +163,11 @@ start_host() {
     fi
     "$engine" cp "$name:$(host_inside).gz" "$host_exe.gz" >/dev/null 2>&1 && gunzip -f "$host_exe.gz" && chmod +x "$host_exe"
     if [ "$new" != "$(hash_of "$host_exe")" ]; then
-      t 'devdomain-host 複製不出來，不會自動接上專案。自己新增的網域不受影響。' "Couldn't copy devdomain-host, so projects won't be connected automatically. Domains you added yourself aren't affected."
+      t '無法複製 devdomain-host，因此無法自動偵測專案。手動新增的網域不受影響。' "Couldn't copy devdomain-host, so projects won't be detected automatically. Domains you added yourself aren't affected."
       return
     fi
   fi
-  DEVDOMAIN_LANG="$system" "$host_exe" start || t 'devdomain-host 沒有開起來，原因在上面。自己新增的網域不受影響。' "devdomain-host didn't start. The reason is shown above. Domains you added yourself aren't affected."
+  DEVDOMAIN_LANG="$system" "$host_exe" start || t 'devdomain-host 啟動失敗，原因請見上方訊息。手動新增的網域不受影響。' "devdomain-host didn't start. The reason is shown above. Domains you added yourself aren't affected."
 }
 
 up() {
@@ -190,7 +190,7 @@ up() {
   [ -n "$build" ] || ready_image
   adopt_plain
   # shellcheck disable=SC2086
-  (export TZ && TZ=$(planned TZ "$(time_zone)") && compose up -d $build) || die "$(t '沒有啟動成功，原因在上面。如果是 port 被佔用，可以換一個再試，例如：' "It didn't start. The reason is shown above. If a port is in use, you can try another one, for example:")
+  (export TZ && TZ=$(planned TZ "$(time_zone)") && compose up -d $build) || die "$(t '啟動失敗，原因請見上方訊息。如果 port 已被佔用，可改用其他 port，例如：' "It didn't start. The reason is shown above. If a port is in use, you can try another one, for example:")
   DEVDOMAIN_HTTPS_PORT=8443 ./devdomain.sh up"
   DEVDOMAIN_LANG=$language
   before=$(restarts)
@@ -200,21 +200,21 @@ up() {
       start_host
       echo
       if [ "$DEVDOMAIN_MODE" = ui ]; then
-        t "已經啟動。管理畫面：$(page_url)" "DevDomain is running. Open $(page_url)"
+        t "已啟動。管理畫面：$(page_url)" "DevDomain is running. Open $(page_url)"
       else
-        t '已經啟動 cmd 版。用 ./devdomain.sh help 看可以用的指令。' 'The command-line version is running. Run ./devdomain.sh help to see the commands.'
+        t '已啟動 cmd 版。執行 ./devdomain.sh help 檢視可用的指令。' 'The command-line version is running. Run ./devdomain.sh help to see the commands.'
       fi
       return
     fi
     # 一開就停掉的，等再久也不會好。早一點說，自己更新時才能早一點換回舊版
     if [ "$(restarts)" -ge $((before + 3)) ]; then
       "$engine" logs --tail 10 "$name"
-      die "$(t 'container 一開起來就停掉，原因在上面。' 'The container stops right after it starts. The reason is shown above.')"
+      die "$(t 'container 啟動後隨即停止，原因請見上方訊息。' 'The container stops right after it starts. The reason is shown above.')"
     fi
     i=$((i + 1))
     sleep 0.5
   done
-  die "$(t "等了一分鐘還沒準備好。用 $engine logs $name 看原因。" "It still isn't ready after a minute. Run $engine logs $name to see why.")"
+  die "$(t "等待一分鐘後仍未就緒。請執行 $engine logs $name 檢視原因。" "It still isn't ready after a minute. Run $engine logs $name to see why.")"
 }
 
 # 看結束代碼就知道 Caddy 開了沒，不比對文字
@@ -237,22 +237,22 @@ add_command() {
   [ "$name" = devdomain ] || return 0
   [ ! -e "$command_file" ] || grep -q '^# DevDomain$' "$command_file" || return 0
   printf '#!/bin/sh\n# DevDomain\nexec "%s/devdomain.sh" "$@"\n' "$root" >"$command_file" && chmod +x "$command_file" || return 0
-  t '任何資料夾都能用 devdomain 指令，例如 devdomain run npm run dev。' 'You can use the devdomain command in any folder, such as devdomain run npm run dev.'
+  t '可在任何資料夾使用 devdomain 指令，例如 devdomain run npm run dev。' 'You can use the devdomain command in any folder, such as devdomain run npm run dev.'
 }
 
 install_all() {
   up
   echo
-  (trust) || t '沒有信任憑證也能用，只是打開網域會有警告。想再加一次的話，執行 ./devdomain.sh trust。' 'You can use DevDomain without trusting the certificate, but domains will show a warning. To try again, run ./devdomain.sh trust.' # 後面幾步照做
+  (trust) || t '未信任憑證時仍可使用，但開啟網域會顯示警告。如需重試，請執行 ./devdomain.sh trust。' 'You can use DevDomain without trusting the certificate, but domains will show a warning. To try again, run ./devdomain.sh trust.' # 後面幾步照做
   add_command
   [ "$(setting DEVDOMAIN_MODE ui)" != ui ] || open_url "$(page_url)"
 }
 
 uninstall_all() {
   engine_works || die "$(engine_fix)"
-  t '會移除這些東西：
+  t '將移除以下項目：
   - 網域的設定、變更紀錄和憑證
-  - 自動接上的專案清單和伺服器 log。專案本身不會動到
+  - 自動偵測的專案清單和伺服器 log。專案檔案不受影響
   - 這台電腦對憑證的信任、DevDomain 的 image
 ' "This removes:
   - Domain settings, change history and certificates
@@ -262,19 +262,19 @@ uninstall_all() {
   if [ "${1:-}" != --yes ]; then
     printf '%s ' "$(t '確定要移除嗎？輸入 y 繼續：' 'Remove DevDomain? Type y to continue:')"
     read -r answer || answer=
-    case $answer in y | Y | yes) ;; *) die "$(t '沒有移除。' 'Nothing was removed.')" ;; esac
+    case $answer in y | Y | yes) ;; *) die "$(t '已取消移除。' 'Nothing was removed.')" ;; esac
   fi
   (untrust) || true # 沒有信任過也沒關係
   [ ! -x "$host_exe" ] || "$host_exe" stop
-  compose down --volumes || die "$(t '沒有移除乾淨，原因在上面。處理好再執行一次。' "Couldn't remove everything. The reason is shown above. Fix it, then run this again.")"
+  compose down --volumes || die "$(t '部分項目無法移除，原因請見上方訊息。排除後請重新執行。' "Couldn't remove everything. The reason is shown above. Fix it, then run this again.")"
   if [ -z "$(other_sets)" ]; then # 每一套用同樣的 image，還有別套時不能刪
     "$engine" images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)devdomain:[0-9]' | while IFS= read -r image; do "$engine" rmi "$image" >/dev/null 2>&1; done
   fi
   if [ "$name" = devdomain ] && grep -qs '^# DevDomain$' "$command_file"; then rm -f "$command_file"; fi
   rm -rf "${root:?}/host"
   echo
-  t "已經移除。最後刪掉這個資料夾就好：$root" "DevDomain was removed. You can now delete this folder: $root"
-  t '接過 AI 工具的話，也到那個工具移除 devdomain。Claude Code 執行：claude mcp remove --scope user devdomain' 'If you connected an AI tool, remove devdomain there too. For Claude Code, run: claude mcp remove --scope user devdomain'
+  t "已移除。最後請刪除這個資料夾：$root" "DevDomain was removed. You can now delete this folder: $root"
+  t '如果曾連接 AI 工具，請一併在該工具移除 devdomain。Claude Code 請執行：claude mcp remove --scope user devdomain' 'If you connected an AI tool, remove devdomain there too. For Claude Code, run: claude mcp remove --scope user devdomain'
 }
 
 # 還沒啟動時，從環境變數和 .env 看會用哪個 port
@@ -290,7 +290,7 @@ port_owner() {
   if command -v lsof >/dev/null 2>&1; then
     lsof -nP -iTCP:"$1" -sTCP:LISTEN 2>/dev/null | awk 'NR == 2 {print $1}'
   elif command -v ss >/dev/null 2>&1; then
-    ss -Hltnp "sport = :$1" 2>/dev/null | awk -v other="$(t '別的程式' 'another program')" 'NR == 1 {if (match($0, /"[^"]+"/)) print substr($0, RSTART + 1, RLENGTH - 2); else print other}'
+    ss -Hltnp "sport = :$1" 2>/dev/null | awk -v other="$(t '其他程式' 'another program')" 'NR == 1 {if (match($0, /"[^"]+"/)) print substr($0, RSTART + 1, RLENGTH - 2); else print other}'
   fi
 }
 
@@ -307,37 +307,37 @@ doctor() {
     bad "$(t "$engine 沒有回應" "$engine isn't responding")" "$(engine_fix)"
     return 1
   fi
-  good "$(t "$engine 開著" "$engine is running")"
+  good "$(t "$engine 執行中" "$engine is running")"
   if ! running; then
-    bad "$(t 'DevDomain 沒有在跑' "DevDomain isn't running")" "$(t '執行 ./devdomain.sh up。' 'Run ./devdomain.sh up.')"
+    bad "$(t 'DevDomain 未執行' "DevDomain isn't running")" "$(t '請執行 ./devdomain.sh up。' 'Run ./devdomain.sh up.')"
     for x in DEVDOMAIN_HTTP_PORT:80 DEVDOMAIN_HTTPS_PORT:443 DEVDOMAIN_UI_PORT:8900 DEVDOMAIN_HOST_PORT:8901; do
       port=$(planned "${x%:*}" "${x#*:}")
       owner=$(port_owner "$port")
-      [ -z "$owner" ] || bad "$(t "$port 已經被 $owner 用掉" "Port $port is already used by $owner")" "$(t "關掉那個程式，或在 .env 把 ${x%:*} 換成別的，再執行 ./devdomain.sh up。" "Close that program, or set ${x%:*} in .env to another port, then run ./devdomain.sh up.")"
+      [ -z "$owner" ] || bad "$(t "$port 已被 $owner 佔用" "Port $port is already used by $owner")" "$(t "請關閉佔用的程式，或在 .env 將 ${x%:*} 改為其他 port，再執行 ./devdomain.sh up。" "Close that program, or set ${x%:*} in .env to another port, then run ./devdomain.sh up.")"
     done
     return 1
   fi
-  good "$(t 'DevDomain 在跑' 'DevDomain is running')"
+  good "$(t 'DevDomain 執行中' 'DevDomain is running')"
   if caddy_runs; then
-    good "$(t 'Caddy 在執行' 'Caddy is running')"
+    good "$(t 'Caddy 執行中' 'Caddy is running')"
   else
-    bad "$(t 'Caddy 沒有在執行' "Caddy isn't running")" "$(t "執行 $engine logs $name 看原因。最近改過設定的話，執行 ./devdomain.sh history 找到上一筆，再用 ./devdomain.sh restore 還原。" "Run $engine logs $name to see why. If you changed settings recently, find the previous entry with ./devdomain.sh history and go back to it with ./devdomain.sh restore.")"
+    bad "$(t 'Caddy 未執行' "Caddy isn't running")" "$(t "執行 $engine logs $name 檢視原因。如果最近修改過設定，請執行 ./devdomain.sh history 找到上一筆，再使用 ./devdomain.sh restore 還原。" "Run $engine logs $name to see why. If you changed settings recently, find the previous entry with ./devdomain.sh history and go back to it with ./devdomain.sh restore.")"
   fi
   if command -v curl >/dev/null 2>&1; then
     https=$(setting DEVDOMAIN_HTTPS_PORT 443)
-    if curl -s -o /dev/null --resolve "devdomain.localhost:$https:127.0.0.1" "https://devdomain.localhost:$https/"; then good "$(t '這台電腦信任憑證' 'This computer trusts the certificate')"; else bad "$(t '這台電腦還不信任憑證' "This computer doesn't trust the certificate yet")" "$(t '執行 ./devdomain.sh trust。' 'Run ./devdomain.sh trust.')"; fi
+    if curl -s -o /dev/null --resolve "devdomain.localhost:$https:127.0.0.1" "https://devdomain.localhost:$https/"; then good "$(t '這台電腦已信任憑證' 'This computer trusts the certificate')"; else bad "$(t '這台電腦尚未信任憑證' "This computer doesn't trust the certificate yet")" "$(t '請執行 ./devdomain.sh trust。' 'Run ./devdomain.sh trust.')"; fi
   fi
   if [ ! -x "$host_exe" ]; then
-    bad "$(t '不會自動接上專案' "Projects won't be connected automatically")" "$(t '執行 ./devdomain.sh up。' 'Run ./devdomain.sh up.')"
+    bad "$(t '無法自動偵測專案' "Projects won't be detected automatically")" "$(t '請執行 ./devdomain.sh up。' 'Run ./devdomain.sh up.')"
   elif ! "$host_exe" server >/dev/null 2>&1; then
-    bad "$(t '認不到這台電腦上的伺服器' "Can't see the servers on this computer")" "$(t "背景程式沒有在跑，執行 ./devdomain.sh up。原因可能在 $host_dir/devdomain-host.log。" "The background program isn't running. Run ./devdomain.sh up. The reason may be in $host_dir/devdomain-host.log.")"
+    bad "$(t '無法偵測這台電腦上的伺服器' "Can't see the servers on this computer")" "$(t "背景程式未執行，請執行 ./devdomain.sh up。原因可能記錄在 $host_dir/devdomain-host.log。" "The background program isn't running. Run ./devdomain.sh up. The reason may be in $host_dir/devdomain-host.log.")"
   elif [ "$(hash_of "$host_exe")" != "$(inside_hash)" ]; then
-    bad "$(t '背景程式的版本不一樣' 'The background program is a different version')" "$(t '執行 ./devdomain.sh up，會換成同一版。' 'Run ./devdomain.sh up to switch it to the same version.')"
+    bad "$(t '背景程式的版本不符' 'The background program is a different version')" "$(t '請執行 ./devdomain.sh up 更新到相同版本。' 'Run ./devdomain.sh up to switch it to the same version.')"
   else
-    good "$(t '會自動接上專案' 'Projects are connected automatically')"
+    good "$(t '自動偵測專案正常' 'Projects are detected automatically')"
   fi
   [ "$(setting DEVDOMAIN_MODE ui)" != ui ] || t "
-管理畫面在 $(page_url)，「說明」頁有更多檢查。" "
+管理畫面在 $(page_url)，「說明」頁提供更多檢查。" "
 DevDomain is at $(page_url). The Help page has more checks."
   [ "$wrong" = 0 ]
 }
@@ -355,7 +355,7 @@ open_url() {
 root_cert() {
   cert=$(mktemp) || exit 1
   trap 'rm -f "$cert"' EXIT
-  "$engine" exec "$name" devdomain cert >"$cert" || die "$(t '拿不到根憑證。先執行 ./devdomain.sh up。' "Couldn't get the root certificate. Run ./devdomain.sh up first.")"
+  "$engine" exec "$name" devdomain cert >"$cert" || die "$(t '無法取得根憑證。請先執行 ./devdomain.sh up。' "Couldn't get the root certificate. Run ./devdomain.sh up first.")"
 }
 
 as_root() {
@@ -372,26 +372,26 @@ nss_databases() {
 trust() {
   root_cert
   if [ "$(uname)" = Darwin ]; then
-    t 'macOS 會要你輸入登入密碼。' 'macOS will ask for your login password.'
-    security add-trusted-cert -r trustRoot -k "$HOME/Library/Keychains/login.keychain-db" "$cert" || die "$(t '沒有加進去。' "The certificate wasn't added.")"
+    t 'macOS 會要求輸入登入密碼。' 'macOS will ask for your login password.'
+    security add-trusted-cert -r trustRoot -k "$HOME/Library/Keychains/login.keychain-db" "$cert" || die "$(t '憑證未加入。' "The certificate wasn't added.")"
   else
     if command -v update-ca-certificates >/dev/null 2>&1; then
-      as_root install -D -m 644 "$cert" "/usr/local/share/ca-certificates/$name-root.crt" && as_root update-ca-certificates || die "$(t '沒有加進系統的清單。' "It wasn't added to the system's list.")"
+      as_root install -D -m 644 "$cert" "/usr/local/share/ca-certificates/$name-root.crt" && as_root update-ca-certificates || die "$(t '憑證未加入系統清單。' "It wasn't added to the system's list.")"
     elif command -v update-ca-trust >/dev/null 2>&1; then
-      as_root install -D -m 644 "$cert" "/etc/pki/ca-trust/source/anchors/$name-root.crt" && as_root update-ca-trust || die "$(t '沒有加進系統的清單。' "It wasn't added to the system's list.")"
+      as_root install -D -m 644 "$cert" "/etc/pki/ca-trust/source/anchors/$name-root.crt" && as_root update-ca-trust || die "$(t '憑證未加入系統清單。' "It wasn't added to the system's list.")"
     else
-      t '認不出這個 Linux 的憑證清單，請自己把根憑證加進去。' "Couldn't find this Linux system's certificate store. Add the root certificate yourself."
+      t '無法辨識這個 Linux 的憑證清單，請手動加入根憑證。' "Couldn't find this Linux system's certificate store. Add the root certificate yourself."
     fi
     if command -v certutil >/dev/null 2>&1; then
       nss_databases | while IFS= read -r db; do
         certutil -d "sql:$db" -D -n "$label" >/dev/null 2>&1
-        certutil -d "sql:$db" -A -t 'C,,' -n "$label" -i "$cert" && t "已加進瀏覽器的清單：$db" "Added to the browser's list: $db"
+        certutil -d "sql:$db" -A -t 'C,,' -n "$label" -i "$cert" && t "已加入瀏覽器清單：$db" "Added to the browser's list: $db"
       done
     else
-      t 'Chrome 和 Firefox 要另外處理：先安裝 certutil（Ubuntu 的套件叫 libnss3-tools），再執行一次。' 'Chrome and Firefox need one more step: install certutil (the libnss3-tools package on Ubuntu), then run this again.'
+      t 'Chrome 和 Firefox 需另外設定：請安裝 certutil（Ubuntu 的套件名稱為 libnss3-tools），再重新執行。' 'Chrome and Firefox need one more step: install certutil (the libnss3-tools package on Ubuntu), then run this again.'
     fi
   fi
-  t '完成。打開網域如果還有警告，把瀏覽器全部關掉再打開。' 'Done. If a domain still shows a warning, close every browser window and open it again.'
+  t '完成。如果開啟網域時仍顯示警告，請關閉所有瀏覽器視窗後重新開啟。' 'Done. If a domain still shows a warning, close every browser window and open it again.'
 }
 
 untrust() {
@@ -401,14 +401,14 @@ untrust() {
     # 每一套的憑證名稱都一樣。還有別套時只刪自己的，不然別套的網域會跳警告
     if [ -n "$(other_sets)" ]; then
       own=$("$engine" exec "$name" devdomain cert 2>/dev/null | openssl x509 -noout -fingerprint -sha1 2>/dev/null | sed 's/.*=//; s/://g')
-      [ -n "$own" ] || die "$(t '這台電腦還有別套 DevDomain，又拿不到這一套的憑證，分不出是哪一張，所以先留著。移除最後一套時會一起清掉。' "There is another DevDomain on this computer and this one's certificate couldn't be read, so it isn't clear which certificate to remove. It was left in place and will be cleaned up when you remove the last one.")"
+      [ -n "$own" ] || die "$(t '這台電腦還有其他 DevDomain，且無法取得目前這一套的憑證，因此保留憑證。移除最後一套時會一併移除。' "There is another DevDomain on this computer and this one's certificate couldn't be read, so it isn't clear which certificate to remove. It was left in place and will be cleaned up when you remove the last one.")"
       all=$(printf '%s\n' "$all" | grep -ixF "$own")
     fi
     found=
     for sha in $all; do
       security delete-certificate -Z "$sha" "$keychain" && found=1
     done
-    [ -n "$found" ] || die "$(t '這台電腦沒有信任 DevDomain 的憑證。' "This computer doesn't trust a DevDomain certificate.")"
+    [ -n "$found" ] || die "$(t '這台電腦未信任 DevDomain 的憑證。' "This computer doesn't trust a DevDomain certificate.")"
   else
     if [ -f "/usr/local/share/ca-certificates/$name-root.crt" ]; then
       as_root rm -f "/usr/local/share/ca-certificates/$name-root.crt" && as_root update-ca-certificates --fresh
@@ -427,14 +427,14 @@ host_help() {
   t '
 在本機執行的指令：
   install               啟動，並信任憑證
-  uninstall             全部移除，會先問一次
-  doctor                檢查哪裡有問題，說明怎麼修
-  up [--cmd] [--build]  啟動。加 --cmd 是 cmd 版，加 --build 重新建立 image
-  down                  停止並移除 container，也停掉 devdomain-host。設定和憑證會留著
-  upgrade [--check]     更新 DevDomain。加 --check 只看有沒有新版
-  open                  用瀏覽器打開管理畫面
+  uninstall             移除 DevDomain，執行前會先確認
+  doctor                檢查環境，並說明如何修正問題
+  up [--cmd] [--build]  啟動。--cmd 使用 cmd 版，--build 重新建立 image
+  down                  停止並移除 container，並停止 devdomain-host。設定和憑證會保留
+  upgrade [--check]     更新 DevDomain。--check 只檢查是否有新版
+  open                  在瀏覽器開啟管理畫面
   trust                 讓這台電腦信任 DevDomain 的憑證
-  untrust               移除上面加的信任' '
+  untrust               取消信任 DevDomain 的憑證' '
 Commands that run on this computer:
   install               Start, and trust the certificate
   uninstall             Remove everything. Asks first
@@ -458,7 +458,7 @@ in_container() {
 }
 
 not_running() {
-  if [ "$1" = 125 ] || [ "$1" = 126 ]; then t 'DevDomain 沒有在執行。先執行 ./devdomain.sh up。' "DevDomain isn't running. Run ./devdomain.sh up first." >&2; fi
+  if [ "$1" = 125 ] || [ "$1" = 126 ]; then t 'DevDomain 未執行。請先執行 ./devdomain.sh up。' "DevDomain isn't running. Run ./devdomain.sh up first." >&2; fi
 }
 
 # logs export 這種指令，內容存到 -o 指定的檔案。先寫到旁邊的暫存檔，成功才換過去，失敗時不會蓋掉原本的
@@ -523,7 +523,7 @@ case $command in
   doctor) doctor ;;
   trust) trust ;;
   server | run | upgrade)
-    [ -x "$host_exe" ] || die "$(t '還沒有 devdomain-host。先執行 ./devdomain.sh up。' "devdomain-host isn't here yet. Run ./devdomain.sh up first.")"
+    [ -x "$host_exe" ] || die "$(t '找不到 devdomain-host。請先執行 ./devdomain.sh up。' "devdomain-host isn't here yet. Run ./devdomain.sh up first.")"
     exec "$host_exe" "$@" # 換成 devdomain-host，停止通知才送得到
     ;;
   untrust) untrust ;;
@@ -551,9 +551,9 @@ case $command in
       read_file() { "$engine" exec -i -e "DEVDOMAIN_LANG=$language" "$name" devdomain import --from "$from" "$@" <"$file"; }
       if [ -z "$yes" ]; then # 先列出來。內容是從檔案送進去的，那邊沒辦法問
         read_file || exit $?
-        printf '%s ' "$(t '要加進來嗎？輸入 y 繼續：' 'Add them? Type y to continue:')"
+        printf '%s ' "$(t '要加入嗎？輸入 y 繼續：' 'Add them? Type y to continue:')"
         read -r answer || answer=
-        case $answer in y | Y | yes) ;; *) t '沒有加進來。' 'Nothing was added.' && exit 0 ;; esac
+        case $answer in y | Y | yes) ;; *) t '已取消加入。' 'Nothing was added.' && exit 0 ;; esac
       fi
       read_file --yes
       exit $?

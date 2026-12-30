@@ -24,7 +24,7 @@ func (t *Tray) Close() {}
 
 // Choose 只有 Windows 有。
 func Choose(title string) (string, error) {
-	return "", lang.T("這個系統沒有選資料夾的視窗，把路徑貼上就好")
+	return "", lang.T("這個系統不支援選擇資料夾的視窗，請直接貼上路徑")
 }
 
 // Open 用預設的程式打開網址或資料夾。

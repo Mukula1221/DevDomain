@@ -41,7 +41,7 @@ func Hold(args []string) int {
 	}
 	begin := time.Now()
 	if err := cmd.Start(); err != nil {
-		fmt.Println(lang.T("開不起來：{why}", err).In(lang.Console()))
+		fmt.Println(lang.T("無法啟動：{why}", err).In(lang.Console()))
 		return 1
 	}
 	exited, asked := make(chan struct{}), make(chan struct{})

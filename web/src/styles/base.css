@@ -719,11 +719,7 @@ main:focus-visible {
   display: grid;
   gap: 14px;
   justify-items: start;
-  padding: 28px 0;
   color: var(--ink-soft);
-}
-.body section > .empty {
-  padding: 0;
 }
 .error {
   color: var(--bad);

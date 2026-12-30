@@ -113,7 +113,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var tooBig *http.MaxBytesError
 	switch {
 	case errors.As(err, &tooBig):
-		http.Error(w, lang.T("內容太大了").In(s.Lang), http.StatusRequestEntityTooLarge)
+		http.Error(w, lang.T("內容過大").In(s.Lang), http.StatusRequestEntityTooLarge)
 		return
 	case err != nil:
 		http.Error(w, lang.T("內容沒有收完").In(s.Lang), http.StatusBadRequest)

@@ -105,7 +105,7 @@ func (s *Server) updateAction(w http.ResponseWriter, r *http.Request) error {
 		}
 		return s.startUpdate(w, r, b.Version)
 	default:
-		return reply.Because(http.StatusNotFound, lang.T("沒有這個動作"))
+		return reply.Because(http.StatusNotFound, lang.T("不支援這個動作"))
 	}
 }
 
@@ -129,16 +129,16 @@ func (s *Server) releaseAction(w http.ResponseWriter, r *http.Request) error {
 		}
 		return ok(w)
 	}
-	return reply.Because(http.StatusNotFound, lang.T("沒有這個動作"))
+	return reply.Because(http.StatusNotFound, lang.T("不支援這個動作"))
 }
 
 func (s *Server) startUpdate(w http.ResponseWriter, r *http.Request, version string) error {
 	status := s.Engine.Caddy.Versions.Status()
 	if version != status.Latest && version != status.Previous {
-		return reply.Because(http.StatusBadRequest, lang.T("只能換成最新版或上一版"))
+		return reply.Because(http.StatusBadRequest, lang.T("只能切換到最新版或上一版"))
 	}
 	if !s.update.start(version) {
-		return reply.Because(http.StatusConflict, lang.T("正在更新，請等這次做完"))
+		return reply.Because(http.StatusConflict, lang.T("正在更新，請等待完成"))
 	}
 	s.Supervisor.ClearNotice()
 	go func() {
@@ -181,7 +181,7 @@ func (s *Server) runUpdate(ctx context.Context, version string) error {
 			s.Supervisor.ClearNotice() // 同一件事只在更新結果說一次
 			return why
 		}
-		return lang.T("Caddy {version}起不來，已經換回{now}", version, now)
+		return lang.T("Caddy {version}無法啟動，已還原到{now}", version, now)
 	}
 	return nil
 }

@@ -79,13 +79,13 @@ func (t *Tray) event(code uintptr) { sendMessage.Call(t.window, fromIcon, 100<<1
 func TestClick(t *testing.T) {
 	did := make(chan string, 1)
 	d, tray := setUp(t, func() []Item {
-		return []Item{{Text: "看"}, {}, {Text: "打開", Do: func() { did <- "打開" }}, {Text: "更多", More: []Item{{Text: "blog", Do: func() { did <- "blog" }}}}}
+		return []Item{{Text: "看"}, {}, {Text: "開啟", Do: func() { did <- "開啟" }}, {Text: "更多", More: []Item{{Text: "blog", Do: func() { did <- "blog" }}}}}
 	})
 	for _, c := range []struct {
 		event uintptr
 		pick  uint32
 		want  string
-	}{{ninSelect, 1, "打開"}, {wmContextMenu, 2, "blog"}, {ninKeySelect, 1, "打開"}} {
+	}{{ninSelect, 1, "開啟"}, {wmContextMenu, 2, "blog"}, {ninKeySelect, 1, "開啟"}} {
 		d.pick = func(uintptr) uint32 { return c.pick }
 		tray.event(c.event)
 		select {
@@ -114,7 +114,7 @@ func TestClick(t *testing.T) {
 func TestPrimary(t *testing.T) {
 	did := make(chan string, 9)
 	var primary func()
-	d, tray := setUpWith(t, func() []Item { return []Item{{Text: "打開", Do: func() { did <- "清單" }}} }, func() func() { return primary })
+	d, tray := setUpWith(t, func() []Item { return []Item{{Text: "開啟", Do: func() { did <- "清單" }}} }, func() func() { return primary })
 	d.pick = func(uintptr) uint32 { return 1 }
 	expect := func(what string, want ...string) {
 		t.Helper()
@@ -145,7 +145,7 @@ func TestPrimary(t *testing.T) {
 
 // 按 Enter 時會連續收到兩次，第二次在清單還開著的時候來。
 func TestOneMenu(t *testing.T) {
-	d, tray := setUp(t, func() []Item { return []Item{{Text: "打開", Do: func() {}}} })
+	d, tray := setUp(t, func() []Item { return []Item{{Text: "開啟", Do: func() {}}} })
 	d.pick = func(uintptr) uint32 { tray.event(ninKeySelect); return 0 }
 	tray.event(ninKeySelect)
 	if d.menus != 1 {
@@ -174,18 +174,18 @@ func TestTaskbarRestart(t *testing.T) {
 	d.mu.Lock()
 	d.refuse, d.told = false, nil
 	d.mu.Unlock()
-	d.until("再試一次", func() bool { return slices.Contains(d.seen(), nimSetVersion) })
+	d.until("重試", func() bool { return slices.Contains(d.seen(), nimSetVersion) })
 }
 
 func TestNotices(t *testing.T) {
 	did := make(chan string, 3)
 	d, tray := setUp(t, func() []Item { return nil })
 	for _, name := range []string{"shop", "search", "blog"} {
-		tray.Notify(name+" 好了", "點這裡打開", func() { did <- name })
+		tray.Notify(name+" 已就緒", "點選以開啟", func() { did <- name })
 	}
 	d.until("第一則", func() bool { return len(d.popped()) > 0 })
 	time.Sleep(2 * echo)
-	if got := d.popped(); !slices.Equal(got, []string{"shop 好了：點這裡打開"}) {
+	if got := d.popped(); !slices.Equal(got, []string{"shop 已就緒：點選以開啟"}) {
 		t.Fatalf("一次只能出現一則，得到 %v", got)
 	}
 	tray.event(ninNoticeTimeout)
@@ -221,14 +221,14 @@ func TestLongNotice(t *testing.T) {
 func TestMenuText(t *testing.T) {
 	_, tray := setUp(t, func() []Item { return nil })
 	m := build([]Item{
-		{Text: "在跑的專案"}, {Text: "notes", Detail: "R&D", Icon: Globe, Do: func() {}}, {}, {Text: "啟動專案", Icon: Play, More: []Item{{Text: "blog", Do: func() {}}}},
+		{Text: "執行中的專案"}, {Text: "notes", Detail: "R&D", Icon: Globe, Do: func() {}}, {}, {Text: "啟動專案", Icon: Play, More: []Item{{Text: "blog", Do: func() {}}}},
 	}, tray.window)
 	defer m.destroy()
 	const byPosition, disabled, separator, popup = 0x400, 0x3, 0x800, 0x10
 	for i, want := range []struct {
 		text  string
 		state uintptr
-	}{{"在跑的專案", disabled}, {"notes\tR&&D", 0}, {"", separator | disabled}, {"啟動專案", popup}} {
+	}{{"執行中的專案", disabled}, {"notes\tR&&D", 0}, {"", separator | disabled}, {"啟動專案", popup}} {
 		var text [64]uint16
 		menuString.Call(m.handle, uintptr(i), uintptr(unsafe.Pointer(&text)), 64, byPosition)
 		state, _, _ := menuState.Call(m.handle, uintptr(i), byPosition)
@@ -242,7 +242,7 @@ func TestMenuText(t *testing.T) {
 }
 
 func TestClose(t *testing.T) {
-	d, tray := setUp(t, func() []Item { return []Item{{Text: "打開", Do: func() {}}} })
+	d, tray := setUp(t, func() []Item { return []Item{{Text: "開啟", Do: func() {}}} })
 	tray.Close()
 	if got := d.seen(); got[len(got)-1] != nimDelete {
 		t.Errorf("圖示沒有拿掉：%v", got)

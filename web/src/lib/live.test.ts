@@ -27,8 +27,30 @@ it('還在讀的時候換分頁，同一段不會加兩次', async () => {
   const live = new Live<{ n: number }>(() => new Promise((r) => waiting.push(r)))
   live.subscribe(() => {})()
   const stop = live.subscribe(() => {})
-  for (const done of waiting) done({ entries: [{ n: 1 }], next: '1' })
+  for (const done of waiting) done({ entries: [{ n: 1 }], matched: 1, next: '1' })
   await settled()
-  expect(live.get()?.length).toBe(1)
+  expect(live.page()).toEqual({ rows: [{ n: 1, id: 1 }], total: 1 })
+  stop()
+})
+
+it('只留最新的幾列，但是知道總共有幾筆。清除之後從頭算，讀好之前先留著原本的', async () => {
+  const pages: LogPage<{ n: number }>[] = [{ entries: [{ n: 8 }, { n: 9 }], matched: 9, next: 'a' }, { entries: [{ n: 10 }], matched: 1, next: 'b' }, { entries: [], matched: 0, next: 'c' }]
+  const asked: string[] = []
+  let answer = () => {}
+  const live = new Live<{ n: number }>((cursor) => new Promise((r) => (asked.push(cursor), (answer = () => r(pages.shift()!)))), { keep: 2 })
+  const stop = live.subscribe(() => {})
+  answer()
+  await settled()
+  expect(live.page()).toEqual({ rows: [{ n: 9, id: 2 }, { n: 8, id: 1 }], total: 9 })
+  page.dispatchEvent(new Event('visibilitychange')) // 不用等一秒
+  answer()
+  await settled()
+  expect(live.page()).toEqual({ rows: [{ n: 10, id: 3 }, { n: 9, id: 2 }], total: 10 })
+  live.restart()
+  expect(live.page()?.total).toBe(10)
+  answer()
+  await settled()
+  expect(live.page()).toEqual({ rows: [], total: 0 })
+  expect(asked).toEqual(['', 'a', ''])
   stop()
 })

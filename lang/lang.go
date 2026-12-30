@@ -22,7 +22,7 @@ const (
 	hokkien Code = "nan-TW"
 )
 
-//go:embed languages.json app cli
+//go:embed languages.json renamed.json app cli
 var files embed.FS
 
 // Language 是一種支援的語言。
@@ -156,6 +156,19 @@ var (
 	loading sync.Mutex
 	loaded  = map[Code]map[string]forms{}
 )
+
+// renamed 是 0.26.0 改過說法、而且會存進事件和變更紀錄的句子，舊的對到新的。以前存的還是舊的原文，不換就找不到翻譯。
+var renamed = sync.OnceValue(func() map[string]string {
+	all := map[string]string{}
+	b, err := files.ReadFile("renamed.json")
+	if err == nil {
+		err = json.Unmarshal(b, &all)
+	}
+	if err != nil {
+		panic(err) // 編譯時就包進來了，內容不對的話測試會先發現
+	}
+	return all
+})
 
 // words 是某種語言的全部翻譯，第一次用到才讀。
 func words(c Code) map[string]forms {

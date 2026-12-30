@@ -57,15 +57,15 @@ func NormalizeDomain(raw string) (string, error) {
 	}
 	s = strings.TrimSuffix(s, ".")
 	if s == "" {
-		return "", lang.T("還沒填網域")
+		return "", lang.T("尚未填寫網域")
 	}
 	for _, r := range s {
 		if r > 127 {
-			return "", lang.T("「{what}」不能用。網域只能用英文、數字和 -", s)
+			return "", lang.T("「{what}」格式錯誤。網域僅能使用英文、數字和 -", s)
 		}
 	}
 	if _, err := netip.ParseAddr(s); err == nil {
-		return "", lang.T("「{what}」是 IP，這裡要填網域，例如 shop.localhost", s)
+		return "", lang.T("「{what}」是 IP，請填寫網域，例如 shop.localhost", s)
 	}
 	if s != "localhost" && s != "*" && !strings.Contains(strings.TrimPrefix(s, "*."), ".") {
 		s += defaultSuffix
@@ -76,11 +76,11 @@ func NormalizeDomain(raw string) (string, error) {
 			continue
 		}
 		if !labelRE.MatchString(l) {
-			return "", lang.T("「{what}」不能用。網域只能用英文、數字和 -", s)
+			return "", lang.T("「{what}」格式錯誤。網域僅能使用英文、數字和 -", s)
 		}
 	}
 	if len(s) > 253 {
-		return "", lang.T("網域太長了，最多 253 個字")
+		return "", lang.T("網域過長，最多 253 個字")
 	}
 	return s, nil
 }
@@ -119,19 +119,19 @@ var schemes = map[string]string{"http": "http", "https": "https", "h2c": "h2c", 
 func ParseTarget(raw string) (Target, error) {
 	s := strings.ToLower(strings.TrimSpace(raw))
 	if s == "" {
-		return Target{}, lang.T("還沒填目標，例如 localhost:5173")
+		return Target{}, lang.T("尚未填寫目標，例如 localhost:5173")
 	}
 	var t Target
 	if scheme, rest, ok := strings.Cut(s, "://"); ok {
 		mapped, known := schemes[scheme]
 		if !known {
-			return Target{}, lang.T("目標不支援{scheme}://，請用 http 或 https", scheme)
+			return Target{}, lang.T("目標不支援{scheme}://，請使用 http 或 https", scheme)
 		}
 		t.Scheme, s = mapped, rest
 	}
 	if i := strings.IndexAny(s, "/?#"); i >= 0 {
 		if extra := s[i:]; extra != "/" {
-			return Target{}, lang.T("目標不能帶路徑（{extra}）。要依路徑分開，請加路徑規則", extra)
+			return Target{}, lang.T("目標不能包含路徑（{extra}）。如需依路徑設定，請新增路徑規則", extra)
 		}
 		s = s[:i]
 	}
@@ -153,7 +153,7 @@ func ParseTarget(raw string) (Target, error) {
 	if ip, err := netip.ParseAddr(host); err == nil {
 		t.Local = ip.IsLoopback() || ip.IsUnspecified()
 	} else if !hostRE.MatchString(host) {
-		return Target{}, lang.T("「{what}」不是正確的目標，要像 localhost:5173 這樣", strings.TrimSpace(raw))
+		return Target{}, lang.T("目標「{what}」格式錯誤，格式例如 localhost:5173", strings.TrimSpace(raw))
 	} else {
 		t.Local = slices.Contains([]string{"localhost", "host.docker.internal", "host.containers.internal"}, host)
 	}
@@ -166,11 +166,11 @@ func ParseTarget(raw string) (Target, error) {
 		port = map[string]string{"http": "80", "https": "443"}[t.Scheme]
 	}
 	if port == "" {
-		return Target{}, lang.T("目標要寫 port，例如{host}:5173", host)
+		return Target{}, lang.T("目標必須包含 port，例如{host}:5173", host)
 	}
 	n, err := strconv.Atoi(port)
 	if err != nil || n < 1 || n > 65535 {
-		return Target{}, lang.T("port {port}不對，要在 1 到 65535 之間", port)
+		return Target{}, lang.T("port {port}超出範圍，必須介於 1 到 65535", port)
 	}
 	t.Port = n
 	return t, nil

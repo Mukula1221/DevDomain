@@ -1,4 +1,4 @@
-Projects (auto-connected servers):
+Projects (auto-detected servers):
   server [--json]                                 List projects, their branches and ports. --json is for scripts and AI tools
   server start <project> [branch] [--use]         Start and wait until it opens. --use also switches to it
   server stop <project> [branch] [--yes]          Stop servers. server stop --all stops everything started from DevDomain

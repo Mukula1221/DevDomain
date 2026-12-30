@@ -124,7 +124,7 @@ func (p param) set(raw string) error {
 	switch p.value.Interface().(type) {
 	case string:
 		if p.choices != nil && !slices.Contains(p.choices, raw) {
-			return lang.T("{name}只能填{choices}", p.name, options(p.choices))
+			return lang.T("{name}僅接受{choices}", p.name, options(p.choices))
 		}
 		p.value.SetString(raw)
 	case bool:
@@ -134,12 +134,12 @@ func (p param) set(raw string) error {
 		case "false", "off", "no", "0":
 			p.value.SetBool(false)
 		default:
-			return lang.T("{name}只能填 on 或 off", p.name)
+			return lang.T("{name}僅接受 on 或 off", p.name)
 		}
 	case int:
 		n, err := strconv.Atoi(raw)
 		if err != nil {
-			return lang.T("{name}要填數字", p.name)
+			return lang.T("{name}必須是數字", p.name)
 		}
 		p.value.SetInt(int64(n))
 	case []string:
@@ -160,7 +160,7 @@ func (p param) set(raw string) error {
 		list := reflect.New(p.value.Type())
 		if strings.TrimSpace(raw) != "" {
 			if err := json.Unmarshal([]byte(raw), list.Interface()); err != nil {
-				return lang.T("{name}要寫成 JSON：{why}", p.name, err)
+				return lang.T("{name}必須是 JSON 格式：{why}", p.name, err)
 			}
 		}
 		p.value.Set(list.Elem())
@@ -171,7 +171,7 @@ func (p param) set(raw string) error {
 		}
 		p.value.Set(reflect.ValueOf(shares))
 	default:
-		return lang.T("{name}不能用指令修改", p.name)
+		return lang.T("無法使用指令修改{name}", p.name)
 	}
 	return nil
 }
@@ -181,7 +181,7 @@ func parseHeaders(raw string) ([]config.HeaderRule, error) {
 	out := []config.HeaderRule{}
 	if strings.HasPrefix(strings.TrimSpace(raw), "[") {
 		if err := json.Unmarshal([]byte(raw), &out); err != nil {
-			return nil, lang.T("標頭的 JSON 讀不懂：{why}", err)
+			return nil, lang.T("無法解析標頭的 JSON：{why}", err)
 		}
 		return out, nil
 	}
@@ -200,7 +200,7 @@ func parseHeaders(raw string) ([]config.HeaderRule, error) {
 		}
 		name, value, ok := strings.Cut(part, ":")
 		if !ok {
-			return nil, lang.T("標頭「{part}」要寫成 X-Name: 內容", part)
+			return nil, lang.T("標頭「{part}」的格式應為 X-Name: 內容", part)
 		}
 		rule.Name, rule.Value = strings.TrimSpace(name), strings.TrimSpace(value)
 		out = append(out, rule)
@@ -213,7 +213,7 @@ func assign(ps []param, args []string, readStdin func() (string, error)) error {
 	for _, a := range args {
 		name, raw, ok := strings.Cut(a, "=")
 		if !ok {
-			return lang.T("「{what}」要寫成 參數=值", a)
+			return lang.T("「{what}」的格式應為 參數=值", a)
 		}
 		i := slices.IndexFunc(ps, func(p param) bool { return strings.EqualFold(p.name, name) })
 		if i < 0 {
@@ -221,12 +221,12 @@ func assign(ps []param, args []string, readStdin func() (string, error)) error {
 			for i, p := range ps {
 				names[i] = p.name
 			}
-			return lang.T("沒有「{name}」這個參數。可以用的有：\n  {names}", name, lang.Join(names))
+			return lang.T("沒有「{name}」這個參數。可用的參數：\n  {names}", name, lang.Join(names))
 		}
 		if raw == "-" {
 			text, err := readStdin()
 			if err != nil {
-				return errors.Join(lang.T("讀不到 stdin"), err)
+				return errors.Join(lang.T("無法讀取 stdin"), err)
 			}
 			raw = strings.TrimRight(text, "\r\n")
 		}

@@ -135,7 +135,7 @@ func TestWhoCountsAsHolding(t *testing.T) {
 			t.Errorf("%s 得到 %v", addr, got)
 		}
 	}
-	for name, want := range map[string]string{"postgres": "postgres", "gvproxy": "container（gvproxy）", "com.docker.backend": "container（com.docker.backend）", "": "別的程式"} {
+	for name, want := range map[string]string{"postgres": "postgres", "gvproxy": "container（gvproxy）", "com.docker.backend": "container（com.docker.backend）", "": "其他程式"} {
 		if got := programName(name).String(); got != want {
 			t.Errorf("%q 得到 %q", name, got)
 		}
@@ -158,7 +158,7 @@ func TestMailNotice(t *testing.T) {
 	click()
 	c.delivered([]mailbox.Letter{one, {ID: 13, Subject: "重設密碼"}, {ID: 14}})
 	text, click = p.last()
-	if text != "收到 3 封信：歡迎加入 shop、重設密碼、沒有標題" {
+	if text != "收到 3 封信件：歡迎加入 shop、重設密碼、無標題" {
 		t.Errorf("得到 %q", text)
 	}
 	click()

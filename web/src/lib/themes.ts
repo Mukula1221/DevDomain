@@ -12,7 +12,7 @@ export const colors = (): { value: Preferences['color']; title: string }[] => [
 ]
 
 export const modes = (): { value: Preferences['mode']; title: string }[] => [
-  { value: 'auto', title: t('跟著系統') },
+  { value: 'auto', title: t('依系統設定') },
   { value: 'light', title: t('淺色') },
   { value: 'dark', title: t('深色') },
 ]

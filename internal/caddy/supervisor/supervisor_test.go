@@ -54,11 +54,16 @@ func body(e *engine.Engine, domain string) string {
 // already 是到目前為止記到哪裡。好幾個測試同時在複製執行檔時，第一次啟動偶爾要重試，不能算進去。
 func already(t *testing.T, e *engine.Engine) engine.EventCursor {
 	t.Helper()
-	_, at, err := e.EventsAfter(t.Context(), engine.EventCursor{}, 1, lang.Source)
-	if err != nil {
-		t.Fatal(err)
+	for began := time.Now(); ; time.Sleep(10 * time.Millisecond) {
+		// 「已啟動」比狀態變成執行中晚一點才記
+		list, at, err := e.EventsAfter(t.Context(), engine.EventCursor{}, 1, lang.Source)
+		if err != nil || time.Since(began) > 5*time.Second {
+			t.Fatal("等不到 Caddy 已啟動的事件", err)
+		}
+		if len(list) > 0 && !list[0].Bad {
+			return at
+		}
 	}
-	return at
 }
 
 // wantHappened 檢查 since 之後記下來的事，一件一行，只看開頭。版本換成 vX，每次測試的不一樣。
@@ -108,7 +113,7 @@ func TestRestartsAndStops(t *testing.T) {
 	if e.Caddy.Running(t.Context()) {
 		t.Error("停止之後 Caddy 不應該還在跑")
 	}
-	wantHappened(t, e, since, "add 新增 shop.localhost", "caddy 重新啟動了 Caddy", "caddy Caddy vX 已經啟動")
+	wantHappened(t, e, since, "add 新增 shop.localhost", "caddy 重新啟動 Caddy", "caddy Caddy vX 已啟動")
 }
 
 func TestCrashIsRecorded(t *testing.T) {
@@ -123,7 +128,7 @@ func TestCrashIsRecorded(t *testing.T) {
 	if err := s.WaitStarted(ctx, before); err != nil {
 		t.Fatal(err)
 	}
-	wantHappened(t, e, since, "crash Caddy 自己停掉了：", "caddy Caddy vX 已經啟動")
+	wantHappened(t, e, since, "crash Caddy 異常停止：", "caddy Caddy vX 已啟動")
 }
 
 // 一直起不來時會一直重試，同樣的原因只記一次。
@@ -183,10 +188,10 @@ func TestBadVersionIsReplacedByTheOldOne(t *testing.T) {
 	if _, v := e.Caddy.Versions.Active(); v != good {
 		t.Errorf("得到 %s，要換回 %s", v, good)
 	}
-	if n := s.Status().Notice; !strings.Contains(n, "v9.9.9 起不來") || !strings.Contains(n, "這一版壞了") {
+	if n := s.Status().Notice; !strings.Contains(n, "v9.9.9 無法啟動") || !strings.Contains(n, "這一版壞了") {
 		t.Errorf("說明不清楚：%q", n)
 	}
-	wantHappened(t, e, since, "caddy 重新啟動了 Caddy", "fail Caddy v9.9.9 起不來，已經換回 vX", "caddy Caddy vX 已經啟動")
+	wantHappened(t, e, since, "caddy 重新啟動 Caddy", "fail Caddy v9.9.9 無法啟動，已還原到 vX", "caddy Caddy vX 已啟動")
 }
 
 func TestEngineKeepsOldConfigWhenCaddyRefuses(t *testing.T) {
@@ -259,12 +264,12 @@ func TestEngineDailyOperations(t *testing.T) {
 		}
 	}
 	do("單筆暫停", e.PauseSite(ctx, "a", true))
-	want("單筆暫停", "a", "暫停中")
+	want("單筆暫停", "a", "已暫停")
 	want("單筆暫停", "b", "ok")
 	do("單筆啟動", e.PauseSite(ctx, "a.localhost", false))
 	want("單筆啟動", "a", "ok")
 	do("全部暫停", e.PauseAll(ctx, true))
-	want("全部暫停", "b", "暫停中")
+	want("全部暫停", "b", "已暫停")
 	do("全部啟動", e.PauseAll(ctx, false))
 
 	do("刪除", e.DeleteSite(ctx, a.ID))

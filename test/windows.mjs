@@ -184,7 +184,7 @@ try {
     const got = devdomain('up', { FAKE_CRASH: '1' })
     assert.equal(got.status, 1)
     assert.match(got.stdout, /reason in the log/)
-    assert.match(got.stderr, /一開起來就停掉/)
+    assert.match(got.stderr, /啟動後隨即停止/)
     assert.ok(Date.now() - start < 30_000, `等了 ${Date.now() - start} 毫秒`)
   })
 
@@ -219,7 +219,7 @@ try {
   test('沒有信任憑證，安裝還是會做完', () => {
     const got = devdomain('install')
     assert.equal(calls('certutil').length, 1, '要試著加一次')
-    assert.match(got.stdout, /沒有信任憑證也能用/)
+    assert.match(got.stdout, /未信任憑證時仍可使用/)
     assert.match(calls('docker').find((c) => c.includes('up')).at(-1), /^TZ=[A-Z][\w/+-]+$/, '時區要跟這台電腦一樣')
     assert.ok(fs.existsSync(shortcut), `要有開始功能表的捷徑：${got.stdout}${got.stderr}`)
     assert.equal(got.status, 0)
@@ -231,7 +231,7 @@ try {
   test('還有別套，又拿不到自己的憑證時，一張都不刪', () => {
     const got = devdomain('untrust', { ...others, FAKE_CERT: path.join(work, 'none') })
     assert.deepEqual(calls('certutil'), [])
-    assert.match(got.stdout, /分不出是哪一張/)
+    assert.match(got.stdout, /無法取得目前這一套的憑證/)
   })
   test('還有別套時，移除只動自己的憑證', () => {
     const got = devdomain('uninstall --yes', others)

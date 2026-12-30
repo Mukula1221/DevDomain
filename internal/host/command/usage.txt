@@ -1,12 +1,12 @@
-專案（自動接上的伺服器）：
-  server [--json]                     列出專案、每一份的分支和 port。--json 給腳本和 AI 工具讀
-  server start <專案> [分支] [--use]  啟動，等到打得開才結束。加 --use 會切換過去
-  server stop <專案> [分支] [--yes]   停掉伺服器。server stop --all 停掉全部從 DevDomain 啟動的
-  server restart <專案> [分支]        重新啟動從 DevDomain 啟動的伺服器
-  server logs <專案> [分支] [-n 行數] [-f]  看 log。加 -f 會持續顯示
-  server use <專案> [分支]            切換目前使用的那一份
-  server add <資料夾> [參數=值 ...]   把資料夾加進清單，就能從 DevDomain 啟動。參數有 command、name、port
-  server edit <專案> [參數=值 ...]    修改專案設定。不寫參數就列出目前的值
-  server rm <專案>                    從清單移除沒有在跑的專案
-  run [--as 專案] <指令>              在目前的終端機啟動，用空的 port，並接上專案
-  不寫分支就是主資料夾。start、stop、restart、logs、rm 加上 --only api 只處理其中一個伺服器
+專案（自動偵測的伺服器）：
+  server [--json]                     列出專案，以及每個分支和 port。--json 供腳本和 AI 工具使用
+  server start <專案> [分支] [--use]  啟動並等待就緒。加上 --use 會切換到這個分支
+  server stop <專案> [分支] [--yes]   停止伺服器。server stop --all 停止全部由 DevDomain 啟動的伺服器
+  server restart <專案> [分支]        重新啟動由 DevDomain 啟動的伺服器
+  server logs <專案> [分支] [-n 行數] [-f]  顯示 log。加上 -f 會持續顯示
+  server use <專案> [分支]            切換目前使用的分支
+  server add <資料夾> [參數=值 ...]   將資料夾加入清單，以便由 DevDomain 啟動。參數有 command、name、port
+  server edit <專案> [參數=值 ...]    修改專案設定。不加參數時列出目前的值
+  server rm <專案>                    從清單移除未執行的專案
+  run [--as 專案] <指令>              在目前的終端機啟動，使用可用的 port，並加入專案
+  未指定分支時為主資料夾。start、stop、restart、logs、rm 加上 --only api 只處理其中一個伺服器

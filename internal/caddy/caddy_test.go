@@ -47,7 +47,7 @@ func TestExplainPointsAtTheLineTheUserWrote(t *testing.T) {
 
 func TestExplainKeepsUnknownErrorsReadable(t *testing.T) {
 	out, _ := render("", "")
-	if err := explain(&command.ConfigError{Message: "loading new config: http app module: start: listening on :443: listen tcp :443: bind: address already in use"}, out); !strings.Contains(err.Error(), "port 443 已經被別的程式佔用") {
+	if err := explain(&command.ConfigError{Message: "loading new config: http app module: start: listening on :443: listen tcp :443: bind: address already in use"}, out); !strings.Contains(err.Error(), "port 443 已被其他程式佔用") {
 		t.Errorf("得到 %v", err)
 	}
 	if err := explain(&command.ConfigError{Message: "something odd"}, out); err.Error() != "Caddy 不接受這份設定：something odd" {

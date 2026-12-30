@@ -68,7 +68,7 @@ func roomy(c *net.UDPConn) {
 
 // Close 回答要從同一個 port 送出去，所以 port 關掉時，每一段都要跟著結束。
 func (d *udpDoor) Close() error {
-	d.stop(lang.T("換了 port"))
+	d.stop(lang.T("port 已變更"))
 	return d.conn.Close()
 }
 
@@ -183,13 +183,13 @@ func (d *udpDoor) serve(s *setup, g *datagrams) (why *lang.Text, bad bool) {
 		case errors.Is(err, os.ErrDeadlineExceeded):
 			left := s.patience() - g.link.quiet()
 			if left <= 0 {
-				return lang.T("閒置太久"), false
+				return lang.T("閒置逾時"), false
 			}
 			to.SetReadDeadline(time.Now().Add(left))
 		case errors.Is(err, connectionRefused): // 對方的電腦說那個 port 沒有開。Windows 上收不到
 			return d.f.mark(t, err), true
 		case err != nil:
-			return lang.T("連線中斷了"), true
+			return lang.T("連線中斷"), true
 		default:
 			g.link.received.Add(int64(n))
 			g.link.touch()

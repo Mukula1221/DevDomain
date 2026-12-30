@@ -105,10 +105,10 @@ func TestBalancing(t *testing.T) {
 	if got := s.do(t, http.MethodPost, s.https("status-post.localhost", "/"), "order"); got.echo.Server != "a" {
 		t.Errorf("壞掉的要先跳過，得到 %d %s", got.status, got.body)
 	}
-	if got := s.get(t, s.https("all-bad.localhost", "/"), "Accept", "text/html", "Accept-Language", "zh-TW"); got.status != 500 || !strings.Contains(got.body, "每個目標都壞了") || !strings.Contains(got.body, `<a href="http://`+strings.Replace(addrOf(bad), "127.0.0.1", "localhost", 1)+`/">`) {
+	if got := s.get(t, s.https("all-bad.localhost", "/"), "Accept", "text/html", "Accept-Language", "zh-TW"); got.status != 500 || !strings.Contains(got.body, "所有目標都無法使用") || !strings.Contains(got.body, `<a href="http://`+strings.Replace(addrOf(bad), "127.0.0.1", "localhost", 1)+`/">`) {
 		t.Errorf("每個都壞的時候，要說明並列出每個目標，得到 %d %s", got.status, got.body)
 	}
-	if got := s.get(t, s.https("all-bad.localhost", "/")); !strings.Contains(got.body, "或回了錯誤的狀態碼") {
+	if got := s.get(t, s.https("all-bad.localhost", "/")); !strings.Contains(got.body, "或傳回錯誤的狀態碼") {
 		t.Errorf("給程式看的也要說明，得到 %d %s", got.status, got.body)
 	}
 

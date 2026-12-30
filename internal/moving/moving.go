@@ -19,7 +19,7 @@ import (
 const MaxStatements = 3000
 
 // ErrTooBig 是超過了。
-var ErrTooBig = lang.T("檔案太大了，最多 {most} 條指令", MaxStatements)
+var ErrTooBig = lang.T("檔案過大，上限為 {most} 條指令", MaxStatements)
 
 // 從哪一種設定檔來的。
 const (

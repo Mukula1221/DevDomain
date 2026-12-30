@@ -2,19 +2,23 @@ import type { EdgeView, Forward, MailSettings } from './edge'
 
 export type ActionType = 'proxy' | 'project' | 'files' | 'php' | 'redirect' | 'respond'
 
-/** 一個目標分到多少。off 是先不用，留在清單上但是不送請求過去。 */
+/** 一個目標分到多少。off 是停用，留在清單上但是不送請求過去。 */
 export interface Share {
   weight: number
   off: boolean
 }
 
-export interface Action {
-  type: ActionType
+/** 一組目標和怎麼分。網域和 port 轉送都有。 */
+export interface Pool {
   targets: string[]
   /** 目標 → 怎麼分，沒有寫的照平常的。 */
   shares: Record<string, Share>
+}
+
+export interface Action extends Pool {
+  type: ActionType
   scheme: string
-  /** 自動接上的專案：編號，和裡面哪一個 server 的 path。 */
+  /** 自動偵測的專案：編號，和裡面哪一個 server 的 path。 */
   project: string
   server: string
   folder: string
@@ -552,10 +556,10 @@ export interface AppState {
   preferences: Preferences
   error: ErrorBody | null
   defaults: { site: Site; settings: Settings; forward: Forward }
-  /** 自動接上的專案，由使用者電腦上的 devdomain-host 提供。 */
+  /** 自動偵測的專案，由使用者電腦上的 devdomain-host 提供。 */
   host: { enabled: boolean; online: boolean; state: HostState | null }
   edge: EdgeView
-  /** 正在記下完整內容的，記到什麼時候。key 是 site: 或 project: 加編號。 */
+  /** 正在記錄完整內容的，記到什麼時候。key 是 site: 或 project: 加編號。 */
   watching: Record<string, string>
   /** 管理畫面有沒有設密碼，有沒有給程式用的 token。 */
   login: { on: boolean; token: boolean }
@@ -663,7 +667,7 @@ export interface LogEntry {
   error?: string
 }
 
-/** 記下完整內容的一筆。還在進行中的，time 是開始的時間。 */
+/** 記錄完整內容的一筆。還在進行中的，time 是開始的時間。 */
 export interface Capture extends LogEntry {
   uuid: string
   /** 在哪裡打開的，跟 watching 的 key 一樣。 */
@@ -714,7 +718,7 @@ export interface CapturedMessage {
   data: string
 }
 
-/** 「改一改再送」要送什麼。body 是 null 就用原本的內容。 */
+/** 「編輯後重送」要送什麼。body 是 null 就用原本的內容。 */
 export interface Replayed {
   method: string
   uri: string
@@ -724,7 +728,7 @@ export interface Replayed {
 
 export type StatsRange = '1h' | '24h' | '7d' | '30d'
 
-/** 量速度時要怎麼量。 */
+/** 壓力測試時要怎麼量。 */
 export interface BenchPlan {
   /** 密碼和 token 遮過的，給人看。 */
   url: string

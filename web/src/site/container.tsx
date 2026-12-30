@@ -20,7 +20,7 @@ import { ShareDialog, ShareMark } from './share'
 const facts = ({ url, container }: Item, { name, image, engine, port, inside }: Container): [string, ReactNode][] => [
   [t('網域'), container!.domain && <code>{url}</code>],
   ['image', <code key="image">{image}</code>],
-  ['port', port > 0 && (port === inside ? port : t('{port}，container 裡面是 {inside}', port, inside))],
+  ['port', port > 0 && (port === inside ? port : t('{port}，container 內為 {inside}', port, inside))],
   [engine, name],
 ]
 
@@ -58,12 +58,12 @@ export function ContainerPage({ item, tab: open }: { item: Item; tab: ContainerT
             {item.tone !== 'paused' && (
               <OpenButton url={item.url} tone={item.tone === 'on' ? 'fill' : 'plain'}>
                 <ExternalLink />
-                {t('打開')}
+                {t('開啟')}
               </OpenButton>
             )}
             <Button onClick={() => setSharing(true)}>
               <Smartphone />
-              {t('用手機看')}
+              {t('手機預覽')}
             </Button>
             <Button busy={isBusy('save-container')} onClick={() => void save()}>
               {!isBusy('save-container') && <BookmarkPlus />}

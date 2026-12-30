@@ -151,7 +151,6 @@ type forward struct {
 	round    context.Context
 	hang     context.CancelCauseFunc // 請這一輪的連線都結束，原因會寫在記錄裡
 	targets  []*target
-	turn     int
 	tunnel   *tunnel
 	live     map[*link]struct{}
 	finished []*link // 新的在後面
@@ -168,7 +167,7 @@ func newForward(e *Edge) *forward {
 // change 換成新的設定。port 不用換的話，不會中斷。
 func (f *forward) change(s *setup) {
 	if s.Options.SSH != "" && f.edge.o.SSH == nil {
-		s.broken = lang.T("這樣啟動的 DevDomain 不能透過 SSH")
+		s.broken = lang.T("目前的啟動方式不支援 SSH")
 	}
 	f.now.Store(s)
 	f.mu.Lock()
@@ -176,11 +175,13 @@ func (f *forward) change(s *setup) {
 	f.mu.Unlock()
 	f.dig(s)
 	if s.Paused { // 要在放掉 port 之前，UDP 才會記得真正的原因
-		f.hangUp(lang.T("轉送暫停了"))
+		f.hangUp(lang.T("轉送已暫停"))
 	}
 	if s.Paused || s.broken != nil || f.place() != (place{s.Protocol, s.Port}) {
 		f.shut()
+		return
 	}
+	go f.check(untried) // 剛加進來和剛恢復的，畫面才說得出連不連得到
 }
 
 // dig 照現在的設定開或關 SSH。沒有改到的話不用重連。
@@ -349,9 +350,9 @@ func (f *forward) refuses(s *setup, from netip.AddrPort) *lang.Text {
 func (f *forward) refusal(s *setup, from netip.Addr) *lang.Text {
 	switch {
 	case !s.allows(from):
-		return lang.T("來源不在允許的清單裡")
+		return lang.T("來源不在允許清單中")
 	case s.Options.MaxConns > 0 && len(f.live) >= s.Options.MaxConns:
-		return lang.T("連線數到上限了")
+		return lang.T("已達連線數上限")
 	}
 	return nil
 }
@@ -415,7 +416,7 @@ func (f *forward) summary(s *setup) Status {
 	case s.broken != nil:
 		out.why = s.broken
 	case s.accept != nil && time.Now().After(s.expires):
-		out.why = lang.T("憑證過期了")
+		out.why = lang.T("憑證已過期")
 	case len(f.doors) > 0:
 		out.State = Listening
 	case f.busy:

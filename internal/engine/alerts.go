@@ -136,7 +136,7 @@ func (e *Engine) sendAlert(ctx context.Context, m alerts.Message) {
 			return
 		}
 		if !err.Again || try >= s.AlertTries {
-			e.Note(ctx, events.Event{Kind: events.Alert, Bad: true, Say: lang.T("通知送不出去：{why}", err.Text)})
+			e.Note(ctx, events.Event{Kind: events.Alert, Bad: true, Say: lang.T("無法傳送通知：{why}", err.Text)})
 			return
 		}
 		if !rest(ctx, min(alertRest, max(wait, err.After))) {
@@ -168,9 +168,9 @@ func (e *Engine) WatchTargets(ctx context.Context) {
 		}
 		for _, x := range w.look(now, reach) {
 			name := c.Sites[c.SiteIndex(x.site)].Title()
-			ev := events.Event{Kind: events.Down, Bad: true, Site: x.site, Say: lang.T("{domain}的目標{target}壞掉了", name, x.target)}
+			ev := events.Event{Kind: events.Down, Bad: true, Site: x.site, Say: lang.T("{domain}的目標{target}無法連線", name, x.target)}
 			if x.up {
-				ev = events.Event{Kind: events.Up, Site: x.site, Say: lang.T("{domain}的目標{target}恢復了", name, x.target)}
+				ev = events.Event{Kind: events.Up, Site: x.site, Say: lang.T("{domain}的目標{target}已恢復", name, x.target)}
 			}
 			e.Note(ctx, ev)
 		}

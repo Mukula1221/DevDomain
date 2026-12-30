@@ -17,8 +17,8 @@ import (
 
 func TestShare(t *testing.T) {
 	s := open(t, nil)
-	s.fails(1, "先把 DevDomain 接上這台電腦", "share", "shop")
-	s.fails(1, "先把 DevDomain 接上這台電腦", "share")
+	s.fails(1, "請先連接這台電腦", "share", "shop")
+	s.fails(1, "請先連接這台電腦", "share")
 
 	var asked view.ShareRequest
 	var off []string
@@ -44,7 +44,7 @@ func TestShare(t *testing.T) {
 	t.Cleanup(program.Close)
 	s.app.Engine.HostToken, s.app.Engine.HostPort = "secret", testkit.PortOf(t, program.URL)
 
-	contains(t, s.ok("share"), "沒有正在分享的")
+	contains(t, s.ok("share"), "目前沒有分享")
 	out := s.ok("share", "shop", "--for", "30m", "--address", "127.0.0.1")
 	contains(t, out, "開始分享 shop.localhost", "http://127.0.0.1:50123/.devdomain/open/abc", "▄", "同一個網路")
 	if asked.Of != "project:p1" || asked.For != 30*time.Minute || asked.Address != "127.0.0.1" || len(asked.Domains) != 1 {

@@ -29,7 +29,7 @@ export const failedOf = ({ codes, errors }: Pick<BenchResult, 'codes' | 'errors'
 
 /** 同時幾個人、多久、幾次。 */
 export const planText = ({ clients, seconds, count, rate }: BenchPlan) =>
-  list([t('{n}個人', clients), count > 0 ? t('{n}次', count) : t('{seconds}秒', seconds), ...(rate > 0 ? [t('每秒{count}次', grouped(rate))] : [])])
+  list([t('{n}個連線', clients), count > 0 ? t('{n}次', count) : t('{seconds}秒', seconds), ...(rate > 0 ? [t('每秒{count}次', grouped(rate))] : [])])
 
 /** 網址前面有方法時才寫，大多是 GET。 */
 export const pathText = ({ method, path }: Pick<BenchPlan, 'method' | 'path'>) => (method === 'GET' ? path : `${method} ${path}`)
@@ -44,14 +44,14 @@ const near = 0.1
 function change(before: number, now: number, less: (percent: string) => string, more: (percent: string) => string): string {
   if (before === 0) return ''
   const by = now / before - 1
-  if (Math.abs(by) < near) return t('差不多')
+  if (Math.abs(by) < near) return t('相近')
   const percent = `${Math.round(Math.abs(by) * 100)}%`
   return by < 0 ? less(percent) : more(percent)
 }
-export const rateChange = (before: number, now: number) => change(before, now, (percent) => t('少了{percent}', percent), (percent) => t('多了{percent}', percent))
-export const speedChange = (before: number, now: number) => change(before, now, (percent) => t('快了{percent}', percent), (percent) => t('慢了{percent}', percent))
+export const rateChange = (before: number, now: number) => change(before, now, (percent) => t('減少{percent}', percent), (percent) => t('增加{percent}', percent))
+export const speedChange = (before: number, now: number) => change(before, now, (percent) => t('快{percent}', percent), (percent) => t('慢{percent}', percent))
 
 export const bucketName = ({ over, to }: BenchResult['buckets'][number]) => (to === 0 ? t('超過{time}', duration(over)) : t('{time}以內', duration(to)))
 
 export const endedText = (ended: BenchResult['ended']): string =>
-  ({ '': '', stopped: t('量到一半停下來了，這是到停下來為止的。'), silent: t('伺服器一直沒有回應，所以停下來了。'), away: t('有一部分會接到別人的網站，所以停下來了。') })[ended]
+  ({ '': '', stopped: t('測試提前停止，以下為停止前的結果。'), silent: t('伺服器持續沒有回應，測試已停止。'), away: t('部分請求會送到外部網站，測試已停止。') })[ended]

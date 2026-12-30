@@ -102,21 +102,21 @@ func (c Condition) problem() *lang.Text {
 		return lang.T("「{what}」不是可以選的值", c.Kind+" "+c.Op)
 	case c.Kind == KindMethod:
 		if len(c.Methods()) == 0 || slices.ContainsFunc(c.Methods(), func(m string) bool { return !methodRE.MatchString(m) }) {
-			return lang.T("方法要像 GET 或 GET POST 這樣")
+			return lang.T("方法格式例如 GET 或 GET POST")
 		}
 		return nil
 	case c.Name == "":
-		return lang.T("條件還沒填名稱")
+		return lang.T("尚未填寫條件名稱")
 	case c.Kind == KindHeader && !headerRE.MatchString(c.Name), c.Kind != KindHeader && !nameRE.MatchString(c.Name):
-		return lang.T("條件的名稱「{name}」不能用", c.Name)
+		return lang.T("條件名稱「{name}」格式錯誤", c.Name)
 	case strings.ContainsAny(c.Value, "\r\n"):
 		return lang.T("條件的內容不能換行")
 	case c.Op == OpMatch:
 		if _, err := regexp.Compile(c.Value); err != nil || c.Value == "" {
-			return lang.T("「{what}」不是正確的正規表示式", c.Value)
+			return lang.T("「{what}」不是有效的正規表示式", c.Value)
 		}
 	case c.Op == OpHas && c.Value == "":
-		return lang.T("條件還沒填內容")
+		return lang.T("尚未填寫條件內容")
 	}
 	return nil
 }

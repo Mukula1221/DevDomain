@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { app, project, site } from './fixtures'
 import { groupsOf } from './groups'
 import { itemsOf } from './items'
-import { hostsOf, inScope, ownsEvent, scopeOf, scopeOptions } from './scope'
+import { eventsOf, hostsOf, inScope, scopeOf, scopeOptions } from './scope'
 
 const state = app([site('nas'), site('shop-api', { type: 'project', project: 'x', server: 'api', domains: ['shop-api.localhost', '*.api.test'] })], [project(), project({ id: 'y', name: 'blog' })])
 const all = itemsOf(state)
@@ -36,14 +36,21 @@ describe('只看哪些網域', () => {
     expect(hostsOf(undefined, items)).toEqual([])
   })
 
+  it('萬用網域不含另外設了的子網域', () => {
+    const more = itemsOf(app([site('wild', { domains: ['*.shop.test'] }), site('api', { domains: ['api.shop.test', 'other.test'] })]))
+    const every = [...more.own, ...more.auto]
+    expect(hostsOf({ items: every.slice(0, 1) }, every)).toEqual(['*.shop.test', '!api.shop.test'])
+    expect(hostsOf({ items: every }, every)).toEqual(['*.shop.test', 'api.shop.test', 'other.test'])
+  })
+
   it('事件看是哪個專案或網域的', () => {
-    const [ofShop, ofApi, ofNas, ofPlace] = [{ project: 'x' }, { site: 's-shop-api' }, { site: 's-nas' }, {}]
-    const mine = (of: string) => [ofShop, ofApi, ofNas, ofPlace].map(ownsEvent(scopeOf(of, lists), items))
-    expect(mine('')).toEqual([true, true, true, true])
-    expect(mine('p-x')).toEqual([true, true, false, false])
-    expect(mine('x')).toEqual([true, false, false, false])
-    expect(mine('s-shop-api')).toEqual([false, true, false, false]) // 整個專案的事不是它的
-    expect(mine('nas.localhost')).toEqual([false, false, true, false])
+    const mine = (of: string) => eventsOf(scopeOf(of, lists), items).map((x) => x.join(' '))
+    expect(mine('')).toEqual([])
+    expect(mine('p-x')).toEqual(['project x', 'site s-shop-api'])
+    expect(mine('x')).toEqual(['project x'])
+    expect(mine('s-shop-api')).toEqual(['site s-shop-api']) // 整個專案的事不是它的
+    expect(mine('nas.localhost')).toEqual(['site s-nas'])
+    expect(mine('gone.localhost')).toEqual(['site -']) // 對不到的不能變成全部
   })
 
   it('畫面上的篩選跟後端的一樣', () => {

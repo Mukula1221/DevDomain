@@ -346,7 +346,7 @@ func (r *Registry) conflicts(p Project) []Conflict {
 		if port.project != p.ID || !port.wanted || !r.blocked[port.Number] {
 			continue
 		}
-		c := Conflict{Port: port.Number, by: cmp.Or(r.containerOn(port.Number), lang.T("別的程式"))}
+		c := Conflict{Port: port.Number, by: cmp.Or(r.containerOn(port.Number), lang.T("其他程式"))}
 		if r.Holder != nil {
 			if by := r.Holder(port.Number); by != nil {
 				c.by = by

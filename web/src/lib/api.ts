@@ -15,17 +15,18 @@ export class ApiError extends Error {
 /** 連不到後端，通常是 container 停了。 */
 export class OfflineError extends Error {
   constructor() {
-    super(t('連不到 DevDomain，container 可能停了'))
+    super(t('無法連線到 DevDomain，container 可能已停止'))
   }
 }
 
-async function send(method: string, path: string, body?: unknown): Promise<Response> {
+async function send(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
   let res: Response
   try {
     res = await fetch(path, {
       method,
       headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
     })
   } catch {
     throw new OfflineError()
@@ -52,15 +53,30 @@ interface SiteBody {
 
 export interface LogPage<T> {
   entries: T[]
+  /** 這一段有幾筆符合，entries 只有新的那些。每次都給整份的沒有這一項。 */
+  matched?: number
   next: string
 }
 
-const after = (cursor: string, limit: number) => `after=${encodeURIComponent(cursor)}&limit=${limit}`
+/** query 是篩選，見 lib/filter.ts。 */
+const page = <T>(path: string) => (query: string, cursor: string, limit: number) => json<LogPage<T>>('GET', `${path}?${query}&${new URLSearchParams({ after: cursor, limit: `${limit}` })}`)
 
 /** 記下的內容，解開壓縮的。圖片可以直接放進畫面。 */
 export const contentUrl = (id: string, part: 'request' | 'response', download = false) => `/api/captures/${id}/${part}${download ? '?download' : ''}`
 
+/** 內容和檔名。檔名是後端取的。 */
+async function file(path: string, signal: AbortSignal): Promise<{ name: string; body: Blob }> {
+  const res = await send('GET', path, undefined, signal)
+  const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'devdomain'
+  try {
+    return { name, body: await res.blob() }
+  } catch {
+    throw new Error(t('下載中斷，請再試一次')) // 開始送了才出錯，後端只能斷線，不會說原因
+  }
+}
+
 export const api = {
+  file,
   login: (password: string) => post('/api/login', { password }),
   logout: () => json<unknown>('DELETE', '/api/login'),
   /** password 空白是拿掉。還沒有密碼時，now 不用寫。 */
@@ -90,14 +106,17 @@ export const api = {
   /** 某一筆變更紀錄當時的設定。 */
   historyEntry: (id: string) => json<Config>('GET', `/api/history/${id}`),
   restore: (id: string) => post(`/api/history/${id}/restore`),
-  logs: (cursor: string, limit = 500) => json<LogPage<LogEntry>>('GET', `/api/logs?${after(cursor, limit)}`),
-  messages: (cursor: string, limit = 500) => json<LogPage<MessageEntry>>('GET', `/api/messages?${after(cursor, limit)}`),
-  clearLogs: () => json<unknown>('DELETE', '/api/logs'),
+  logs: page<LogEntry>('/api/logs'),
+  messages: page<MessageEntry>('/api/messages'),
+  events: page<EventEntry>('/api/events'),
+  /** 只清除符合的，query 空白是全部。 */
+  clearLogs: (query: string) => json<unknown>('DELETE', `/api/logs?${query}`),
+  /** 下載這個網址會有幾筆。 */
+  countOf: async (url: string) => (await json<{ count: number }>('GET', `${url}&count=1`)).count,
   clearMessages: () => json<unknown>('DELETE', '/api/messages'),
   /** hosts 是只看哪幾個網域，空的是全部。 */
   stats: (range: StatsRange, hosts: string[]) => json<StatsReport>('GET', `/api/stats?${new URLSearchParams([['range', range], ...hosts.map((h) => ['host', h])])}`),
   clearStats: () => json<unknown>('DELETE', '/api/stats'),
-  events: (cursor: string, limit = 500) => json<LogPage<EventEntry>>('GET', `/api/events?${after(cursor, limit)}`),
   clearEvents: () => json<unknown>('DELETE', '/api/events'),
   /** 記下的完整內容，每次都是整份。跟上次一樣時 entries 是 null。 */
   captures: (cursor: string) => json<LogPage<Capture>>('GET', `/api/captures?${new URLSearchParams({ after: cursor })}`),
@@ -150,7 +169,7 @@ export const api = {
     remove: (id: number) => json<unknown>('DELETE', `/api/mail/${id}`),
     clear: () => json<unknown>('DELETE', '/api/mail'),
   },
-  /** 自動接上的專案，會轉達給 devdomain-host。 */
+  /** 自動偵測的專案，會轉達給 devdomain-host。 */
   host: {
     use: (project: string, copy: string) => post('/api/host/use', { project, copy }),
     /** 看一個資料夾是哪個專案、怎麼啟動。只看，不會改。 */

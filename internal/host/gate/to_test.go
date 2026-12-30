@@ -139,7 +139,7 @@ func TestToPortOnBridge(t *testing.T) {
 	}
 }
 
-// 存成自己新增的專案，用使用者自己取的網域打開，自動接上的功能都要在。
+// 存成自己新增的專案，用使用者自己取的網域打開，自動偵測的功能都要在。
 func TestToProject(t *testing.T) {
 	const page = "https://my.test:8443"
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

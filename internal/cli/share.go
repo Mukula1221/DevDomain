@@ -54,14 +54,14 @@ func (a *App) share(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	a.say("開始分享{name}，到 {time} 自己關掉。用手機掃描，或打開這個網址：", l.Host, l.Until.Local().Format("15:04"))
+	a.say("開始分享{name}，將於 {time} 自動關閉。請使用手機掃描，或開啟以下網址：", l.Host, l.Until.Local().Format("15:04"))
 	fmt.Fprintf(a.Out, "%s\n\n", l.URL)
 	code, err := qr.Encode(l.URL)
 	if err != nil {
 		return err
 	}
 	fmt.Fprintf(a.Out, "%s\n", code.Text())
-	a.say("手機要跟這台電腦在同一個網路。打不開的話，看防火牆有沒有擋住 devdomain-host。")
+	a.say("手機必須與這台電腦在同一個網路。無法開啟時，請確認防火牆未封鎖 devdomain-host。")
 	return nil
 }
 
@@ -106,10 +106,10 @@ func (a *App) shares(ctx context.Context) error {
 		return err
 	}
 	if len(now.Shares) == 0 {
-		a.say("沒有正在分享的。用 devdomain share shop 開始，就能用手機看。")
+		a.say("目前沒有分享。執行 devdomain share shop 即可用手機預覽。")
 		return nil
 	}
-	rows := [][]string{{a.t("網域"), a.t("到什麼時候"), a.t("看過的裝置"), a.t("網址")}}
+	rows := [][]string{{a.t("網域"), a.t("到期時間"), a.t("已瀏覽的裝置"), a.t("網址")}}
 	for _, x := range now.Shares {
 		var l view.Link
 		if err := host.Call(ctx, http.MethodGet, "share/"+x.ID, nil, &l); err != nil {

@@ -22,8 +22,8 @@ function zones(state: AppState) {
 
 describe('總覽分成專案和網域', () => {
   it.each<[string, AppState, [troubles: string, projects: string, sites: string]]>([
-    ['沒有在跑', app([], [project()]), ['', 'shop', '']],
-    ['在跑', app([], [project({ copies: [copy('main', { web: [3000], api: [5000] })] })]), ['', '●shop', '']],
+    ['未執行', app([], [project()]), ['', 'shop', '']],
+    ['執行中', app([], [project({ copies: [copy('main', { web: [3000], api: [5000] })] })]), ['', '●shop', '']],
     ['啟動中也算在跑', app([], [project({ copies: [started(copy('main', {}), 'web', 'starting')] })]), ['', '●shop', '']],
     ['啟動失敗的，專案那一區也要有', app([], [project({ failures: [failure()] })]), ['shop web', 'shop', '']],
     ['前端在跑、後端失敗', app([], [project({ copies: [copy('main', { web: [3000] })], failures: [failure({ path: 'api' })] })]), ['shop api', '●shop', '']],
@@ -32,8 +32,8 @@ describe('總覽分成專案和網域', () => {
     ['暫停中的不管有什麼問題都不提', app([], [project({ off: true, failures: [failure()] })]), ['', 'shop', '']],
     ['資料夾不見了', app([], [project({ gone: true })]), ['', 'shop', '']],
     ['只有別的分支在跑也算', app([], [project({ now: 'gone', copies: [copy('fix-cart', { web: [3006] })] })]), ['', '●shop', '']],
-    ['改用別台主機算在跑', app([], [project({ servers: [away] })]), ['', '●shop', '']],
-    ['網域沒有暫停就算開著，連不到目標也一樣', app([site('a'), site('nas', { targets: ['nas:80'] })], [], { reach: { 'localhost:5173': 'refused', 'nas:80': 'timeout' } }), ['', '', '●a,●nas']],
+    ['改用其他主機算在跑', app([], [project({ servers: [away] })]), ['', '●shop', '']],
+    ['網域沒有暫停就算開著，無法連線到目標也一樣', app([site('a'), site('nas', { targets: ['nas:80'] })], [], { reach: { 'localhost:5173': 'refused', 'nas:80': 'timeout' } }), ['', '', '●a,●nas']],
     ['固定回應', app([site('hello', { type: 'respond' })]), ['', '', '●hello']],
     ['已經開著的排前面，其他照原本的順序', app([site('b', { paused: true }), site('a')], [project({ id: 'y', name: 'blog' }), project({ id: 'z', name: 'docs' }), project({ copies: [copy('main', { web: [3000] })] })]), ['', '●shop,blog,docs', '●a,b']],
     ['全部暫停', pause(app([site('a')], [project({ copies: [copy('main', { web: [3000] })] })])), ['', 'shop', 'a']],

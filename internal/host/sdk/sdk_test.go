@@ -123,7 +123,7 @@ func TestDotnet(t *testing.T) {
 	write(t, filepath.Join(c.project, "global.json"), `{ // 註解
 		"sdk": { "version": "10.0.100", "rollForward": "latestFeature" } }`)
 	_, err := c.prepare("dotnet run", "")
-	if err == nil || !strings.Contains(err.Error(), "這個專案要 .NET SDK 10.0.100，這台電腦只有 11.0.101") {
+	if err == nil || !strings.Contains(err.Error(), "這個專案需要 .NET SDK 10.0.100，這台電腦只有 11.0.101") {
 		t.Errorf("要說缺什麼，得到 %v", err)
 	}
 	if r, err := c.prepare("npm run dev", ""); err != nil || len(r.Env) != 0 {
@@ -151,7 +151,7 @@ func TestDotnet(t *testing.T) {
 	if err := os.RemoveAll(right); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.prepare("dotnet run", ""); err == nil || !strings.Contains(err.Error(), "這台電腦沒有裝") {
+	if _, err := c.prepare("dotnet run", ""); err == nil || !strings.Contains(err.Error(), "這台電腦尚未安裝") {
 		t.Errorf("一個都沒有時得到 %v", err)
 	}
 }
@@ -180,7 +180,7 @@ func TestNode(t *testing.T) {
 		"PATH 上的就符合":           {".nvmrc", "26", "", ""},
 		"大版本用最新的":              {".nvmrc", "v22\n", newer, ""},
 		"寫到小版本":                {".node-version", "22.9.0", old, ""},
-		"大版本不能只比開頭":            {".nvmrc", "2", "", "這個專案要 Node 2（.nvmrc），這台電腦只有 18.20.4、20.1.0、22.9.0、22.11.0、26.15.1"},
+		"大版本不能只比開頭":            {".nvmrc", "2", "", "這個專案需要 Node 2（.nvmrc），這台電腦只有 18.20.4、20.1.0、22.9.0、22.11.0、26.15.1"},
 		"package.json 的 volta": {"package.json", `{"volta":{"node":"20.1.0"}}`, volta, ""},
 		"新版 nvm 多一層資料夾":        {".nvmrc", "18 # 舊系統", deep, ""},
 		"要上網才知道是哪一版":           {".nvmrc", "lts/*", "", ""},

@@ -24,7 +24,7 @@ function Password({ on }: { on: boolean }) {
   const send = (e: FormEvent) => {
     e.preventDefault()
     setDiffers(typed.next !== typed.again)
-    if (typed.next === typed.again) void save(typed.next, on ? t('已改密碼，別的瀏覽器要重新登入') : t('已設定密碼'))
+    if (typed.next === typed.again) void save(typed.next, on ? t('已變更密碼，其他瀏覽器需重新登入') : t('已設定密碼'))
   }
   const box = (name: keyof typeof none, label: string, error?: string) => (
     <Field label={label} error={error}>
@@ -34,7 +34,7 @@ function Password({ on }: { on: boolean }) {
   return (
     <section>
       <h2>{t('管理畫面的密碼')}</h2>
-      <p>{on ? t('打開這個畫面要先輸入密碼。指令不用。') : t('設了之後，打開這個畫面要先輸入密碼。指令不用。')}</p>
+      <p>{on ? t('開啟管理畫面時需輸入密碼，指令不受影響。') : t('設定後，開啟管理畫面時需輸入密碼，指令不受影響。')}</p>
       <form ref={form} onSubmit={send} noValidate>
         {errors.other && (
           <p className="form-error" role="alert" tabIndex={-1}>
@@ -42,18 +42,18 @@ function Password({ on }: { on: boolean }) {
           </p>
         )}
         <div className="fields">
-          {on && box('now', t('現在的密碼'), errors.now)}
+          {on && box('now', t('目前的密碼'), errors.now)}
           {box('next', t('新密碼'), errors.password)}
-          {box('again', t('再輸入一次'), differs ? t('兩次輸入的不一樣') : undefined)}
+          {box('again', t('確認密碼'), differs ? t('兩次輸入的密碼不一致') : undefined)}
         </div>
         <div className="buttons">
           <Button type="submit" tone="fill" busy={busy} disabled={!typed.next || (on && !typed.now)}>
-            {on ? t('改密碼') : t('設定密碼')}
+            {on ? t('變更密碼') : t('設定密碼')}
           </Button>
           {on && (
             <>
-              <Button disabled={!typed.now || busy} onClick={() => void save('', t('已拿掉密碼'))}>
-                {t('拿掉密碼')}
+              <Button disabled={!typed.now || busy} onClick={() => void save('', t('已移除密碼'))}>
+                {t('移除密碼')}
               </Button>
               <Button onClick={() => void api.logout().then(() => location.reload())}>{t('登出')}</Button>
             </>
@@ -69,11 +69,11 @@ function Token({ exists }: { exists: boolean }) {
   const [token, setToken] = useState('')
   return (
     <section>
-      <h2>{t('給程式用的 token')}</h2>
-      <p>{t('AI 工具和 Prometheus 不會登入，要用 token。只能查專案、開關伺服器和讀統計，不能改設定。')}</p>
+      <h2>{t('程式用的 token')}</h2>
+      <p>{t('供 AI 工具和 Prometheus 使用。可查詢專案、啟動和停止伺服器、讀取統計，無法修改設定。')}</p>
       <div className="buttons">
         <Button busy={isBusy('token')} onClick={() => void run('token', async () => setToken(await api.newToken()))}>
-          {exists ? t('換一個新的 token') : t('產生 token')}
+          {exists ? t('重新產生 token') : t('產生 token')}
         </Button>
         {exists && (
           <Button busy={isBusy('drop-token')} onClick={() => void run('drop-token', async () => (await api.dropToken(), setToken('')), { done: t('已刪除 token') })}>
@@ -83,7 +83,7 @@ function Token({ exists }: { exists: boolean }) {
       </div>
       {token && (
         <div className="token">
-          <p>{t('只有這次看得到，離開這一頁就不會再顯示。舊的 token 已經不能用了。')}</p>
+          <p>{t('token 只會顯示這一次。舊的 token 已失效。')}</p>
           <Copyable label="token" text={token} />
           <dl className="connect">
             {connections(state!.app.uiPort, token).map(({ tool, text, link, note }) => (
@@ -91,10 +91,10 @@ function Token({ exists }: { exists: boolean }) {
                 <dt>{tool}</dt>
                 <dd>
                   {note}
-                  {text && <Copyable label={t('{tool}的接法', tool)} text={text} />}
+                  {text && <Copyable label={t('{tool}的設定方式', tool)} text={text} />}
                   {link && (
                     <a className="btn btn-plain" href={link}>
-                      {t('加到{tool}', tool)}
+                      {t('加入{tool}', tool)}
                     </a>
                   )}
                 </dd>

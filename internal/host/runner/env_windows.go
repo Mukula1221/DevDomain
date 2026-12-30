@@ -23,12 +23,12 @@ func Environment() ([]string, error) {
 	}
 	var token syscall.Token
 	if err := syscall.OpenProcessToken(process, syscall.TOKEN_QUERY|syscall.TOKEN_DUPLICATE, &token); err != nil {
-		return nil, lang.T("讀不到環境變數：{why}", err)
+		return nil, lang.T("無法讀取環境變數：{why}", err)
 	}
 	defer token.Close()
 	var block *uint16
 	if ok, _, err := createBlock.Call(uintptr(unsafe.Pointer(&block)), uintptr(token), 0); ok == 0 {
-		return nil, lang.T("讀不到環境變數：{why}", err)
+		return nil, lang.T("無法讀取環境變數：{why}", err)
 	}
 	defer destroyBlock.Call(uintptr(unsafe.Pointer(block)))
 	var out []string

@@ -134,7 +134,7 @@ func find(root *os.Root, name string) (fs.FileInfo, error) {
 func (g *Gate) serveFolder(w http.ResponseWriter, r *http.Request, to control.To) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
-		http.Error(w, "DevDomain: "+g.say(r, lang.T("資料夾裡的檔案只能看")), http.StatusMethodNotAllowed)
+		http.Error(w, "DevDomain: "+g.say(r, lang.T("資料夾中的檔案為唯讀")), http.StatusMethodNotAllowed)
 		return
 	}
 	root, err := openFolder(to.Folder)
@@ -173,7 +173,7 @@ func (g *Gate) serveFolder(w http.ResponseWriter, r *http.Request, to control.To
 			g.list(w, r, root, name, title)
 			return
 		}
-		why = lang.T("{path}裡面沒有{file}", title, indexFile)
+		why = lang.T("{path}中沒有{file}", title, indexFile)
 	}
 	if to.SPA {
 		if info, err := find(root, indexFile); err == nil && !info.IsDir() {
@@ -222,7 +222,7 @@ func (g *Gate) servePHP(w http.ResponseWriter, r *http.Request, root *os.Root, n
 		}
 	}
 	if !isFile(indexPHP) {
-		g.lost(w, r, "nofile", lang.T("{path}裡面沒有{file}", titleOf(folder, "."), indexPHP))
+		g.lost(w, r, "nofile", lang.T("{path}中沒有{file}", titleOf(folder, "."), indexPHP))
 		return
 	}
 	run(indexPHP) // 其他的網址都由最上層的 index.php 決定，Laravel、WordPress 都是這樣
@@ -257,13 +257,13 @@ func move(w http.ResponseWriter, r *http.Request, to string) {
 func (g *Gate) serveFile(w http.ResponseWriter, r *http.Request, root *os.Root, name string) {
 	f, err := root.Open(filepath.FromSlash(name))
 	if err != nil {
-		g.lost(w, r, "nofile", lang.T("{file}打不開，可能沒有權限", path.Base(name)))
+		g.lost(w, r, "nofile", lang.T("無法開啟{file}，可能沒有權限", path.Base(name)))
 		return
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
-		g.lost(w, r, "nofile", lang.T("{file}打不開", path.Base(name)))
+		g.lost(w, r, "nofile", lang.T("無法開啟{file}", path.Base(name)))
 		return
 	}
 	w.Header().Set("Cache-Control", "no-cache") // 每次都要問有沒有改過，存檔之後重新整理才看得到
@@ -310,7 +310,7 @@ func (g *Gate) list(w http.ResponseWriter, r *http.Request, root *os.Root, name,
 		c = cmp.Or(g.Speaks(r), c)
 	}
 	texts := map[string]string{}
-	for name, text := range map[string]*lang.Text{"up": lang.T("上一層"), "name": lang.T("名稱"), "size": lang.T("大小"), "time": lang.T("修改時間"), "empty": lang.T("這個資料夾裡沒有檔案。")} {
+	for name, text := range map[string]*lang.Text{"up": lang.T("上一層"), "name": lang.T("名稱"), "size": lang.T("大小"), "time": lang.T("修改時間"), "empty": lang.T("這個資料夾沒有檔案。")} {
 		texts[name] = text.In(c)
 	}
 	folderTemplate.Execute(w, map[string]any{"Title": title, "Up": name != ".", "All": all, "Lang": lang.Of(c), "Text": texts}) // 瀏覽器斷線才會寫不進去

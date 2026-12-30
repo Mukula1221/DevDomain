@@ -116,7 +116,7 @@ func (a *agent) watchPorts(r *http.Request) (any, error) {
 		return nil, err
 	}
 	if len(b.Ports) > maxReach {
-		return nil, reply.Because(http.StatusUnprocessableEntity, lang.T("一次問太多"))
+		return nil, reply.Because(http.StatusUnprocessableEntity, lang.T("請求過多"))
 	}
 	if !b.Wait { // 剛開起來的伺服器，定時看的那一次可能還沒看到
 		at := time.Now()

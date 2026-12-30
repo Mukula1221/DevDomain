@@ -52,7 +52,7 @@ func pair(cert, key []byte) (*x509.Certificate, []byte, []byte, error) {
 			case b.Type == "CERTIFICATE":
 				certs = append(certs, pem.EncodeToMemory(&pem.Block{Type: b.Type, Bytes: b.Bytes})...)
 			case strings.Contains(b.Type, "ENCRYPTED") || b.Headers["DEK-Info"] != "":
-				return nil, nil, nil, lang.T("私鑰有密碼，要先解開")
+				return nil, nil, nil, lang.T("私鑰有密碼保護，請先解除")
 			case strings.HasSuffix(b.Type, "PRIVATE KEY") && keys == nil:
 				keys = pem.EncodeToMemory(&pem.Block{Type: b.Type, Bytes: b.Bytes})
 			}
@@ -60,21 +60,21 @@ func pair(cert, key []byte) (*x509.Certificate, []byte, []byte, error) {
 	}
 	switch {
 	case certs == nil:
-		return nil, nil, nil, lang.T("找不到憑證。要 PEM 格式，開頭是 -----BEGIN CERTIFICATE-----")
+		return nil, nil, nil, lang.T("找不到憑證。必須是 PEM 格式，以 -----BEGIN CERTIFICATE----- 開頭")
 	case keys == nil:
-		return nil, nil, nil, lang.T("找不到私鑰。要 PEM 格式，開頭是 -----BEGIN PRIVATE KEY-----")
+		return nil, nil, nil, lang.T("找不到私鑰。必須是 PEM 格式，以 -----BEGIN PRIVATE KEY----- 開頭")
 	}
 	both, err := tls.X509KeyPair(certs, keys)
 	if err != nil {
 		if first, _ := pem.Decode(certs); first != nil {
 			if _, bad := x509.ParseCertificate(first.Bytes); bad != nil {
-				return nil, nil, nil, lang.T("憑證的內容讀不出來")
+				return nil, nil, nil, lang.T("無法讀取憑證")
 			}
 		}
 		if _, bad := parseKey(keys); bad != nil {
-			return nil, nil, nil, lang.T("私鑰的內容讀不出來")
+			return nil, nil, nil, lang.T("無法讀取私鑰")
 		}
-		return nil, nil, nil, lang.T("私鑰和憑證不是一對。有好幾張憑證時，網站自己的要放第一張")
+		return nil, nil, nil, lang.T("私鑰與憑證不符。包含多張憑證時，網站憑證必須放在第一張")
 	}
 	return both.Leaf, certs, keys, nil
 }
@@ -97,14 +97,14 @@ func ownInfo(id string, c *x509.Certificate) OwnCert {
 // AddCert 存一張使用者自己的憑證。cert 和 key 可以在同一段文字裡。存檔之前先檢查能不能用。
 func (e *Engine) AddCert(cert, key []byte) (OwnCert, error) {
 	if len(cert)+len(key) > mostCert {
-		return OwnCert{}, lang.T("憑證太大了")
+		return OwnCert{}, lang.T("憑證過大")
 	}
 	leaf, certs, keys, err := pair(cert, key)
 	if err != nil {
 		return OwnCert{}, err
 	}
 	if !time.Now().Before(leaf.NotAfter) {
-		return OwnCert{}, lang.T("憑證在{date}過期了", leaf.NotAfter.Local().Format("2006/01/02"))
+		return OwnCert{}, lang.T("憑證已於{date}過期", leaf.NotAfter.Local().Format("2006/01/02"))
 	}
 	e.dropUnusedCerts()
 	id := config.NewID()
@@ -113,10 +113,10 @@ func (e *Engine) AddCert(cert, key []byte) (OwnCert, error) {
 		return OwnCert{}, err
 	}
 	if err := fsutil.WriteFile(files.Key, keys, 0o600); err != nil {
-		return OwnCert{}, lang.T("憑證存不進去：{why}", err)
+		return OwnCert{}, lang.T("無法儲存憑證：{why}", err)
 	}
 	if err := fsutil.WriteFile(files.Cert, certs, 0o600); err != nil {
-		return OwnCert{}, lang.T("憑證存不進去：{why}", err)
+		return OwnCert{}, lang.T("無法儲存憑證：{why}", err)
 	}
 	return ownInfo(id, leaf), nil
 }
@@ -176,11 +176,11 @@ func (e *Engine) checkCert(old config.Config, s config.Site) error {
 	}
 	leaf, ok := e.loadCert(id)
 	if !ok {
-		return config.Problems{config.NewProblem(s.ID, "options.cert", lang.T("找不到這張憑證，要重新選一次"))}
+		return config.Problems{config.NewProblem(s.ID, "options.cert", lang.T("找不到這張憑證，請重新選擇"))}
 	}
 	for _, d := range s.Domains {
 		if !covers(leaf, d) {
-			return config.Problems{config.NewProblem(s.ID, "options.cert", lang.T("這張憑證沒有包含 {domain}", d))}
+			return config.Problems{config.NewProblem(s.ID, "options.cert", lang.T("這張憑證不包含 {domain}", d))}
 		}
 	}
 	return nil
@@ -239,7 +239,7 @@ func (e *Engine) IssueFor(ctx context.Context, names []string, lifetime string) 
 	}
 	long, err := config.ParseDuration(lifetime)
 	if err != nil || long < time.Hour || long > 825*24*time.Hour {
-		return Issued{}, nil, config.Problems{config.NewProblem("", "lifetime", lang.T("要在{min}到{max}之間", "1h", "825d"))}
+		return Issued{}, nil, config.Problems{config.NewProblem("", "lifetime", lang.T("必須介於{min}到{max}", "1h", "825d"))}
 	}
 	var clean []string
 	var mine []view.Address
@@ -264,14 +264,14 @@ func (e *Engine) IssueFor(ctx context.Context, names []string, lifetime string) 
 			return Issued{}, nil, badName(lang.Wrap(err))
 		}
 		if d == config.ReservedDomain || (d != "localhost" && !slices.ContainsFunc(localEndings, func(x string) bool { return strings.HasSuffix(d, x) })) {
-			return Issued{}, nil, badName(lang.T("不能簽{name}。只能簽{endings}結尾的，和這台電腦的位址", d, lang.Join(localEndings)))
+			return Issued{}, nil, badName(lang.T("無法簽發{name}。僅支援{endings}結尾的網域，和這台電腦的位址", d, lang.Join(localEndings)))
 		}
 		if !slices.Contains(clean, d) {
 			clean = append(clean, d)
 		}
 	}
 	if len(clean) == 0 {
-		return Issued{}, nil, badName(lang.T("還沒填名稱"))
+		return Issued{}, nil, badName(lang.T("尚未填寫名稱"))
 	}
 	if len(clean) > mostNames {
 		return Issued{}, nil, badName(lang.T("一張憑證最多{most}個名稱", mostNames))

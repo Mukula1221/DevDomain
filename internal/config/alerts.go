@@ -38,11 +38,11 @@ func ParseAlertURL(raw string) (*url.URL, error) {
 	u, err := url.Parse(raw)
 	switch {
 	case raw == "":
-		return nil, lang.T("還沒填網址")
+		return nil, lang.T("尚未填寫網址")
 	case err != nil, u.Hostname() == "", strings.ContainsAny(raw, " \t\r\n"), u.Scheme != "https" && u.Scheme != "http":
-		return nil, lang.T("網址不對，要從 https:// 開始完整貼上")
+		return nil, lang.T("網址格式錯誤，請貼上以 https:// 開頭的完整網址")
 	case u.Scheme == "http" && !OnThisComputer(u):
-		return nil, lang.T("http 只能是這台電腦的 localhost，其他的要用 https")
+		return nil, lang.T("http 僅限 localhost，其他網址必須使用 https")
 	}
 	return u, nil
 }
@@ -82,7 +82,7 @@ func validateAlerts(s Settings, report func(field string, msg *lang.Text)) {
 			report("alertUrl", lang.Wrap(err))
 		}
 		if len(s.AlertOn) == 0 {
-			report("alertOn", lang.T("至少要選一種"))
+			report("alertOn", lang.T("請至少選擇一種"))
 		}
 	}
 	for _, kind := range s.AlertOn {
@@ -94,6 +94,6 @@ func validateAlerts(s Settings, report func(field string, msg *lang.Text)) {
 		report("alertGroup", lang.T("最多 24h，例如 5m"))
 	}
 	if s.AlertTries < 1 || s.AlertTries > 10 {
-		report("alertTries", lang.T("次數要在 1 到 10 之間"))
+		report("alertTries", lang.T("次數必須介於 1 到 10"))
 	}
 }

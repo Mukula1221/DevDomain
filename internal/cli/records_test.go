@@ -41,7 +41,7 @@ func TestExportLogs(t *testing.T) {
 		t.Errorf("只要 shop 最近一小時的，不遮：%s", got)
 	}
 	if got := s.ok("logs", "export", "blog", "--format", "jsonl"); count(got) != 1 || !strings.Contains(got, `"uri":"/b"`) {
-		t.Errorf("自動接上的網域沒有存過，記錄裡有就可以：%s", got)
+		t.Errorf("自動偵測的網域沒有存過，記錄裡有就可以：%s", got)
 	}
 	if got := s.ok("logs", "export", "api.blog"); count(got) != 1 || !strings.Contains(got, "/c") {
 		t.Errorf("後面的 .localhost 可以不寫：%s", got)
@@ -62,9 +62,9 @@ func TestExportLogs(t *testing.T) {
 	s.fails(2, "用法：devdomain logs export", "logs", "export", "--format")
 	s.fails(2, "用法：devdomain logs export", "logs", "export", "a", "b")
 	s.fails(2, "--caddy 不能跟網域一起用", "logs", "export", "shop", "--caddy")
-	s.fails(2, "container 裡面", "logs", "export", "-o", "x.log")
+	s.fails(2, "container 內", "logs", "export", "-o", "x.log")
 	if got := s.ok("logs", "blog"); !strings.Contains(got, "blog.localhost/b") {
-		t.Errorf("看記錄也可以用自動接上的網域：%s", got)
+		t.Errorf("看記錄也可以用自動偵測的網域：%s", got)
 	}
 }
 

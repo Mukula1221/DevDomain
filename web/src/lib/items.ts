@@ -50,15 +50,15 @@ export interface Stray {
   path: string
 }
 
-export const paused = (): Status => ({ tone: 'paused', text: t('暫停中') })
+export const paused = (): Status => ({ tone: 'paused', text: t('已暫停') })
 
-const stopped = (): Status => ({ tone: 'off', text: t('沒有在跑') })
+const stopped = (): Status => ({ tone: 'off', text: t('未執行') })
 
 /** 一個伺服器現在怎樣。failed 是上一次沒開成功。 */
 export function stateOf(running: RunningServer | undefined, failed: Failure | undefined): Status {
-  if (running?.state === 'running') return { tone: 'on', text: t('在跑') }
+  if (running?.state === 'running') return { tone: 'on', text: t('執行中') }
   if (running) return { tone: 'moving', text: running.state === 'starting' ? t('啟動中') : t('停止中') }
-  return failed ? { tone: 'bad', text: failed.ran ? t('自己停掉了') : t('沒有啟動成功') } : stopped()
+  return failed ? { tone: 'bad', text: failed.ran ? t('異常停止') : t('啟動失敗') } : stopped()
 }
 
 /** 好幾個伺服器合起來怎麼說。正在變的最想知道，再來是壞掉的。不是每個都這樣時，寫出是哪一個。 */
@@ -72,7 +72,7 @@ export function sumUp(all: (Status & { title: string })[]): Status {
 
 /** 專案的某個 server 現在的狀態。分支沒開的會用主資料夾的。 */
 export function serverStatus(project: Project, server: ProjectServer): Status {
-  if (server.away) return { tone: 'on', text: t('用{host}', hostOf(server.remote)) }
+  if (server.away) return { tone: 'on', text: t('使用{host}', hostOf(server.remote)) }
   return stateOf(runningServer(project, server.path), project.failures.find((f) => f.copy === project.now && f.path === server.path))
 }
 
@@ -99,8 +99,8 @@ function troubleOf(targets: string[], reach: Record<string, Reach>): string {
     return found.length > 0 ? words(list(found), found.length > 1) : ''
   }
   return [
-    say(['unresolved'], (names, several) => (several ? t('找不到{names}這幾台主機', names.replace(/:\d+/g, '')) : t('找不到{names}這台主機', names.replace(/:\d+/g, '')))),
-    say(['hidden'], (names) => t('連不到{names}', names)),
+    say(['unresolved'], (names, several) => (several ? t('找不到主機{names}', names.replace(/:\d+/g, '')) : t('找不到主機{names}', names.replace(/:\d+/g, '')))),
+    say(['hidden'], (names) => t('無法連線到{names}', names)),
     say(['refused', 'timeout'], (names, several) => (several ? t('{names}都沒有回應', names) : t('{names}沒有回應', names))), // 少了「都」，看起來像只有最後一個
   ]
     .filter(Boolean)
@@ -110,22 +110,22 @@ function troubleOf(targets: string[], reach: Record<string, Reach>): string {
 /** 連不到背景程式時 projects 是 undefined，專案還在，只是看不到。 */
 function actionStatus(action: Action, reach: Record<string, Reach>, projects: Project[] | undefined): Status {
   if (action.type === 'project') {
-    if (!projects) return wrong('off', t('現在看不到狀態'))
+    if (!projects) return wrong('off', t('無法取得狀態'))
     const project = projects.find((p) => p.id === action.project)
     const server = project?.servers.find((s) => s.path === action.server)
-    if (!project || !server) return wrong('off', t('專案不在清單上'))
+    if (!project || !server) return wrong('off', t('專案不在清單中'))
     return project.off ? paused() : serverStatus(project, server)
   }
   if (hasFolder(action) && isOnComputer(action.folder)) {
     const state = reach[action.folder]
-    if (!projects) return wrong('off', t('現在看不到狀態'))
+    if (!projects) return wrong('off', t('無法取得狀態'))
     if (state !== 'ok') return state ? wrong('off', t('找不到{folder}', action.folder)) : checking()
   }
   if (!dials(action)) return { tone: 'on', text: t('正常') }
   const targets = activeTargets(action)
   const known = targets.map((t) => reach[t])
   const trouble = troubleOf(targets, reach)
-  if (known.includes('ok')) return trouble ? wrong('on', t('在跑，{trouble}', trouble)) : { tone: 'on', text: t('在跑') }
+  if (known.includes('ok')) return trouble ? wrong('on', t('執行中，{trouble}', trouble)) : { tone: 'on', text: t('執行中') }
   if (known.some((r) => !r)) return checking()
   return wrong(known.includes('unresolved') ? 'bad' : 'off', trouble)
 }
@@ -158,8 +158,8 @@ export function hintOf(project: Project): string {
 
 function boxStatus({ domain, running, note }: Container, own: Item[]): Status {
   if (!domain) return wrong('off', note)
-  if (own.some((i) => i.site!.domains.includes(domain))) return wrong('off', t('{domain}接到自己新增的網域', domain))
-  return running ? { tone: 'on', text: t('在跑') } : stopped()
+  if (own.some((i) => i.site!.domains.includes(domain))) return wrong('off', t('{domain}已由自訂網域使用', domain))
+  return running ? { tone: 'on', text: t('執行中') } : stopped()
 }
 
 export function itemsOf(state: AppState): Items & { stray: Stray[] } {

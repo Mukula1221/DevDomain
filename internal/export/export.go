@@ -26,22 +26,22 @@ type Format struct {
 
 const (
 	plain  = "text/plain; charset=utf-8"
-	table  = "text/csv; charset=utf-8"
 	ndjson = "application/x-ndjson"
 )
 
 var (
-	csvFile   = Format{"csv", "csv", table}
+	excelFile = Format{"xlsx", "xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
+	csvFile   = Format{"csv", "csv", "text/csv; charset=utf-8"}
 	jsonLines = Format{"jsonl", "jsonl", ndjson}
 	syslog    = Format{"syslog", "log", plain}
 
 	// Requests 是連線可以匯出成哪幾種。
 	Requests = []Format{
-		csvFile, {"combined", "log", plain}, {"common", "log", plain}, {"vcombined", "log", plain}, {"w3c", "log", plain},
+		excelFile, csvFile, {"combined", "log", plain}, {"common", "log", plain}, {"vcombined", "log", plain}, {"w3c", "log", plain},
 		jsonLines, {"har", "har", "application/json"}, {"ecs", "ndjson", ndjson}, {"otlp", "jsonl", ndjson},
 	}
 	// Notes 是事件和 Caddy 訊息可以匯出成哪幾種。
-	Notes = []Format{csvFile, jsonLines, syslog}
+	Notes = []Format{excelFile, csvFile, jsonLines, syslog}
 )
 
 // Find 用代碼找格式。
@@ -53,7 +53,7 @@ func Find(all []Format, name string) (Format, error) {
 	for i, f := range all {
 		names[i] = f.Name
 	}
-	return Format{}, lang.T("沒有「{format}」這種格式。可以用的有：{names}", name, lang.Join(names))
+	return Format{}, lang.T("不支援「{format}」格式。可用的格式：{names}", name, lang.Join(names))
 }
 
 // File 是下載的檔名，例如 devdomain-requests-20261229-1403.csv。
@@ -69,6 +69,7 @@ type Source struct {
 	Raw     bool   // 不遮掉密碼、token 和個資
 	Version string // DevDomain 的版本，有些格式要寫是誰產生的
 	Kept    Kept   // 記下的完整內容，HAR 才放得進去。沒有是 nil
+	Lang    lang.Code
 }
 
 // encoder 一筆一筆寫成某一種格式。
@@ -92,6 +93,19 @@ func Write(w io.Writer, f Format, s Source) error {
 	return buffered(w, func(b io.Writer) error { return s.write(b, f) })
 }
 
+// Count 是匯出成這種格式會有幾筆。跟 Write 走同一段程式，數字才會一樣。
+func Count(f Format, s Source) (int, error) {
+	n := counter(0)
+	err := s.each(&n, f)
+	return int(n), err
+}
+
+type counter int
+
+func (*counter) begin() error                  { return nil }
+func (n *counter) add(accesslog.Request) error { *n++; return nil }
+func (*counter) end() error                    { return nil }
+
 func (s Source) write(b io.Writer, f Format) error {
 	var e encoder
 	switch f.Name {
@@ -99,8 +113,8 @@ func (s Source) write(b io.Writer, f Format) error {
 		e = ncsa{b, f.Name, time.Local}
 	case "w3c":
 		e = w3c{b, s.Version, time.Now()}
-	case "csv":
-		e = newSheet(b)
+	case "csv", "xlsx":
+		e = &requests{w: b, format: f, lang: s.Lang}
 	case "jsonl":
 		e = lines{newJSON(b)}
 	case "har":
@@ -110,6 +124,11 @@ func (s Source) write(b io.Writer, f Format) error {
 	case "otlp":
 		e = otlp{newJSON(b), s.Version}
 	}
+	return s.each(e, f)
+}
+
+// each 把要的連線一筆一筆交給 e。
+func (s Source) each(e encoder, f Format) error {
 	hide := newHider()
 	add := func(r accesslog.Request) error {
 		if !s.Filter.Match(r) {
@@ -139,11 +158,13 @@ func (s Source) write(b io.Writer, f Format) error {
 	}); err != nil {
 		return err
 	}
-	if f.Name == "har" { // 還在進行中和重送的，連線記錄裡沒有
-		for _, x := range slices.SortedFunc(maps.Values(left), func(a, b filter.Summary) int { return a.Started.Compare(b.Started) }) {
-			if err := add(x.Request); err != nil {
-				return err
-			}
+	// 重送的和還在進行中的，連線記錄裡沒有。進行中的只有 HAR 寫得進去，別的格式會看起來像中斷
+	for _, x := range slices.SortedFunc(maps.Values(left), func(a, b filter.Summary) int { return a.Started.Compare(b.Started) }) {
+		if x.Ended.IsZero() && f.Name != "har" {
+			continue
+		}
+		if err := add(x.Request); err != nil {
+			return err
 		}
 	}
 	return e.end()

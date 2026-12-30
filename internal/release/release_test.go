@@ -118,7 +118,7 @@ func TestCheckKeepsLastAnswerWhenGitHubIsDown(t *testing.T) {
 
 func TestManifestMustMakeSense(t *testing.T) {
 	for name, edit := range map[string]func(*Manifest){
-		"版本號不對":       func(m *Manifest) { m.Version = "latest" },
+		"版本號格式錯誤":     func(m *Manifest) { m.Version = "latest" },
 		"檔名帶路徑":       func(m *Manifest) { m.Zip.Name = "../x.zip" },
 		"檢查碼不對":       func(m *Manifest) { m.Zip.SHA256 = "abc" },
 		"沒有大小":        func(m *Manifest) { m.Zip.Size = 0 },

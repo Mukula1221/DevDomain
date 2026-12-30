@@ -54,7 +54,7 @@ func (e *Engine) judge(now config.Config, f *moving.Found) {
 	f.Waits = len(next.Refill(now)) > 0
 	f.Wrong = slices.DeleteFunc(config.Validate(next, e.ports()), func(p config.Problem) bool { return p.Site != f.Site.ID })
 	if b, err := json.Marshal(f.Site); err != nil || moving.ReadsInside(string(b)) {
-		f.Wrong = append(f.Wrong, config.NewProblem(f.Site.ID, "options.custom", lang.T("裡面有變數，換不過來")))
+		f.Wrong = append(f.Wrong, config.NewProblem(f.Site.ID, "options.custom", lang.T("包含變數，無法轉換")))
 	}
 	f.Site = next.Sites[0]
 	f.Site.ID, f.Site.Paused = "", false // 要不要暫停，加進來的時候才決定

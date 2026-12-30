@@ -69,63 +69,63 @@
     <main>
       <div class="route" aria-hidden="true"><i></i><b>{{$host}}</b><span></span><i></i>{{if and $target (ne $page "broken")}}<b>{{$target}}</b>{{end}}</div>
       {{if eq $page "paused"}}
-      <h1>{{template "t" (list $words "{host} 暫停中" "{host}" $host)}}</h1>
-      <p>{{if $all}}{{template "t" (list $words "所有網域都暫停了。")}}{{else}}{{template "t" (list $words "這個網域暫停了。")}}{{end}}
-      {{if $cmd}}{{template "t" (list $words "執行 {command} 之後，這一頁會自己打開。" "{command}" (printf "<code>%s start%s</code>" ($run | html) (ternary "" (printf " %s" $host) $all)))}}{{else if $all}}{{template "t" (list $words "在 DevDomain 按「恢復全部網域」之後，這一頁會自己打開。")}}{{else}}{{template "t" (list $words "在 DevDomain 按「恢復」之後，這一頁會自己打開。")}}{{end}}</p>
+      <h1>{{template "t" (list $words "{host} 已暫停" "{host}" $host)}}</h1>
+      <p>{{if $all}}{{template "t" (list $words "所有網域都已暫停。")}}{{else}}{{template "t" (list $words "這個網域已暫停。")}}{{end}}
+      {{if $cmd}}{{template "t" (list $words "執行 {command} 後，網頁會自動開啟。" "{command}" (printf "<code>%s start%s</code>" ($run | html) (ternary "" (printf " %s" $host) $all)))}}{{else if $all}}{{template "t" (list $words "在 DevDomain 按「恢復全部網域」後，網頁會自動開啟。")}}{{else}}{{template "t" (list $words "在 DevDomain 按「恢復」後，網頁會自動開啟。")}}{{end}}</p>
       {{else if eq $page "unreachable"}}
       {{$targets := replace "、" (index $words "、" | default "、") $target}}
       <h1>{{if contains "、" $target}}{{template "t" (list $words "{target} 都沒有回應" "{target}" $targets)}}{{else}}{{template "t" (list $words "{target} 沒有回應" "{target}" $targets)}}{{end}}</h1>
-      <p id="closed">{{template "t" (list $words "網域是通的，但是伺服器還沒開。開好之後，這一頁會自己打開。")}}</p>
-      <p id="unreached" hidden>{{template "t" (list $words "伺服器有開，但是 DevDomain 連不到。")}} {{if $listen}}{{template "t" (list $words "重新啟動伺服器，加上 {option} 就會通，例如 {example}。" "{option}" (printf "<code>--host %s</code>" $listen) "{example}" (printf "<code>npm run dev -- --host %s</code>" $listen))}}{{else}}{{template "t" (list $words "在 DevDomain 的資料夾執行 {command} 就會通。" "{command}" $up)}}{{end}}</p>
+      <p id="closed">{{template "t" (list $words "網域設定正常，但伺服器尚未啟動。啟動後網頁會自動開啟。")}}</p>
+      <p id="unreached" hidden>{{template "t" (list $words "伺服器執行中，但 DevDomain 無法連線。")}} {{if $listen}}{{template "t" (list $words "請加上 {option} 重新啟動伺服器，例如 {example}。" "{option}" (printf "<code>--host %s</code>" $listen) "{example}" (printf "<code>npm run dev -- --host %s</code>" $listen))}}{{else}}{{template "t" (list $words "請在 DevDomain 資料夾執行 {command}。" "{command}" $up)}}{{end}}</p>
       {{else if eq $page "signin"}}
       <h1>{{template "t" (list $words "登入服務沒有回應")}}</h1>
-      <p>{{template "t" (list $words "打開這個網站之前要先問 {target}。恢復之後，這一頁會自己打開。" "{target}" (printf "<code>%s</code>" $target))}}</p>
+      <p>{{template "t" (list $words "開啟這個網站前必須先向 {target} 驗證。恢復後網頁會自動開啟。" "{target}" (printf "<code>%s</code>" $target))}}</p>
       {{else if eq $page "broken"}}
-      <h1>{{template "t" (list $words "每個目標都壞了")}}</h1>
-      <p>{{template "t" (list $words "沒有回應，或回了 {detail}。恢復之後，這一頁會自己打開。" "{detail}" $detail)}}</p>
-      <p>{{template "t" (list $words "直接打開其中一個，看它說什麼：")}}</p>
+      <h1>{{template "t" (list $words "所有目標都無法使用")}}</h1>
+      <p>{{template "t" (list $words "目標沒有回應，或傳回 {detail}。恢復後網頁會自動開啟。" "{detail}" $detail)}}</p>
+      <p>{{template "t" (list $words "直接開啟目標以檢視錯誤：")}}</p>
       <ul>{{range splitList "、" $target}}<li><a href="http://{{.}}/">{{.}}</a></li>{{end}}</ul>
       {{else if eq $page "stopped"}}
-      <h1>{{template "t" (list $words "{host} 沒有在跑" "{host}" $host)}}</h1>
-      <p>{{if $cmd}}{{template "t" (list $words "把伺服器開起來，或執行 {command}，這一頁會自己打開。" "{command}" (printf "<code>%s server start</code>" ($run | html)))}}{{else}}{{template "t" (list $words "把伺服器開起來，或在 DevDomain 按「啟動」，這一頁會自己打開。")}}{{end}}</p>
+      <h1>{{template "t" (list $words "{host} 未執行" "{host}" $host)}}</h1>
+      <p>{{if $cmd}}{{template "t" (list $words "啟動伺服器或執行 {command} 後，網頁會自動開啟。" "{command}" (printf "<code>%s server start</code>" ($run | html)))}}{{else}}{{template "t" (list $words "啟動伺服器或在 DevDomain 按「啟動」後，網頁會自動開啟。")}}{{end}}</p>
       {{else if eq $page "container"}}
-      <h1>{{template "t" (list $words "{host} 沒有在跑" "{host}" $host)}}</h1>
-      <p>{{template "t" (list $words "把 container 開起來，這一頁會自己打開。")}}</p>
+      <h1>{{template "t" (list $words "{host} 未執行" "{host}" $host)}}</h1>
+      <p>{{template "t" (list $words "啟動 container 後，網頁會自動開啟。")}}</p>
       {{else if eq $page "failed"}}
-      <h1>{{template "t" (list $words "{host} 沒有啟動成功" "{host}" $host)}}</h1>
+      <h1>{{template "t" (list $words "{host} 啟動失敗" "{host}" $host)}}</h1>
       {{if $detail}}<pre>{{$detail | replace "⏎" "\n"}}</pre>{{end}}
-      <p>{{if $cmd}}{{template "t" (list $words "用 {command} 看 log，修好之後再啟動一次。" "{command}" (printf "<code>%s server logs</code>" ($run | html)))}}{{else}}{{template "t" (list $words "在 DevDomain 看 log，修好之後再啟動一次。")}}{{end}}</p>
+      <p>{{if $cmd}}{{template "t" (list $words "請使用 {command} 檢視 log，修正後重新啟動。" "{command}" (printf "<code>%s server logs</code>" ($run | html)))}}{{else}}{{template "t" (list $words "請在 DevDomain 檢視 log，修正後重新啟動。")}}{{end}}</p>
       {{else if eq $page "off"}}
-      <h1>{{template "t" (list $words "{host} 暫停中" "{host}" $host)}}</h1>
-      <p>{{if $cmd}}{{template "t" (list $words "用 {command} 把 auto 改成 on 之後，這一頁會自己打開。" "{command}" (printf "<code>%s server edit</code>" ($run | html)))}}{{else}}{{template "t" (list $words "在 DevDomain 按「恢復」之後，這一頁會自己打開。")}}{{end}}</p>
+      <h1>{{template "t" (list $words "{host} 已暫停" "{host}" $host)}}</h1>
+      <p>{{if $cmd}}{{template "t" (list $words "使用 {command} 將 auto 設為 on 後，網頁會自動開啟。" "{command}" (printf "<code>%s server edit</code>" ($run | html)))}}{{else}}{{template "t" (list $words "在 DevDomain 按「恢復」後，網頁會自動開啟。")}}{{end}}</p>
       {{else if eq $page "starting"}}
       <h1>{{template "t" (list $words "{host} 正在啟動" "{host}" $host)}}</h1>
-      <p>{{template "t" (list $words "好了之後，這一頁會自己打開。")}}</p>
+      <p>{{template "t" (list $words "啟動完成後，網頁會自動開啟。")}}</p>
       {{else if or (eq $page "away") (eq $page "untrusted")}}
-      <h1>{{template "t" (list $words "連不到別台主機")}}</h1>
+      <h1>{{template "t" (list $words "無法連線到其他主機")}}</h1>
       <p>{{template "t" (list $words "{detail}。" "{detail}" $detail)}}
-      {{if eq $page "untrusted"}}{{if $cmd}}{{template "t" (list $words "用 {command} 把 verify 改成 off 就會通。" "{command}" (printf "<code>%s server edit</code>" ($run | html)))}}{{else}}{{template "t" (list $words "到專案的「設定」關掉「檢查憑證」就會通。")}}{{end}}{{end}}</p>
+      {{if eq $page "untrusted"}}{{if $cmd}}{{template "t" (list $words "請使用 {command} 將 verify 設為 off。" "{command}" (printf "<code>%s server edit</code>" ($run | html)))}}{{else}}{{template "t" (list $words "請在專案的「設定」關閉「驗證憑證」。")}}{{end}}{{end}}</p>
       {{else if eq $page "nofolder"}}
       <h1>{{template "t" (list $words "找不到這個資料夾")}}</h1>
-      <p>{{template "t" (list $words "{detail}，可能移走或刪掉了。放回去之後，這一頁會自己打開。" "{detail}" $detail)}}</p>
+      <p>{{template "t" (list $words "{detail}，可能已移動或刪除。還原後網頁會自動開啟。" "{detail}" $detail)}}</p>
       {{else if eq $page "nofile"}}
       <h1>{{template "t" (list $words "找不到這個檔案")}}</h1>
-      <p>{{template "t" (list $words "{detail}。檔案放進去之後，這一頁會自己打開。" "{detail}" $detail)}}</p>
+      <p>{{template "t" (list $words "{detail}。加入檔案後，網頁會自動開啟。" "{detail}" $detail)}}</p>
       {{else if eq $page "nohost"}}
-      <h1>{{template "t" (list $words "現在接不到伺服器")}}</h1>
-      <p>{{template "t" (list $words "在 DevDomain 的資料夾執行 {command}，這一頁會自己打開。" "{command}" $up)}}</p>
+      <h1>{{template "t" (list $words "目前無法連線到伺服器")}}</h1>
+      <p>{{template "t" (list $words "在 DevDomain 資料夾執行 {command} 後，網頁會自動開啟。" "{command}" $up)}}</p>
       {{else}}
-      <h1>{{template "t" (list $words "沒有 {host} 這個網域" "{host}" $host)}}</h1>
-      <p>{{template "t" (list $words "把專案的伺服器開起來，就會自動有網域。")}}</p>
+      <h1>{{template "t" (list $words "沒有設定網域 {host}" "{host}" $host)}}</h1>
+      <p>{{template "t" (list $words "啟動專案的伺服器後，會自動建立網域。")}}</p>
       {{with compact (splitList " " (printf "%s %s" (placeholder "http.vars.dd_sites") (placeholder "http.vars.dd_detail")))}}
-      <p>{{template "t" (list $words "目前有這些網域：")}}</p>
+      <p>{{template "t" (list $words "可用的網域：")}}</p>
       <ul>{{range .}}<li><a href="{{. | html}}/">{{trimPrefix "http://" (trimPrefix "https://" .) | html}}</a></li>{{end}}</ul>
       {{end}}
       {{end}}
       {{if $cmd}}
-      <p>{{template "t" (list $words "看目前有哪些專案：{command}" "{command}" (printf "<code>%s server</code>" ($run | html)))}}</p>
+      <p>{{template "t" (list $words "檢視專案：{command}" "{command}" (printf "<code>%s server</code>" ($run | html)))}}</p>
       {{else}}
-      <a class="go" href="http://localhost:{{env "DEVDOMAIN_UI_PORT" | default "8900"}}/?domain={{$host}}">{{template "t" (list $words "在 DevDomain 打開")}}</a>
+      <a class="go" href="http://localhost:{{env "DEVDOMAIN_UI_PORT" | default "8900"}}/?domain={{$host}}">{{template "t" (list $words "在 DevDomain 開啟")}}</a>
       {{end}}
     </main>
     <script>

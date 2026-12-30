@@ -44,15 +44,15 @@ export function RemoveDialog({ item, only, onClose }: Target & { onClose: () => 
       <div className="stack">
         {servers.length === 0 && (
           <p>
-            {sentences(t('{names}的設定會刪掉，網址會打不開。', list(sites.flatMap((s) => s.domains))), project && t('專案{name}會留著。', project.name))}
+            {sentences(t('將刪除{names}的設定，網址將無法開啟。', list(sites.flatMap((s) => s.domains))), project && t('專案{name}會保留。', project.name))}
           </p>
         )}
-        {extra.length > 0 && <p>{only ? t('接到這個伺服器的網域會一起刪掉：{names}。', list(extra)) : t('接到這個專案的網域會一起刪掉：{names}。', list(extra))}</p>}
-        {servers.length > 0 && !group && <p>{whole ? t('專案{name}會一起從清單移除。', project!.name) : t('{name}的{names}會一起移除。', project!.name, list(servers.map((s) => serverTitle(project!, s))))}</p>}
-        {servers.length > 0 && <p>{t('啟動指令、環境變數和 log 會刪掉，不能復原。電腦上的資料夾不會動到，再開伺服器就會重新出現。')}</p>}
-        {running.length > 0 && <p>{sentences(t('現在還在跑，會先停掉。'), others && t('有不是從 DevDomain 啟動的，從 Visual Studio 開的話，偵錯也會結束。'))}</p>}
-        {broken.length > 0 && <p>{t('這些路徑規則會接不到：{names}。', list(broken))}</p>}
-        {leaving && hasUnsaved() && <p>{t('還沒儲存的修改也不會留下。')}</p>}
+        {extra.length > 0 && <p>{only ? t('同時刪除使用這個伺服器的網域：{names}。', list(extra)) : t('同時刪除使用這個專案的網域：{names}。', list(extra))}</p>}
+        {servers.length > 0 && !group && <p>{whole ? t('同時從清單移除專案{name}。', project!.name) : t('同時移除{name}的{names}。', project!.name, list(servers.map((s) => serverTitle(project!, s))))}</p>}
+        {servers.length > 0 && <p>{t('將刪除啟動指令、環境變數和 log，無法復原。電腦上的資料夾不受影響，再次啟動伺服器時會重新顯示。')}</p>}
+        {running.length > 0 && <p>{sentences(t('目前執行中，將先停止。'), others && t('包含非 DevDomain 啟動的伺服器。由 Visual Studio 啟動時，偵錯也會結束。'))}</p>}
+        {broken.length > 0 && <p>{t('以下路徑規則將失效：{names}。', list(broken))}</p>}
+        {leaving && hasUnsaved() && <p>{t('未儲存的修改將會遺失。')}</p>}
       </div>
     </Confirm>
   )

@@ -14,7 +14,7 @@ import (
 	"devdomain/internal/testkit"
 )
 
-// 量速度的請求經過中間層時，照網域的設定處理，但是不記下來，也不複製給另一個伺服器。
+// 壓力測試的請求經過中間層時，照網域的設定處理，但是不記下來，也不複製給另一個伺服器。
 func TestBenchLeavesNothingBehind(t *testing.T) {
 	var saw atomic.Value
 	w := open(t, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {

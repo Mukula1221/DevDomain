@@ -19,12 +19,12 @@ import (
 )
 
 var (
-	noSuch    = lang.T("這裡沒有這個功能")
-	wholeOnly = lang.T("只能整個網域一起設，不能每個路徑分開")
-	byRegexp  = lang.T("用正規表示式選路徑，換不過來")
-	hasVars   = lang.T("裡面有變數，換不過來")
-	noSocket  = lang.T("連不到 unix socket，要改用 port")
-	spread    = lang.T("這裡改的標頭，其他路徑也會一起改")
+	noSuch    = lang.T("不支援這個功能")
+	wholeOnly = lang.T("只能套用到整個網域，無法依路徑分別設定")
+	byRegexp  = lang.T("無法轉換以正規表示式指定的路徑")
+	hasVars   = lang.T("包含變數，無法轉換")
+	noSocket  = lang.T("無法連線到 unix socket，請改用 port")
+	spread    = lang.T("這裡修改的標頭也會套用到其他路徑")
 )
 
 // Looks 是看起來像不像 nginx 的設定檔。
@@ -74,9 +74,9 @@ func Read(text string, names *moving.Namer) (moving.Plan, error) {
 			}
 		}
 		if len(from) > 0 {
-			return r.plan, lang.T("裡面沒有網站，寫在別的檔案：{files}。請匯入那些檔案", lang.Join(from))
+			return r.plan, lang.T("檔案中沒有網站，設定位於：{files}。請匯入這些檔案", lang.Join(from))
 		}
-		return r.plan, lang.T("裡面沒有網站的設定")
+		return r.plan, lang.T("檔案中沒有網站設定")
 	}
 	r.sweep(r.http, func(l moving.Left) { r.plan.Left = append(r.plan.Left, l) })
 	for _, b := range r.pair(servers) {
@@ -96,10 +96,10 @@ func (r *reader) sweep(s *scope, leave func(moving.Left)) {
 		switch {
 		case d.name == "include":
 			if len(d.args) > 0 && !files[base(d.args[0])] {
-				leave(moving.Leave(d.line, d.text, lang.T("沒有讀這個檔案，要的話另外匯入")))
+				leave(moving.Leave(d.line, d.text, lang.T("未讀取這個檔案，如有需要請另外匯入")))
 			}
 		case d.name == "stream":
-			leave(moving.Leave(d.line, d.text, lang.T("這是 TCP 的轉送，在「Port 轉送」新增")))
+			leave(moving.Leave(d.line, d.text, lang.T("這是 TCP 轉送，請在「Port 轉送」新增")))
 		case d.name == "map" && len(d.args) > 0 && d.args[0] == "$http_upgrade": // WebSocket 常用的那一段，Caddy 自己會處理
 		case d.name == "map", !known[d.name] && !quiet[d.name]:
 			leave(moving.Leave(d.line, d.text, noSuch))
@@ -141,7 +141,7 @@ func (r *reader) open(d directive) *builder {
 			rest, dotted := strings.CutPrefix(name, ".")
 			switch {
 			case strings.HasPrefix(name, "~") || strings.HasSuffix(name, ".*"):
-				b.leave(n, lang.T("名稱「{name}」換不過來", name))
+				b.leave(n, lang.T("無法轉換名稱「{name}」", name))
 			case name == "" || name == "_":
 			case dotted:
 				b.names = append(b.names, rest, "*."+rest)
@@ -232,7 +232,7 @@ func (r *reader) pair(all []*builder) (out []*builder) {
 			if !slices.ContainsFunc(all, func(x *builder) bool {
 				return !x.main.upgrade && slices.ContainsFunc(x.names, func(n string) bool { return slices.Contains(b.names, n) })
 			}) {
-				r.plan.Left = append(r.plan.Left, moving.Leave(b.d.line, strings.TrimSpace("server "+strings.Join(b.names, " ")), lang.T("只是把 http 轉到 https，本來就會這樣")))
+				r.plan.Left = append(r.plan.Left, moving.Leave(b.d.line, strings.TrimSpace("server "+strings.Join(b.names, " ")), lang.T("http 轉址到 https 為預設行為，不需設定")))
 			}
 			continue
 		}

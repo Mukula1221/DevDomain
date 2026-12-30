@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { api, ApiError, OfflineError } from './lib/api'
-import { browserTrusts } from './lib/browser'
+import { browserTrusts, saveFile } from './lib/browser'
 import { groupsOf, type Lists } from './lib/groups'
 import { isSettling, type Items, itemsOf, itemStarted, launchUrl, steady, type Stray } from './lib/items'
 import { t, useLang } from './lib/lang'
@@ -15,11 +15,18 @@ interface ToastAction {
   run: () => void
 }
 
-interface Toast {
+export interface Toast {
   id: number
   text: string
-  tone: 'ok' | 'bad'
+  /** busy 是還在處理，不會自己消失。 */
+  tone: 'ok' | 'bad' | 'busy'
   action?: ToastAction
+}
+
+/** 還在處理的都留著，其他的只留最近兩個。 */
+export const roomIn = (all: Toast[]): Toast[] => {
+  const old = all.filter((x) => x.tone !== 'busy').slice(0, -2)
+  return all.filter((x) => !old.includes(x))
 }
 
 interface RunOptions {
@@ -57,7 +64,9 @@ interface AppContext extends View {
   isBusy: (key: string) => boolean
   /** 執行一個動作：按鈕顯示處理中，成功或失敗都告訴使用者，最後更新畫面。 */
   run: (key: string, work: () => Promise<unknown>, options?: RunOptions) => Promise<boolean>
-  notify: (text: string, tone?: Toast['tone'], action?: ToastAction) => void
+  notify: (text: string, tone?: 'ok' | 'bad', action?: ToastAction) => void
+  /** 在背景下載檔案，換到別的頁面也會繼續。saying 是等待時顯示的文字。 */
+  download: (path: string, saying: string) => Promise<void>
   dismiss: (id: number) => void
   /** 開好之後通知使用者。 */
   watch: (launch: Launch) => void
@@ -180,8 +189,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const notify = useCallback<AppContext['notify']>(
     (text, tone = 'ok', action) => {
       const id = nextId.current++
-      setToasts((all) => [...all.slice(-2), { id, text, tone, action }])
+      setToasts((all) => [...roomIn(all), { id, text, tone, action }])
       window.setTimeout(() => dismiss(id), action || tone === 'bad' ? 9000 : 4000)
+    },
+    [dismiss],
+  )
+
+  const download = useCallback<AppContext['download']>(
+    async (path, saying) => {
+      const id = nextId.current++
+      const stop = new AbortController()
+      // 做完時改同一個通知，不另外跳一個
+      const end = (text: string, tone: 'ok' | 'bad', time: number) => {
+        setToasts((all) => all.map((x) => (x.id === id ? { id, text, tone } : x)))
+        window.setTimeout(() => dismiss(id), time)
+      }
+      setToasts((all) => [...roomIn(all), { id, text: saying, tone: 'busy', action: { label: t('取消'), run: () => stop.abort() } }])
+      try {
+        const { name, body } = await api.file(path, stop.signal)
+        saveFile(name, body)
+        end(t('已匯出{name}', name), 'ok', 4000)
+      } catch (e) {
+        if (!stop.signal.aborted) end(t('匯出失敗：{why}', messageOf(e)), 'bad', 9000)
+      }
     },
     [dismiss],
   )
@@ -200,7 +230,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       latest.current = { text, view: next }
       if (!old.state || rows(old) === rows(next)) setView(next)
       else animate(() => setView(next), 'list')
-      waiting.current = settle(waiting.current, next, (name, url) => notify(t('{name}好了', name), 'ok', { label: t('打開'), run: () => window.open(url, '_blank', 'noreferrer') }))
+      waiting.current = settle(waiting.current, next, (name, url) => notify(t('{name}已就緒', name), 'ok', { label: t('開啟'), run: () => window.open(url, '_blank', 'noreferrer') }))
     } catch (e) {
       if (e instanceof ApiError && e.body.code === 'login') {
         setOffline(false)
@@ -255,8 +285,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const watch = useCallback((launch: Launch) => void waiting.current.push(launch), [])
   const value = useMemo<AppContext>(
-    () => ({ ...view, offline, locked, unlock: refresh, upgrading, outdated, trusted, toasts, refresh, isBusy: (key) => busy.has(key), run, notify, dismiss, watch }),
-    [view, offline, locked, upgrading, outdated, trusted, toasts, refresh, busy, run, notify, dismiss, watch],
+    () => ({ ...view, offline, locked, unlock: refresh, upgrading, outdated, trusted, toasts, refresh, isBusy: (key) => busy.has(key), run, notify, download, dismiss, watch }),
+    [view, offline, locked, upgrading, outdated, trusted, toasts, refresh, busy, run, notify, download, dismiss, watch],
   )
   return <Context value={value}>{children}</Context>
 }

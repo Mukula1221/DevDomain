@@ -138,9 +138,9 @@ func (e *Engine) checkFolders(ctx context.Context, c config.Config, site config.
 		switch {
 		case !a.HasFolder(), known && old.HasFolder() && old.Folder == a.Folder:
 		case a.Folder == "" && !site.Paused && e.Host(c.Settings) != nil:
-			report(field, lang.T("還沒選資料夾"))
+			report(field, lang.T("尚未選擇資料夾"))
 		case a.OnComputer() && e.Host(c.Settings) == nil:
-			report(field, lang.T("這樣啟動的 DevDomain 看不到電腦上的資料夾，只能選 sites 裡面的"))
+			report(field, lang.T("目前的啟動方式無法讀取電腦上的資料夾，僅能選擇 sites 中的資料夾"))
 		case a.OnComputer():
 			fields[a.Folder] = append(fields[a.Folder], field)
 		}

@@ -64,7 +64,7 @@ func (s *Server) issueCert(w http.ResponseWriter, r *http.Request) error {
 	if err := z.Close(); err != nil {
 		return err
 	}
-	s.Engine.Note(r.Context(), events.Event{Kind: events.Settings, Say: lang.T("簽了一張憑證：{names}", lang.Join(names))})
+	s.Engine.Note(r.Context(), events.Event{Kind: events.Settings, Say: lang.T("簽發憑證：{names}", lang.Join(names))})
 	h := w.Header()
 	h.Set("Content-Type", "application/zip")
 	h.Set("Content-Disposition", `attachment; filename="`+name+`.zip"`)

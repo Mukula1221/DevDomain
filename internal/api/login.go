@@ -59,7 +59,7 @@ func (s *Server) signIn(next http.Handler, also func(r *http.Request) bool) http
 		}
 		w.Header().Set("WWW-Authenticate", "Bearer")
 		w.Header().Set("Cache-Control", "no-store")
-		e := reply.New("login", "", lang.T("要先登入管理畫面，程式要帶 token")).Said(s.speaks(r))
+		e := reply.New("login", "", lang.T("必須先登入管理畫面，程式則需提供 token")).Said(s.speaks(r))
 		e.Command = s.forgot()
 		reply.JSON(w, http.StatusUnauthorized, e)
 	})
@@ -85,7 +85,7 @@ func (s *Server) check(w http.ResponseWriter, r *http.Request, field, plain stri
 		return reply.Because(http.StatusTooManyRequests, err)
 	case errors.Is(err, login.ErrWrong):
 		if n := l.Failed(); n%5 == 0 {
-			s.Engine.Note(r.Context(), events.Event{Kind: events.Settings, Bad: true, Say: lang.T("管理畫面的密碼連續輸入錯誤，次數：{times}", n)})
+			s.Engine.Note(r.Context(), events.Event{Kind: events.Settings, Bad: true, Say: lang.T("管理畫面的密碼連續輸入錯誤{times}次", n)})
 		}
 		return config.Problems{config.NewProblem("", field, login.ErrWrong)}
 	}
@@ -159,7 +159,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		http.SetCookie(w, s.cookie(r, "", -1))
-		s.Engine.Note(r.Context(), events.Event{Kind: events.Settings, Say: lang.T("拿掉管理畫面的密碼")})
+		s.Engine.Note(r.Context(), events.Event{Kind: events.Settings, Say: lang.T("移除管理畫面的密碼")})
 		return ok(w)
 	}
 	if err := l.Set(b.Password); err != nil {
@@ -180,7 +180,7 @@ func (s *Server) newToken(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	s.Engine.Note(r.Context(), events.Event{Kind: events.Settings, Say: lang.T("產生給程式用的 token，舊的失效")})
+	s.Engine.Note(r.Context(), events.Event{Kind: events.Settings, Say: lang.T("產生程式用的 token，舊的 token 失效")})
 	w.Header().Set("Cache-Control", "no-store")
 	reply.JSON(w, http.StatusOK, map[string]string{"token": token})
 	return nil
@@ -190,6 +190,6 @@ func (s *Server) dropToken(w http.ResponseWriter, r *http.Request) error {
 	if err := s.Engine.Login.DropToken(); err != nil {
 		return err
 	}
-	s.Engine.Note(r.Context(), events.Event{Kind: events.Settings, Say: lang.T("刪除給程式用的 token")})
+	s.Engine.Note(r.Context(), events.Event{Kind: events.Settings, Say: lang.T("刪除程式用的 token")})
 	return ok(w)
 }

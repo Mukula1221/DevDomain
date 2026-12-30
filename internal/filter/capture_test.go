@@ -42,12 +42,12 @@ func (w *world) last(path string) filter.Detail {
 func (w *world) logged(path string) accesslog.Request {
 	w.t.Helper()
 	for range 1000 {
-		all, _, err := accesslog.Requests(w.e.AccessLog(), w.e.Here(), "", 0)
+		all, err := accesslog.Requests(w.e.AccessLog(), w.e.Here(), "", accesslog.Filter{}, 0)
 		if err != nil {
 			w.t.Fatal(err)
 		}
-		if i := slices.IndexFunc(all, func(r accesslog.Request) bool { return r.URI == path }); i >= 0 {
-			return all[i]
+		if i := slices.IndexFunc(all.Entries, func(r accesslog.Request) bool { return r.URI == path }); i >= 0 {
+			return all.Entries[i]
 		}
 		time.Sleep(20 * time.Millisecond)
 	}

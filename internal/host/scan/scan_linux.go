@@ -80,7 +80,7 @@ func readProc(state string, files ...string) (map[string]netip.AddrPort, error) 
 			continue // 沒有開 IPv6
 		}
 		if err != nil {
-			return nil, lang.T("查不到開著的 port：{why}", err)
+			return nil, lang.T("無法查詢使用中的 port：{why}", err)
 		}
 		for line := range strings.Lines(string(b)) {
 			f := strings.Fields(line)

@@ -316,7 +316,7 @@ func (b *builder) pool(host, port string, by directive) pool {
 		}
 		if name, ok := moving.ContainerName(t.String()); ok && !b.said[name] {
 			b.said[name] = true
-			b.leave(d, lang.T("{name}看起來是 container 的名稱，在同一個網路才連得到。連不到的話改成 localhost", name))
+			b.leave(d, lang.T("{name}可能是 container 的名稱，必須在同一個網路才能連線。無法連線時請改為 localhost", name))
 		}
 		return t.String()
 	}
@@ -348,7 +348,7 @@ func (b *builder) pool(host, port string, by directive) pool {
 			case "weight":
 				share.Weight = max(1, min(n, 100))
 				if n > 100 {
-					b.leave(d, lang.T("{target}的比重要在 1 到 {most} 之間", t, 100))
+					b.leave(d, lang.T("{target}的比重必須介於 1 到 {most}", t, 100))
 				}
 			case "down":
 				share.Off = true
@@ -382,7 +382,7 @@ func (b *builder) pool(host, port string, by directive) pool {
 	for _, t := range backups {
 		if len(main) > 1 { // 「照順序」只能接在一個後面
 			out.shares[t] = config.Share{Weight: 1, Off: true}
-			b.leave(backup[t], lang.T("備用的先標成「先不用」，其他的壞掉時要自己打開"))
+			b.leave(backup[t], lang.T("備用目標已設為「停用」，其他目標異常時需手動啟用"))
 		}
 		out.targets = append(out.targets, t)
 	}
@@ -438,7 +438,7 @@ func (b *builder) php(d directive, s *scope, p *place) does {
 	address, from := b.expand(s, d.args[0]), pool{}
 	if strings.HasPrefix(address, "unix:") {
 		a.Targets = []string{"localhost:9000"}
-		b.leave(d, lang.T("連不到 unix socket，先填 localhost:9000。要讓 PHP-FPM 改用 port"))
+		b.leave(d, lang.T("無法連線到 unix socket，已填入 localhost:9000。請將 PHP-FPM 改為使用 port"))
 	} else {
 		from = b.pool(address, "9000", d)
 		if a.Targets, a.Shares = from.targets, from.shares; len(a.Targets) == 0 {
@@ -472,7 +472,7 @@ func (b *builder) phpInside(s *scope) *place {
 func (b *builder) folder(a config.Action, p *place) {
 	if d := p.scope.one("root"); d != nil && a.Folder != "" && !strings.HasPrefix(a.Folder, "/") && !strings.Contains(a.Folder, ":") && !b.said["root"] {
 		b.said["root"] = true
-		b.leave(*d, lang.T("看不出是哪一個資料夾，要重新選"))
+		b.leave(*d, lang.T("無法判斷資料夾，請重新選擇"))
 	}
 }
 
@@ -496,7 +496,7 @@ func (b *builder) files(p *place) does {
 				got := b.resolve(&at)
 				x.busy = false
 				if got.ok && got.Dials() && len(got.Targets) > 0 && s.first("root") != "" {
-					b.leave(tries[0], lang.T("不能先找檔案，找不到再接到伺服器。這裡全部接到{target}", lang.Join(got.Targets)))
+					b.leave(tries[0], lang.T("不支援找不到檔案時才送往伺服器，全部請求都會送往{target}", lang.Join(got.Targets)))
 				}
 				return got
 			}

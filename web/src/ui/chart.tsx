@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react'
 import { ceiling, stack, ticksOf } from '../lib/chart'
 
 export interface Series {
@@ -25,9 +25,11 @@ const SIDE = 52
 /** 橫軸兩個字中間至少隔多寬。 */
 const APART = 62
 
+/** 第一次畫之前就先量好，不然會先看到一張寬度不對的圖。 */
 function useWidth(ref: RefObject<HTMLElement | null>): number {
-  const [width, setWidth] = useState(720)
-  useEffect(() => {
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    setWidth(ref.current!.getBoundingClientRect().width)
     const watcher = new ResizeObserver(([entry]) => setWidth(entry!.contentRect.width))
     watcher.observe(ref.current!)
     return () => watcher.disconnect()
@@ -65,7 +67,7 @@ export function Columns({ label, series, columns, names, format, whole, tip, say
   const count = columns.length
   const shown = at === null ? null : Math.min(at, count - 1)
   const top = ceiling(Math.max(...columns.map((parts) => parts.reduce((a, b) => a + b, 0))))
-  const step = (width - SIDE) / count
+  const step = Math.max(0, width - SIDE) / count
   const gap = step >= 5 ? 2 : 1
   const wide = Math.max(1, Math.min(24, step - gap))
   const left = (i: number) => SIDE + i * step + (step - wide) / 2

@@ -192,7 +192,7 @@ func Decode(r io.Reader) (Config, error) {
 	}
 	var c Config
 	if err := json.Unmarshal(b, &c); err != nil {
-		return Config{}, lang.T("設定檔的內容不對：{why}", err)
+		return Config{}, lang.T("設定檔內容錯誤：{why}", err)
 	}
 	return c, nil
 }

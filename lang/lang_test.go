@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -58,12 +59,12 @@ func TestSpaces(t *testing.T) {
 
 func TestError(t *testing.T) {
 	cause := errors.New("disk full")
-	err := fmt.Errorf("外面：%w", T("設定存不進去：{why}", cause))
+	err := fmt.Errorf("外面：%w", T("無法儲存設定：{why}", cause))
 	if !errors.Is(err, cause) {
 		t.Error("要找得到裡面的原因")
 	}
-	gone := T("找不到這個專案，可能已經移除了")
-	if !errors.Is(T("{name}沒有一起啟動：{why}", "auth", gone), gone) || errors.Is(gone, T("找不到這個專案，可能已經移除了")) {
+	gone := T("找不到這個專案，可能已移除")
+	if !errors.Is(T("{name} 未一起啟動：{why}", "auth", gone), gone) || errors.Is(gone, T("找不到這個專案，可能已移除")) {
 		t.Error("同一個變數才算同一個錯誤")
 	}
 	both := errors.Join(T("找不到這個資料夾"), cause)
@@ -90,6 +91,25 @@ func TestSaved(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(`["新增 {name}", []]`), &got); err != nil || got.Text == nil {
 		t.Errorf("檔案被改壞也不能當掉，得到 %v %v", got.Text, err)
+	}
+}
+
+// 舊版存的句子後來改了說法，每種語言都還要說得出來。
+func TestSavedByOlderVersion(t *testing.T) {
+	var got Saved
+	if err := json.Unmarshal([]byte(`["{server}好了，花了{seconds}秒","shop 的 web","1.2"]`), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.String() != "shop 的 web 已就緒，耗時 1.2 秒" {
+		t.Errorf("得到 %q", got)
+	}
+	for old, now := range renamed() {
+		if !slices.Equal(slot.FindAllString(old, -1), slot.FindAllString(now, -1)) {
+			t.Errorf("%q 和 %q 填的內容順序不一樣", old, now)
+		}
+		if _, ok := words("en")[now]; !ok {
+			t.Errorf("英文沒有 %q", now)
+		}
 	}
 }
 

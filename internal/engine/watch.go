@@ -15,7 +15,7 @@ import (
 	"devdomain/internal/host/view"
 )
 
-// Watched 是正在記下完整內容的網域，或整個專案。
+// Watched 是正在記錄完整內容的網域，或整個專案。
 type Watched struct {
 	Until time.Time `json:"until"`
 	Hosts []string  `json:"hosts,omitempty"` // 專案自動的網域有哪些。存過的網域看設定就知道

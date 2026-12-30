@@ -1,4 +1,4 @@
-// devdomain-host 在使用者的電腦上跑，認出開發 server，讓網域自動接上。
+// devdomain-host 在使用者的電腦上跑，認出開發 server，讓網域自動偵測。
 package main
 
 import (

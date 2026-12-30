@@ -31,7 +31,7 @@ func explain(err error, out caddyfile.Output) error {
 		if m[2] == "permission denied" {
 			return lang.T("沒有權限使用 port {port}", m[1])
 		}
-		return lang.T("port {port}已經被別的程式佔用", m[1])
+		return lang.T("port {port}已被其他程式佔用", m[1])
 	}
 	if p, ok := unbalanced(out); ok {
 		return config.Problems{p}

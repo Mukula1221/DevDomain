@@ -130,9 +130,9 @@ export function ServerLog({ project }: { project: Project }) {
         )}
         {runs && runs.length > 0 && (
           <Select
-            aria-label={t('哪一次啟動')}
+            aria-label={t('啟動紀錄')}
             value={reading.run}
-            options={runs.map((r) => [r.id, r.active ? t('{when} {copy}（在跑）', dateTime(r.started), r.title) : `${dateTime(r.started)} ${r.title}`] as const)}
+            options={runs.map((r) => [r.id, r.active ? t('{when} {copy}（執行中）', dateTime(r.started), r.title) : `${dateTime(r.started)} ${r.title}`] as const)}
             onChange={setRun}
           />
         )}
@@ -143,7 +143,7 @@ export function ServerLog({ project }: { project: Project }) {
         <Loading />
       ) : runs.length === 0 ? (
         <Empty>
-          <p>{t('還沒有 log。從這裡啟動的伺服器才有，自己開的在它自己的視窗裡。')}</p>
+          <p>{t('尚無 log。僅包含由 DevDomain 啟動的伺服器。')}</p>
           {!project.off && <StartMissing project={project} power={power} />}
         </Empty>
       ) : (

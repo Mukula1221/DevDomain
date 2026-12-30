@@ -73,10 +73,10 @@ function Page({ place, item, group, empty }: { place: Place; item: Item | undefi
   return (
     <>
       <title>DevDomain</title>
-      <Head title={ofContainer ? t('找不到這個 container') : lost ? t('現在看不到這個專案') : ofProject ? t('找不到這個專案') : t('找不到這個網域')} />
+      <Head title={ofContainer ? t('找不到這個 container') : lost ? t('無法讀取這個專案') : ofProject ? t('找不到這個專案') : t('找不到這個網域')} />
       <div className="body">
         <Empty>
-          {lost ? t('背景程式恢復之後就會回來，設定都還在。') : t('可能已經刪除了。')}
+          {lost ? t('背景程式恢復執行後會重新顯示，設定不受影響。') : t('可能已刪除。')}
           <Link to="/">{t('回到總覽')}</Link>
         </Empty>
       </div>

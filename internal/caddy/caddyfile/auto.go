@@ -17,7 +17,7 @@ const askPath = "/.devdomain/ask"
 func renderAuto(w *writer, c config.Config, env Env) {
 	watched := env.autoHosts(c)
 	w.p("")
-	w.p("# %s", env.say("自動接上的專案"))
+	w.p("# %s", env.say("自動偵測的專案"))
 	w.p("https:// {")
 	w.p("tls {")
 	w.p("on_demand")

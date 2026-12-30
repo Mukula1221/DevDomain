@@ -59,7 +59,7 @@ export function HeaderList({ label, values, errors, onChange }: { label: string;
         ))}
         <Button tone="quiet" className="add" onClick={() => onChange([...values, { op: 'set', name: '', value: '' }])}>
           <Plus />
-          {t('加標頭')}
+          {t('新增標頭')}
         </Button>
       </div>
     </Field>
@@ -88,7 +88,7 @@ export function HeaderPairs<T extends HeaderPair>({ values, errors, make, onChan
       })}
       <Button tone="quiet" className="add" onClick={() => onChange([...values, make()])}>
         <Plus />
-        {t('加標頭')}
+        {t('新增標頭')}
       </Button>
     </div>
   )

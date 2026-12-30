@@ -108,7 +108,7 @@ func (s *assistant) restart(ctx context.Context, c mcp.Call) (string, error) {
 	return s.wait(ctx, c, x, nil, got.Started, lang.T("{what}重新啟動好了。", x.name()), nil)
 }
 
-var errLater = lang.T("還沒好")
+var errLater = lang.T("尚未完成")
 
 // wait 等到 waiting 都有結果，再整理成給 AI 看的文字。running 是本來就在跑的。
 func (s *assistant) wait(ctx context.Context, c mcp.Call, x spot, running, waiting []string, done *lang.Text, notes []string) (string, error) {

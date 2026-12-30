@@ -18,7 +18,7 @@ func (e Env) hostProgram() string {
 // hostToken 在執行的時候才讀，不寫進 Caddyfile，匯出和預覽都看不到。
 const hostToken = "{env.DEVDOMAIN_HOST_TOKEN}"
 
-// renderHost 交給 devdomain-host：自動接上的專案，或電腦上的資料夾。專案現在是哪一份由 devdomain-host 決定，切換之後不用重新載入設定。
+// renderHost 交給 devdomain-host：自動偵測的專案，或電腦上的資料夾。專案現在是哪一份由 devdomain-host 決定，切換之後不用重新載入設定。
 func renderHost(w *writer, to control.To, o config.Options, env Env) {
 	renderNoHost(w, env)
 	if env.HostPort == 0 {
@@ -53,7 +53,7 @@ func renderHostWait(w *writer, o config.Options) {
 func renderNoHost(w *writer, env Env) {
 	w.p("vars {")
 	w.p("dd_page nohost")
-	w.p("dd_text %s", quote(env.say("devdomain-host 沒有在跑。執行 devdomain up")))
+	w.p("dd_text %s", quote(env.say("devdomain-host 未執行。請執行 devdomain up")))
 	w.p("}")
 }
 

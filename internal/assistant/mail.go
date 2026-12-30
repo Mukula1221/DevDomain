@@ -84,7 +84,7 @@ func (s *assistant) mail(ctx context.Context, c mcp.Call) (string, error) {
 		out = append(out, fmt.Sprintf("%d  %s  %s", l.ID, l.At.Local().Format("01/02 15:04:05"), subject))
 	}
 	if len(out) == 0 {
-		return s.t("沒有符合的信。"), nil
+		return s.t("沒有符合條件的信件。"), nil
 	}
 	most := t.Count
 	if most == 0 {

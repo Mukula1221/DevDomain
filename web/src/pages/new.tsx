@@ -36,7 +36,7 @@ function NewForm({ from, to }: { from: string | null; to: string | null }) {
       suggestions={(choose) =>
         stray.length > 0 && (
           <div className="suggest">
-            <p>{t('現在開著的：')}</p>
+            <p>{t('執行中的伺服器：')}</p>
             {stray.map((s) => (
               <Button key={s.port} className="btn-small" title={s.command} onClick={() => choose({ type: 'proxy', targets: [`localhost:${s.port}`] })}>
                 {s.port} <small>{s.command.split(' ')[0]}</small>
@@ -84,12 +84,12 @@ function NewProject({ port, to }: { port: number; to: string | null }) {
       </div>
       {taken && (
         <p className="error">
-          {rich('{domain}已經用了。換一個名稱，或到<a>這個網域的設定</a>填「伺服器的資料夾」。', { domain, a: (text) => <Link to={`${taken.path}?edit=folder`}>{text}</Link> })}
+          {rich('{domain}已使用。請使用其他名稱，或在<a>網域設定</a>填寫「伺服器的資料夾」。', { domain, a: (text) => <Link to={`${taken.path}?edit=folder`}>{text}</Link> })}
         </p>
       )}
       {found?.project && (
         <p>
-          {found.known ? t('已經在清單上，網址是{url}。', `https://${found.domain}.localhost`) : t('會加進{name}，網址是{url}。', found.name, `https://${found.domain}.localhost`)}
+          {found.known ? t('已在清單中，網址為{url}。', `https://${found.domain}.localhost`) : t('將加入{name}，網址為{url}。', found.name, `https://${found.domain}.localhost`)}
         </p>
       )}
     </Form>
@@ -110,7 +110,7 @@ export function NewPage() {
       <div className="body">
         {host.online && !from && (
           <Segmented
-            label={t('要新增什麼')}
+            label={t('新增項目')}
             value={kind}
             options={[
               ['project', t('專案')],
@@ -136,7 +136,7 @@ export function StrayPage({ port }: { port: number }) {
       <>
         <Head title={`localhost:${port}`} />
         <div className="body">
-          <Empty>{t('這個伺服器已經停了。')}</Empty>
+          <Empty>{t('這個伺服器已停止。')}</Empty>
         </div>
       </>
     )
@@ -150,7 +150,7 @@ export function StrayPage({ port }: { port: number }) {
     })
   const assign = async (value: string) => {
     const [id, path] = decodeServer(value)
-    if (await run('assign', () => api.host.assign(server.pid, id, path), { done: t('已指定，伺服器停掉就會忘記') })) navigate(`/project/${id}`, { replace: true })
+    if (await run('assign', () => api.host.assign(server.pid, id, path), { done: t('已指定，伺服器停止後失效') })) navigate(`/project/${id}`, { replace: true })
   }
   return (
     <>
@@ -160,13 +160,13 @@ export function StrayPage({ port }: { port: number }) {
         below={
           <p className="status">
             <Dot tone="off" />
-            <span>{t('認不出是哪個專案，還沒有網域')}</span>
+            <span>{t('無法辨識專案，尚無網域')}</span>
           </p>
         }
       />
       <div className="body">
         <pre className="command">{server.command}</pre>
-        {server.hidden && <p>{t('看不到在哪個資料夾，通常是因為用系統管理員身分開的。')}</p>}
+        {server.hidden && <p>{t('無法取得資料夾，可能以系統管理員身分執行。')}</p>}
         <form
           ref={form}
           className="form"
@@ -176,7 +176,7 @@ export function StrayPage({ port }: { port: number }) {
           }}
         >
           <section>
-            <h2>{t('取一個網域')}</h2>
+            <h2>{t('設定網域')}</h2>
             <div className="fields">
               <Field label={t('網域')} error={errors.domains ?? errors.other}>
                 {(p) => (
@@ -202,12 +202,12 @@ export function StrayPage({ port }: { port: number }) {
           </section>
           {projects.length > 0 && (
             <section>
-              <h2>{t('或指定是哪個專案的')}</h2>
+              <h2>{t('或指定所屬專案')}</h2>
               <Select
                 aria-label={t('專案')}
                 value=""
                 disabled={isBusy('assign')}
-                options={[['', t('選一個專案')], ...serverOptions(projects)]}
+                options={[['', t('選擇專案')], ...serverOptions(projects)]}
                 onChange={(v) => v && void assign(v)}
               />
             </section>

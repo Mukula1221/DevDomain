@@ -33,8 +33,8 @@ type Letter struct {
 }
 
 var (
-	ErrGone   = lang.T("這封信已經刪掉了")
-	ErrNoPart = lang.T("信裡沒有這個內容")
+	ErrGone   = lang.T("這封信已刪除")
+	ErrNoPart = lang.T("信件中沒有這個內容")
 )
 
 // Box 是一個資料夾的信。一封一個檔案，內容跟收到的一模一樣。其他的記在 index.json。

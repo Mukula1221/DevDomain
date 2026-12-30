@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"devdomain/internal/accesslog"
 	"devdomain/internal/config"
 	"devdomain/internal/events"
 	"devdomain/internal/host/control"
@@ -24,7 +25,7 @@ import (
 func (e *Engine) Note(ctx context.Context, ev events.Event) {
 	ev.By = cmp.Or(ev.By, events.By(ctx))
 	if err := e.Events.Add(ev); err != nil {
-		fmt.Fprintln(os.Stderr, "devdomain: "+lang.T("事件寫不進去：{why}", err).In(lang.Console()))
+		fmt.Fprintln(os.Stderr, "devdomain: "+lang.T("無法寫入事件：{why}", err).In(lang.Console()))
 	}
 }
 
@@ -127,20 +128,22 @@ func ParseEventCursor(text string) (c EventCursor, ok bool) {
 	return c, a == nil && b == nil && c.Here >= 0 && c.Computer >= 0
 }
 
-const eventPart = 1000
+const (
+	eventPart = 1000
+	atOnce    = time.Second // 平常每秒問一次，沒開的時候不能讓畫面跟著等
+)
 
 // onComputer 讀使用者電腦上的事件。連不到時當作沒有，之後會接著讀。
-// oldest 是從最舊的開始，要全部讀完時用，等久一點。平常每秒問一次，沒開的時候不能讓畫面跟著等。
-func (e *Engine) onComputer(ctx context.Context, after int64, limit int, oldest bool, c lang.Code) (got control.Events, err error) {
+// oldest 是從最舊的開始，要全部讀完時用。wait 是最多等多久。
+func (e *Engine) onComputer(ctx context.Context, after int64, limit int, oldest bool, wait time.Duration, c lang.Code) (got control.Events, err error) {
 	got.Next = after
 	host := e.Host(e.settings())
 	if host == nil {
 		return got, nil
 	}
-	q, wait := url.Values{"after": {strconv.FormatInt(after, 10)}, "limit": {strconv.Itoa(limit)}}, time.Second
+	q := url.Values{"after": {strconv.FormatInt(after, 10)}, "limit": {strconv.Itoa(limit)}}
 	if oldest {
 		q.Set("oldest", "1")
-		wait = 10 * time.Second
 	}
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
@@ -169,7 +172,7 @@ func (e *Engine) EventsAfter(ctx context.Context, at EventCursor, limit int, c l
 	if err != nil {
 		return nil, at, err
 	}
-	computer, err := e.onComputer(ctx, at.Computer, limit, false, c)
+	computer, err := e.onComputer(ctx, at.Computer, limit, false, atOnce, c)
 	if err != nil {
 		return nil, at, err
 	}
@@ -178,25 +181,45 @@ func (e *Engine) EventsAfter(ctx context.Context, at EventCursor, limit int, c l
 	return all[max(0, len(all)-limit):], EventCursor{here.Next, computer.Next}, nil
 }
 
+// EventsPage 讀游標之後符合的事件，舊的在前面。cursor 空白是從最舊的開始。
+func (e *Engine) EventsPage(ctx context.Context, cursor string, f events.Filter, limit int, c lang.Code) (accesslog.Page[events.Entry], error) {
+	at, _ := ParseEventCursor(cursor) // 看不懂就從頭開始
+	out := accesslog.Page[events.Entry]{Entries: []events.Entry{}}
+	next, err := e.eachEvent(ctx, at, atOnce, c, func(x events.Entry) error {
+		if f.Match(x, c) {
+			out.Keep(x, limit)
+		}
+		return nil
+	})
+	out.Last(limit)
+	out.Next = next.String()
+	return out, err
+}
+
 // EachEvent 從最舊的開始，把全部的事件照時間一件一件交給 each。
 func (e *Engine) EachEvent(ctx context.Context, c lang.Code, each func(events.Entry) error) error {
-	sides := []*side{
-		{read: func(after int64) (control.Events, error) { return e.here(after, eventPart, true, c) }},
-		{read: func(after int64) (control.Events, error) { return e.onComputer(ctx, after, eventPart, true, c) }},
-	}
+	_, err := e.eachEvent(ctx, EventCursor{}, 10*time.Second, c, each)
+	return err
+}
+
+// eachEvent 的 wait 是連不到使用者的電腦時，每次等多久。
+func (e *Engine) eachEvent(ctx context.Context, at EventCursor, wait time.Duration, c lang.Code, each func(events.Entry) error) (EventCursor, error) {
+	here := &side{next: at.Here, read: func(after int64) (control.Events, error) { return e.here(after, eventPart, true, c) }}
+	computer := &side{next: at.Computer, read: func(after int64) (control.Events, error) { return e.onComputer(ctx, after, eventPart, true, wait, c) }}
+	sides := []*side{here, computer}
 	for {
 		for _, s := range sides {
 			if err := s.fill(); err != nil {
-				return err
+				return at, err
 			}
 		}
 		sides = slices.DeleteFunc(sides, func(s *side) bool { return len(s.waiting) == 0 })
 		if len(sides) == 0 {
-			return nil
+			return EventCursor{here.next, computer.next}, nil
 		}
 		first := slices.MinFunc(sides, func(a, b *side) int { return byTime(a.waiting[0], b.waiting[0]) })
 		if err := each(first.waiting[0]); err != nil {
-			return err
+			return at, err
 		}
 		first.waiting = first.waiting[1:]
 	}
@@ -214,6 +237,7 @@ func (s *side) fill() error {
 		return nil
 	}
 	got, err := s.read(s.next)
+	slices.SortStableFunc(got.Entries, byTime) // 過了才知道的事，記的時間比前一筆早
 	s.waiting, s.next = got.Entries, got.Next
 	return err
 }

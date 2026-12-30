@@ -34,7 +34,7 @@ func (a *App) bench(ctx context.Context, args []string) error {
 			continue
 		}
 		if *x.into, err = strconv.Atoi(x.text); err != nil || *x.into < 1 {
-			return term.Usage(lang.T("{flag}後面要寫數字。", x.flag))
+			return term.Usage(lang.T("{flag}後面必須是數字。", x.flag))
 		}
 	}
 	switch len(rest) {
@@ -67,9 +67,9 @@ func (a *App) bench(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	a.say("量 {url}，{plan}。", methodURL(b.Plan), a.planOf(b.Plan))
+	a.say("測試 {url}，{plan}。", methodURL(b.Plan), a.planOf(b.Plan))
 	if b.Target != "" {
-		a.say("接到{target}。", b.Target)
+		a.say("目標：{target}。", b.Target)
 	}
 	before, err := a.Engine.Benches()
 	if err != nil {
@@ -100,7 +100,7 @@ func methodURL(p bench.Plan) string {
 
 // planOf 是同時幾個人、多久、幾次。
 func (a *App) planOf(p bench.Plan) string {
-	parts := []string{a.t("{n}個人", p.Clients)}
+	parts := []string{a.t("{n}個連線", p.Clients)}
 	if p.Count > 0 {
 		parts = append(parts, a.t("{n}次", p.Count))
 	} else {
@@ -118,31 +118,31 @@ func (a *App) report(r bench.Result) {
 	fmt.Fprintln(a.Out)
 	switch r.Ended {
 	case bench.Stopped:
-		a.say("量到一半停下來了，這是到目前為止的。")
+		a.say("測試提前停止，以下為目前的結果。")
 	case bench.Silent:
-		a.say("伺服器一直沒有回應，所以停下來了。")
+		a.say("伺服器持續沒有回應，測試已停止。")
 	case bench.Away:
-		a.say("有一部分會接到別人的網站，所以停下來了。")
+		a.say("部分請求會送到外部網站，測試已停止。")
 	}
 	if r.Sent == 0 {
-		a.say("一次都還沒有結果。")
+		a.say("尚無結果。")
 		return
 	}
-	rows := [][]string{{a.t("每秒幾次"), perSecond(r.PerSecond)}, {a.t("一共"), comma(r.Sent)}}
+	rows := [][]string{{a.t("每秒請求數"), perSecond(r.PerSecond)}, {a.t("請求數"), comma(r.Sent)}}
 	if n := r.Failed(); n > 0 {
-		rows = append(rows, []string{a.t("出錯"), a.t("{failed}（{percent}）", comma(n), percent(n, r.Sent))})
+		rows = append(rows, []string{a.t("錯誤"), a.t("{failed}（{percent}）", comma(n), percent(n, r.Sent))})
 	}
 	if r.Late > 0 {
-		rows = append(rows, []string{a.t("來不及送"), comma(r.Late)})
+		rows = append(rows, []string{a.t("未送出"), comma(r.Late)})
 	}
 	if r.P50 != nil {
-		rows = append(rows, []string{a.t("平均"), exact(r.Average)}, []string{a.t("最快"), exact(r.Fastest)}, []string{a.t("一般"), exact(*r.P50)}, []string{a.t("慢的時候"), exact(*r.P95)}, []string{a.t("最慢的 1%"), exact(*r.P99)}, []string{a.t("最慢"), exact(r.Slowest)})
+		rows = append(rows, []string{a.t("平均"), exact(r.Average)}, []string{a.t("最快"), exact(r.Fastest)}, []string{a.t("中位數"), exact(*r.P50)}, []string{"P95", exact(*r.P95)}, []string{a.t("最慢的 1%"), exact(*r.P99)}, []string{a.t("最慢"), exact(r.Slowest)})
 	}
 	term.Table(a.Out, rows, nil)
 
 	if len(r.Buckets) > 0 {
 		most := slices.MaxFunc(r.Buckets, func(x, y stats.Bucket) int { return cmp.Compare(x.Count, y.Count) }).Count
-		rows = [][]string{{a.t("花多久"), "", a.t("次數")}}
+		rows = [][]string{{a.t("回應時間"), "", a.t("請求數")}}
 		for _, b := range r.Buckets {
 			name := a.t("{time}以內", speed(&b.To))
 			if b.To == 0 {
@@ -154,11 +154,11 @@ func (a *App) report(r bench.Result) {
 		term.Headed(a.Out, term.Bold, rows)
 	}
 
-	rows = [][]string{{a.t("狀態碼"), a.t("次數")}}
+	rows = [][]string{{a.t("狀態碼"), a.t("請求數")}}
 	for _, code := range slices.Sorted(maps.Keys(r.Codes)) {
 		rows = append(rows, []string{strconv.Itoa(code), comma(r.Codes[code])})
 	}
-	for _, x := range [][2]string{{"timeout", a.t("等太久沒有回應")}, {"closed", a.t("斷線")}} {
+	for _, x := range [][2]string{{"timeout", a.t("逾時")}, {"closed", a.t("中斷連線")}} {
 		if n := r.Errors[x[0]]; n > 0 {
 			rows = append(rows, []string{x[1], comma(n)})
 		}
@@ -169,13 +169,13 @@ func (a *App) report(r bench.Result) {
 
 // compare 用每秒幾次和平均比，這兩個是實際的數字，百分位是用區間估的。
 func (a *App) compare(old, now bench.Result) {
-	a.say("跟上一次（{when}）比：", old.At.Local().Format("01/02 15:04"))
-	rows := [][]string{{a.t("每秒幾次"), perSecond(old.PerSecond) + " → " + perSecond(now.PerSecond), a.change(old.PerSecond, now.PerSecond)}}
+	a.say("與上一次（{when}）比較：", old.At.Local().Format("01/02 15:04"))
+	rows := [][]string{{a.t("每秒請求數"), perSecond(old.PerSecond) + " → " + perSecond(now.PerSecond), a.change(old.PerSecond, now.PerSecond)}}
 	if old.P50 != nil && now.P50 != nil {
 		rows = append(rows, []string{a.t("平均"), exact(old.Average) + " → " + exact(now.Average), a.change(old.Average, now.Average)})
 	}
 	if old.Failed()+now.Failed() > 0 {
-		rows = append(rows, []string{a.t("出錯"), comma(old.Failed()) + " → " + comma(now.Failed()), ""})
+		rows = append(rows, []string{a.t("錯誤"), comma(old.Failed()) + " → " + comma(now.Failed()), ""})
 	}
 	term.Table(a.Out, rows, nil)
 }
@@ -189,7 +189,7 @@ func (a *App) change(old, now float64) string {
 	}
 	switch by := now/old - 1; {
 	case math.Abs(by) < alike:
-		return a.t("差不多")
+		return a.t("相近")
 	default:
 		return fmt.Sprintf("%+.0f%%", by*100)
 	}
@@ -217,10 +217,10 @@ func (a *App) benches() error {
 		return err
 	}
 	if len(list) == 0 {
-		a.say("還沒量過。用 devdomain bench shop /api/orders 量一次。")
+		a.say("尚無測試結果。執行 devdomain bench shop /api/orders 進行測試。")
 		return nil
 	}
-	rows := [][]string{{a.t("時間"), a.t("網址"), a.t("怎麼量"), a.t("每秒幾次"), a.t("平均"), a.t("慢的時候"), a.t("出錯")}}
+	rows := [][]string{{a.t("時間"), a.t("網址"), a.t("測試方式"), a.t("每秒請求數"), a.t("平均"), "P95", a.t("錯誤")}}
 	for _, r := range list {
 		average := "-"
 		if r.P50 != nil {

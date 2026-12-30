@@ -85,7 +85,7 @@ func TestThroughHostProgram(t *testing.T) {
 	if r := s.get(t, s.https("closed-server.localhost", "/")); r.status != 502 || r.body != "DevDomain: localhost:5173 沒有回應" {
 		t.Errorf("程式得到 %d %q", r.status, r.body)
 	}
-	if r := s.get(t, s.https("stopped-project.localhost", "/"), "Accept", "text/html"); r.status != 502 || !strings.Contains(r.body, "<h1>stopped-project.localhost 沒有在跑</h1>") {
+	if r := s.get(t, s.https("stopped-project.localhost", "/"), "Accept", "text/html"); r.status != 502 || !strings.Contains(r.body, "<h1>stopped-project.localhost 未執行</h1>") {
 		t.Errorf("專案沒有在跑：%d %s", r.status, r.body)
 	}
 

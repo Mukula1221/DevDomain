@@ -70,9 +70,9 @@ func TestDomains(t *testing.T) {
 		{"shop", "web", "True", "", "my-box-1", ""}, // docker compose run 臨時開的
 		{"", "", "", " Shop.localhost ", "shop my-box-1", ""},
 		{"shop", "web", "False", "api.shop", "api.shop web.shop my-box-1", ""},
-		{"", "", "", "a.b.shop", "my-box-1", "不能用"},
-		{"", "", "", "shop.test/x", "my-box-1", "「shop.test/x」不能用"},
-		{"", "", "", "-shop", "my-box-1", "不能用"},
+		{"", "", "", "a.b.shop", "my-box-1", "格式錯誤"},
+		{"", "", "", "shop.test/x", "my-box-1", "「shop.test/x」格式錯誤"},
+		{"", "", "", "-shop", "my-box-1", "格式錯誤"},
 	} {
 		got := one(t, line("My_Box.1", "0.0.0.0:80->80/tcp", c.project, c.service, c.once, c.domain, "", "", ""))
 		if names := strings.Join(got.Domains(), " "); names != c.want {
@@ -89,7 +89,7 @@ func TestPorts(t *testing.T) {
 	if len(c.Ports) != 2 || c.Ports[0].Hosts[0].String() != "::" || c.Ports[1].Hosts[0].String() != "192.168.1.5" {
 		t.Errorf("得到 %+v", c.Ports)
 	}
-	if len(c.Asks()) != 0 || !strings.Contains(c.Wrong().String(), "443 沒有對外開") {
+	if len(c.Asks()) != 0 || !strings.Contains(c.Wrong().String(), "443 未對外開放") {
 		t.Errorf("指定的 port 沒有對外開，要說明：%v %v", c.Asks(), c.Wrong())
 	}
 	c = one(t, line("db", "0.0.0.0:15432->5432/tcp", "", "", "", "", "5432", "", ""))

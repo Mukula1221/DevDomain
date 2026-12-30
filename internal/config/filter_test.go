@@ -92,7 +92,7 @@ func TestFilterOptionsAreChecked(t *testing.T) {
 		{"方法不對", "mocks[0].method", func(o *Options) { o.Mocks = []Mock{mock("/a", func(m *Mock) { m.Method = "GE T" })} }},
 		{"狀態碼不對", "mocks[0].status", func(o *Options) { o.Mocks = []Mock{mock("/a", func(m *Mock) { m.Status = 100 })} }},
 		{"延遲不對", "mocks[0].delay", func(o *Options) { o.Mocks = []Mock{mock("/a", func(m *Mock) { m.Delay = "慢" })} }},
-		{"內容太大", "mocks[0].body", func(o *Options) {
+		{"內容過大", "mocks[0].body", func(o *Options) {
 			o.Mocks = []Mock{mock("/a", func(m *Mock) { m.Body = strings.Repeat("a", 256_001) })}
 		}},
 		{"base64 不對", "mocks[0].body", func(o *Options) { o.Mocks = []Mock{mock("/a", func(m *Mock) { m.Body, m.Base64 = "?", true })} }},
@@ -118,7 +118,7 @@ func TestFilterOptionsAreChecked(t *testing.T) {
 		{"送回自己", "mirrorTarget", func(o *Options) { o.MirrorTarget = "443" }},
 		{"等多久不對", "mirrorTimeout", func(o *Options) { o.MirrorTimeout = "0s" }},
 		{"沒有填要換掉的", "replace[0].from", func(o *Options) { o.Replace = []Replace{{To: "b"}} }},
-		{"正規表示式不對", "replace[0].from", func(o *Options) { o.Replace = []Replace{{From: "(", Regex: true}} }},
+		{"正規表示式錯誤", "replace[0].from", func(o *Options) { o.Replace = []Replace{{From: "(", Regex: true}} }},
 	} {
 		s := site("shop.localhost", "5173")
 		c.change(&s.Options)
@@ -134,7 +134,7 @@ func TestFilterOptionsAreChecked(t *testing.T) {
 		t.Errorf("得到 %v", ps)
 	}
 	s.Options.Mocks = []Mock{mock("")}
-	if ps := check(t, s); len(ps) != 1 || !strings.Contains(ps[0].Message, "還沒填路徑") {
+	if ps := check(t, s); len(ps) != 1 || !strings.Contains(ps[0].Message, "尚未填寫路徑") {
 		t.Errorf("要說還沒填，不是說「」不能用：%v", ps)
 	}
 }
@@ -147,7 +147,7 @@ func TestInspectSettingsAreChecked(t *testing.T) {
 		{"太久", "inspectFor", func(s *Settings) { s.InspectFor = "25h" }}, {"看不懂", "inspectFor", func(s *Settings) { s.InspectFor = "一下" }},
 		{"太少筆", "inspectKeep", func(s *Settings) { s.InspectKeep = 9 }}, {"太小", "inspectBody", func(s *Settings) { s.InspectBody = "10B" }},
 		{"比一個內容還小", "inspectMemory", func(s *Settings) { s.InspectBody, s.InspectMemory = "10MB", "5MB" }}, {"太大", "inspectMemory", func(s *Settings) { s.InspectMemory = "3GB" }},
-		{"太大", "cacheSize", func(s *Settings) { s.CacheSize = "20GB" }}, {"沒有填", "cacheSize", func(s *Settings) { s.CacheSize = "" }},
+		{"太大", "cacheSize", func(s *Settings) { s.CacheSize = "20GB" }}, {"未填寫", "cacheSize", func(s *Settings) { s.CacheSize = "" }},
 		{"太大", "mockSize", func(s *Settings) { s.MockSize = "3MB" }}, {"太小", "holdSize", func(s *Settings) { s.HoldSize = "1KB" }},
 	} {
 		x := Default()

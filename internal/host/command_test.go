@@ -32,51 +32,51 @@ func (k *kit) want(code int, args []string, texts ...string) string {
 
 func TestStartCommand(t *testing.T) {
 	k, main, _ := remembered(t)
-	k.want(0, []string{"server", "start", "shop", "--only", "api"}, "api 好了", "https://api.shop.localhost")
+	k.want(0, []string{"server", "start", "shop", "--only", "api"}, "api 已就緒", "https://api.shop.localhost")
 	if got := k.states(); got != "main/api=running*" {
 		t.Errorf("只開後端，得到 %s", got)
 	}
-	out := k.want(0, []string{"server", "start", "shop"}, "web 好了", "https://shop.localhost")
+	out := k.want(0, []string{"server", "start", "shop"}, "web 已就緒", "https://shop.localhost")
 	if strings.Contains(out, "api") {
 		t.Errorf("後端本來就在跑，不用再提：\n%s", out)
 	}
-	k.want(1, []string{"server", "start", "shop"}, "都在跑了")
-	k.want(0, []string{"server", "restart", "shop", "--only", "web"}, "web 好了")
-	k.want(1, []string{"server", "start", "shop", "nope"}, "可以啟動的有：主資料夾、fix-cart")
+	k.want(1, []string{"server", "start", "shop"}, "都已在執行")
+	k.want(0, []string{"server", "restart", "shop", "--only", "web"}, "web 已就緒")
+	k.want(1, []string{"server", "start", "shop", "nope"}, "可啟動的有：主資料夾、fix-cart")
 	k.want(1, []string{"server", "start", "shop", "--only", "nope"}, "web、api")
 	k.want(2, []string{"server", "start", "shop", "--nope"}, "用法")
 
-	out = k.want(0, []string{"server", "start", "shop", "fix/cart"}, "web 好了", "https://shop-fix-cart.localhost") // 用分支名稱也可以
+	out = k.want(0, []string{"server", "start", "shop", "fix/cart"}, "web 已就緒", "https://shop-fix-cart.localhost") // 用分支名稱也可以
 	if k.shop().Now != "main" {
 		t.Error("用指令啟動分支，不能自己切過去")
 	}
-	k.want(0, []string{"server", "stop", "shop", "fix-cart"}, "已停掉")
-	k.want(0, []string{"server", "start", "shop", "fix-cart", "--use"}, "web 好了", "https://shop.localhost")
+	k.want(0, []string{"server", "stop", "shop", "fix-cart"}, "已停止")
+	k.want(0, []string{"server", "start", "shop", "fix-cart", "--use"}, "web 已就緒", "https://shop.localhost")
 	if k.shop().Now != "fix-cart" {
 		t.Error("加了 --use 要切過去")
 	}
 
-	k.want(0, []string{"server", "stop", "shop"}, "已停掉")
+	k.want(0, []string{"server", "stop", "shop"}, "已停止")
 	k.edit(func(p *registry.Project) { p.Servers[1].Command = "echo cannot compile&& exit 3" })
-	k.want(1, []string{"server", "start", "shop"}, "web 好了", "api 沒有啟動成功", "結束代碼 3", "cannot compile", "server logs shop --only api")
-	k.want(0, []string{"server"}, "api 沒有啟動成功")
+	k.want(1, []string{"server", "start", "shop"}, "web 已就緒", "api 啟動失敗", "結束代碼 3", "cannot compile", "server logs shop --only api")
+	k.want(0, []string{"server"}, "api 啟動失敗")
 	k.edit(func(p *registry.Project) { p.Servers[1].Command = "npm run dev" })
 	if err := os.WriteFile(filepath.Join(main, "api", "package.json"), []byte(`{"dependencies":{"express":"5"}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	k.want(1, []string{"server", "start", "shop", "--only", "api"}, "還沒安裝套件", filepath.Join(main, "api"))
+	k.want(1, []string{"server", "start", "shop", "--only", "api"}, "尚未安裝套件", filepath.Join(main, "api"))
 }
 
 // 用指令操作的人看不到網頁的按鈕，要說的是可以照著打的指令。
 func TestStartCommandWayOut(t *testing.T) {
 	k, _, _ := remembered(t)
 	k.edit(func(p *registry.Project) { p.Servers[0].Command = "" })
-	k.want(1, []string{"server", "start", "shop", "--only", "web"}, "不知道怎麼啟動 web。用 devdomain server edit shop 填啟動指令")
+	k.want(1, []string{"server", "start", "shop", "--only", "web"}, "尚未設定 web 的啟動指令。請使用 devdomain server edit shop 填寫啟動指令")
 	k.edit(func(p *registry.Project) { p.Servers[0].Skip, p.Servers[1].Skip = true, true })
-	k.want(1, []string{"server", "start", "shop"}, "shop 沒有要一起啟動的伺服器。用 devdomain server edit shop 改")
+	k.want(1, []string{"server", "start", "shop"}, "shop 沒有要一起啟動的伺服器。請使用 devdomain server edit shop 修改")
 	k.edit(func(p *registry.Project) { p.Off = true })
-	k.want(1, []string{"server", "start", "shop"}, "shop 暫停中。用 devdomain server edit shop auto=on 恢復")
-	k.want(0, []string{"server"}, "○ 暫停中")
+	k.want(1, []string{"server", "start", "shop"}, "shop 已暫停。請使用 devdomain server edit shop auto=on 恢復")
+	k.want(0, []string{"server"}, "○ 已暫停")
 	k.want(0, []string{"server", "edit", "shop", "auto=on"}, "已修改")
 	if k.shop().Off {
 		t.Error("照著打要真的恢復")
@@ -86,20 +86,20 @@ func TestStartCommandWayOut(t *testing.T) {
 func TestStopCommand(t *testing.T) {
 	k, main, _ := remembered(t)
 	k.want(0, []string{"server", "start", "shop"})
-	k.want(1, []string{"server", "rm", "shop", "--only", "api"}, "shop 的 api 還在跑")
-	k.want(0, []string{"server", "stop", "shop", "--only", "api"}, "已停掉")
+	k.want(1, []string{"server", "rm", "shop", "--only", "api"}, "shop 的 api 執行中")
+	k.want(0, []string{"server", "stop", "shop", "--only", "api"}, "已停止")
 	if got := k.states(); got != "main/web=running*" {
 		t.Errorf("只停後端，剩下 %s", got)
 	}
 	own := launch(t, "http", filepath.Join(main, "api"), "studio")
 	k.until("自己開的後端出現", 5*time.Second, func() bool { return k.states() == "main/web=running* main/api=running" })
-	k.want(1, []string{"server", "stop", "shop"}, "Visual Studio", "沒有停掉") // 沒有回答就是不要
+	k.want(1, []string{"server", "stop", "shop"}, "Visual Studio", "未停止") // 沒有回答就是不要
 	if !alive(own.pid) {
 		t.Error("沒有回答就停掉了")
 	}
-	k.want(0, []string{"server", "stop", "shop", "--only", "web"}, "已停掉")
-	k.want(0, []string{"server", "stop", "shop", "--yes"}, "已停掉")
-	k.want(1, []string{"server", "restart", "shop"}, "沒有在跑")
+	k.want(0, []string{"server", "stop", "shop", "--only", "web"}, "已停止")
+	k.want(0, []string{"server", "stop", "shop", "--yes"}, "已停止")
+	k.want(1, []string{"server", "restart", "shop"}, "未執行")
 	k.want(2, []string{"server", "rm", "shop", "api"})
 	k.want(0, []string{"server", "rm", "shop", "--only", "api"}, "已移除 shop 的 api")
 	if s := k.shop().Servers; len(s) != 1 || s[0].Path != "web" {
@@ -109,11 +109,11 @@ func TestStopCommand(t *testing.T) {
 
 func TestStopAll(t *testing.T) {
 	k, main, _ := remembered(t)
-	k.want(0, []string{"server", "stop", "--all"}, "沒有從 DevDomain 啟動的")
+	k.want(0, []string{"server", "stop", "--all"}, "沒有由 DevDomain 啟動的")
 	own := launch(t, "http", filepath.Join(main, "api"), "own")
 	k.until("自己開的出現", 5*time.Second, func() bool { return k.states() == "main/api=running" })
 	k.want(0, []string{"server", "start", "shop"})
-	k.want(0, []string{"server", "stop", "--all"}, "已停掉 1 個")
+	k.want(0, []string{"server", "stop", "--all"}, "已停止 1 個")
 	if !alive(own.pid) || k.states() != "main/api=running" {
 		t.Errorf("自己開的不能停，剩下 %s", k.states())
 	}
@@ -121,7 +121,7 @@ func TestStopAll(t *testing.T) {
 
 func TestLogsCommand(t *testing.T) {
 	k, _, _ := remembered(t)
-	k.want(0, []string{"server", "logs", "shop"}, "還沒有 log")
+	k.want(0, []string{"server", "logs", "shop"}, "尚無 log")
 	k.edit(func(p *registry.Project) {
 		p.Servers[0].Command, p.Servers[1].Command = "echo web-one&& echo web-two", "echo api-one&& echo api-two"
 	})
@@ -134,20 +134,20 @@ func TestLogsCommand(t *testing.T) {
 	if strings.Contains(out, "api-one") || strings.Contains(out, "|") {
 		t.Errorf("只要最後兩行，而且只有一個 server 時不用寫名稱：\n%s", out)
 	}
-	k.want(0, []string{"server", "logs", "shop", "fix-cart"}, "還沒有 log", "主資料夾")
-	k.want(2, []string{"server", "logs", "shop", "-n", "x"}, "-n 後面要寫行數")
+	k.want(0, []string{"server", "logs", "shop", "fix-cart"}, "尚無 log", "主資料夾")
+	k.want(2, []string{"server", "logs", "shop", "-n", "x"}, "-n 後面必須是行數")
 }
 
 func TestEditCommand(t *testing.T) {
 	k, _, _ := remembered(t)
 	k.edit(func(p *registry.Project) { p.Servers[0].Command = "" })
-	k.want(0, []string{"server", "edit", "shop"}, "command", "啟動指令", "api.useremote", "別台主機")
+	k.want(0, []string{"server", "edit", "shop"}, "command", "啟動指令", "api.useremote", "其他主機")
 	k.want(0, []string{"server", "edit", "shop", "command=npm run dev:fast", "api.start=off", "api.remote=https://test.example.com/shop", "api.useremote=on", "api.verify=off"}, "已修改")
 	p := k.shop()
 	if web, api := p.Servers[0], p.Servers[1]; web.Command != "npm run dev:fast" || !api.Skip || api.Remote != "https://test.example.com/shop" || !api.Away || !api.AnyCert {
 		t.Errorf("設定沒有改到：%+v", p.Servers)
 	}
-	k.want(0, []string{"server"}, "api 用 test.example.com")
+	k.want(0, []string{"server"}, "api 使用 test.example.com")
 	k.want(1, []string{"server", "edit", "shop", "api.remote=test"}, "http://")
 	k.want(1, []string{"server", "edit", "shop", "api.start=maybe"}, "on 或 off")
 }
@@ -246,5 +246,5 @@ func TestListJSON(t *testing.T) {
 	if _, out, _ = k.run("server", "--json"); !strings.Contains(out, `"paused": true`) {
 		t.Errorf("關掉的要看得出來：%s", out)
 	}
-	k.want(2, []string{"server", "--nope"}, "沒有")
+	k.want(2, []string{"server", "--nope"}, "沒有「server --nope」這個指令")
 }

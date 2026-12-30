@@ -1,15 +1,16 @@
 import type { Status } from './items'
 import { t } from './lang'
+import { shareOf } from './targets'
+import type { Pool } from './types'
 
 /** 一筆 port 轉送。 */
-export interface Forward {
+export interface Forward extends Pool {
   id: string
   rev: number
   name: string
   protocol: 'tcp' | 'udp'
   /** 開在這台電腦的哪個 port。 */
   port: number
-  targets: string[]
   paused: boolean
   options: ForwardOptions
 }
@@ -155,33 +156,36 @@ export function sshCommand(via: string): string {
 
 /** 圓點的顏色和旁邊的字。bad 是要使用者處理的。 */
 export function forwardStatus(f: Forward, edge: EdgeView): Status {
-  if (f.paused) return { tone: 'paused', text: t('暫停中') }
-  if (!edge.online || !edge.state) return { tone: 'off', text: t('看不到狀態') }
+  if (f.paused) return { tone: 'paused', text: t('已暫停') }
+  if (!edge.online || !edge.state) return { tone: 'off', text: t('無法取得狀態') }
   const now = edge.state.forwards[f.id]
-  if (!now || now.state === 'paused') return { tone: 'moving', text: t('還沒生效') }
+  if (!now || now.state === 'paused') return { tone: 'moving', text: t('尚未生效') }
   if (now.state !== 'listening') return { tone: 'bad', text: now.why }
   switch (now.ssh?.state) {
     case 'connecting':
-      return { tone: 'moving', text: t('正在連到{host}', f.options.ssh) }
+      return { tone: 'moving', text: t('正在連線到{host}', f.options.ssh) }
     case 'retrying':
-      return { tone: 'moving', text: t('SSH 斷線，正在重試') }
+      return { tone: 'moving', text: t('SSH 連線中斷，正在重試') }
     case 'stopped':
       return { tone: 'bad', text: now.ssh.why }
   }
-  const down = now.targets.filter((x) => x.state && x.state !== 'ok')
-  if (down.length === 0 || down.length < now.targets.length) return { tone: 'on', text: t('正常') }
-  return { tone: 'off', text: down.length === 1 ? down[0]!.why : t('{n}個目標都連不到', down.length) }
+  const used = now.targets.filter((x) => !shareOf(f, x.address).off)
+  const down = used.filter((x) => x.state && x.state !== 'ok')
+  if (down.length === 0 || down.length < used.length) return { tone: 'on', text: t('正常') }
+  return { tone: 'off', text: down.length === 1 ? down[0]!.why : t('{n}個目標都無法連線', down.length) }
 }
 
 /** 有幾筆要使用者處理，寫在左邊的「Port 轉送」旁邊。 */
 export const troubled = (all: Forward[] | undefined, edge: EdgeView) => (all ?? []).filter((f) => forwardStatus(f, edge).tone === 'bad').length
 
-/** 每個目標的圓點和說明，放在位址旁邊。 */
-export const statusTargets = (now: ForwardStatus) =>
-  now.targets.map((x) => {
-    const silent = x.state === 'refused' || x.state === 'timeout'
-    return { ...x, tone: x.state === 'ok' ? ('on' as const) : x.state ? ('bad' as const) : ('off' as const), text: x.state === 'ok' ? t('連得到') : silent ? t('連不到') : x.why }
-  })
+/** 一個目標現在怎樣。用詞跟網域的目標一樣。 */
+export function forwardTarget(f: Forward, x: ForwardStatus['targets'][number]): Status {
+  if (f.paused) return { tone: 'off', text: '' }
+  if (shareOf(f, x.address).off) return { tone: 'paused', text: t('已停用') }
+  if (x.state === 'ok') return { tone: 'on', text: t('正常') }
+  const silent = x.state === 'refused' || x.state === 'timeout'
+  return { tone: x.state ? 'bad' : 'off', text: silent ? t('無回應') : x.why }
+}
 
 const content = ({ rev: _, paused: __, ...rest }: Forward) => JSON.stringify(rest)
 

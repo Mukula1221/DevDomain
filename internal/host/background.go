@@ -50,7 +50,7 @@ func Start(o control.Options) error {
 	cmd := exec.Command(exe, "serve")
 	cmd.Dir, cmd.Stdout, cmd.Stderr = o.Dir, log, log
 	if err := spawn(cmd); err != nil {
-		return lang.T("devdomain-host 開不起來：{why}", err)
+		return lang.T("無法啟動 devdomain-host：{why}", err)
 	}
 	exited := make(chan struct{})
 	go func() { cmd.Wait(); close(exited) }()
@@ -60,9 +60,9 @@ func Start(o control.Options) error {
 		}
 		select {
 		case <-exited:
-			return lang.T("devdomain-host 開不起來：{why}", lastLine(file))
+			return lang.T("無法啟動 devdomain-host：{why}", lastLine(file))
 		case <-deadline:
-			return lang.T("等了 10 秒還沒好，原因可能在{file}", file)
+			return lang.T("等待 10 秒仍未完成，請檢視{file}", file)
 		case <-time.After(50 * time.Millisecond):
 		}
 	}
@@ -86,7 +86,7 @@ func Stop(o control.Options) error {
 	}
 	limit := 5 * time.Second
 	if n := s.Ours(); n > 0 {
-		fmt.Println(lang.T("正在停掉從 DevDomain 啟動的{n}個伺服器", n).In(o.Lang))
+		fmt.Println(lang.T("正在停止由 DevDomain 啟動的{n}個伺服器", n).In(o.Lang))
 		wait, _ := config.ParseDuration(s.Settings.StopWait) // 舊版沒有這個設定
 		limit += wait + 5*time.Second
 	}
@@ -98,5 +98,5 @@ func Stop(o control.Options) error {
 			return nil
 		}
 	}
-	return lang.T("devdomain-host 停不下來")
+	return lang.T("無法停止 devdomain-host")
 }

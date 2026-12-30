@@ -1,12 +1,10 @@
 package api
 
 import (
-	"errors"
 	"net/http"
 
 	"devdomain/internal/accesslog"
 	"devdomain/internal/caddy/supervisor"
-	"devdomain/internal/engine"
 	"devdomain/internal/reply"
 	"devdomain/internal/stats"
 )
@@ -29,11 +27,24 @@ func (s *Server) records(handle func(pattern string, h func(w http.ResponseWrite
 }
 
 // clearLogs 之前先把還沒算到的加進統計，清掉就讀不到了。記下的內容跟連線列在同一張表，一起清掉。
-func (s *Server) clearLogs(w http.ResponseWriter, _ *http.Request) error {
-	if err := errors.Join(s.Engine.Stats.Read(), accesslog.Clear(s.Engine.AccessLog())); err != nil {
+func (s *Server) clearLogs(w http.ResponseWriter, r *http.Request) error {
+	f, err := filterOf(r)
+	if err != nil {
 		return err
 	}
-	s.Filter.Clear(nil)
+	if err := s.Engine.Stats.Read(); err != nil {
+		return err
+	}
+	if f.All() {
+		err = accesslog.Clear(s.Engine.AccessLog())
+		s.Filter.Clear(nil)
+	} else {
+		err = accesslog.Remove(s.Engine.AccessLog(), s.Engine.Here(), f)
+		s.Filter.Drop(f.Match)
+	}
+	if err != nil {
+		return err
+	}
 	return ok(w)
 }
 
@@ -62,16 +73,6 @@ func (s *Server) clearStats(w http.ResponseWriter, _ *http.Request) error {
 		return err
 	}
 	return ok(w)
-}
-
-func (s *Server) getEvents(w http.ResponseWriter, r *http.Request) error {
-	at, _ := engine.ParseEventCursor(r.URL.Query().Get("after")) // 沒寫或看不懂就從最近的開始
-	entries, next, err := s.Engine.EventsAfter(r.Context(), at, logLimit(r), s.speaks(r))
-	if err != nil {
-		return err
-	}
-	reply.JSON(w, http.StatusOK, map[string]any{"entries": entries, "next": next.String()})
-	return nil
 }
 
 func (s *Server) clearEvents(w http.ResponseWriter, r *http.Request) error {

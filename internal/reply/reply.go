@@ -73,11 +73,11 @@ func Fail(err error) (status int, body Error, known bool) {
 	var told *Error
 	switch {
 	case errors.As(err, &problems):
-		return http.StatusUnprocessableEntity, Error{Code: "invalid", Problems: problems}.With(lang.T("有欄位要修改")), true
+		return http.StatusUnprocessableEntity, Error{Code: "invalid", Problems: problems}.With(lang.T("有欄位需要修改")), true
 	case errors.As(err, &told):
 		return http.StatusConflict, told.With(err), true // 可能跟別的原因放在一起
 	case errors.As(err, &tooBig):
-		return http.StatusRequestEntityTooLarge, *New("too-big", "", lang.T("內容太大了")), true
+		return http.StatusRequestEntityTooLarge, *New("too-big", "", lang.T("內容過大")), true
 	case errors.As(err, &coded):
 		return coded.Code, *New("failed", "", err), true
 	}
@@ -91,7 +91,7 @@ func Read(r *http.Request, v any) error {
 		if errors.As(err, &tooBig) {
 			return err
 		}
-		return Because(http.StatusBadRequest, lang.T("送來的內容讀不懂：{why}", err))
+		return Because(http.StatusBadRequest, lang.T("無法解析請求內容：{why}", err))
 	}
 	return nil
 }

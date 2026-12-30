@@ -131,7 +131,7 @@ func renderSilent(w *writer, a config.Action, o config.Options, labels []string,
 	}
 	page := "unreachable"
 	if broken(a, o) {
-		page, silent = "broken", lang.T("{targets}都沒有回應，或回了錯誤的狀態碼", lang.Join(labels))
+		page, silent = "broken", lang.T("{targets}都沒有回應，或傳回錯誤的狀態碼", lang.Join(labels))
 	}
 	detail := ""
 	if page == "broken" {

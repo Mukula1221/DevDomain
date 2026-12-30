@@ -6,7 +6,7 @@ import type { StatsRange } from './types'
 const minutes: Record<StatsRange, number> = { '1h': 1, '24h': 15, '7d': 180, '30d': 1440 }
 
 export const ranges = (): [StatsRange, string][] => [
-  ['1h', t('最近一小時')],
+  ['1h', t('1 小時')],
   ['24h', t('24 小時')],
   ['7d', t('7 天')],
   ['30d', t('30 天')],

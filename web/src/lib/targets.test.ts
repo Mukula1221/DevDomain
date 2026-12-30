@@ -6,7 +6,7 @@ import type { StatsRow } from './types'
 const two = action({ targets: ['localhost:1', 'localhost:2'], shares: { 'localhost:1': { weight: 3, off: false } } })
 
 describe('好幾個目標', () => {
-  it('只算填了的，先不用的不送請求', () => {
+  it('只算填了的，停用的不送請求', () => {
     expect([isSplit(two), isSplit(action({ targets: ['localhost:1', ' '] })), isSplit(action({ ...two, type: 'files' }))]).toEqual([true, false, false])
     expect(activeTargets(action({ ...two, shares: { 'localhost:2': { weight: 1, off: true } } }))).toEqual(['localhost:1'])
     expect(splits(site('a', { rules: [rule('/x'), rule('/y', { targets: ['a:1', 'b:1'] })] })).map((s) => s.rule)).toEqual([1])
@@ -19,11 +19,11 @@ describe('好幾個目標', () => {
     expect(retarget(action({ targets: [] }), 0, '5')).toEqual({ targets: ['5'], shares: {} })
   })
 
-  it('先不用、沒有在跑、壞掉先跳過是不同的狀態', () => {
+  it('停用、沒有在跑、壞掉先跳過是不同的狀態', () => {
     const state = app([], [], { reach: { 'localhost:1': 'ok', 'localhost:2': 'refused' }, targets: { x: { 'localhost:1': { active: 0, fails: 1, skipped: true } } } })
     const say = (id: string, target: string, over = {}) => targetStatus(state, id, { ...two, ...over }, target).text
-    expect([say('x', 'localhost:1'), say('y', 'localhost:1'), say('x', 'localhost:2'), say('x', 'localhost:3')]).toEqual(['壞掉，先跳過', '正常', '沒有在跑', '檢查中'])
-    expect(say('x', 'localhost:1', { shares: { 'localhost:1': { weight: 1, off: true } } })).toBe('先不用')
+    expect([say('x', 'localhost:1'), say('y', 'localhost:1'), say('x', 'localhost:2'), say('x', 'localhost:3')]).toEqual(['異常，暫時略過', '正常', '未執行', '檢查中'])
+    expect(say('x', 'localhost:1', { shares: { 'localhost:1': { weight: 1, off: true } } })).toBe('已停用')
   })
 })
 

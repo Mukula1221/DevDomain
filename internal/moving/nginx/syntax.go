@@ -89,7 +89,7 @@ func (p *parser) list(opened int) ([]directive, error) {
 func (p *parser) directive() (directive, error) {
 	d, from := directive{line: p.line}, p.at
 	if p.depth++; p.depth > maxDepth {
-		return d, lang.T("第{line}行看不懂", d.line)
+		return d, lang.T("無法辨識第{line}行", d.line)
 	}
 	defer func() { p.depth-- }()
 	if p.count++; p.count > moving.MaxStatements {
@@ -113,7 +113,7 @@ func (p *parser) directive() (directive, error) {
 		d.text = moving.Short(p.text[from:p.at])
 		p.next()
 		if len(words) == 0 {
-			return d, lang.T("第{line}行看不懂", d.line)
+			return d, lang.T("無法辨識第{line}行", d.line)
 		}
 		d.name, d.args = words[0], words[1:]
 		if c == ';' {

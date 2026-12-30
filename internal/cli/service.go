@@ -38,7 +38,7 @@ func (a *App) setPaused(ctx context.Context, args []string, paused bool) error {
 			a.say("已啟動 {name}。", s.Title())
 		}
 		if c, err := a.Engine.Store.Load(); err == nil && c.Paused && !paused {
-			a.say("不過目前全部暫停中，要再執行 devdomain start 才會生效。")
+			a.say("目前已全部暫停，請執行 devdomain start 使其生效。")
 		}
 	default:
 		return term.Usage(nil)
@@ -49,7 +49,7 @@ func (a *App) setPaused(ctx context.Context, args []string, paused bool) error {
 // waitBack 等 Caddy 重新啟動完成。cmd 版會連 container 一起重開，等不到結果。
 func (a *App) waitBack(ctx context.Context) error {
 	if !a.Engine.UI {
-		a.say("container 會重新啟動，大約需要幾秒。用 devdomain status 確認。")
+		a.say("container 將重新啟動，約需數秒。請使用 devdomain status 確認。")
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
@@ -58,7 +58,7 @@ func (a *App) waitBack(ctx context.Context) error {
 		for !ready() {
 			select {
 			case <-ctx.Done():
-				return lang.T("等太久了，{why}", whyDown)
+				return lang.T("等待逾時，{why}", whyDown)
 			case <-time.After(20 * time.Millisecond):
 			}
 		}
@@ -99,17 +99,17 @@ func (a *App) reset(ctx context.Context, args []string) error {
 			return term.Usage(nil)
 		}
 	}
-	question, act := a.t("要把整體設定換回預設值嗎？網域會留著。"), a.Engine.ResetSettings
+	question, act := a.t("要將整體設定還原為預設值嗎？網域會保留。"), a.Engine.ResetSettings
 	if all {
-		question, act = a.t("要清掉所有網域、port 轉送和設定嗎？憑證會留著。"), a.Engine.ResetAll
+		question, act = a.t("要清除所有網域、port 轉送和設定嗎？憑證會保留。"), a.Engine.ResetAll
 	}
 	if !yes && !term.Confirm(a.In, a.Out, question) {
-		return lang.T("沒有重設")
+		return lang.T("未重設")
 	}
 	if err := act(ctx); err != nil {
 		return err
 	}
-	a.say("已重設。要復原的話，執行 devdomain restore 2。")
+	a.say("已重設。如需復原，請執行 devdomain restore 2。")
 	return nil
 }
 
@@ -132,11 +132,11 @@ func (a *App) status(ctx context.Context, args []string) error {
 	case !a.Engine.Caddy.Running(ctx):
 		service = whyDown
 	case c.Paused:
-		service = lang.T("全部暫停中")
+		service = lang.T("已全部暫停")
 	}
 	mode := lang.T("cmd 版")
 	if a.Engine.UI {
-		mode = lang.T("有介面的版本，{url}", fmt.Sprintf("http://localhost:%d", a.Engine.UIPort))
+		mode = lang.T("圖形介面版，{url}", fmt.Sprintf("http://localhost:%d", a.Engine.UIPort))
 	}
 	paused := 0
 	for _, s := range c.Sites {

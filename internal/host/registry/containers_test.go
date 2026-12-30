@@ -67,19 +67,19 @@ func TestContainerNames(t *testing.T) {
 	r := open(t)
 	set(t, r, everything()...)
 	chosen, wrong, asleep := box("a", 1, "tool"), box("b", 0), box("web-0", 7, "web.blog")
-	chosen.Chosen, wrong.Wrong, asleep.Running = true, lang.T("標籤 devdomain.port 寫的 {port}沒有對外開", "99"), false
+	chosen.Chosen, wrong.Wrong, asleep.Running = true, lang.T("標籤 devdomain.port 指定的 {port}未對外開放", "99"), false
 	r.SetContainers([]Box{
 		box("api-1", 2, "api.shop"), box("shop", 3), box("tool", 4), chosen, wrong, box("shop-fix-cart", 5), box("web-2", 6, "web.blog"), box("web-1", 8, "web.blog"), asleep, box("devdomain", 9),
 	})
-	want := `api-1=api-1.localhost（api.shop.localhost 已經用掉了，改用 container 的名稱）
-b=（標籤 devdomain.port 寫的 99 沒有對外開）
-devdomain=（devdomain.localhost 已經用掉了，所以沒有網域）
-shop=（shop.localhost 已經用掉了，所以沒有網域）
-shop-fix-cart=（shop-fix-cart.localhost 已經用掉了，所以沒有網域）
-tool=（tool.localhost 已經用掉了，所以沒有網域）
+	want := `api-1=api-1.localhost（api.shop.localhost 已使用，改用 container 名稱）
+b=（標籤 devdomain.port 指定的 99 未對外開放）
+devdomain=（devdomain.localhost 已使用，因此沒有網域）
+shop=（shop.localhost 已使用，因此沒有網域）
+shop-fix-cart=（shop-fix-cart.localhost 已使用，因此沒有網域）
+tool=（tool.localhost 已使用，因此沒有網域）
 a=tool.localhost
-web-0=web-0.localhost（web.blog.localhost 已經用掉了，改用 container 的名稱）
-web-2=web-2.localhost（web.blog.localhost 已經用掉了，改用 container 的名稱）
+web-0=web-0.localhost（web.blog.localhost 已使用，改用 container 名稱）
+web-2=web-2.localhost（web.blog.localhost 已使用，改用 container 名稱）
 web-1=web.blog.localhost`
 	if got := named(r); got != want {
 		t.Errorf("得到\n%s\n要的是\n%s", got, want)
@@ -117,7 +117,7 @@ func TestContainerTakesTheUsualPort(t *testing.T) {
 		t.Errorf("我們沒有接手，照平常的位址連，得到 %s", got)
 	}
 	r.SetContainers(nil)
-	if got := r.State().Projects[0].Conflicts; len(got) != 1 || got[0].By != "別的程式" {
+	if got := r.State().Projects[0].Conflicts; len(got) != 1 || got[0].By != "其他程式" {
 		t.Errorf("container 停了，得到 %+v", got)
 	}
 }

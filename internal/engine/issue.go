@@ -44,11 +44,11 @@ func (e *Engine) root() (*x509.Certificate, crypto.Signer, error) {
 	}
 	block, _ := pem.Decode(b)
 	if block == nil {
-		return nil, nil, lang.T("根憑證的內容讀不出來")
+		return nil, nil, lang.T("無法讀取根憑證")
 	}
 	cert, err := x509.ParseCertificate(block.Bytes)
 	if err != nil {
-		return nil, nil, lang.T("根憑證的內容讀不出來：{why}", err)
+		return nil, nil, lang.T("無法讀取根憑證：{why}", err)
 	}
 	b, err = os.ReadFile(filepath.Join(filepath.Dir(e.Caddy.RootCert()), "root.key"))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -64,7 +64,7 @@ func (e *Engine) root() (*x509.Certificate, crypto.Signer, error) {
 func parseKey(b []byte) (crypto.Signer, error) {
 	block, _ := pem.Decode(b)
 	if block == nil {
-		return nil, lang.T("根憑證的私鑰讀不出來")
+		return nil, lang.T("無法讀取根憑證的私鑰")
 	}
 	if key, err := x509.ParseECPrivateKey(block.Bytes); err == nil { // Caddy 用的
 		return key, nil
@@ -76,7 +76,7 @@ func parseKey(b []byte) (crypto.Signer, error) {
 	if signer, ok := key.(crypto.Signer); ok && err == nil {
 		return signer, nil
 	}
-	return nil, lang.T("根憑證的私鑰讀不出來")
+	return nil, lang.T("無法讀取根憑證的私鑰")
 }
 
 // Issue 用根憑證簽一張憑證。names 是網域或 IP。
@@ -111,7 +111,7 @@ func (e *Engine) Issue(names []string, lifetime time.Duration) (Issued, error) {
 	}
 	raw, err := x509.CreateCertificate(rand.Reader, shape, root, key.Public(), signer)
 	if err != nil {
-		return Issued{}, lang.T("憑證簽不出來：{why}", err)
+		return Issued{}, lang.T("無法簽發憑證：{why}", err)
 	}
 	secret, err := x509.MarshalECPrivateKey(key)
 	if err != nil {
@@ -180,7 +180,7 @@ func (e *Engine) certFor(domain string, s config.Settings) (edge.Cert, error) {
 		return edge.Cert{}, err
 	}
 	if err := fsutil.WriteFile(file, slices.Concat(got.Cert, got.Key), 0o600); err != nil {
-		return edge.Cert{}, lang.T("憑證存不進去：{why}", err)
+		return edge.Cert{}, lang.T("無法儲存憑證：{why}", err)
 	}
 	return edge.Cert{Cert: string(got.Cert), Key: string(got.Key)}, nil
 }

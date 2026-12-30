@@ -29,8 +29,8 @@ function useMoves(item: Item): MenuItem[] {
   const [start, end] = at < first ? [0, first] : [first, order.length]
   const move = (to: number) => void run('order', () => api.reorder(moved(order, at, to)))
   return [
-    ...(at > start ? [{ label: t('往上移'), icon: <ArrowUp />, run: () => move(at - 1) }] : []),
-    ...(at < end - 1 ? [{ label: t('往下移'), icon: <ArrowDown />, run: () => move(at + 1) }] : []),
+    ...(at > start ? [{ label: t('上移'), icon: <ArrowUp />, run: () => move(at - 1) }] : []),
+    ...(at < end - 1 ? [{ label: t('下移'), icon: <ArrowDown />, run: () => move(at + 1) }] : []),
   ]
 }
 
@@ -52,7 +52,7 @@ function useProjectItems(project: Project | undefined, url: string): { common: M
         .map((s) => ({ label: project.servers.length > 1 ? t('{server}改用{host}', serverTitle(project, s), hostOf(s.remote)) : t('改用{host}', hostOf(s.remote)), icon: <ArrowLeftRight />, run: () => flip(s) })),
     ],
     folders: project.folders.map((f) => ({
-      label: !several ? t('打開資料夾') : f.key === 'main' ? t('打開主資料夾') : t('打開{title}的資料夾', f.title),
+      label: !several ? t('開啟資料夾') : f.key === 'main' ? t('開啟主資料夾') : t('開啟{title}的資料夾', f.title),
       icon: <FolderOpen />,
       run: () => void run('open', () => api.host.open(project.id, f.key)),
     })),
@@ -88,7 +88,7 @@ export function ItemMenu({ item, name }: ItemMenuProps) {
             // 全部暫停時，只恢復一個沒有用
             ...(state?.config?.paused ? [] : [{ label: off ? t('恢復網域') : t('暫停網域'), icon: off ? <Play /> : <PauseIcon />, run: () => void flip(item, off, sites) }]),
             ...common,
-            ...(canShare(item) ? [{ label: t('用手機看'), icon: <Smartphone />, run: () => setSharing(true) }] : []),
+            ...(canShare(item) ? [{ label: t('手機預覽'), icon: <Smartphone />, run: () => setSharing(true) }] : []),
             ...(site && !project ? [{ label: t('複製一份'), icon: <CopyPlus />, run: () => navigate(`/new?from=${site.id}`) }] : []),
           ],
           folders,

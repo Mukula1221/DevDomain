@@ -54,8 +54,8 @@ func TestOneActiveTargetGoesThroughTheHost(t *testing.T) {
 
 func TestSharesAreChecked(t *testing.T) {
 	for want, shares := range map[string]map[string]Share{
-		"targets 至少要留一個目標":                        {"5173": {Off: true}, "5174": {Off: true}},
-		"targets localhost:5174 的比重要在 1 到 100 之間": {"5174": {Weight: 101}},
+		"targets 請至少啟用一個目標":                      {"5173": {Off: true}, "5174": {Off: true}},
+		"targets localhost:5174 的比重必須介於 1 到 100": {"5174": {Weight: 101}},
 		"": {"5173": {Weight: 100}, "5174": {Off: true}},
 	} {
 		if got := problemsOf(t, func(s *Site) { s.Shares = shares }); got != want {
@@ -122,9 +122,9 @@ func TestSamePathNeedsDifferentConditions(t *testing.T) {
 	}{
 		"條件不一樣":     {[]Rule{rule(func(r *Rule) { r.When = two }), rule(func(*Rule) {})}, ""},
 		"只有一條是完全一樣": {[]Rule{rule(func(r *Rule) { r.Exact = true }), rule(func(*Rule) {})}, ""},
-		"都沒有條件":     {[]Rule{rule(func(*Rule) {}), rule(func(*Rule) {})}, "rules[1].path 路徑 /api 重複了"},
+		"都沒有條件":     {[]Rule{rule(func(*Rule) {}), rule(func(*Rule) {})}, "rules[1].path 路徑 /api 重複"},
 		"條件一樣":      {[]Rule{rule(func(r *Rule) { r.When = two }), rule(func(r *Rule) { r.When = two })}, "rules[1].path 有兩條規則的路徑和條件一樣"},
-		"整個網域要有條件":  {[]Rule{rule(func(r *Rule) { r.Path = "" })}, "rules[0].path 還沒填路徑，例如 /api"},
+		"整個網域要有條件":  {[]Rule{rule(func(r *Rule) { r.Path = "" })}, "rules[0].path 尚未填寫路徑，例如 /api"},
 		"整個網域有條件":   {[]Rule{rule(func(r *Rule) { r.Path, r.When = "", two })}, ""},
 		"只有首頁":      {[]Rule{rule(func(r *Rule) { r.Path, r.Exact = "/", true })}, ""},
 	} {

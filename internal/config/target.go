@@ -6,28 +6,45 @@ import (
 	"devdomain/lang"
 )
 
+// 這個檔案是網域和 port 轉送都有的設定：有哪些目標、怎麼分、連不到時怎麼辦。
+
+// 可以選的分法。Balances 多的那幾個要看得懂請求的內容，port 轉送看不懂。
+var (
+	ForwardBalances = []string{"first", "round_robin", "random", "least_conn", "ip_hash"}
+	Balances        = append(slices.Clone(ForwardBalances), "cookie", "header", "query")
+)
+
 // Share 是一個目標分到多少。
 type Share struct {
 	Weight int  `json:"weight"` // 比重，只有輪流時有用
-	Off    bool `json:"off"`    // 先不用，留在清單上但是不送請求過去
+	Off    bool `json:"off"`    // 停用，留在清單上但是不送過去
 }
 
 const maxWeight = 100
 
 var plainShare = Share{Weight: 1}
 
-// Share 是某個目標怎麼分，沒有填的照平常的。
-func (a Action) Share(target string) Share {
-	if s, ok := a.Shares[target]; ok {
+// shareOf 是某個目標怎麼分，沒有填的照平常的。
+func shareOf(shares map[string]Share, target string) Share {
+	if s, ok := shares[target]; ok {
 		return s
 	}
 	return plainShare
 }
 
-// Active 是現在要送請求過去的目標，不含先不用的。
-func (a Action) Active() []string {
-	return slices.DeleteFunc(slices.Clone(a.Targets), func(t string) bool { return a.Share(t).Off })
+// active 是現在要送過去的目標，不含停用的。
+func active(targets []string, shares map[string]Share) []string {
+	return slices.DeleteFunc(slices.Clone(targets), func(t string) bool { return shareOf(shares, t).Off })
 }
+
+// Share 是某個目標怎麼分。
+func (a Action) Share(target string) Share { return shareOf(a.Shares, target) }
+
+// Share 是某個目標怎麼分。
+func (f Forward) Share(target string) Share { return shareOf(f.Shares, target) }
+
+// Active 是現在要送請求過去的目標，不含停用的。
+func (a Action) Active() []string { return active(a.Targets, a.Shares) }
 
 // Splits 是不是要在好幾個目標之間分。
 func (a Action) Splits() bool { return a.Dials() && len(a.Active()) > 1 }
@@ -52,30 +69,62 @@ func (o Options) Verifies(public bool) bool {
 }
 
 // tidyShares 把目標的寫法整理成跟清單上一樣，拿掉不在清單上的，還有跟平常一樣的。
-func (a *Action) tidyShares() {
+func tidyShares(targets []string, shares map[string]Share, parse func(string) (Target, error)) map[string]Share {
 	out := map[string]Share{}
-	for name, s := range a.Shares {
-		if t, err := ParseTarget(name); err == nil && !slices.Contains(a.Targets, name) {
+	for name, s := range shares {
+		if t, err := parse(name); err == nil && !slices.Contains(targets, name) {
 			name = t.String()
 		}
 		if s.Weight == 0 {
 			s.Weight = plainShare.Weight
 		}
-		if s != plainShare && slices.Contains(a.Targets, name) {
+		if s != plainShare && slices.Contains(targets, name) {
 			out[name] = s
 		}
 	}
-	a.Shares = out
+	return out
 }
 
-func validateShares(a Action, report func(field string, msg *lang.Text)) {
-	for _, t := range a.Targets {
-		if n := a.Share(t).Weight; n < 1 || n > maxWeight {
-			report("targets", lang.T("{target}的比重要在 1 到 {most} 之間", t, maxWeight))
+func validateShares(targets []string, shares map[string]Share, report func(field string, msg *lang.Text)) {
+	for _, t := range targets {
+		if n := shareOf(shares, t).Weight; n < 1 || n > maxWeight {
+			report("targets", lang.T("{target}的比重必須介於 1 到 {most}", t, maxWeight))
 			return
 		}
 	}
-	if len(a.Active()) == 0 {
-		report("targets", lang.T("至少要留一個目標"))
+	if len(active(targets, shares)) == 0 {
+		report("targets", lang.T("請至少啟用一個目標"))
+	}
+}
+
+// dialing 是連到目標的設定。
+type dialing struct {
+	balance     string
+	balances    []string
+	dial, retry string
+	retryLeast  string
+	verify      string
+}
+
+func (d dialing) validate(report func(field string, msg *lang.Text)) {
+	oneOf(report, "balance", d.balance, d.balances...)
+	oneOf(report, "verifyTarget", d.verify, VerifyAuto, VerifyOn, VerifyOff)
+	within(report, "dialTimeout", d.dial, "1ms", "24h")
+	within(report, "retryAfter", d.retry, d.retryLeast, "24h")
+}
+
+func oneOf(report func(field string, msg *lang.Text), field, value string, allowed ...string) {
+	if !slices.Contains(allowed, value) {
+		report(field, lang.T("「{what}」不是可以選的值", value))
+	}
+}
+
+// within 檢查時間有沒有在範圍裡。
+func within(report func(field string, msg *lang.Text), field, value, least, most string) {
+	d, err := ParseDuration(value)
+	low, _ := ParseDuration(least)
+	high, _ := ParseDuration(most)
+	if err != nil || d < low || d > high {
+		report(field, lang.T("必須介於{min}到{max}", least, most))
 	}
 }

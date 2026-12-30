@@ -66,11 +66,11 @@ func whyNot(host string, err error) (page string, why *lang.Text) {
 	var slow net.Error
 	switch {
 	case errors.As(err, &dns):
-		return "away", lang.T("找不到{host}這台主機", host)
+		return "away", lang.T("找不到主機{host}", host)
 	case errors.As(err, &cert):
 		return "untrusted", lang.T("{host}的憑證不被這台電腦信任", host)
 	case errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &slow) && slow.Timeout()):
 		return "away", lang.T("{targets}沒有回應", host)
 	}
-	return "away", lang.T("連不上{host}", host)
+	return "away", lang.T("無法連線到{host}", host)
 }
