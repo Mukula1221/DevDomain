@@ -37,7 +37,7 @@ if (tag > 0) need(process.argv[tag + 1] === `v${version}`, `標籤 ${process.arg
 
 // 換行和編碼不對時，Windows 或 Linux 會執行不起來
 for (const file of files) {
-  if (/\.(png|ico|syso|woff2?)$/.test(file)) continue
+  if (/\.(png|webp|ico|syso|woff2?)$/.test(file)) continue
   const bytes = fs.readFileSync(file)
   const text = bytes.toString('utf8')
   const fromWeb = file === 'scripts/install.ps1' // 直接從網路讀進 PowerShell 執行的，不能有 BOM，也不能有中文

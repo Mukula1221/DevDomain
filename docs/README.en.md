@@ -8,7 +8,22 @@ Start your server the way you usually do. DevDomain works out which project it b
 
 https and certificates are handled by [Caddy](https://caddyserver.com/), a web server with automatic https. It runs in a container and isn't installed on your computer.
 
-![All projects are listed on the left. On the right is the selected project: whether each branch is running, and which addresses open it](images/sites.en.png)
+![All projects are listed on the left. On the right is the selected project: whether each branch is running, and which addresses open it](images/projects.en.webp)
+
+## What it does
+
+| What you want to do | Where to look |
+|---|---|
+| Give every project and every branch its own https address, with no ports to remember | [Projects are detected automatically](#projects-are-detected-automatically) |
+| Start and stop servers and read their logs from a web page | [Starting servers from DevDomain](#starting-servers-from-devdomain) |
+| See what a request sent and what the server answered, then edit it and send it again | [Seeing the full content of requests](#seeing-the-full-content-of-requests) |
+| Use mock responses while the backend isn't ready, or see your site on a slow or dropped connection | [Mock responses, a simulated network and more](#mock-responses-a-simulated-network-and-more) |
+| Find which address fails or got slower, and export to Excel | [Activity](#activity) |
+| Catch the mail your app sends, without really sending it | [Mail](#mail) |
+| Open the site you are developing on your phone | [Viewing on a phone](#viewing-on-a-phone) |
+| Connect a database on another host to a port on this computer | [Port forwarding](#port-forwarding) |
+| Compare the speed before and after a change | [Load testing](#load-testing) |
+| Let AI tools look up projects, read logs and start servers | [Using it with AI tools](#using-it-with-ai-tools) |
 
 ## What you need
 
@@ -93,6 +108,8 @@ macOS and Linux have no icon. You can still open <https://devdomain.localhost> w
 
 ## The DevDomain page
 
+![“Overview” lists every project and domain. You can open, start, stop or pause each one from its row](images/overview.en.webp)
+
 The first thing you see is “Overview”. Projects and domains without a project are in separate sections, with running ones first. Empty sections are hidden:
 
 | Section | What's in it |
@@ -123,6 +140,8 @@ Click a domain to see its [settings](#domain-settings) and requests. Starting, s
 - **Stop all servers or pause all domains**: at the top right of “Overview”, or in the status at the bottom left. Pausing domains leaves the servers running, but their addresses stop working. Restarting Caddy is also in the status at the bottom left.
 - **Find what fails, what got slow and who changed something**: click “Activity” at the bottom left. You can also [export](#activity) it for other tools.
 - **“Appearance and language”**: click the palette at the bottom left to choose light, dark or the same as your system, one of six colors, and the [language](#languages). Your choice is remembered, even in another browser.
+
+![The page in dark mode, with the panel for light or dark, six colors and the language](images/dark.en.webp)
 
 ## Languages
 
@@ -191,6 +210,8 @@ With a command, it's `.\devdomain server add C:\work\shop\web`, optionally follo
 
 ## Domain settings
 
+![“Settings” of a domain: its name, where it leads, and the status and weight of each target](images/domain.en.webp)
+
 “Settings” is the same page for every domain, whether it appeared automatically, leads to a project, or only has a port:
 
 - **Domain**: a site can have several. The first one is the main one.
@@ -205,6 +226,8 @@ To change an automatic domain with a command, save it first with `.\devdomain sa
 
 ## Seeing the full content of requests
 
+![A failed request: its status, how long it took and the response body, with buttons to resend it, edit it first or save it as a mock response](images/capture.en.webp)
+
 Click “Record full content” under “Requests” of a project or domain. Click a request made after that to see its headers, body and WebSocket messages, even while it's still running.
 
 - **“Send again”** sends the request as it was. “Edit and send” lets you change the method, path, headers and body first. The result is compared with the original. Requests only go to your own domains.
@@ -216,6 +239,8 @@ Click “Record full content” under “Requests” of a project or domain. Cli
 Requests made before you turned it on, and pages opened directly at `http://localhost:3000`, have no content to show.
 
 ## Mock responses, a simulated network and more
+
+![“Simulate” of a domain: mock responses, text replacement and custom error pages each have a list, and each entry can be turned on or off](images/simulate.en.webp)
 
 These are under “Simulate” of a domain. All of them are off by default. Whatever is on is shown below the title, so you don't forget to turn it off:
 
@@ -380,6 +405,8 @@ DevDomain looks every 10 seconds, which you can change on the same page. How lon
 
 ## Activity
 
+![Every request with its time, status, address, target and response time. You can search, filter and export at the top](images/requests.en.webp)
+
 “Activity” at the bottom left has four tabs:
 
 | Tab | What it shows |
@@ -392,6 +419,8 @@ DevDomain looks every 10 seconds, which you can change on the same page. How lon
 - **Only what you open through a domain is recorded.** Usual ports such as `http://localhost:3000` have no requests or statistics.
 - **Headers and contents are not recorded**, except the browser, the referring page and the type of the response, so cookies and sign-in tokens don't end up in the files. Addresses are recorded as they are, including what comes after `?`.
 - **Responses from projects have a new header**, `X-DevDomain-Served`. In the browser's developer tools it shows which port and branch answered.
+
+![Statistics: the number of requests, the error rate, response times, and how they changed over time](images/stats.en.webp)
 
 **Filtering and clearing**
 
@@ -449,6 +478,8 @@ Events of servers and projects are stored separately by `devdomain-host`. Their 
 
 ## Port forwarding
 
+![A forward to a database: how many connections are open, whether the target works, and who connected recently](images/ports.en.webp)
+
 Connect a port on this computer to somewhere else. It works for databases, Redis, MQTT and other things that aren't websites, over TCP and UDP.
 
 For example, the database of your test environment is at `db.internal:5432`. Click “Port forwarding” at the bottom left, then “Add”. Enter `5433` as “Port on this computer” and `db.internal:5432` as “Target”. Your tools and programs then just connect to `localhost:5433`.
@@ -472,6 +503,8 @@ For example, the database of your test environment is at `db.internal:5432`. Cli
 Pausing all domains doesn't affect port forwarding.
 
 ## Mail
+
+![Received messages on the left, the selected message on the right](images/mail.en.webp)
 
 Mail your app sends during development, such as sign-up or password reset messages, stays on this computer and is never really sent.
 
@@ -578,6 +611,8 @@ Only domains ending in `.localhost`, `.test`, `.internal` or `.home.arpa` and th
 In the settings of a domain, click “Use my own certificate” in “Connections” under “Advanced” and choose the files with the certificate and the private key, or paste them. They have to be in PEM format and include the domain. When 14 days are left, “Overview” and the settings of the domain remind you.
 
 ## Load testing
+
+![The result of a load test: requests per second, average, P95 and error rate compared with the last run, and how response times are spread](images/bench.en.webp)
 
 To see how much faster a change made your code, or whether it copes with several people at once, open “Load test” in a project or domain, enter a path and start.
 
