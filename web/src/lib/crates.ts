@@ -32,6 +32,9 @@ export const shortOf = ({ name, project, service }: Pick<Crate, 'name' | 'projec
 /** image 不用寫是從哪裡下載的，docker.io 是預設的。 */
 export const imageOf = (image: string): string => image.replace(/^docker\.io\/(library\/)?/, '')
 
+/** docker 自己取的編號有 64 個字，只寫前面就認得出來。 */
+export const shortId = (text: string): string => (/^[0-9a-f]{64}$/.test(text) ? `${text.slice(0, 12)}…` : text)
+
 /** 在 WSL 裡的寫成 docker@Ubuntu，後面是 WSL 的名稱。 */
 export const splitEngine = (engine: string): [program: string, distro: string] => {
   const [program, distro = ''] = engine.split('@')

@@ -28,6 +28,7 @@ import { BenchForm } from './site/bench'
 import { Actions, changedAfter, CopyAs, NotKept } from './site/capture'
 import { ContentView, HeaderTable } from './site/capture-content'
 import { ContainerPage } from './site/container'
+import { shortId } from './lib/crates'
 import { CrateDetail, CratesView } from './pages/containers'
 import { saveGroupsWith } from './site/add-to-group'
 import { CratePicks } from './site/crate-picks'
@@ -1819,7 +1820,7 @@ it('Containers 的詳細：左邊選到那一項，右邊是它的用量和資�
   const usage = { engine: 'docker', name: 'shop-db-1', cpu: 1.5, memory: 40_000_000, limit: 16e9 }
   const view = (find: string) => open(<CrateDetail find={find} found={all} usages={{ now: { 'docker shop-db-1': usage }, past: { 'docker shop-db-1': [usage, usage] } }} look={() => {}} />)
   const one = view('docker-shop-db-1')
-  for (const word of ['訂單資料', '3 小時', '1.5%', '40 MB', 'localhost:5433', 'postgres:18', compose, '最新的 log']) expect(one.text).toContain(word)
+  for (const word of ['訂單資料', '3 小時', '1.5%', '40 MB', 'localhost:5433', 'postgres:18', compose, '暫停更新']) expect(one.text).toContain(word)
   expect([one.text.includes('整組的說明'), one.text.includes('docker.io')]).toEqual([false, false])
   expect(one.parts.filter((p) => p.props['aria-current']).map((p) => p.props.href)).toEqual(['/containers?find=docker-shop-db-1'])
   expect(view('docker-shop-web-1').count('href', '/site/s-store')).toBe(1) // 到網域的設定
@@ -1829,9 +1830,25 @@ it('Containers 的詳細：左邊選到那一項，右邊是它的用量和資�
   expect(view('docker-gone').text).toContain('找不到這個 container')
 })
 
+it('Containers 的詳細：右邊的資訊可以收合，換別的 container 還是收著', () => {
+  given([])
+  const id = '3b2b954afc6b165fe353208e0faba7f840af58eef61c484cb62cea538ba47468'
+  const all = found([crate('db', { image: 'docker.io/library/postgres:18' }), crate('cache')])
+  const view = (find: string) => open(<CrateDetail find={find} found={all} look={() => {}} />)
+  const shown = view('docker-db')
+  expect([shown.count('aria-label', '收合資訊'), shown.count('className', 'crate-info'), shown.text.includes('postgres:18')]).toEqual([1, 1, true])
+  shown.parts.find((p) => p.props['aria-label'] === '收合資訊')!.props.onClick()
+  for (const find of ['docker-db', 'docker-cache']) {
+    const hidden = view(find)
+    expect([hidden.count('aria-label', '展開資訊'), hidden.count('className', 'crate-info'), hidden.count('aria-label', '停止 ' + find.slice(7))]).toEqual([1, 0, 1])
+  }
+  expect([shortId(id), shortId('shop_db')]).toEqual(['3b2b954afc6b…', 'shop_db']) // docker 自己取的編號
+})
+
 it('「⋯」選單：下面放不下、上面放得下才往上開', () => {
   const at = (top: number) => ({ top, bottom: top + 30 })
   expect([opensUp(at(100), 200, 800), opensUp(at(700), 200, 800), opensUp(at(100), 900, 800)]).toEqual([false, true, false])
+  expect(opensUp(at(700), 200, 800, 600)).toBe(false) // 只有那一塊會捲，上面被切掉也看不到
 })
 
 it('說明寫目前幾個字，太長馬上就說，貼上好幾行會變成一行', () => {

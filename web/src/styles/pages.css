@@ -556,30 +556,69 @@
 
 /* Containers 的詳細：左邊清單，右邊是選到的那一個 */
 
+/* 整頁不捲。左邊的清單、中間的內容和右邊的資料各自捲，名稱和按鈕一直看得到 */
+main:has(.crate-split) {
+  height: calc(100dvh - 16px);
+  min-height: 520px;
+}
+.body:has(.crate-split) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding-bottom: 24px;
+  container: crates / inline-size;
+}
 .crate-split {
   display: grid;
-  grid-template-columns: minmax(230px, 320px) minmax(0, 1fr);
+  flex: 1;
+  grid-template: minmax(0, 1fr) / minmax(210px, 290px) minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
   border: 1px solid var(--rule);
   border-radius: 14px;
 }
+.crate-split:has(> .crate-info) {
+  grid-template-columns: minmax(210px, 290px) minmax(0, 1fr) 272px;
+}
 .crate-split > nav {
-  display: grid;
-  align-content: start;
+  display: flex;
+  flex-direction: column;
   gap: 10px;
-  padding: 12px;
+  min-height: 0;
+  padding: 12px 0 0 12px;
   border-inline-end: 1px solid var(--rule);
-  border-start-start-radius: 13px;
-  border-end-start-radius: 13px;
   background: var(--zone);
 }
 .crate-split > nav .search {
-  width: 100%;
+  flex: none;
+  margin-inline-end: 12px;
 }
 .crate-split > nav .search input {
   background: var(--ground);
 }
 .crate-split > .empty {
   align-self: start;
+}
+:is(.crate-split > nav > .crate-tree, .crate-info, .crate-pane > .crate-tiles) {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule-strong) transparent;
+}
+.crate-split > nav > .crate-tree {
+  align-content: start;
+  padding-block: 0 12px;
+  padding-inline: 0 12px;
+}
+.crate-info {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+  min-height: 0;
+  padding: 16px;
+  border-inline-start: 1px solid var(--rule);
 }
 .crate-tree,
 .crate-tree ul {
@@ -612,11 +651,12 @@
   color: inherit;
   text-decoration: none;
 }
+/* 同一組的名稱常常只有結尾不一樣，切掉就分不出來，所以放不下時換行 */
 .crate-tree .item > :is(b, span:not(.dot)) {
   flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  padding-block: 4px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 .crate-tree a.item:hover {
   background: var(--hover);
@@ -626,11 +666,37 @@
   box-shadow: var(--shadow-low);
 }
 .crate-pane {
-  display: grid;
-  align-content: start;
-  gap: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
   min-width: 0;
-  padding: 20px 22px 24px;
+  min-height: 0;
+  padding: 16px 18px;
+  overflow: hidden;
+}
+.crate-pane > :not(.crate-log, .crate-tiles) {
+  flex: none;
+}
+.crate-pane > .crate-tiles {
+  align-content: start;
+  margin: 0 -18px -16px;
+  padding: 2px 18px 16px;
+}
+.crate-pane .turn svg:dir(rtl) {
+  scale: -1 1;
+}
+.crate-log {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 160px;
+}
+.crate-log > .toolbar + * {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  margin-top: 0;
 }
 .crate-pane > header {
   display: flex;
@@ -639,14 +705,14 @@
   gap: 12px 14px;
 }
 .crate-pane > header .crate-main {
-  flex: 1 1 220px;
+  flex: 1 1 110px;
 }
 .crate-pane h2 {
   overflow-wrap: anywhere;
 }
 .meters {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
   gap: 12px;
 }
 .meters > div {
@@ -679,11 +745,8 @@
 }
 .crate-facts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
   gap: 14px 24px;
-}
-.crate-facts [data-wide] {
-  grid-column: 1 / -1;
 }
 .crate-facts dt {
   color: var(--ink-soft);
@@ -696,25 +759,39 @@
   gap: 6px;
   margin-top: 3px;
 }
-.last-log {
-  overflow: hidden;
-  border: 1px solid var(--rule);
-  border-radius: 11px;
-}
-.last-log > header {
+.value {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  padding-block: 4px;
-  padding-inline: 14px 6px;
-  background: var(--zone);
+  gap: 4px;
+  width: 100%;
 }
-.last-log .console {
-  height: auto;
-  max-height: none;
-  border: 0;
-  border-radius: 0;
-  background: none;
+.value code {
+  padding-top: 4px;
+  overflow-wrap: anywhere;
+}
+.value .icon-btn {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+.value .icon-btn svg {
+  width: 14px;
+  height: 14px;
+}
+/* 三欄放不下時，資料放到內容的下面 */
+@container crates (max-width: 960px) {
+  .crate-split:has(> .crate-info) {
+    grid-template: minmax(0, 1fr) auto / minmax(190px, 240px) minmax(0, 1fr);
+  }
+  .crate-split:has(> .crate-info) > nav {
+    grid-row: 1 / -1;
+  }
+  .crate-split > .crate-info {
+    max-height: 34dvh;
+    border-block-start: 1px solid var(--rule);
+    border-inline-start: 0;
+  }
 }
 @media (max-width: 1100px) {
   .crate-cards {
@@ -728,8 +805,13 @@
 }
 /* 手機寬度放不下兩欄，只留選到的那一個。返回在頁面最上面 */
 @media (max-width: 760px) {
-  .crate-split {
-    grid-template-columns: minmax(0, 1fr);
+  main:has(.crate-split) {
+    height: auto;
+  }
+  .crate-split,
+  .crate-split:has(> .crate-info) {
+    display: block;
+    overflow: visible;
     border: 0;
   }
   .crate-split > nav {
@@ -737,6 +819,17 @@
   }
   .crate-pane {
     padding: 0;
+    overflow: visible;
+  }
+  .crate-log > .toolbar + .console {
+    flex: none;
+    height: max(280px, 52dvh);
+  }
+  .crate-split > .crate-info {
+    max-height: none;
+    margin-top: 18px;
+    padding: 0;
+    border: 0;
   }
   .crate-cards {
     grid-template-columns: 28px minmax(0, 1fr);

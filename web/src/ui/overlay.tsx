@@ -193,7 +193,7 @@ interface MenuProps {
 }
 
 /** 打開之後要不要往上。下面放不下的話，整頁會被撐長，多出一條滾動條。上面也放不下就照舊往下。 */
-export const opensUp = (at: { top: number; bottom: number }, height: number, bottom: number): boolean => at.bottom + height > bottom && at.top - height > 0
+export const opensUp = (at: { top: number; bottom: number }, height: number, bottom: number, top = 0): boolean => at.bottom + height > bottom && at.top - height > top
 
 /** 打開的那一塊跟按鈕中間空多少。 */
 const APART = 8
@@ -203,8 +203,8 @@ function useUpward(open: boolean, root: RefObject<HTMLDivElement | null>, always
   useLayoutEffect(() => {
     const [button, box] = [root.current?.firstElementChild, root.current?.lastElementChild]
     if (!open || !button || !box || button === box) return
-    const page = root.current!.closest('main, dialog')?.getBoundingClientRect().bottom ?? Infinity
-    setUp(opensUp(button.getBoundingClientRect(), box.getBoundingClientRect().height + APART, Math.min(window.innerHeight, page)))
+    const page = root.current!.closest('main, dialog, [data-scrolls]')?.getBoundingClientRect() // 自己會捲的那一塊，超出去的看不到
+    setUp(opensUp(button.getBoundingClientRect(), box.getBoundingClientRect().height + APART, Math.min(window.innerHeight, page?.bottom ?? Infinity), Math.max(0, page?.top ?? 0)))
   }, [open, root])
   return always || up
 }

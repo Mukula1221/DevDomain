@@ -17,7 +17,14 @@ import { LogToolbar } from './requests'
 
 const LOG_EVERY = 2000
 
-export function CrateLog({ need: { engine, name }, onClose }: { need: Need; onClose: () => void }) {
+interface LogProps {
+  need: Pick<Need, 'engine' | 'name'>
+  /** 多久讀一次，null 是讀一次就好，例如已經停掉的。 */
+  every?: number | null
+}
+
+/** container 的 log。視窗和詳細畫面用同一份。 */
+export function CrateConsole({ need: { engine, name }, every = LOG_EVERY }: LogProps) {
   const [text, setText] = useState<string>()
   const [wrong, setWrong] = useState('')
   const [query, setQuery] = useState('')
@@ -31,17 +38,23 @@ export function CrateLog({ need: { engine, name }, onClose }: { need: Need; onCl
         } catch (e) {
           setWrong(messageOf(e))
         }
-        return live ? LOG_EVERY : null
+        return live ? every : null
       }),
-    [engine, name, live],
+    [engine, name, live, every],
   )
   return (
-    <Dialog wide title={t('{name}的 log', name)} onClose={onClose}>
+    <>
       <LogToolbar live={live} onLive={setLive} query={query} onQuery={setQuery} />
       {wrong ? <p className="form-error">{wrong}</p> : text === undefined ? <Loading /> : text.trim() === '' ? <Empty>{t('尚無 log。')}</Empty> : <Console text={text} words={query.trim().toLowerCase()} run={name} label={t('{name}的 log', name)} />}
-    </Dialog>
+    </>
   )
 }
+
+export const CrateLog = ({ need, onClose }: { need: Need; onClose: () => void }) => (
+  <Dialog wide title={t('{name}的 log', need.name)} onClose={onClose}>
+    <CrateConsole need={need} />
+  </Dialog>
+)
 
 interface ActionsProps {
   need: Need

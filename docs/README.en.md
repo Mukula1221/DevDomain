@@ -463,7 +463,7 @@ DevDomain looks every 10 seconds, which you can change on the same page. How lon
 “Containers” at the bottom left lists every container in Docker and Podman, including stopped ones. Containers that aren't websites, such as databases, can be started, stopped and restarted too, and you can read their logs. You can search at the top, or show only running or stopped ones. DevDomain itself is listed too, but you can only read its log.
 
 - **Each compose project is one card**, which you can start and stop as a whole. It shows how many containers are running and how much CPU and memory they use. Containers not opened with compose are at the bottom.
-- **Click a container, or the title of a card**, to see its details. Pick another one on the left. On the right are the changes in usage, addresses, volumes and the latest log. Usage is only read while this page is open, and isn't stored.
+- **Click a container, or the title of a card**, to see its details. Pick another one on the left. The log is in the middle, and the changes in usage, addresses and volumes are on the right, which you can hide. Usage is only read while this page is open, and isn't stored.
 - **Domains and ports are shown**, such as `https://web.shop.localhost` and `localhost:5433`. If something looks like a website and has no domain yet, choose “Create domain” in “More actions”.
 - **The groups it's in are shown**, and clicking one takes you there. If it's in none yet, choose “Add to groups” in “More actions”.
 - **“More actions”** can also open a terminal inside the container, copy its address and open the folder of the compose file.

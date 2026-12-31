@@ -20,7 +20,7 @@
 ### Container
 
 - 左下角多了「Containers」，列出 Docker 和 Podman 裡全部的 container，停掉的也有。可以啟動、停止、重新啟動、開啟終端機和看 log，資料庫這種不是網站的也可以。可以搜尋，也可以只看執行中或未執行的。
-- 每一個都看得到用了多少 CPU 和記憶體。點進去有用量的變化、volume 和最新的 log，左邊可以換別的看。
+- 每一個都看得到用了多少 CPU 和記憶體。點進去左邊可以換別的看，中間是 log，右邊是用量的變化和 volume，可以收合。
 - 停掉的 container 可以刪除，它的 volume 要不要一起刪由你勾選。
 - 「新增」多了「Container」，可以從 compose 檔或 Dockerfile 建立 container。只問檔案裡沒有寫的，看得到建置的進度，檔案改過會提醒你套用。
 - 新增 container 之前會先檢查 port，被佔用時寫出是誰在用。同一個檔案已經新增過，就帶你去改原本的設定。
