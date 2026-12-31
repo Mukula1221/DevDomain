@@ -1183,34 +1183,44 @@ try {
     await change(([, back]) => (back.command = started('desk-api')))
   })
 
-  await step('專案需要的 container：用 compose 建立，好了才開伺服器，停掉專案不會跟著停', async () => {
+  await step('群組裡的 container：用 compose 建立，好了才開伺服器，停掉專案時留著，停止群組時一起停', async () => {
     const image = (await run(engine, ['inspect', '-f', '{{.Config.Image}}', name])).stdout.trim()
     const file = path.join(desk.main, 'compose.yaml')
     fs.writeFileSync(file, JSON.stringify({ services: { box: { image, pull_policy: 'never', container_name: box, entrypoint: ['/opt/devdomain/caddy', 'respond', '--listen', ':8080', 'from the box'], ports: [`127.0.0.1:${base + 700}:8080`] } } }))
     const status = async () => (await run(engine, ['inspect', '-f', '{{.State.Status}}', box])).stdout.trim()
+    const down = () => run(engine, ['compose', '-p', box, '-f', file, 'down'])
+    const listed = async () => (await api('GET', '/api/host/containers')).body
     try {
-      await host('server', 'edit', 'desk', 'needs=compose.yaml')
-      assert.match(await host('server', 'start', 'desk'), /web 已就緒/)
+      assert.match(await host('container', 'add', file, `name=${box}`), /已啟動/)
       assert.equal(await status(), 'running')
-      assert.match(await host('server', 'logs', 'desk', '--only', 'web'), /啟動 container：compose\.yaml/)
+      await down()
+      assert.match(await host('group', 'set', 'e2e-box', `container:${box}`, 'desk'), /已儲存群組 e2e-box/)
+      const said = await host('group', 'start', 'e2e-box')
+      assert.match(said, /已啟動 ?container/)
+      assert.match(said, /web 已就緒/)
+      assert.equal(await status(), 'running', '刪掉的要重新建立')
+      assert.match(await host('server', 'logs', 'desk', '--only', 'web'), /等待 ?container（[^）]+）就緒/)
       await host('server', 'stop', 'desk')
       assert.equal(await status(), 'running', '別的專案可能還在用')
+
       assert.match(await host('container', 'stop', box), /已停止/)
       assert.equal(await status(), 'exited')
-      const { containers } = (await api('GET', '/api/host/containers')).body
-      const found = containers.find((c) => c.name === box)
+      const found = (await listed()).containers.find((c) => c.name === box)
       assert.deepEqual([found?.state, found?.service], ['stopped', 'box'])
       const { engine: by, file: from, project, service } = found
       const done = await api('POST', '/api/host/container/start', { engine: by, name: box, file: from, project, service })
       assert.equal(done.status, 200, JSON.stringify(done.body))
       assert.equal(await status(), 'running')
-      await run(engine, ['compose', '-f', file, 'down'])
-      await host('server', 'start', 'desk', '--only', 'api')
-      assert.equal(await status(), 'running', '刪掉的要重新建立')
+
+      await host('server', 'start', 'desk')
+      assert.match(await host('group', 'stop', 'e2e-box'), /已停止群組 e2e-box/)
+      assert.deepEqual([await states(), await status()], ['', 'exited'])
     } finally {
-      await host('server', 'stop', 'desk').catch(() => {})
-      await host('server', 'edit', 'desk', 'needs=')
-      await run(engine, ['compose', '-f', file, 'down']).catch(() => {})
+      await host('group', 'stop', 'e2e-box').catch(() => {})
+      await host('group', 'rm', 'e2e-box').catch(() => {})
+      const stack = (await listed()).stacks.find((x) => x.name === box)
+      if (stack) await api('DELETE', `/api/host/stack/${stack.id}`)
+      await down().catch(() => {})
       fs.rmSync(file)
     }
   })
