@@ -137,6 +137,8 @@ If a project says “No start command yet”, click those words to enter one. Af
 
 The list on the left shows groups first, then projects and domains without a project. The dot shows the current status, and green means running. Expand a project to see its domains. What you expanded is remembered.
 
+You can collapse the left side with the icon next to DevDomain. Only the icons stay, and the page gets wider. While it is collapsed, click “Projects and groups” or “Search” and the list opens beside it. Your choice is remembered. There is no collapsing at phone width.
+
 Click a project to see all of it on the right:
 
 | Tab | What it shows |

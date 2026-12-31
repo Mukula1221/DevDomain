@@ -69,6 +69,18 @@ export function useCopy() {
   return async (text: string, done = t('已複製')) => ((await copyText(text)) ? notify(done) : notify(t('無法複製，請手動選取文字'), 'bad'))
 }
 
+/** 視窗夠寬，左邊的清單和右邊的內容放得下一起看。跟 base.css 的寬度一樣。 */
+export function useWide(): boolean {
+  return useSyncExternalStore(watchWide, () => window.matchMedia(WIDE).matches, () => true)
+}
+
+const WIDE = '(min-width: 761px)'
+function watchWide(tell: () => void) {
+  const query = window.matchMedia(WIDE)
+  query.addEventListener('change', tell)
+  return () => query.removeEventListener('change', tell)
+}
+
 /** 從別的地方的按鈕過來填東西時，網址的 edit 是哪一格，直接把游標放過去。 */
 export function useEditFocus(form: RefObject<HTMLFormElement | null>) {
   const edit = new URLSearchParams(useSearch()).get('edit')

@@ -1,9 +1,17 @@
+/* 註冊成長度，開合時才能一格一格變。右邊的內容和兩邊的留白都照它算 */
+@property --side-width {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 292px;
+}
+
 :root {
   --sans: 'Barlow', 'Segoe UI', system-ui, sans-serif;
   --mono: 'Cascadia Code', 'Cascadia Mono', ui-monospace, 'SF Mono', Menlo, Consolas, 'Microsoft JhengHei UI', monospace;
 
   --radius: 9px;
   --side-width: 292px;
+  --turn: 0.26s cubic-bezier(0.2, 0, 0, 1);
   --content: 1180px;
   /* 內容太寬會不好讀，超過的部分留在兩邊 */
   --pad: max(36px, calc((100vw - var(--side-width) - var(--content)) / 2));
@@ -168,6 +176,7 @@ svg {
   grid-template-columns: var(--side-width) minmax(0, 1fr);
 }
 main {
+  isolation: isolate; /* 頁面裡固定在上面的分頁列，不能蓋到從左邊浮出來的清單 */
   display: flex;
   flex-direction: column;
   min-height: calc(100dvh - 16px);
@@ -193,26 +202,43 @@ main:focus-visible {
   padding: 14px 12px 12px;
 }
 .side-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-block: 0 10px;
-  padding-inline: 8px 0;
+  position: relative;
+  flex: none;
+  height: 46px;
 }
 .side-top .icon-btn {
+  position: absolute;
+  top: 0;
+}
+.side-turn {
+  inset-inline-end: 38px;
+}
+.side-turn svg:dir(rtl) {
+  scale: -1 1;
+}
+.side-new {
+  inset-inline-end: 0;
+}
+.side-top .side-new {
   color: var(--brand);
 }
 .brand {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 9px;
+  width: calc(100% - 84px);
+  min-height: 36px;
+  padding-inline-start: 6px;
+  overflow: hidden;
   border-radius: 6px;
+  white-space: nowrap;
   color: inherit;
   font-size: 18px;
   font-weight: 600;
   text-decoration: none;
 }
 .brand svg {
+  flex: none;
   width: 26px;
   height: 26px;
   fill: none;
@@ -224,6 +250,26 @@ main:focus-visible {
 }
 .brand .solid {
   fill: var(--brand);
+}
+
+/* 清單和收合之後的圖示疊在同一個位置，一個淡出、一個淡入 */
+.side-middle {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.side-list {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  display: flex;
+  flex-direction: column;
+  width: 268px; /* 開合時寬度不變，裡面的字才不會一直重排 */
+  border: 0 solid transparent; /* 線的樣式不會漸變，先設成實線，收合時才不會閃出一圈框 */
+}
+.rail {
+  visibility: hidden;
+  opacity: 0;
 }
 
 .lists {
@@ -411,6 +457,7 @@ main:focus-visible {
 }
 
 .side-bottom {
+  flex: none;
   padding-top: 8px;
   border-top: 1px solid var(--rule);
 }
@@ -421,22 +468,30 @@ main:focus-visible {
 .search + .pages {
   margin-top: 10px;
 }
-.pages a {
+.pages :is(a, button) {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
+  width: 100%;
   min-height: 34px;
-  padding: 4px 10px;
+  padding: 4px 11px;
+  overflow: hidden;
+  border: 0;
   border-radius: var(--radius);
+  background: none;
   color: var(--ink-soft);
   font-weight: 500;
   text-decoration: none;
+  white-space: nowrap;
 }
-.pages a svg {
+.pages :is(a, button) svg {
+  flex: none;
   width: 16px;
   height: 16px;
 }
-.pages a:hover {
+.pages :is(a, button):hover,
+.pages button[aria-expanded='true'] {
   background: var(--hover);
   color: var(--ink);
 }
@@ -446,7 +501,9 @@ main:focus-visible {
   box-shadow: var(--shadow-low);
 }
 .side-bottom .count {
-  margin-inline-start: auto;
+  position: absolute;
+  inset-inline-end: 10px;
+  top: 8px;
 }
 .side-status {
   display: flex;
@@ -464,17 +521,161 @@ main:focus-visible {
   width: 100%;
   min-height: 36px;
   padding-block: 4px;
-  padding-inline: 11px 10px;
+  padding-inline: 13px 10px;
+  overflow: hidden;
   border: 0;
   border-radius: var(--radius);
   background: none;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   text-align: start;
+  white-space: nowrap;
 }
 .status-btn:hover,
 .status-btn[aria-expanded='true'] {
   background: var(--hover);
+}
+
+/* 收合：只留圖示。圖示的左右位置跟展開時一樣，手機寬度沒有收合 */
+
+:root:has(.side[data-narrow]) {
+  --side-width: 62px;
+}
+.side[data-narrow] {
+  z-index: 2; /* 浮出來的清單要蓋在內容上面 */
+}
+.side[data-narrow] .side-top {
+  height: 122px;
+}
+.side[data-narrow] .side-top .icon-btn {
+  inset-inline-end: 1px;
+}
+.side[data-narrow] .side-turn {
+  top: 40px;
+}
+.side[data-narrow] .side-new {
+  top: 78px;
+}
+.side[data-narrow] .brand {
+  width: 100%;
+}
+.side[data-narrow] .rail {
+  visibility: visible;
+  opacity: 1;
+}
+.side[data-narrow] :is(.pages a, .status-btn) > span:not(.dot, .count) {
+  opacity: 0;
+}
+.side[data-narrow] .side-bottom .count {
+  inset-inline-end: 1px;
+  top: 1px;
+  scale: 0.8;
+}
+.side[data-narrow] .side-status > .icon-btn {
+  width: 0;
+  opacity: 0;
+}
+.side[data-narrow] .side-status {
+  gap: 0;
+}
+.side[data-narrow] .side-list {
+  inset-block: 0 auto;
+  inset-inline-start: calc(100% + 16px);
+  width: 300px;
+  max-height: calc(100dvh - 160px);
+  padding: 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 14px;
+  background: var(--side);
+  box-shadow: var(--shadow-high);
+  visibility: hidden;
+  opacity: 0;
+  translate: -10px 0;
+  transition: opacity 0.18s, translate 0.18s cubic-bezier(0.2, 0, 0, 1), visibility 0s 0.18s;
+}
+.side[data-narrow] .side-list:dir(rtl) {
+  translate: 10px 0;
+}
+.side[data-narrow] .side-list[data-shown] {
+  visibility: visible; /* 馬上就要看得到，游標才放得進去 */
+  opacity: 1;
+  translate: 0 0;
+  transition: opacity 0.18s, translate 0.18s cubic-bezier(0.2, 0, 0, 1);
+}
+/* 旁邊就有「總覽」的圖示 */
+.side[data-narrow]:not([data-turning]) .side-list > .pages {
+  display: none;
+}
+.side[data-narrow] .lists {
+  padding-bottom: 4px;
+}
+
+/* 網頁放大之後視窗很矮，照原本的高度圖示會疊在一起 */
+@media (max-height: 520px) {
+  .side[data-narrow] .pages :is(a, button) {
+    min-height: 26px;
+    padding-block: 0; /* 文字的行高會撐住，留白不拿掉就縮不下去 */
+  }
+}
+
+/* 按了開合之後才有動畫，重新整理時直接是上次的樣子 */
+
+:root:has(.side[data-turning]) {
+  transition: --side-width var(--turn);
+}
+/* 右邊的內容蓋在清單上面，像一片板子滑過去 */
+:root:has(.side[data-turning]) main {
+  position: relative;
+  z-index: 3;
+}
+.side[data-turning] :is(.side-top, .side-top .icon-btn, .brand, .count) {
+  transition: height var(--turn), top var(--turn), inset-inline-end var(--turn), width var(--turn), scale var(--turn);
+}
+.side[data-turning] :is(.pages a, .status-btn) > span:not(.dot, .count),
+.side[data-turning] .side-status > .icon-btn {
+  transition: opacity 0.16s, width var(--turn);
+}
+.side[data-turning] .rail {
+  transition: opacity 0.14s, visibility 0s 0.14s;
+}
+.side[data-turning][data-narrow] .rail {
+  transition: opacity 0.16s 0.1s, visibility 0s;
+}
+.side[data-turning] .side-list {
+  transition: opacity 0.2s 0.06s;
+}
+/* 先在原本的位置淡出，看不到之後才變成浮出來的樣子 */
+.side[data-turning][data-narrow] .side-list {
+  transition: opacity 0.12s, visibility 0s 0.12s, inset 0s 0.26s, width 0s 0.26s, padding 0s 0.26s, max-height 0s 0.26s, border 0s 0.26s, background-color 0s 0.26s, box-shadow 0s 0.26s, translate 0s 0.26s;
+}
+
+/* 展開一個專案：高度從 0 開始變 */
+.slide {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.slide[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.slide > div {
+  min-height: 0;
+}
+.slide[data-moving] {
+  transition: grid-template-rows 0.2s cubic-bezier(0.2, 0, 0, 1), opacity 0.2s;
+}
+/* 線從上一列的圓點接下來，裁掉的範圍往上多留一點 */
+.slide[data-moving] > div {
+  margin-top: -10px;
+  padding-top: 10px;
+  overflow: hidden;
+}
+@starting-style {
+  .slide[data-moving][data-open] {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
 }
 
 .count {
@@ -804,6 +1005,22 @@ main > .skeleton {
     height: auto;
     min-height: 100dvh;
   }
+  .side-top .side-turn {
+    display: none;
+  }
+  .brand {
+    width: calc(100% - 44px);
+  }
+  .side-middle {
+    flex: none;
+  }
+  .side-list {
+    position: static;
+    width: auto;
+  }
+  .rail {
+    display: none;
+  }
   .side-bottom {
     position: sticky;
     bottom: 0;
@@ -814,6 +1031,9 @@ main > .skeleton {
   .item,
   .pages a {
     min-height: 44px;
+  }
+  .side-bottom .count {
+    top: 13px;
   }
   .lists section > ul:not(.groups) > li + li::before {
     top: -13px;

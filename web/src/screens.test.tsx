@@ -23,6 +23,7 @@ import { PortForm, PortsPage, SwapDialog } from './pages/ports'
 import { PasswordSettings } from './pages/password'
 import { Advanced, AlertSettings, AutoSettings, SettingsPage, StartSettings } from './pages/settings'
 import { Sidebar } from './sidebar'
+import { Slide } from './ui/page'
 import { ActionFields } from './site/action-fields'
 import { BenchForm } from './site/bench'
 import { Actions, changedAfter, CopyAs, NotKept } from './site/capture'
@@ -1843,6 +1844,29 @@ it('Containers 的詳細：右邊的資訊可以收合，換別的 container 還
     expect([hidden.count('aria-label', '展開資訊'), hidden.count('className', 'crate-info'), hidden.count('aria-label', '停止 ' + find.slice(7))]).toEqual([1, 0, 1])
   }
   expect([shortId(id), shortId('shop_db')]).toEqual(['3b2b954afc6b…', 'shop_db']) // docker 自己取的編號
+})
+
+it('左邊那一欄可以收合：只留圖示，清單要按了才出現，收合會記住', () => {
+  given([site('blog')], {}, [shop()])
+  const draw = () => open(<Sidebar currentPath="/" page="home" problems={2} />)
+  const inert = (screen: ReturnType<typeof draw>, name: string) => Boolean(screen.find('className', name).inert)
+  const wide = draw()
+  expect([wide.find('className', 'side')['data-narrow'], inert(wide, 'side-list'), inert(wide, 'pages rail')]).toEqual([undefined, false, true])
+  expect(wide.find('aria-label', '收合側邊欄')['aria-expanded']).toBe(true)
+  wide.find('aria-label', '收合側邊欄').onClick()
+  const narrow = draw()
+  expect([narrow.find('className', 'side')['data-narrow'], inert(narrow, 'side-list'), inert(narrow, 'pages rail')]).toEqual([true, true, false])
+  expect([narrow.count('aria-label', '展開側邊欄'), narrow.count('aria-label', '專案和群組'), narrow.count('aria-label', '搜尋')]).toEqual([1, 1, 1])
+  expect(narrow.find('href', '/ports').title).toBe('Port 轉送') // 只剩圖示，滑過去才看得到名稱
+  expect(narrow.count('aria-label', '2 項需要處理')).toBe(1)
+  narrow.find('aria-label', '展開側邊欄').onClick()
+  expect(fake.view.side ?? '').toBe('')
+})
+
+it('收起來的專案不留在畫面上，展開的才有網域', () => {
+  const inside = (on: boolean) => open(<Slide open={on}>裡面</Slide>)
+  expect([inside(true).text, inside(false).text]).toEqual(['裡面', ''])
+  expect([inside(true).parts[0]!.props['data-moving'], inside(true).parts[0]!.props.inert]).toEqual([undefined, false]) // 一打開頁面就是展開的，不播動畫
 })
 
 it('「⋯」選單：下面放不下、上面放得下才往上開', () => {

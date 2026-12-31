@@ -24,6 +24,18 @@ export function Dot({ tone, label }: { tone: Status['tone']; label?: string }) {
   return <span className="dot" data-tone={tone} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} />
 }
 
+/** 展開和收合時慢慢變高變矮，收完才拿掉裡面的東西。剛打開頁面就是展開的不播動畫。 */
+export function Slide({ open, children }: { open: boolean; children: ReactNode }) {
+  const [at, setAt] = useState<'open' | 'moving' | 'shut'>(open ? 'open' : 'shut')
+  if (at === (open ? 'shut' : 'open')) setAt('moving')
+  if (!open && at === 'shut') return null
+  return (
+    <div className="slide" data-open={open || undefined} data-moving={at === 'moving' || undefined} inert={!open} onTransitionEnd={(e) => e.target === e.currentTarget && setAt(open ? 'open' : 'shut')}>
+      <div>{children}</div>
+    </div>
+  )
+}
+
 export const Loading = () => <div className="skeleton" role="status" aria-label={t('讀取中')} />
 
 /** 使用者寫的說明。line 是清單上的，只留一行，滑過去看全部。 */

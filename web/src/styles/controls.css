@@ -148,7 +148,7 @@ a.btn-quiet:hover {
   color: var(--ink-soft);
 }
 .icon-btn:hover:not(:disabled),
-.icon-btn[aria-expanded='true'] {
+.icon-btn[aria-expanded='true']:not(.turn) {
   background: color-mix(in srgb, var(--ink) 9%, transparent);
   color: var(--ink);
 }
