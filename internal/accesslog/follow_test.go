@@ -249,3 +249,26 @@ func TestMeter(t *testing.T) {
 		t.Errorf("讀完是 %d，共 %d", done, total)
 	}
 }
+
+// 畫面每秒接著讀一次。每次都從頭看的話，記錄檔越大越慢。
+func TestFollowReadsOnlyTheEnd(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "access.log")
+	var all strings.Builder
+	const count = 20_000
+	for i := range count {
+		all.WriteString(at(i, "/a"))
+	}
+	if err := os.WriteFile(path, []byte(all.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mark, err := Follow(path, here, Mark{}, func(Request) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !holds(path, mark) {
+		t.Fatal("找不到上次讀到的位置")
+	}
+	if n := testing.AllocsPerRun(1, func() { holds(path, mark) }); n > count {
+		t.Errorf("接著讀一次配置了 %.0f 次記憶體，是從頭讀的", n)
+	}
+}

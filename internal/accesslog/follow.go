@@ -208,7 +208,7 @@ func holds(path string, m Mark) bool {
 	}
 	defer f.Close()
 	var from int64
-	if plain, ok := f.(*os.File); ok { // 沒有壓縮的直接看那附近就好
+	if plain, ok := f.(metered); ok { // 沒有壓縮的直接看那附近就好
 		from = max(0, m.Offset-64<<10)
 		if _, err := plain.Seek(from, io.SeekStart); err != nil {
 			return false
