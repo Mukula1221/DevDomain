@@ -1,13 +1,31 @@
 package host
 
 import (
+	"errors"
 	"net"
 	"slices"
 	"strconv"
+	"syscall"
+	"time"
 
 	"devdomain/internal/host/control"
 	"devdomain/lang"
 )
+
+// releaseWait 是 port 被佔用時，最多再試多久。在 macOS 上量到最久 0.25 秒就會放開。
+const releaseWait = time.Second
+
+// waitListen 遇到 port 被佔用就再試一下。
+// 在 macOS 和 Linux 上開別的程式時，系統會先複製一份自己，連開著的 port 也在裡面，等新的程式換上去才會放掉。
+// DevDomain 在 macOS 上一直在開 ps 和 lsof，關掉馬上再打開時，常常剛好碰到。
+func waitListen(at string) (net.Listener, error) {
+	for end := time.Now().Add(releaseWait); ; time.Sleep(5 * time.Millisecond) {
+		l, err := net.Listen("tcp", at)
+		if !errors.Is(err, syscall.EADDRINUSE) || time.Now().After(end) {
+			return l, err
+		}
+	}
+}
 
 // listen 開好 port。第一個位址是這台電腦自己用的，一定要成功。
 // 後面的給 container 連回來用，不在這台電腦上的拿掉，例如 WSL 搭配 Docker Desktop。
@@ -22,7 +40,7 @@ func listen(o *control.Options) (out []net.Listener, err error) {
 	first := o.Listen[0]
 	o.Listen = slices.DeleteFunc(slices.Clone(o.Listen), func(host string) bool { return host != first && !onThis(net.ParseIP(host)) })
 	open := func(host string) (net.Listener, error) {
-		l, err := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(o.Port)))
+		l, err := waitListen(net.JoinHostPort(host, strconv.Itoa(o.Port)))
 		if err != nil {
 			return nil, lang.T("無法使用 port {port}，可能已有另一個執行個體：{why}", o.Port, err)
 		}

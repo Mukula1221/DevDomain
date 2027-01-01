@@ -5,7 +5,9 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +20,32 @@ func TestListenSkipsOtherMachines(t *testing.T) {
 	if len(k.state().Projects) != 0 {
 		t.Error("要連得到")
 	}
+}
+
+// 在 macOS 上，DevDomain 關掉的時候常常正在開 ps，那一份還拿著剛關掉的 port。
+func TestListenWaitsForRelease(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows 開別的程式時不會把 port 帶過去")
+	}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	o := control.Options{Port: port, Listen: []string{"127.0.0.1"}}
+	began := time.Now()
+	if _, err := listen(&o); err == nil || !strings.Contains(err.Error(), strconv.Itoa(port)) {
+		t.Errorf("一直有人佔著時要說是哪個 port：%v", err)
+	}
+	if took := time.Since(began); took > 3*releaseWait {
+		t.Errorf("等了 %v 才說", took)
+	}
+	time.AfterFunc(releaseWait/4, func() { l.Close() })
+	out, err := listen(&o)
+	if err != nil {
+		t.Fatalf("等一下就會放開的，要打得開：%v", err)
+	}
+	out[0].Close()
 }
 
 // 用一般使用者執行的 podman，container 只連得到這台電腦對外的位址。
