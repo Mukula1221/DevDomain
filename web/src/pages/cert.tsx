@@ -8,7 +8,7 @@ import { trustCommand, untrustCommand } from '../lib/container'
 import { t } from '../lib/lang'
 import { fullDate } from '../lib/time'
 import { useApp } from '../state'
-import { Button, Field, Segmented, Text } from '../ui/controls'
+import { AmountField, Button, Field, Segmented } from '../ui/controls'
 import { TextList } from '../ui/lists'
 import { Copyable } from '../ui/overlay'
 import { Fold } from '../ui/page'
@@ -48,7 +48,8 @@ function Steps({ os, sha1 }: { os: OS; sha1: string }) {
 function IssueCert() {
   const { state, notify } = useApp()
   const [names, setNames] = useState<string[]>([])
-  const [lifetime, setLifetime] = useState(state!.config?.settings.downloadLifetime ?? '')
+  const usual = state!.config?.settings.downloadLifetime ?? ''
+  const [lifetime, setLifetime] = useState(usual)
   const { busy, errors, submit } = useSubmit([''], { value: { names, lifetime }, ask: () => [api.check('issue', { names, lifetime })] })
   const first = names.find((n) => n.trim())?.trim()
   const save = () =>
@@ -62,9 +63,7 @@ function IssueCert() {
         <Field label={t('名稱')} tip={t('支援 .localhost、.test、.internal、.home.arpa 結尾的網域，或這台電腦的 IP。')} error={errors.names}>
           {(p) => <TextList {...p} label={t('名稱')} placeholder="db.shop.test" add={t('新增名稱')} values={names} onChange={setNames} />}
         </Field>
-        <Field label={t('有效期限')} error={errors.lifetime}>
-          {(p) => <Text {...p} className="input-short" value={lifetime} placeholder="365d" onChange={setLifetime} />}
-        </Field>
+        <AmountField label={t('有效期限')} error={errors.lifetime} value={lifetime} units={['h', 'd']} usual={usual} onChange={setLifetime} />
         {errors.other && <p className="error form-error">{errors.other}</p>}
         <div className="buttons">
           <Button busy={busy} disabled={!first} onClick={() => void save()}>

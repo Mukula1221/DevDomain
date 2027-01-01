@@ -141,7 +141,7 @@ func (s *Shares) Start(r view.ShareRequest) (view.Link, error) {
 // check 看能不能分享，順便填好位址。
 func (s *Shares) check(r *view.ShareRequest) (domains []view.ShareDomain, err error) {
 	if r.For < Shortest || r.For > Longest {
-		return nil, lang.T("必須介於{min}到{max}", "1m", "24h")
+		return nil, lang.T("必須介於{min}到{max}", config.Amount("1m"), config.Amount("24h"))
 	}
 	if len(r.Domains) == 0 || len(r.Domains) > mostDomains {
 		return nil, lang.T("一次最多分享{most}個網域", mostDomains)

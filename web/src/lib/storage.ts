@@ -1,3 +1,4 @@
+import { bytesOf } from './amounts'
 import { spoken } from './captures'
 import { t } from './lang'
 import { bytes } from './requests'
@@ -18,6 +19,11 @@ export const storageNames = (): Record<StorageKind, string> => ({
 /** 在使用者的電腦上，清掉之後那邊的磁碟馬上變多。信件只用 container 的人放在 container 裡。 */
 export const onComputer = (kind: StorageKind, state: AppState) => kind === 'servers' || (kind === 'mail' && state.edge.by === 'host')
 
+const settingNames = { captures: 'inspectHold', logs: 'logKeep', messages: 'logKeep', servers: 'logRuns', mail: 'mailKeep', events: 'eventKeep', history: 'historyKeep', bench: 'benchKeep', stats: 'statsDays' } satisfies Record<StorageKind, string>
+
+/** 要留多久在哪裡改。 */
+export const settingPath = (kind: StorageKind) => `${kind === 'mail' ? '/mail/settings' : '/settings/advanced'}?setting=${settingNames[kind]}`
+
 /** 現在設定留多久。 */
 export function keptText(kind: StorageKind, s: Settings, runs: number): string {
   const all = t('不刪除')
@@ -33,7 +39,7 @@ export function keptText(kind: StorageKind, s: Settings, runs: number): string {
     case 'servers':
       return some(runs, (n) => t('各保留{count}次', n))
     case 'mail':
-      return some(s.mailKeep, (n) => t('保留{count}筆', n))
+      return some(s.mailKeep, (n) => t('保留{count}封', n))
     case 'history':
       return some(s.historyKeep, (n) => t('保留{count}筆', n))
     case 'bench':
@@ -41,14 +47,6 @@ export function keptText(kind: StorageKind, s: Settings, runs: number): string {
     case 'stats':
       return t('保留{time}', spoken(`${s.statsDays}d`))
   }
-}
-
-const units: Record<string, number> = { B: 1, KB: 1e3, MB: 1e6, GB: 1e9, TB: 1e12 }
-
-/** 5GB 這種寫法是幾個 byte，看不懂是 0。 */
-export function bytesOf(text: string): number {
-  const [, n, unit] = /^([\d.]+)\s*([KMGT]?B)?$/i.exec(text.trim()) ?? []
-  return n ? Number(n) * units[(unit ?? 'B').toUpperCase()]! : 0
 }
 
 export const diskText = (d: Disk) => [d.name, t('剩餘{free}，共{total}', bytes(d.free), bytes(d.total))].filter(Boolean).join(' ')

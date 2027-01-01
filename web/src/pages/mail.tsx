@@ -1,6 +1,6 @@
 import { ArrowLeft, Download, Paperclip, Play, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { useDraft, useSubmit } from '../hooks'
+import { useDraft, useReveal, useSubmit } from '../hooks'
 import { api } from '../lib/api'
 import { decoded, type EdgeView, hiddenCopies, type Letter, linkify, type MailDetail, mailFields, type MailList, type MailSettings } from '../lib/edge'
 import { settingLabels } from '../lib/labels'
@@ -15,7 +15,7 @@ import { useRemembered } from '../preferences'
 import { Link, navigate } from '../router'
 import { Alarm, Notice } from '../site/status'
 import { useApp } from '../state'
-import { Button, CheckField, Field, Keeping, NumberInput, PauseIcon, SearchBox, Segmented, Text } from '../ui/controls'
+import { AmountField, Button, CheckField, Field, Keeping, NumberInput, PauseIcon, SearchBox, Segmented } from '../ui/controls'
 import { Confirm, Copyable } from '../ui/overlay'
 import { Dot, Empty, Form, Head, Loading, Tabs } from '../ui/page'
 import { PublishHint } from './ports'
@@ -308,6 +308,8 @@ function MailForm({ settings, edge }: { settings: Settings; edge: EdgeView }) {
   const next = sendable({ ...settings, ...draft, mailOn: settings.mailOn })
   const { form, busy, errors, submit, clear } = useSubmit([''], { value: draft, ask: () => [api.check('settings', next)] })
   const names = settingLabels()
+  const usual = useApp().state!.defaults.settings.mailKeep
+  useReveal()
   const save = () =>
     submit(async () => {
       await api.saveSettings(next)
@@ -320,12 +322,10 @@ function MailForm({ settings, edge }: { settings: Settings; edge: EdgeView }) {
         <Field label={names.mailPort} error={errors['settings.mailPort']}>
           {(p) => <NumberInput {...p} min={1} max={65535} value={draft.mailPort} onChange={(mailPort) => set({ mailPort })} />}
         </Field>
-        <Field label={names.mailKeep} tip={draft.mailKeep === 0 ? <AllKept /> : t('超過時刪除最舊的信件。')} error={errors['settings.mailKeep']}>
-          {(p) => <Keeping {...p} value={draft.mailKeep} unit={t('封｜單位')} usual={200} onChange={(mailKeep) => set({ mailKeep })} />}
+        <Field name="mailKeep" label={names.mailKeep} tip={draft.mailKeep === 0 ? <AllKept /> : t('超過時刪除最舊的信件。')} error={errors['settings.mailKeep']}>
+          {(p) => <Keeping {...p} value={draft.mailKeep} unit={t('封｜單位')} usual={usual} onChange={(mailKeep) => set({ mailKeep })} />}
         </Field>
-        <Field label={names.mailMaxSize} error={errors['settings.mailMaxSize']}>
-          {(p) => <Text {...p} className="input-short" value={draft.mailMaxSize} placeholder="25MB" onChange={(mailMaxSize) => set({ mailMaxSize })} />}
-        </Field>
+        <AmountField label={names.mailMaxSize} error={errors['settings.mailMaxSize']} value={draft.mailMaxSize} units={['KB', 'MB']} onChange={(mailMaxSize) => set({ mailMaxSize })} />
         <CheckField checked={draft.mailTLS} label={names.mailTLS} tip={t('程式要求加密時才需開啟，且程式必須信任 DevDomain 的憑證。')} onChange={(mailTLS) => set({ mailTLS })} />
         {edge.by === 'host' && <CheckField checked={draft.mailNotify} label={names.mailNotify} onChange={(mailNotify) => set({ mailNotify })} />}
       </div>

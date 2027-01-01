@@ -18,7 +18,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"devdomain/internal/accesslog"
 	"devdomain/internal/bench"
@@ -165,12 +164,11 @@ func (e *Engine) planBench(c config.Config, in BenchInput) (*Bench, error) {
 	}
 	longest, _ := config.ParseDuration(s.BenchTime) // 存進來時檢查過了
 	timeout, _ := config.ParseDuration(s.BenchTimeout)
-	last, err := config.ParseDuration(in.Time) // 0 是不限時間
-	right := err == nil && (last >= 100*time.Millisecond || (last == 0 && longest == 0))
-	if longest > 0 && (!right || last > longest) {
-		report("time", lang.T("最多{most}，例如 10s", s.BenchTime))
-	} else if !right {
-		report("time", lang.T("時間格式錯誤：「{what}」", in.Time))
+	last, err := config.ParseDuration(in.Time)
+	if endless := err == nil && last == 0 && longest == 0; !endless { // 0 是不限時間
+		if why := config.DurationProblem(in.Time, "100ms", cmp.Or(s.BenchTime, config.Longest)); why != nil {
+			report("time", why)
+		}
 	}
 	if in.Count < 0 || in.Count > math.MaxInt32 {
 		report("count", lang.T("請求數必須介於 1 到{most}", math.MaxInt32))

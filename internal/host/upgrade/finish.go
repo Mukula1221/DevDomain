@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"devdomain/internal/config"
 	"devdomain/internal/host/control"
 	"devdomain/internal/host/runner"
 	"devdomain/internal/host/scan"
@@ -152,7 +153,7 @@ func (j job) up(out io.Writer, version string) error {
 		}
 	case <-time.After(upLimit):
 		cmd.Process.Kill()
-		return lang.T("{version}等待{time}仍未啟動", version, upLimit)
+		return lang.T("{version}等待{time}仍未啟動", version, config.AmountOf(upLimit))
 	}
 	return j.wait(version)
 }

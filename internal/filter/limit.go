@@ -92,6 +92,6 @@ func (f *Filter) admit(w http.ResponseWriter, r *http.Request, t *trip) bool {
 	seconds := strconv.Itoa(int(math.Ceil(wait.Seconds())))
 	w.Header().Set("Retry-After", seconds)
 	w.Header().Set("Access-Control-Expose-Headers", "Retry-After") // 別的網域的頁面才讀得到要等多久
-	f.answer(w, r, t, control.ByLimit, http.StatusTooManyRequests, lang.T("已超過次數上限，請於{time}後重試", seconds+"s"))
+	f.answer(w, r, t, control.ByLimit, http.StatusTooManyRequests, lang.T("已超過次數上限，請於{time}後重試", config.Amount(seconds+"s")))
 	return false
 }

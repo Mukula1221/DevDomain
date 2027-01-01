@@ -6,7 +6,6 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"time"
 
 	"devdomain/lang"
 )
@@ -91,9 +90,7 @@ func validateAlerts(s Settings, report func(field string, msg *lang.Text)) {
 			report("alertOn", lang.T("「{what}」不是可以選的值", kind))
 		}
 	}
-	if d, err := ParseDuration(s.AlertGroup); err != nil || d > 24*time.Hour {
-		report("alertGroup", lang.T("最多 24h，例如 5m"))
-	}
+	within(report, "alertGroup", s.AlertGroup, "0s", "24h")
 	if s.AlertTries < 1 || s.AlertTries > 10 {
 		report("alertTries", lang.T("次數必須介於 1 到 10"))
 	}

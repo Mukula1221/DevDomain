@@ -14,7 +14,7 @@ import type { BenchInput, BenchResult, BenchView } from '../lib/types'
 import { Tile } from '../pages/stats'
 import { useApp } from '../state'
 import { Columns } from '../ui/chart'
-import { Button, Field, IconButton, Lasting, NumberInput, Select, Text } from '../ui/controls'
+import { Amount, Button, Field, IconButton, NumberInput, Select, Text } from '../ui/controls'
 import { Fold, Loading } from '../ui/page'
 
 const BUSY = 500
@@ -118,7 +118,7 @@ export function BenchForm({ hosts, start, onStarted }: { hosts: string[]; start:
             {(p) => <NumberInput {...p} min={1} max={benchClients} value={draft.clients} onChange={(clients) => set({ clients })} />}
           </Field>
           <Field label={t('測試時間')} tip={time === UNLIMITED ? t('會測試到手動停止，期間電腦可能變慢。') : benchTime && t('最長{time}。', benchTime)} error={err('time')}>
-            {(p) => <Lasting {...p} value={time === UNLIMITED ? '' : time} none={benchTime ? undefined : t('不限時間')} units={['s', 'm', 'h']} onChange={(time) => set({ time: time || UNLIMITED })} />}
+            {(p) => <Amount {...p} value={time} units={['s', 'm', 'h']} none={benchTime ? undefined : t('不限時間')} off={UNLIMITED} onChange={(time) => set({ time })} />}
           </Field>
         </div>
       </section>

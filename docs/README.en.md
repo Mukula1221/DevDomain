@@ -305,7 +305,7 @@ Once a project has run, or you've [added it yourself](#adding-a-project-yourself
 - **Always run one of them in Visual Studio**: in the project's “Settings”, turn off “Start together with the project” for that server.
 - **Projects you often use together**: put them in a [group](#starting-several-projects-at-once). To stop everything, click the status at the bottom left, then “Stop all servers”.
 - **Start when the URL is opened**: under “While developing” in “Settings”, check “Start automatically when the URL is opened”. If you open `https://shop.localhost` while the server isn't running, it starts by itself and the page appears once it's ready. If it can't start, the page shows the last lines of the log and doesn't keep retrying.
-- **Stop when nobody is using it**: enter a time such as `30m` in “Stop when unused for” to save memory. It won't stop while a page is still open. The last line of the log says why it stopped.
+- **Stop when nobody is using it**: enter a time such as 30 minutes in “Stop when unused for” to save memory. It won't stop while a page is still open. The last line of the log says why it stopped.
 - **See browser errors too**: check “Write browser errors to the log”. Errors in the page then appear next to what the server prints, marked with `[browser]`. AI tools see them when they read the log.
 - **Tell branches apart**: check “Show the branch in the corner”. The bottom right corner of the page shows which branch it is. Click it to hide it.
 - Servers started from here stop when you close DevDomain.
@@ -435,7 +435,7 @@ A domain can have several targets, such as two copies of the same backend, or a 
 
 Don't put two different services together. Use “Path rules” to send a path such as `/api` to the other one.
 
-If your server restarts whenever you save a file, fill in “Wait while the server restarts” under “When a target fails”, for example `10s`. Requests then wait for the server instead of failing. This also works with a single target.
+If your server restarts whenever you save a file, fill in “Wait while the server restarts” under “When a target fails”, for example 10 seconds. Requests then wait for the server instead of failing. This also works with a single target.
 
 ### Conditions
 
@@ -603,11 +603,13 @@ Change it under “Log files” in “Advanced” of “Settings”, or with a c
 
 Changing `logMaxSize` or `logKeep` restarts Caddy once, which interrupts your sites for less than a second.
 
+“Log files” also sets how many runs of each server log to keep and how large each can get, 5 runs and 5 MB by default.
+
 Events of servers and projects are stored separately by `devdomain-host`. Their limits are `eventSize` and `eventKeep` in `host\projects.json`, also `1MB` and `3` by default. `-1` keeps them forever. Run `.\devdomain down` before you change them.
 
 ## Storage
 
-“Storage” in “Settings” at the bottom left shows how much space each kind of data uses, how far back it goes and how long it's kept, with the largest first. It covers recorded content, requests, Caddy messages, server logs, mail, events, history, load test results and statistics.
+“Storage” in “Settings” at the bottom left shows how much space each kind of data uses, how far back it goes and how long it's kept, with the largest first. Click how long it's kept to go straight to that setting. It covers recorded content, requests, Caddy messages, server logs, mail, events, history, load test results and statistics.
 
 - **Clear**: choose older than 1, 7 or 30 days, or all. It says how much will be deleted before you click “Delete”. Logs of running servers and your current settings aren't touched.
 - **Keep forever**: most of this data can be kept forever. It keeps using disk space, so come back here to clear it.
@@ -635,7 +637,7 @@ For example, the database of your test environment is at `db.internal:5432`. Cli
 | A cloud database only accepts encrypted connections | “Connect to the target with TLS”. For PostgreSQL, choose “The PostgreSQL way” |
 | Programs should connect with encryption, such as `rediss://` | “Accept TLS”. It uses DevDomain's certificate |
 | The target is inside a company network and you have to sign in to a host first | Enter `me@bastion.example.com` in “Through an SSH host”. It uses this computer's `ssh` and keys, and reconnects by itself |
-| Try out a slow network | “Simulated delay”, such as `200ms` |
+| Try out a slow network | “Simulated delay”, such as 200 milliseconds |
 | Only let some sources connect | “Allowed source IPs” |
 | The target needs to know the real source | “Tell the target the real source” (PROXY protocol) |
 

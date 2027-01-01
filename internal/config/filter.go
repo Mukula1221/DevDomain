@@ -233,7 +233,7 @@ func validateErrorPages(pages []ErrorPage, s Settings, report func(field string,
 		case strings.TrimSpace(p.Body) == "":
 			report(at+"body", lang.T("尚未填寫顯示內容"))
 		case err == nil && int64(len(p.Body)) > most: // err 在檢查整體設定時會說
-			report(at+"body", lang.T("內容過大，上限為{size}", s.MockSize))
+			report(at+"body", lang.T("內容過大，上限為{size}", Amount(s.MockSize)))
 		}
 	}
 }
@@ -262,18 +262,15 @@ func validateMocks(mocks []Mock, s Settings, paused bool, report func(field stri
 		if _, bad := base64.StdEncoding.DecodeString(m.Body); m.Base64 && bad != nil {
 			report(at+"body", lang.T("base64 格式錯誤"))
 		} else if err == nil && int64(len(m.Content())) > most { // err 在檢查整體設定時會說
-			report(at+"body", lang.T("內容過大，上限為{size}", s.MockSize))
+			report(at+"body", lang.T("內容過大，上限為{size}", Amount(s.MockSize)))
 		}
 	}
 }
 
 // checkSpeed 每秒 0 就什麼都送不出去。
 func checkSpeed(report func(field string, msg *lang.Text), field, value string) {
-	if value == "" {
-		return
-	}
-	if n, err := ParseSize(value); err != nil || n == 0 {
-		report(field, lang.T("大小格式例如 5MB，且不能為 0"))
+	if value != "" {
+		requireSize(report, field, value)
 	}
 }
 
@@ -287,46 +284,29 @@ func (s *Settings) normalizeFilter() {
 }
 
 func validateFilterSettings(s Settings, report func(field string, msg *lang.Text)) {
-	between := func(field, least, most string, ok bool) {
-		if !ok {
-			report(field, lang.T("必須介於{least}到{most}", least, most))
-		}
-	}
-	inside := func(field, value, least, most string) {
-		n, err := ParseSize(value)
-		low, _ := ParseSize(least)
-		high, _ := ParseSize(most)
-		between(field, least, most, err == nil && n >= low && n <= high)
-	}
-	lasting := func(field, value, least, most string) {
-		d, err := ParseDuration(value)
-		low, _ := ParseDuration(least)
-		high, _ := ParseDuration(most)
-		between(field, least, most, err == nil && d >= low && d <= high)
-	}
 	if s.InspectFor != "" { // 空白是不限時間
-		lasting("inspectFor", s.InspectFor, "1m", Longest)
+		within(report, "inspectFor", s.InspectFor, "1m", Longest)
 	}
-	inside("inspectBody", s.InspectBody, "1KB", "64MB")
-	inside("inspectFile", s.InspectFile, "1MB", "100GB")
+	inside(report, "inspectBody", s.InspectBody, "1KB", "64MB")
+	inside(report, "inspectFile", s.InspectFile, "1MB", "100GB")
 	if s.InspectDisk != "" { // 空白是不限
 		least := "1MB"
 		if n, err := ParseSize(s.InspectFile); err == nil && n > 1e6 {
 			least = s.InspectFile
 		}
-		inside("inspectDisk", s.InspectDisk, least, "10000GB")
+		inside(report, "inspectDisk", s.InspectDisk, least, "10000GB")
 	}
 	if s.InspectHold != "" { // 空白是不刪除
-		lasting("inspectHold", s.InspectHold, "1m", Longest)
+		within(report, "inspectHold", s.InspectHold, "1m", Longest)
 	}
-	lasting("inspectSync", s.InspectSync, "100ms", "1m")
-	lasting("inspectWait", s.InspectWait, "100ms", "30s")
+	within(report, "inspectSync", s.InspectSync, "100ms", "1m")
+	within(report, "inspectWait", s.InspectWait, "100ms", "30s")
 	if s.DiskWarn != "0" { // 0 是不提醒
-		inside("diskWarn", s.DiskWarn, "100MB", "1000GB")
+		inside(report, "diskWarn", s.DiskWarn, "100MB", "1000GB")
 	}
-	inside("cacheSize", s.CacheSize, "1MB", "10GB")
-	inside("mockSize", s.MockSize, "1KB", "2MB") // 整筆網域最多 4 MB
-	inside("holdSize", s.HoldSize, "64KB", "256MB")
+	inside(report, "cacheSize", s.CacheSize, "1MB", "10GB")
+	inside(report, "mockSize", s.MockSize, "1KB", "2MB") // 整筆網域最多 4 MB
+	inside(report, "holdSize", s.HoldSize, "64KB", "256MB")
 }
 
 // hideMocks 拿掉假回應標頭裡的 token。

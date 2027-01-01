@@ -149,13 +149,3 @@ func oneOf(report func(field string, msg *lang.Text), field, value string, allow
 		report(field, lang.T("「{what}」不是可以選的值", value))
 	}
 }
-
-// within 檢查時間有沒有在範圍裡。
-func within(report func(field string, msg *lang.Text), field, value, least, most string) {
-	d, err := ParseDuration(value)
-	low, _ := ParseDuration(least)
-	high, _ := ParseDuration(most)
-	if err != nil || d < low || d > high {
-		report(field, lang.T("必須介於{min}到{max}", least, most))
-	}
-}

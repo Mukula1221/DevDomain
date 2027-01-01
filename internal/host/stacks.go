@@ -180,7 +180,7 @@ func (a *agent) work(s registry.Stack, what, by string) (*work, error) {
 		kept := errors.Is(err, context.Canceled) && what == pulling && !swaps // 原本的 container 都沒有動到
 		switch {
 		case errors.Is(err, context.DeadlineExceeded):
-			err = lang.T("超過{time}仍未完成", said)
+			err = lang.T("超過{time}仍未完成", config.Amount(said))
 		case kept:
 			err = nil
 		case errors.Is(err, context.Canceled):

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"devdomain/internal/caddy"
+	"devdomain/internal/config"
 	"devdomain/internal/events"
 	"devdomain/internal/lowport"
 	"devdomain/internal/tail"
@@ -219,7 +220,7 @@ func (s *Supervisor) runOnce(ctx context.Context) error {
 			return nil
 		case <-deadline:
 			stop()
-			return lang.T("等待{time}仍未啟動完成", s.healthTimeout)
+			return lang.T("等待{time}仍未啟動完成", config.AmountOf(s.healthTimeout))
 		case <-tick.C:
 			healthy = s.server.Running(ctx)
 		}

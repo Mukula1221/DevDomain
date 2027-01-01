@@ -247,9 +247,9 @@ func (e *Engine) issuable(ctx context.Context, names []string, lifetime string) 
 	if lifetime == "" {
 		lifetime = c.Settings.DownloadLifetime
 	}
-	long, err = config.ParseDuration(lifetime)
-	if err != nil || long < time.Hour || long > 825*24*time.Hour {
-		return nil, 0, config.Problems{config.NewProblem("", "lifetime", lang.T("必須介於{min}到{max}", "1h", "825d"))}
+	long, _ = config.ParseDuration(lifetime)
+	if why := config.DurationProblem(lifetime, "1h", "825d"); why != nil {
+		return nil, 0, config.Problems{config.NewProblem("", "lifetime", why)}
 	}
 	var mine []view.Address
 	for _, name := range names {

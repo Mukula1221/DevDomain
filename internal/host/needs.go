@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"devdomain/internal/config"
 	"devdomain/internal/events"
 	"devdomain/internal/host/containers"
 	"devdomain/internal/host/control"
@@ -60,7 +61,7 @@ func (a *agent) takeStock(programs ...string) {
 	for i, program := range programs {
 		s.failed[program], s.silent[program] = answers[i].err, answers[i].silent
 		if answers[i].silent { // 太忙的時候照樣留著上次看到的，不然會以為 container 都不見了
-			s.failed[program] = lang.T("超過{time}沒有回應", wait.String())
+			s.failed[program] = lang.T("超過{time}沒有回應", config.AmountOf(wait))
 			a.linuxes.heard(program, 0, answers[i].err, began)
 			continue
 		}
@@ -186,7 +187,7 @@ func (a *agent) tellLate(id string, n registry.Need) {
 			continue
 		}
 		if waits, _ := waitsFor(j, forever); len(waits) == 1 && waits[0].ID == id {
-			a.runner.Note(j.ID, lang.T("{names}超過 {time} 仍未就緒，先啟動", a.registry.Call("", "", n.Ref()), said))
+			a.runner.Note(j.ID, lang.T("{names}超過{time}仍未就緒，先啟動", a.registry.Call("", "", n.Ref()), config.Amount(said)))
 		}
 	}
 }
@@ -288,7 +289,7 @@ func (a *agent) patient(ctx context.Context) (context.Context, context.CancelFun
 func (a *agent) late(ctx context.Context, err error) error {
 	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		_, said := a.registry.BuildWait()
-		return lang.T("超過{time}仍未完成", said)
+		return lang.T("超過{time}仍未完成", config.Amount(said))
 	}
 	return err
 }

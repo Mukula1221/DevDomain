@@ -23,7 +23,7 @@ import { PortForm, PortsPage, SwapDialog } from './pages/ports'
 import { PasswordSettings } from './pages/password'
 import { Advanced, AlertSettings, AutoSettings, SettingsPage, StartSettings } from './pages/settings'
 import { Sidebar } from './sidebar'
-import { Lasting } from './ui/controls'
+import { Amount } from './ui/controls'
 import { Slide } from './ui/page'
 import { ActionFields } from './site/action-fields'
 import { BenchForm } from './site/bench'
@@ -743,9 +743,21 @@ it('「設定」的「進階」收成幾組，改過幾項寫在旁邊，錯誤�
     const { settings } = (fake.shared as Shared).state!.config!
     return open(<Advanced app={(fake.shared as Shared).state!.app} draft={{ ...settings, ...over }} errors={errors} set={() => {}} />).parts.filter((p) => p.type === 'details').map((p) => ({ title: open(open(p).parts.find((x) => x.type === 'summary')!).text, text: open(p).text }))
   }
-  expect(groups().map(({ title }) => title.includes('已修改'))).toEqual(Array(7).fill(false))
+  expect(groups().map(({ title }) => title.includes('已修改'))).toEqual(Array(8).fill(false))
   expect(groups({ statsDays: 60, logKeep: 9 }).flatMap(({ title }) => title.match(/^.*已修改 ?2 ?項/) ?? [])).toEqual([expect.stringMatching(/^記錄檔/)])
   expect(groups({}, { 'settings.benchTime': '時間格式不對' }).filter(({ text }) => text.includes('時間格式不對')).map(({ title }) => title.slice(0, 4))).toEqual(['壓力測試'])
+})
+
+it('伺服器 log 的設定跟其他的記錄放在一起，背景程式沒開時不列出來', () => {
+  given([])
+  const { app, config } = (fake.shared as Shared).state!
+  const draft = { logRuns: 5, logSize: '5MB' } as HostSettings
+  const logs = (host: boolean, errors: Record<string, string> = {}) => {
+    const group = open(<Advanced app={app} draft={config!.settings} errors={errors} set={() => {}} host={host ? { draft, errors, set: () => {} } : undefined} />).parts.find((p) => p.type === 'details' && open(p).text.startsWith('記錄檔'))!
+    return { text: open(group).text, open: group.props.open }
+  }
+  expect([logs(true).text.includes('伺服器 log 保留次數'), logs(false).text.includes('伺服器 log 保留次數')]).toEqual([true, false])
+  expect([logs(true).open, logs(true, { 'host.logSize': '必須介於 100 KB 到 1 GB' }).open]).toEqual([false, true]) // 有錯要自己打開
 })
 
 it('有錯的欄位在另一個分頁時，說是哪一個分頁的什麼', () => {
@@ -857,7 +869,7 @@ it('比連線記錄還舊的也算在總數裡。停止記錄時寫出原因', (
 it('保存時間填數字再選單位，也可以選不刪除', () => {
   const field = (value: string) => {
     const set: string[] = []
-    const { parts } = open(<Lasting value={value} none="不刪除" onChange={(v) => set.push(v)} />)
+    const { parts } = open(<Amount value={value} units={['m', 'h', 'd']} none="不刪除" onChange={(v) => set.push(v)} />)
     const [number, unit] = [parts.find((p) => p.type === 'input'), parts.find((p) => p.type === 'select')!]
     return { set, number, unit, shown: [number?.props.value, unit.props.value] }
   }
@@ -872,7 +884,29 @@ it('保存時間填數字再選單位，也可以選不刪除', () => {
   never.unit.props.onChange({ target: { value: 'd' } })
   never.unit.props.onChange({ target: { value: 'm' } })
   expect(never.set).toEqual(['7d', '30m'])
-  expect(open(<Lasting value="7d" none="不刪除" onChange={() => {}} />).text).toBe('不刪除分鐘小時天')
+  expect(open(<Amount value="7d" units={['m', 'h', 'd']} none="不刪除" onChange={() => {}} />).text).toBe('不刪除分鐘小時天')
+})
+
+it('大小也是填數字再選單位，留空是用預設的', () => {
+  const field = (value: string, rest: Partial<Parameters<typeof Amount>[0]> = {}) => {
+    const set: string[] = []
+    const { parts } = open(<Amount value={value} units={['KB', 'MB']} {...rest} onChange={(v) => set.push(v)} />)
+    const [number, unit] = [parts.find((p) => p.type === 'input'), parts.find((p) => p.type === 'select')!]
+    return { set, number, unit, shown: [number?.props.value, number?.props.placeholder, unit.props.value] }
+  }
+  expect(field('512KB').shown).toEqual([512, undefined, 'KB'])
+  expect(field('', { usual: '5MB' }).shown).toEqual(['', '5', 'MB'])
+  expect(field('0', { none: '不提醒', off: '0', usual: '5MB' }).shown).toEqual([undefined, undefined, ''])
+  const blank = field('512KB', { usual: '5MB' })
+  blank.number!.props.onChange({ target: { valueAsNumber: NaN } })
+  expect(blank.set).toEqual(['']) // 留空，存檔時換成預設的
+  const must = field('512KB')
+  must.number!.props.onChange({ target: { valueAsNumber: NaN } })
+  expect(must.set).toEqual(['KB']) // 一定要填，後端會說
+  const off = field('0', { none: '不提醒', off: '0', usual: '5MB' })
+  off.unit.props.onChange({ target: { value: 'MB' } })
+  off.unit.props.onChange({ target: { value: '' } })
+  expect(off.set).toEqual(['5MB', '0'])
 })
 
 it('詳細只列有發生的事，沒有接到伺服器的說是誰回答的，模擬網路、複製請求、跟原本比都看得懂', () => {
@@ -1632,7 +1666,7 @@ it('「啟動」分頁：登入時開啟、恢復上次執行中的，和兩個�
   const draft = { reopen: false, login: false, startWait: '2m', copySize: '100MB' } as never
   const draw = (canLogin: boolean) => open(<StartSettings draft={draft} canLogin={canLogin} errors={{}} set={() => {}} />)
   const { text, count } = draw(true)
-  expect([text.includes('登入 Windows 時開啟 DevDomain'), text.includes('恢復上次執行中的伺服器'), text.includes('逾時後仍會啟動下一步'), count('value', '100MB')]).toEqual([true, true, true, 1])
+  expect([text.includes('登入 Windows 時開啟 DevDomain'), text.includes('恢復上次執行中的伺服器'), text.includes('逾時後仍會啟動下一步'), count('value', 100 as never)]).toEqual([true, true, true, 1])
   expect(draw(false).text).not.toContain('登入 Windows') // macOS 和 Linux 沒有
 })
 
@@ -1644,10 +1678,11 @@ it('選不限制時不用填數字，也會說明會怎樣', () => {
   for (const said of ['會持續占用磁碟空間，可在儲存空間清除。', '會一直記錄到手動停止，內容包含密碼和 cookie。', '會測試到手動停止，期間電腦可能變慢。']) expect(text).toContain(said)
   const keep = () => page().parts.filter((p) => p.type === 'select' && p.props['aria-label'] === '保留方式')
   const shown = keep().length
-  page().parts.find((p) => p.type === 'select' && p.props.value === '' && !p.props['aria-label'])!.props.onChange({ target: { value: 'some' } })
+  const field = () => open(page().parts.find((p) => p.props['data-setting'] === 'logKeep')!).parts
+  field().find((p) => p.type === 'select')!.props.onChange({ target: { value: 'some' } })
   expect([draft.logKeep, keep().length]).toEqual([3, shown + 1]) // 換回來時先填預設值
 
-  const change = (value: number) => page().parts.find((p) => p.props.type === 'number')!.props.onChange({ target: { valueAsNumber: value } })
+  const change = (value: number) => field().find((p) => p.props.type === 'number')!.props.onChange({ target: { valueAsNumber: value } })
   change(0) // 打到一半的 0 不是不刪除
   expect(draft.logKeep).toBeNaN()
   change(200)

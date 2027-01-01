@@ -8,6 +8,23 @@ import { errorsFrom, type FieldErrors, messageOf, worthSaying } from './lib/prob
 import { useSearch, useUnsaved } from './router'
 import { useApp } from './state'
 
+/** 網址上的 ?setting= 是要改哪一個設定，例如從「儲存空間」過來的。打開收合的那一組，捲到那一格。 */
+export function useReveal() {
+  const name = new URLSearchParams(useSearch()).get('setting')
+  useEffect(() => {
+    if (!name) return
+    // 換頁之後會先捲到最上面，所以等下一格畫面
+    const frame = requestAnimationFrame(() => {
+      const field = document.querySelector<HTMLElement>(`[data-setting="${CSS.escape(name)}"]`)
+      const group = field?.closest('details')
+      if (group) group.open = true
+      field?.scrollIntoView({ block: 'center' })
+      field?.querySelector<HTMLElement>('input, select')?.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [name])
+}
+
 /** 持續更新的記錄。換了一份還沒讀好之前，先留著原本的，畫面才不會閃。 */
 function useLive<T>(live: Live<T>): { now: Page<T> | null; page: Page<T> | null } {
   const now = useSyncExternalStore(live.subscribe, live.page)

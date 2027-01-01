@@ -1,5 +1,6 @@
 import { t } from './lang'
-import { fullDate, millisOf } from './time'
+import { millisOf } from './amounts'
+import { fullDate } from './time'
 import type { AppState, OwnCert, Site } from './types'
 
 /** 自己的憑證要提醒什麼。沒有要提醒的是空白。 */

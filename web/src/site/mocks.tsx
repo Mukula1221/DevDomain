@@ -9,7 +9,7 @@ import { bytes } from '../lib/requests'
 import type { CaptureDetail, Mock, Site } from '../lib/types'
 import { navigate } from '../router'
 import { useApp } from '../state'
-import { Button, CodeInput, Field, NumberInput, Select, Text } from '../ui/controls'
+import { AmountField, Button, CodeInput, Field, NumberInput, Select, Text } from '../ui/controls'
 import { HeaderPairs } from '../ui/lists'
 import { FormDialog } from '../ui/overlay'
 import { RuleList } from './rule-list'
@@ -45,9 +45,7 @@ function MockFields({ value: m, error, onChange }: MockFieldsProps) {
         <Field label={t('狀態碼')} error={error('status')}>
           {(p) => <NumberInput {...p} min={200} max={599} value={m.status} onChange={(status) => onChange({ status })} />}
         </Field>
-        <Field label={t('延遲')} error={error('delay')}>
-          {(p) => <Text {...p} className="input-short" value={m.delay} placeholder={t('例如 500ms')} onChange={(delay) => onChange({ delay })} />}
-        </Field>
+        <AmountField label={t('延遲')} error={error('delay')} value={m.delay} units={['ms', 's']} none={t('不延遲')} onChange={(delay) => onChange({ delay })} />
       </div>
       <Field label={t('標頭')}>
         <HeaderPairs values={m.headers} errors={(i, part) => error(`headers[${i}].${part}`)} make={() => ({ name: '', value: '' })} onChange={(headers) => onChange({ headers })} />

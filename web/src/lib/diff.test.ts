@@ -70,7 +70,7 @@ describe('還原會變什麼', () => {
   it('設定和順序', () => {
     const [a, b] = [site('a'), site('b')]
     expect(changes(config([a, b]), config([b, a], { paused: true, settings: { ...settings, logKeep: 9, logLevel: 'DEBUG' } }))).toEqual([
-      { kind: 'change', title: '設定', details: ['全部網域將暫停', '記錄等級：資訊 → 偵錯', '舊檔案保留份數：3 → 9'] },
+      { kind: 'change', title: '設定', details: ['全部網域將暫停', '記錄等級：資訊 → 偵錯', '連線記錄舊檔案保留份數：3 → 9'] },
       { kind: 'change', title: '順序', details: [] },
     ])
   })

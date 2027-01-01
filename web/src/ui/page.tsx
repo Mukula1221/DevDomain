@@ -125,15 +125,17 @@ interface GroupProps<T> {
   at: string
   errors: FieldErrors
   names?: Partial<Record<keyof T, string>>
+  /** 裡面還有別處來的欄位，那幾個有沒有要修改的。 */
+  broken?: boolean
   /** 平常看不到的欄位，不用列在 note。 */
   later?: readonly (keyof T)[]
   children: ReactNode
 }
 
 /** 收合的一組設定。網域、port 轉送和「設定」頁都用這個。 */
-export function Group<T extends object>({ title, note, keys, also = [], values, defaults, at, errors, names, later = [], children }: GroupProps<T>) {
+export function Group<T extends object>({ title, note, keys, also = [], values, defaults, at, errors, names, broken: more = false, later = [], children }: GroupProps<T>) {
   const about = note ?? (names && list(keys.filter((k) => !later.includes(k)).flatMap((k) => names[k] ?? [])))
-  const broken = Object.keys(errors).some((e) => [...keys, ...also].some((k) => e === at + k || e.startsWith(`${at + k}[`)))
+  const broken = more || Object.keys(errors).some((e) => [...keys, ...also].some((k) => e === at + k || e.startsWith(`${at + k}[`)))
   return (
     <Fold title={title} note={about} changed={keys.filter((k) => !same(values[k], defaults[k])).length} broken={broken}>
       {children}

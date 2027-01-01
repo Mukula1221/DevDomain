@@ -196,6 +196,21 @@ interface MenuProps {
 /** 打開之後要不要往上。下面放不下的話，整頁會被撐長，多出一條滾動條。上面也放不下就照舊往下。 */
 export const opensUp = (at: { top: number; bottom: number }, height: number, bottom: number, top = 0): boolean => at.bottom + height > bottom && at.top - height > top
 
+/** 關掉的動畫多久，跟 controls.css 的 .menu 一樣。 */
+const LEAVE = 120
+
+/** 關掉之後先留在畫面上，讓動畫做完。left 是正在關。 */
+function useLeaving(open: boolean): { shown: boolean; left: boolean } {
+  const [shown, setShown] = useState(open)
+  if (open && !shown) setShown(true)
+  useEffect(() => {
+    if (open || !shown) return
+    const timer = setTimeout(() => setShown(false), LEAVE)
+    return () => clearTimeout(timer)
+  }, [open, shown])
+  return { shown: open || shown, left: !open && shown }
+}
+
 /** 打開的那一塊跟按鈕中間空多少。 */
 const APART = 8
 
@@ -217,8 +232,9 @@ export function Menu({ label, children, items, className = 'icon-btn', up, align
   const root = useRef<HTMLDivElement>(null)
   const id = useId()
   const groups = items.filter((g) => g.length > 0)
-  const upward = useUpward(open, root, up)
-  const placed = upward !== undefined
+  const { shown, left } = useLeaving(open)
+  const upward = useUpward(shown, root, up)
+  const placed = open && upward !== undefined
 
   useEffect(() => {
     if (!placed) return
@@ -258,8 +274,8 @@ export function Menu({ label, children, items, className = 'icon-btn', up, align
       <button type="button" className={className} aria-label={label} title={className === 'icon-btn' ? label : undefined} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} disabled={disabled} onClick={() => setOpen(!open)}>
         {children}
       </button>
-      {open && (
-        <div role="menu" id={id} aria-label={label} data-up={upward || undefined} data-align={align} onKeyDown={onKeyDown}>
+      {shown && (
+        <div role="menu" id={id} aria-label={label} inert={left} data-left={left || undefined} data-up={upward || undefined} data-align={align} onKeyDown={onKeyDown}>
           {groups.map((group, i) => (
             <div role="group" key={i}>
               {group.map((item) => (
@@ -301,8 +317,9 @@ export function Popover({ label, button, children }: PopoverProps) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const id = useId()
-  const upward = useUpward(open, root)
-  const placed = upward !== undefined
+  const { shown, left } = useLeaving(open)
+  const upward = useUpward(shown, root)
+  const placed = open && upward !== undefined
   useEffect(() => {
     if (!placed) return
     focusStill(root.current?.querySelector<HTMLElement>('.panel :is(select, input)'), root.current?.lastElementChild)
@@ -329,8 +346,8 @@ export function Popover({ label, button, children }: PopoverProps) {
       <Button className="btn-icon" aria-label={label} title={label} aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>
         {button}
       </Button>
-      {open && (
-        <div className="panel" role="dialog" id={id} aria-label={label} data-up={upward || undefined}>
+      {shown && (
+        <div className="panel" role="dialog" id={id} aria-label={label} inert={left} data-left={left || undefined} data-up={upward || undefined}>
           {children(close)}
         </div>
       )}

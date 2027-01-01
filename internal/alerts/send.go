@@ -83,7 +83,7 @@ func reason(err error) *lang.Text {
 	var outer *url.Error
 	if errors.As(err, &outer) {
 		if outer.Timeout() {
-			return lang.T("等待{time}仍無回應", answerLimit)
+			return lang.T("等待{time}仍無回應", config.AmountOf(answerLimit))
 		}
 		err = outer.Err
 	}

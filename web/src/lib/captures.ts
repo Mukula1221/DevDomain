@@ -5,7 +5,8 @@ import type { Row } from './live'
 import { serverDomain } from './projects'
 import { isCut } from './requests'
 import { siteOfProject } from './sites'
-import { isZeroTime, millisOf } from './time'
+import { millisOf } from './amounts'
+import { isZeroTime } from './time'
 import type { AppState, Capture, CaptureDetail, LogEntry, Mock, Options, Site, Watched } from './types'
 
 /** 連線的表格上的一列。capture 是有記錄完整內容的。id 是 0 的不在連線記錄裡：還在進行中，或重送的。 */

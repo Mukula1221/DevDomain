@@ -219,6 +219,10 @@ a.btn-quiet:hover {
 .field .select.input-short {
   max-width: 180px;
 }
+/* 單位的字不能被切掉，放不下時讓數字窄一點。俄文的毫秒最長 */
+.row-tight > [type='number'] + .select {
+  min-width: max-content;
+}
 /* 打開後跟「更多操作」的選單一樣。不支援的瀏覽器照自己原本的樣子 */
 @supports (appearance: base-select) {
   .select,
@@ -248,6 +252,11 @@ a.btn-quiet:hover {
     border: solid var(--ink-soft);
     border-width: 0 1.5px 1.5px 0;
     rotate: 45deg;
+    transition: rotate 0.16s, translate 0.16s;
+  }
+  .select:open::picker-icon {
+    rotate: 225deg;
+    translate: 0 4px;
   }
   .select::picker(select) {
     /* 平常往下打開，放不下才往上。不寫的話，瀏覽器會挑空間大的那一邊，擋住前面的欄位 */
@@ -263,6 +272,27 @@ a.btn-quiet:hover {
     box-shadow: var(--shadow-high);
     scrollbar-width: thin;
     scrollbar-color: var(--rule-strong) transparent;
+    opacity: 0;
+    translate: 0 -6px;
+    transition: opacity 0.12s ease-in, translate 0.12s ease-in, display 0.12s allow-discrete, overlay 0.12s allow-discrete;
+  }
+  .select:open::picker(select) {
+    opacity: 1;
+    translate: 0 0;
+    transition-duration: 0.16s;
+    transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  }
+  @starting-style {
+    .select:open::picker(select) {
+      opacity: 0;
+      translate: 0 -6px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .select::picker(select),
+    .select::picker-icon {
+      transition: none;
+    }
   }
   .select option {
     gap: 14px;
@@ -442,6 +472,13 @@ a.btn-quiet:hover {
 }
 .line > .field:first-child {
   flex: 0 0 130px;
+}
+/* 數字和單位有兩格，手機上放不下時換到下一行，單位的字才不會被切掉 */
+.line:has(.row-tight) {
+  flex-wrap: wrap;
+}
+.line > .field:has(.row-tight) {
+  flex-basis: 220px;
 }
 .add {
   justify-self: start;
@@ -789,6 +826,21 @@ a.btn-quiet:hover {
     scale: 0.97;
   }
 }
+/* 下拉選單和「更多操作」，從按鈕那一邊滑出來。--from 是往上打開時反過來 */
+@keyframes drop {
+  from {
+    opacity: 0;
+    translate: 0 var(--from, -6px);
+    scale: 0.97;
+  }
+}
+@keyframes leave {
+  to {
+    opacity: 0;
+    translate: 0 var(--from, -6px);
+    scale: 0.97;
+  }
+}
 @keyframes dim {
   from {
     opacity: 0;
@@ -853,7 +905,13 @@ a.btn-quiet:hover {
   &:dir(rtl) {
     transform-origin: top left;
   }
-  animation: pop 0.1s ease-out;
+  animation: drop 0.16s cubic-bezier(0.2, 0, 0, 1);
+}
+.menu [data-up] {
+  --from: 6px;
+}
+.menu [data-left] {
+  animation: leave 0.12s ease-in forwards;
 }
 .menu [data-align='start'] {
   inset-inline-end: auto;
@@ -913,7 +971,7 @@ a.btn-quiet:hover {
   border-radius: 12px;
   background: var(--raised);
   box-shadow: var(--shadow-high);
-  animation: pop 0.1s ease-out;
+  animation: drop 0.16s cubic-bezier(0.2, 0, 0, 1);
 }
 .panel[data-up] {
   top: auto;

@@ -1,6 +1,7 @@
 import { Copy, CopyPlus, Ellipsis, Play, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useCopy, useDraft, useSubmit } from '../hooks'
+import type { Unit } from '../lib/amounts'
 import { api } from '../lib/api'
 import { type Forward, type ForwardConn, type ForwardDetail, type ForwardOptions, forwardStatus, forwardTarget, forwardTitle, keepForward, portTaker, portText, publishFlag, sshCommand } from '../lib/edge'
 import { forwardLabels, forwardProtocols, proxyVersions, tlsModes } from '../lib/labels'
@@ -17,7 +18,7 @@ import { BalanceField, VerifyField } from '../site/dial-fields'
 import { Alarm } from '../site/status'
 import { TargetList } from '../site/target-list'
 import { useApp } from '../state'
-import { Button, Field, IconButton, NumberInput, PauseIcon, Segmented, Select, Text, TextField } from '../ui/controls'
+import { AmountField, Button, Field, IconButton, NumberInput, PauseIcon, Segmented, Select, Text, TextField } from '../ui/controls'
 import { TextList } from '../ui/lists'
 import { Confirm, Copyable, Menu } from '../ui/overlay'
 import { Dot, Empty, Form, Group, Head, Loading, Tabs } from '../ui/page'
@@ -307,20 +308,23 @@ function Advanced({ forward: f, errors, onChange }: AdvancedProps) {
   const names = forwardLabels()
   const err = (name: keyof ForwardOptions) => errors[`options.${name}`]
   const group = { values: o, defaults, at: 'options.', errors, names, later: udp ? [...later, ...(Object.keys(onlyTCP) as (keyof ForwardOptions)[])] : later }
-  const text = (name: 'dialTimeout' | 'retryAfter' | 'idleTimeout' | 'delay' | 'certDomain' | 'ssh', placeholder: string, tip?: string) => (
-    <TextField label={names[name]} tip={tip} error={err(name)} wide={name === 'certDomain' || name === 'ssh'} value={o[name]} placeholder={placeholder} onChange={(v) => onChange({ [name]: v })} />
+  const amount = (name: 'dialTimeout' | 'retryAfter' | 'idleTimeout' | 'delay', units: readonly Unit[], rest: { usual?: string; none?: string; tip?: string }) => (
+    <AmountField {...rest} label={names[name]} error={err(name)} value={o[name]} units={units} onChange={(v) => onChange({ [name]: v })} />
+  )
+  const text = (name: 'certDomain' | 'ssh', placeholder: string, tip?: string) => (
+    <TextField label={names[name]} tip={tip} error={err(name)} wide value={o[name]} placeholder={placeholder} onChange={(v) => onChange({ [name]: v })} />
   )
   return (
     <>
       <div className="fields">
         <Group {...group} title={t('連線｜設定的分類')} keys={sections.connection}>
-          {text('dialTimeout', '5s')}
-          {isSeveral(f) && text('retryAfter', '10s', t('無法連線的目標，經過這段時間後再次嘗試。'))}
-          {text('idleTimeout', udp ? '1m' : t('不限'))}
+          {amount('dialTimeout', ['ms', 's', 'm'], { usual: '5s' })}
+          {isSeveral(f) && amount('retryAfter', ['ms', 's', 'm'], { usual: '10s', tip: t('無法連線的目標，經過這段時間後再次嘗試。') })}
+          {amount('idleTimeout', ['s', 'm', 'h'], udp ? { usual: '1m' } : { none: t('不限') })}
           <Field label={names.maxConns} tip={t('0 代表不限。')} error={err('maxConns')}>
             {(p) => <NumberInput {...p} min={0} value={o.maxConns} onChange={(maxConns) => onChange({ maxConns })} />}
           </Field>
-          {text('delay', t('不延遲'), t('延後傳回目標的回應，例如 200ms。'))}
+          {amount('delay', ['ms', 's'], { usual: '200ms', none: t('不延遲'), tip: t('延後傳回目標的回應。') })}
           <Field label={names.allow} tip={t('IP 位址或範圍，例如 172.17.0.0/16。')} error={err('allow')}>
             {(p) => <TextList {...p} label={t('來源｜連線')} placeholder={t('全部允許')} add={t('新增來源')} values={o.allow} onChange={(allow) => onChange({ allow })} />}
           </Field>

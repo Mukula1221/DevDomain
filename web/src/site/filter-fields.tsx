@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { Unit } from '../lib/amounts'
 import { api } from '../lib/api'
 import { activeFilters } from '../lib/captures'
 import type { Item } from '../lib/items'
@@ -10,7 +11,7 @@ import { bytes } from '../lib/requests'
 import type { Options } from '../lib/types'
 import { Link } from '../router'
 import { useApp } from '../state'
-import { Button, Check, CheckField, Field, NumberInput, Select, Text, TextField } from '../ui/controls'
+import { AmountField, Button, Check, CheckField, Field, NumberInput, Select, Text, TextField } from '../ui/controls'
 import { TextList } from '../ui/lists'
 import { RuleList } from './rule-list'
 
@@ -46,6 +47,11 @@ function TextOption({ name, placeholder, tip, options, errors, onChange }: Filte
   return <TextField label={optionLabels()[name]} tip={tip} error={errorOf(errors, name)} wide={name === 'mirrorTarget' || name === 'limitHeader'} value={options[name]} placeholder={placeholder} onChange={(v) => onChange({ [name]: v })} />
 }
 
+/** 時間和大小，填數字再選單位。 */
+function AmountOption({ name, options, errors, onChange, ...rest }: FilterProps & { name: Named<string>; units: readonly Unit[]; usual?: string; none?: string; tip?: string }) {
+  return <AmountField {...rest} label={optionLabels()[name]} error={errorOf(errors, name)} value={options[name]} onChange={(v) => onChange({ [name]: v })} />
+}
+
 function PathsOption({ name, options, errors, onChange }: FilterProps & { name: 'networkPaths' | 'limitPaths' | 'cachePaths' | 'mirrorPaths' }) {
   return (
     <Field label={optionLabels()[name]} tip={t('例如 /api 或 *.js。')} error={errorOf(errors, name)}>
@@ -77,10 +83,10 @@ export function NetworkFields(props: FilterProps) {
       {shows(o.network, errors, [...networkKeys]) && (
         <>
           <Field label={t('預設組合')}>{(p) => <Select {...p} value={ready.find(same)?.name ?? ''} options={[['', t('自訂')] as const, ...ready.map((n) => [n.name, n.name] as const)]} onChange={pick} />}</Field>
-          <TextOption {...props} name="networkDelay" placeholder={t('不延遲')} />
-          <TextOption {...props} name="networkJitter" placeholder={t('固定')} />
-          <TextOption {...props} name="networkDownload" placeholder={t('不限')} tip={t('每秒上限，例如 200KB，整個網域共用。')} />
-          <TextOption {...props} name="networkUpload" placeholder={t('不限')} />
+          <AmountOption {...props} name="networkDelay" units={['ms', 's']} none={t('不延遲')} />
+          <AmountOption {...props} name="networkJitter" units={['ms', 's']} usual="100ms" none={t('固定')} />
+          <AmountOption {...props} name="networkDownload" units={['KB', 'MB']} none={t('不限')} tip={t('每秒上限，整個網域共用。')} />
+          <AmountOption {...props} name="networkUpload" units={['KB', 'MB']} none={t('不限')} />
           <Field label={optionLabels().networkFail} error={errorOf(errors, 'networkFail')}>
             {(p) => (
               <div className="with-suffix">
@@ -112,7 +118,7 @@ export function LimitFields(props: FilterProps) {
           <Field label={optionLabels().limitCount} error={errorOf(errors, 'limitCount')}>
             {(p) => <NumberInput {...p} min={1} value={o.limitCount} onChange={(limitCount) => onChange({ limitCount })} />}
           </Field>
-          <TextOption {...props} name="limitPer" placeholder="1m" />
+          <AmountOption {...props} name="limitPer" units={['s', 'm', 'h']} />
           <Field label={optionLabels().limitBy} error={errorOf(errors, 'limitBy')}>
             {(p) => <Select {...p} value={o.limitBy} options={limitKeys()} onChange={(limitBy) => onChange({ limitBy })} />}
           </Field>
@@ -164,7 +170,7 @@ export function CacheFields({ site, ...props }: FilterProps & { site: string }) 
       <CheckField checked={o.cache} label={optionLabels().cache} tip={t('存下 GET 請求的回應並重複使用。按 Ctrl+F5 可重新取得。')} onChange={(cache) => onChange({ cache })} />
       {shows(o.cache, errors, [...cacheFields]) && (
         <>
-          <TextOption {...props} name="cacheFor" placeholder="5m" />
+          <AmountOption {...props} name="cacheFor" units={['s', 'm', 'h', 'd']} />
           <CheckField checked={o.cacheObey} label={optionLabels().cacheObey} tip={t('不快取伺服器禁止快取的內容。')} onChange={(cacheObey) => onChange({ cacheObey })} />
           <CheckField checked={o.cacheLogin} label={optionLabels().cacheLogin} tip={t('依使用者分別快取。未啟用時，不快取包含 cookie 的請求。')} onChange={(cacheLogin) => onChange({ cacheLogin })} />
           <PathsOption {...props} name="cachePaths" />
@@ -186,7 +192,7 @@ export function MirrorFields(props: FilterProps) {
       {shows(o.mirror, errors, [...mirrorFields]) && (
         <>
           <TextOption {...props} name="mirrorTarget" placeholder="6000" tip={t('本機 port，或其他主機的位址。')} />
-          <TextOption {...props} name="mirrorTimeout" placeholder="30s" />
+          <AmountOption {...props} name="mirrorTimeout" units={['s', 'm']} />
           <PathsOption {...props} name="mirrorPaths" />
         </>
       )}

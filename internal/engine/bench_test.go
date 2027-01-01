@@ -95,7 +95,7 @@ func TestBench(t *testing.T) {
 		want string
 	}{
 		{engine.BenchInput{Host: "gone"}, "目前無法測試"},
-		{engine.BenchInput{Host: "shop", Time: "0"}, "最多 1m"},
+		{engine.BenchInput{Host: "shop", Time: "0"}, "必須介於 100 毫秒到 1 分鐘"},
 		{engine.BenchInput{Host: "login"}, "要登入"},
 		{engine.BenchInput{Host: "asks"}, "要登入"},
 		{engine.BenchInput{Host: "https://example.com/"}, "example.com 不是 DevDomain 的網域"},
@@ -109,8 +109,8 @@ func TestBench(t *testing.T) {
 		{engine.BenchInput{Host: "shop", Body: "x"}, "GET 不能包含內容"},
 		{engine.BenchInput{Host: "shop", Clients: 51}, "連線數必須介於 1 到 50"},
 		{engine.BenchInput{Host: "shop", Clients: -1}, "連線數"},
-		{engine.BenchInput{Host: "shop", Time: "2m"}, "最多 1m"},
-		{engine.BenchInput{Host: "shop", Time: "很久"}, "最多 1m"},
+		{engine.BenchInput{Host: "shop", Time: "2m"}, "必須介於 100 毫秒到 1 分鐘"},
+		{engine.BenchInput{Host: "shop", Time: "很久"}, "時間格式例如"},
 		{engine.BenchInput{Host: "shop", Count: -1}, "請求數"},
 		{engine.BenchInput{Host: "shop", Rate: 20_000}, "請求數"},
 	} {

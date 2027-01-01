@@ -159,55 +159,52 @@ func (s Settings) filled() Settings {
 
 // rule 是一個設定可以填什麼。讀檔和儲存都照這一份。
 type rule struct {
-	field   string
-	ok      func() bool
-	usual   func() // 換回預設值
-	message *lang.Text
+	field string
+	why   *lang.Text // 哪裡不對，沒問題是 nil
+	usual func()     // 換回預設值
 }
 
 func rules(s *Settings) []rule {
 	d := DefaultSettings()
-	span := func(field string, value *string, usual string, least, most time.Duration, message *lang.Text) rule {
-		return rule{field, func() bool {
-			n, err := config.ParseDuration(*value)
-			return err == nil && n >= least && n <= most
-		}, func() { *value = usual }, message}
+	span := func(field string, value *string, usual, least, most string) rule {
+		return rule{field, config.DurationProblem(*value, least, most), func() { *value = usual }}
 	}
-	size := func(field string, value *string, usual string, least, most int64, message *lang.Text) rule {
-		return rule{field, func() bool {
-			n, err := config.ParseSize(*value)
-			return err == nil && n >= least && n <= most
-		}, func() { *value = usual }, message}
+	size := func(field string, value *string, usual, least, most string) rule {
+		return rule{field, config.SizeProblem(*value, least, most), func() { *value = usual }}
 	}
-	count := func(field string, value *int, usual, least, most int, message *lang.Text) rule {
-		return rule{field, func() bool { return *value >= least && *value <= most }, func() { *value = usual }, message}
+	count := func(field string, value *int, usual, least, most int) rule {
+		x := rule{field: field, usual: func() { *value = usual }}
+		if *value < least || *value > most {
+			x.why = lang.T("必須介於{min}到{max}", least, most)
+		}
+		return x
 	}
-	longest, _ := config.ParseDuration(config.Longest)
 	// 可以選不限制的
-	open := func(x rule, off func() bool) rule {
-		ok := x.ok
-		x.ok = func() bool { return off() || ok() }
+	open := func(x rule, off bool) rule {
+		if off {
+			x.why = nil
+		}
 		return x
 	}
 	return []rule{
-		span("checkEvery", &s.CheckEvery, d.CheckEvery, 200*time.Millisecond, time.Minute, lang.T("必須介於 200ms 到 1m，例如 1s")),
-		open(span("keepChoice", &s.KeepChoice, d.KeepChoice, 0, longest, lang.T("最多{most}，例如 30s。off 代表一直記得", config.Longest)), func() bool { return s.KeepChoice == NoLimit }),
-		span("askAfter", &s.AskAfter, d.AskAfter, 0, 10*time.Minute, lang.T("最多 10m，例如 3s")),
-		span("rememberAfter", &s.RememberAfter, d.RememberAfter, 0, 10*time.Minute, lang.T("最多 10m，例如 10s")),
-		span("wakeWait", &s.WakeWait, d.WakeWait, 0, 5*time.Minute, lang.T("最多 5m，例如 30s")),
-		span("stopWait", &s.StopWait, d.StopWait, 0, 5*time.Minute, lang.T("最多 5m，例如 10s")),
-		open(span("startWait", &s.StartWait, d.StartWait, 10*time.Second, longest, lang.T("必須介於 10s 到{most}，例如 2m。off 代表一直等", config.Longest)), func() bool { return s.StartWait == NoLimit }),
-		size("copySize", &s.CopySize, d.CopySize, 1_000_000, 10_000_000_000, lang.T("必須介於 1MB 到 10GB，例如 100MB")),
-		open(count("logRuns", &s.LogRuns, d.LogRuns, 1, config.MostKept, lang.T("必須介於 1 到{most}，-1 代表不刪除", config.MostKept)), func() bool { return s.LogRuns == AllKept }),
-		size("logSize", &s.LogSize, d.LogSize, 100_000, 1_000_000_000, lang.T("必須介於 100KB 到 1GB，例如 5MB")),
-		size("eventSize", &s.EventSize, d.EventSize, 10_000, 100_000_000, lang.T("大小必須介於 10KB 到 100MB，例如 1MB")),
-		open(count("eventKeep", &s.EventKeep, d.EventKeep, 1, config.MostKept, lang.T("必須介於 1 到{most}，-1 代表不刪除", config.MostKept)), func() bool { return s.EventKeep == AllKept }),
-		span("containerEvery", &s.ContainerEvery, d.ContainerEvery, 2*time.Second, 10*time.Minute, lang.T("必須介於 2s 到 10m，例如 10s")),
-		span("containerKeep", &s.ContainerKeep, d.ContainerKeep, 0, 24*time.Hour, lang.T("最多 24h，例如 10m")),
-		span("containerWait", &s.ContainerWait, d.ContainerWait, time.Second, time.Minute, lang.T("必須介於 1s 到 1m，例如 10s")),
-		span("buildWait", &s.BuildWait, d.BuildWait, time.Minute, 24*time.Hour, lang.T("必須介於 1m 到 24h，例如 30m")),
-		count("lookDepth", &s.LookDepth, d.LookDepth, 1, 10, lang.T("必須介於 1 到 10")),
-		count("searchFrom", &s.SearchFrom, d.SearchFrom, 1, 1000, lang.T("必須介於 1 到 1000")),
+		span("checkEvery", &s.CheckEvery, d.CheckEvery, "200ms", "1m"),
+		open(span("keepChoice", &s.KeepChoice, d.KeepChoice, "0s", config.Longest), s.KeepChoice == NoLimit),
+		span("askAfter", &s.AskAfter, d.AskAfter, "0s", "10m"),
+		span("rememberAfter", &s.RememberAfter, d.RememberAfter, "0s", "10m"),
+		span("wakeWait", &s.WakeWait, d.WakeWait, "0s", "5m"),
+		span("stopWait", &s.StopWait, d.StopWait, "0s", "5m"),
+		open(span("startWait", &s.StartWait, d.StartWait, "10s", config.Longest), s.StartWait == NoLimit),
+		size("copySize", &s.CopySize, d.CopySize, "1MB", "10GB"),
+		open(count("logRuns", &s.LogRuns, d.LogRuns, 1, config.MostKept), s.LogRuns == AllKept),
+		size("logSize", &s.LogSize, d.LogSize, "100KB", "1GB"),
+		size("eventSize", &s.EventSize, d.EventSize, "10KB", "100MB"),
+		open(count("eventKeep", &s.EventKeep, d.EventKeep, 1, config.MostKept), s.EventKeep == AllKept),
+		span("containerEvery", &s.ContainerEvery, d.ContainerEvery, "2s", "10m"),
+		span("containerKeep", &s.ContainerKeep, d.ContainerKeep, "0s", "24h"),
+		span("containerWait", &s.ContainerWait, d.ContainerWait, "1s", "1m"),
+		span("buildWait", &s.BuildWait, d.BuildWait, "1m", "24h"),
+		count("lookDepth", &s.LookDepth, d.LookDepth, 1, 10),
+		count("searchFrom", &s.SearchFrom, d.SearchFrom, 1, 1000),
 	}
 }
 
@@ -302,7 +299,7 @@ func Open(file string) (*Registry, error) {
 	}
 	// 只能手動改檔案，寫錯時換回預設值。不然「設定」頁會一直存不進去，又看不出是哪裡錯
 	for _, x := range rules(&data.Settings) {
-		if !x.ok() {
+		if x.why != nil {
 			x.usual()
 		}
 	}
@@ -668,8 +665,8 @@ func (r *Registry) SaveSettings(s Settings) error {
 	s = s.filled()
 	var ps config.Problems
 	for _, x := range rules(&s) {
-		if !x.ok() {
-			ps = append(ps, config.NewProblem("", "host."+x.field, x.message))
+		if x.why != nil {
+			ps = append(ps, config.NewProblem("", "host."+x.field, x.why))
 		}
 	}
 	if len(ps) > 0 {

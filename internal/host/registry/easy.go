@@ -13,20 +13,12 @@ import (
 // At 是哪個專案的哪一份的哪個伺服器。不是專案的是空的。
 type At struct{ Project, Copy, Server string }
 
-const (
-	shortestIdle = time.Minute
-	longestIdle  = 24 * time.Hour
-)
-
 // idleProblem 檢查「多久沒有人用就停掉」，空白是不停。
 func idleProblem(text string) *lang.Text {
 	if text == "" {
 		return nil
 	}
-	if d, err := config.ParseDuration(text); err != nil || d < shortestIdle || d > longestIdle {
-		return lang.T("必須介於 1m 到 24h，例如 30m。留空代表不停止")
-	}
-	return nil
+	return config.DurationProblem(text, "1m", "24h")
 }
 
 // Extras 是使用者替專案打開的功能，跟網頁有關的。

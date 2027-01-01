@@ -220,7 +220,7 @@ func TestGroupContainerTooSlow(t *testing.T) {
 	g := k.supplied("網站", id, registry.Need{Engine: "docker", Name: "shop-db"})
 	k.send("POST", "group/"+g+"/start", nil)
 	k.until("先啟動", 25*time.Second, func() bool { return k.states() == bothUp })
-	if text := k.serverLog(id, "web"); !strings.Contains(text, "等待 container（shop-db）就緒") || !strings.Contains(text, "container（shop-db）超過 10s 仍未就緒，先啟動") {
+	if text := k.serverLog(id, "web"); !strings.Contains(text, "等待 container（shop-db）就緒") || !strings.Contains(text, "container（shop-db）超過 10 秒仍未就緒，先啟動") {
 		t.Errorf("log 要說為什麼先啟動：\n%s", text)
 	}
 	if x := k.supply("shop-db"); x.State != "starting" || x.Waiting {

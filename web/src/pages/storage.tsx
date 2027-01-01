@@ -3,9 +3,10 @@ import { api } from '../lib/api'
 import { t } from '../lib/lang'
 import { messageOf } from '../lib/problems'
 import { bytes } from '../lib/requests'
-import { diskText, keptText, storageNames } from '../lib/storage'
+import { diskText, keptText, settingPath, storageNames } from '../lib/storage'
 import { monthDay } from '../lib/time'
 import type { StorageItem, StorageKind } from '../lib/types'
+import { Link } from '../router'
 import { ClearStorage } from '../site/clear-storage'
 import { useApp } from '../state'
 import { Button, Field } from '../ui/controls'
@@ -44,7 +45,7 @@ export function StorageList({ children }: { children: ReactNode }) {
               <span>{size > 0 ? bytes(size) : t('無')}</span>
               <small>
                 {oldest && <span>{t('{date}起', monthDay(oldest))}</span>}
-                <span>{keptText(kind, settings, state!.host.state?.settings.logRuns ?? 0)}</span>
+                <Link to={settingPath(kind)}>{keptText(kind, settings, state!.host.state?.settings.logRuns ?? 0)}</Link>
               </small>
               <Button className="btn-small" aria-label={t('清除{what}', names[kind])} disabled={size === 0} onClick={() => setClearing(kind)}>
                 {t('清除')}

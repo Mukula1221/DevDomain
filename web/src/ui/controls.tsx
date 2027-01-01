@@ -1,7 +1,7 @@
 import { Search } from 'lucide-react'
-import { type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, useId } from 'react'
+import { type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, useId, useState } from 'react'
+import { amountOf, inUnit, type Unit, unitName } from '../lib/amounts'
 import { t } from '../lib/lang'
-import { lastingOf, type LastingUnit, unitName } from '../lib/time'
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   tone?: 'fill' | 'plain' | 'danger' | 'quiet'
@@ -44,18 +44,20 @@ interface FieldProps {
   /** 名稱下面的說明。 */
   tip?: ReactNode
   error?: string
+  /** 設定的參數名稱，別的畫面可以用 ?setting= 帶使用者過來。 */
+  name?: string
   /** 只有一格時用函式，按名稱就會跳到那一格。好幾格，或只是給人看的，直接放內容。 */
   children: ReactNode | ((props: { id: string; 'aria-invalid'?: true; 'aria-describedby'?: string }) => ReactNode)
 }
 
 /** 一列設定：左邊是名稱，右邊是要填的。 */
-export function Field({ label, tip, error, children }: FieldProps) {
+export function Field({ label, tip, error, name, children }: FieldProps) {
   const id = useId()
   const [nameId, tipId, errorId] = [`${id}-name`, `${id}-tip`, `${id}-error`]
   const about = [tip && tipId, error && errorId].filter(Boolean).join(' ') || undefined
   const one = typeof children === 'function'
   return (
-    <div className="field" data-invalid={error ? '' : undefined} {...(!one && { role: 'group', 'aria-labelledby': nameId, 'aria-describedby': about })}>
+    <div className="field" data-setting={name} data-invalid={error ? '' : undefined} {...(!one && { role: 'group', 'aria-labelledby': nameId, 'aria-describedby': about })}>
       <div className="field-name">
         {one ? <label htmlFor={id}>{label}</label> : <span id={nameId}>{label}</span>}
         {tip && <small id={tipId}>{tip}</small>}
@@ -120,24 +122,55 @@ export function NumberInput({ value, onChange, ...rest }: Omit<TextProps, 'value
   return <input className="input input-short" type="number" inputMode="numeric" value={Number.isNaN(value) ? '' : value} onChange={(e) => onChange(e.target.valueAsNumber)} {...rest} />
 }
 
-/** 一段時間：數字加單位，或選 none 就不用填數字，存成空白。沒有 none 就一定要填。 */
-export function Lasting({ value, none, units = ['m', 'h', 'd'], onChange, ...rest }: Omit<TextProps, 'value' | 'onChange'> & { value: string; none?: string; units?: readonly LastingUnit[]; onChange: (v: string) => void }) {
-  const { n, unit } = lastingOf(value, units)
+interface AmountProps extends Omit<TextProps, 'value' | 'onChange'> {
+  /** 30s、5MB 這種寫法。 */
+  value: string
+  /** 可以選的單位，小的在前面。 */
+  units: readonly Unit[]
+  /** 平常是多少。留空就是用這個，格子裡寫淡淡的字。有 none 的話，是從 none 換過來時先填的。 */
+  usual?: string
+  /** 不用填數字的選項，例如「不限」，存成 off。 */
+  none?: string
+  off?: string
+  onChange: (v: string) => void
+}
+
+/** 從 none 換過來時先填的數字。 */
+const starts: Record<Unit, number> = { ms: 500, s: 30, m: 30, h: 24, d: 7, KB: 500, MB: 10, GB: 1 }
+
+/** 數字加單位，例如 30 秒、5 MB。 */
+export function Amount({ value = '', units, usual = '', none, off = '', onChange, ...rest }: AmountProps) {
+  const [kept, setKept] = useState<Unit>() // 數字刪掉之後，單位要留著，不然重新填的數字會變成別的單位
+  const blank = none === undefined && value === ''
+  const now = amountOf(value, units)
+  const { n, unit } = blank ? { n: NaN, unit: kept ?? (amountOf(usual, units).unit || units[0]!) } : none !== undefined && value === off ? { n: NaN, unit: '' as const } : now
+  const fill = (n: number, unit: Unit) => {
+    setKept(unit)
+    onChange(Number.isNaN(n) && none === undefined && usual ? '' : `${Number.isNaN(n) ? '' : n}${unit}`)
+  }
+  const pick = (next: Unit) => fill(unit ? n : amountOf(usual, units).unit === next ? inUnit(usual, next) : starts[next], next)
   return (
     <div className="row row-tight">
-      {unit && <NumberInput {...rest} min={1} value={n} onChange={(n) => onChange(`${Number.isNaN(n) ? '' : n}${unit}`)} />}
+      {unit && <NumberInput {...rest} min={0} step="any" placeholder={blank && usual ? `${inUnit(usual, unit)}` : undefined} value={n} onChange={(n) => fill(n, unit)} />}
       <Select
-        {...(unit ? { 'aria-label': t('時間單位') } : (rest as object))}
+        {...(unit ? { 'aria-label': t('單位') } : (rest as object))}
         className="input-short"
         value={unit}
-        options={[...(none ? [['', none] as const] : []), ...units.map((u) => [u, unitName(u)] as const)]}
-        onChange={(u) => onChange(u && `${Number.isNaN(n) ? usual[u] : n}${u}`)}
+        options={[...(none === undefined ? [] : [['', none] as const]), ...units.map((u) => [u, unitName(u)] as const)]}
+        onChange={(u) => (u ? pick(u) : onChange(off))}
       />
     </div>
   )
 }
-/** 從「不刪除」換過來時，先填這個數字。 */
-const usual = { s: 30, m: 30, h: 24, d: 7 }
+
+/** 一列設定，只有一格數字加單位。 */
+export function AmountField({ label, tip, error, name, ...rest }: Omit<AmountProps, 'id' | 'name'> & Pick<FieldProps, 'label' | 'tip' | 'error' | 'name'>) {
+  return (
+    <Field label={label} tip={tip} error={error} name={name}>
+      {(p) => <Amount {...p} {...rest} />}
+    </Field>
+  )
+}
 
 /** 留幾份：填數字，或選「不刪除」，存成 0。usual 是換回來時先填多少。 */
 export function Keeping({ value, unit, usual, onChange, ...rest }: Omit<TextProps, 'value' | 'onChange'> & { value: number; unit: string; usual: number; onChange: (v: number) => void }) {

@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 
 	"devdomain/lang"
 )
@@ -313,15 +312,13 @@ func validateSettings(s Settings, report func(field string, msg *lang.Text)) {
 	if !slices.Contains(LogLevels, s.LogLevel) {
 		report("logLevel", lang.T("記錄等級必須是 DEBUG、INFO、WARN 或 ERROR"))
 	}
-	if m := sizeRE.FindStringSubmatch(s.LogMaxSize); m == nil || strings.Trim(m[1], "0.") == "" {
-		report("logMaxSize", lang.T("大小格式例如 5MB，且不能為 0"))
-	}
+	requireSize(report, "logMaxSize", s.LogMaxSize)
 	for _, x := range []struct {
 		field string
 		n     int
 	}{{"logKeep", s.LogKeep}, {"historyKeep", s.HistoryKeep}, {"eventKeep", s.EventKeep}, {"benchKeep", s.BenchKeep}, {"mailKeep", s.MailKeep}} {
 		if x.n < 0 || x.n > MostKept {
-			report(x.field, lang.T("必須介於 1 到{most}，0 代表不刪除", MostKept))
+			report(x.field, lang.T("必須介於{min}到{max}", 1, MostKept)) // 0 是不刪除，畫面上另外選
 		}
 	}
 	if s.StatsDays < 1 || s.StatsDays > 365 {
@@ -330,9 +327,7 @@ func validateSettings(s Settings, report func(field string, msg *lang.Text)) {
 	if s.StatsPaths < 10 || s.StatsPaths > 500 {
 		report("statsPaths", lang.T("路徑數必須介於 10 到 500"))
 	}
-	if n, err := ParseSize(s.EventMaxSize); err != nil || n < 10e3 || n > 100e6 {
-		report("eventMaxSize", lang.T("大小必須介於 10KB 到 100MB，例如 1MB"))
-	}
+	inside(report, "eventMaxSize", s.EventMaxSize, "10KB", "100MB")
 	if s.UpdateCheckHours < 0 || s.UpdateCheckHours > 24*30 {
 		report("updateCheckHours", lang.T("間隔必須介於 0 到 720 小時，0 代表不檢查"))
 	}
@@ -343,9 +338,7 @@ func validateSettings(s Settings, report func(field string, msg *lang.Text)) {
 	if s.BenchTime != "" { // 空白是不限時間
 		within(report, "benchTime", s.BenchTime, "1s", Longest)
 	}
-	if d, err := ParseDuration(s.BenchTimeout); err != nil || d < time.Second || d > 5*time.Minute {
-		report("benchTimeout", lang.T("必須介於 1s 到 5m，例如 10s"))
-	}
+	within(report, "benchTimeout", s.BenchTimeout, "1s", "5m")
 	if s.HostAddress != "" {
 		if _, err := netip.ParseAddr(s.HostAddress); err != nil && !hostRE.MatchString(strings.ToLower(s.HostAddress)) {
 			report("hostAddress", lang.T("位址格式例如 192.168.127.254 或 host.docker.internal"))
@@ -366,9 +359,7 @@ func validateSettings(s Settings, report func(field string, msg *lang.Text)) {
 	if s.MailPort < 1 || s.MailPort > 65535 {
 		report("mailPort", lang.T("port 必須介於 1 到 65535"))
 	}
-	if n, err := ParseSize(s.MailMaxSize); err != nil || n < 1000 || n > 200_000_000 {
-		report("mailMaxSize", lang.T("必須介於{min}到{max}", "1KB", "200MB"))
-	}
+	inside(report, "mailMaxSize", s.MailMaxSize, "1KB", "200MB")
 	validateFilterSettings(s, report)
 }
 
@@ -376,25 +367,4 @@ func validateSettings(s Settings, report func(field string, msg *lang.Text)) {
 func ShareAddress(text string) bool {
 	ip, err := netip.ParseAddr(text)
 	return err == nil && ip.Is4() && !ip.IsUnspecified() && !ip.IsMulticast()
-}
-
-func checkDuration(report func(field string, msg *lang.Text), field, value string) {
-	if value != "" && !durationRE.MatchString(value) {
-		report(field, lang.T("時間格式例如 30s、5m、1h"))
-	}
-}
-
-func requireDuration(report func(field string, msg *lang.Text), field, value string) (time.Duration, bool) {
-	d, err := ParseDuration(value)
-	if err != nil || d <= 0 {
-		report(field, lang.T("時間格式例如 12h、7d，且不能為 0"))
-		return 0, false
-	}
-	return d, true
-}
-
-func checkSize(report func(field string, msg *lang.Text), field, value string) {
-	if value != "" && !sizeRE.MatchString(value) {
-		report(field, lang.T("大小格式例如 10MB、512KB"))
-	}
 }

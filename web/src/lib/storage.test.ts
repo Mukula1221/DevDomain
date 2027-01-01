@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { app, settings } from './fixtures'
 import { sendable } from './settings'
-import { bytesOf, keptText, lowDisk, onComputer } from './storage'
+import { keptText, settingPath, lowDisk, onComputer } from './storage'
 import type { AppState, Disk } from './types'
 
 const state = (here: Disk, computer?: Disk, diskWarn = '5GB') => {
@@ -10,8 +10,8 @@ const state = (here: Disk, computer?: Disk, diskWarn = '5GB') => {
 }
 const disk = (free: number, name = '') => ({ name, free, total: 500e9 })
 
-it('看得懂設定裡的大小', () => {
-  expect(['5GB', '1.5 gb', '500MB', '0', '', '很大'].map(bytesOf)).toEqual([5e9, 1.5e9, 5e8, 0, 0, 0])
+it('留多久點了會到那個設定', () => {
+  expect((['logs', 'messages', 'servers', 'mail'] as const).map(settingPath)).toEqual(['/settings/advanced?setting=logKeep', '/settings/advanced?setting=logKeep', '/settings/advanced?setting=logRuns', '/mail/settings?setting=mailKeep'])
 })
 
 it('先說這台電腦的磁碟快滿，問不到的和設定不提醒的不說', () => {

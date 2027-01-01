@@ -1,5 +1,5 @@
 import type { Item } from './items'
-import { millisOf } from './time'
+import { millisOf } from './amounts'
 import type { AppState, PhoneShare, ShareAddress } from './types'
 
 /** 分享用的編號，跟後端的 SiteKey、ProjectKey 和 ContainerKey 一樣。 */

@@ -10,7 +10,7 @@ import { editable, followProject, hostOf, serverTitle } from '../lib/projects'
 import type { ProjectServer } from '../lib/types'
 import { Link } from '../router'
 import { useApp } from '../state'
-import { Button, Check, CodeInput, Field, IconButton, NoteField, Select, Text } from '../ui/controls'
+import { AmountField, Button, Check, CodeInput, Field, IconButton, NoteField, Select, Text } from '../ui/controls'
 import { Fold, Form } from '../ui/page'
 import { CommandField, EnvField, PortField } from './launch-fields'
 import { AddGroup } from './groups'
@@ -92,9 +92,7 @@ export function ProjectForm({ group: { item, domains } }: { group: Group }) {
           <Field label={t('啟動和停止')}>
             <Check checked={draft.wake} label={t('開啟網址時自動啟動')} onChange={(wake) => set({ wake })} />
           </Field>
-          <Field label={t('閒置後自動停止')} tip={t('例如 30m。網頁開啟期間不會停止。')} error={errors.idle}>
-            {(p) => <Text {...p} className="input-short" value={draft.idle} placeholder={t('不停止')} autoCapitalize="none" onChange={(idle) => set({ idle })} />}
-          </Field>
+          <AmountField label={t('閒置後自動停止')} tip={t('網頁開啟期間不會停止。')} error={errors.idle} value={draft.idle} units={['m', 'h']} none={t('不停止')} onChange={(idle) => set({ idle })} />
           {packaged && (
             <Field label={t('套件')}>
               <Check checked={draft.install} label={t('缺少時自動安裝')} onChange={(install) => set({ install })} />

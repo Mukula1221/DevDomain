@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { useDraft, useEditFocus, useSubmit } from '../hooks'
+import type { Unit } from '../lib/amounts'
 import { api } from '../lib/api'
 import { currentOS } from '../lib/browser'
 import { type Item, launchPort } from '../lib/items'
@@ -14,7 +15,7 @@ import { isSplit, splits } from '../lib/targets'
 import type { Options, Site } from '../lib/types'
 import { navigate } from '../router'
 import { useApp } from '../state'
-import { Button, CheckField, CodeInput, Field, NoteField, Segmented, Select, Text, TextField } from '../ui/controls'
+import { AmountField, Button, CheckField, CodeInput, Field, NoteField, Segmented, Select, Text, TextField } from '../ui/controls'
 import { HeaderList, TextList } from '../ui/lists'
 import { Copyable, Dialog } from '../ui/overlay'
 import { Form, Group } from '../ui/page'
@@ -112,8 +113,11 @@ export function Advanced({ site, password, errors, onOptions, onPassword, onPrev
   const split = splits(site).length > 0
   const forwards = [site, ...site.rules].some((a) => dials(a) || a.type === 'project')
   const group = { values: o, defaults, at: 'options.', errors, names: optionLabels(), later }
-  const text = (name: 'authURL' | 'authSignIn' | 'hostHeaderValue' | 'dialTimeout' | 'responseTimeout' | 'streamCloseDelay' | 'maxBody', placeholder: string, tip?: string) => (
-    <TextField label={optionLabels()[name]} tip={tip} error={err(name)} wide={name.startsWith('auth') || name === 'hostHeaderValue'} value={o[name]} placeholder={placeholder} onChange={(v) => onOptions({ [name]: v })} />
+  const amount = (name: 'dialTimeout' | 'responseTimeout' | 'streamCloseDelay' | 'maxBody', units: readonly Unit[], rest: { usual?: string; none?: string; tip?: string }) => (
+    <AmountField {...rest} label={optionLabels()[name]} error={err(name)} value={o[name]} units={units} onChange={(v) => onOptions({ [name]: v })} />
+  )
+  const text = (name: 'authURL' | 'authSignIn' | 'hostHeaderValue', placeholder: string, tip?: string) => (
+    <TextField label={optionLabels()[name]} tip={tip} error={err(name)} wide value={o[name]} placeholder={placeholder} onChange={(v) => onOptions({ [name]: v })} />
   )
   return (
     <section>
@@ -129,10 +133,10 @@ export function Advanced({ site, password, errors, onOptions, onPassword, onPrev
           {o.hostHeader === 'custom' && text('hostHeaderValue', 'localhost:5173')}
           {all.some((a) => a.scheme === 'https') && <VerifyField value={o.verifyTarget} onChange={(verifyTarget) => onOptions({ verifyTarget })} />}
           {!isSplit(site) && split && <SplitFields value={o} error={err('balanceKey')} onChange={onOptions} />}
-          {text('dialTimeout', '3s')}
-          {text('responseTimeout', t('不限'))}
-          {text('streamCloseDelay', t('立即中斷'), t('修改設定後，WebSocket 連線保留的時間。過短會使開發中的頁面重新載入。'))}
-          {text('maxBody', t('不限'))}
+          {amount('dialTimeout', ['ms', 's', 'm'], { usual: '3s' })}
+          {amount('responseTimeout', ['s', 'm', 'h'], { none: t('不限') })}
+          {amount('streamCloseDelay', ['s', 'm', 'h'], { none: t('立即中斷'), tip: t('修改設定後，WebSocket 連線保留的時間。過短會使開發中的頁面重新載入。') })}
+          {amount('maxBody', ['KB', 'MB', 'GB'], { none: t('不限') })}
         </Group>
         {forwards && (
           <Group {...group} title={t('故障處理')} note={split ? undefined : optionLabels().waitFor} keys={sections.failure}>

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"devdomain/internal/config"
 	"devdomain/internal/events"
 	"devdomain/internal/host/containers"
 	"devdomain/internal/host/project"
@@ -107,7 +108,7 @@ func (a *agent) takeTurns() {
 			continue
 		}
 		if late, _ := waitsFor(j, forever); len(late) > 0 {
-			a.runner.Note(j.ID, lang.T("{names}超過 {time} 仍未就緒，先啟動", a.callAll(j, late), said))
+			a.runner.Note(j.ID, lang.T("{names}超過{time}仍未就緒，先啟動", a.callAll(j, late), config.Amount(said)))
 		}
 		if q.need != nil {
 			a.fetch(j.ID, q)
