@@ -83,7 +83,7 @@ func Read(text string, names *moving.Namer) (moving.Plan, error) {
 		b.finish()
 		r.plan.Sites = append(r.plan.Sites, b.found)
 	}
-	r.point()
+	r.plan.Point(r.names)
 	r.plan.Unused = slices.Sorted(maps.Keys(r.unused))
 	return r.plan, nil
 }
@@ -246,20 +246,4 @@ func (r *reader) pair(all []*builder) (out []*builder) {
 		out = append(out, b)
 	}
 	return out
-}
-
-// point 把轉址的目的地也換成新的名稱，不然會轉到真的網站。
-func (r *reader) point() {
-	for i := range r.plan.Sites {
-		for _, a := range r.plan.Sites[i].Site.Actions() {
-			u, err := url.Parse(a.RedirectTo)
-			if err != nil || a.Type != config.TypeRedirect {
-				continue
-			}
-			if to, ok := r.names.Now[strings.ToLower(u.Hostname())]; ok {
-				u.Scheme, u.Host = "https", to
-				a.RedirectTo = u.String()
-			}
-		}
-	}
 }

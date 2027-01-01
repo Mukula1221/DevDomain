@@ -216,3 +216,19 @@ func Short(text string) string {
 func NewRule(p string) config.Rule {
 	return config.Rule{Path: cmp.Or(strings.TrimSuffix(p, "/"), "/"), When: []config.Condition{}, Action: config.NewAction()}
 }
+
+// Point 把轉址的目的地也換成新的名稱，不然會轉到真的網站。
+func (p *Plan) Point(names *Namer) {
+	for i := range p.Sites {
+		for _, a := range p.Sites[i].Site.Actions() {
+			u, err := url.Parse(a.RedirectTo)
+			if err != nil || a.Type != config.TypeRedirect {
+				continue
+			}
+			if to, ok := names.Now[strings.ToLower(u.Hostname())]; ok {
+				u.Scheme, u.Host = "https", to
+				a.RedirectTo = u.String()
+			}
+		}
+	}
+}

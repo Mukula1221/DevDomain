@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
-	"net/url"
 	"slices"
 	"strings"
 
@@ -106,18 +105,7 @@ func Read(ctx context.Context, adapt Adapt, text string, names *moving.Namer) (m
 		b.found.Names, b.found.Site.Domains = append([]string{}, b.names...), names.Names(b.names)
 		plan.Sites = append(plan.Sites, b.found)
 	}
-	for i := range plan.Sites { // 轉址的目的地也換成新的名稱，不然會轉到真的網站
-		for _, a := range plan.Sites[i].Site.Actions() {
-			u, err := url.Parse(a.RedirectTo)
-			if err != nil || a.Type != config.TypeRedirect {
-				continue
-			}
-			if to, ok := names.Now[strings.ToLower(u.Hostname())]; ok {
-				u.Scheme, u.Host = "https", to
-				a.RedirectTo = u.String()
-			}
-		}
-	}
+	plan.Point(names)
 	plan.Unused = slices.Sorted(maps.Keys(unused))
 	return plan, nil
 }
