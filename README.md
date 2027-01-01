@@ -8,7 +8,7 @@
 
 https 和憑證由 container 裡的 [Caddy](https://caddyserver.com/)（一套會自動處理 https 的網頁伺服器）處理，不會裝到你的電腦上。
 
-![左邊列出所有專案，右邊是選到的專案：每個分支在不在跑、哪些網址會打開它](docs/images/projects.webp)
+![左邊列出群組、專案和網域，右邊是選到的專案：每個分支在不在跑、哪些網址會打開它](docs/images/projects.webp)
 
 ## 能做什麼
 
@@ -16,6 +16,9 @@ https 和憑證由 container 裡的 [Caddy](https://caddyserver.com/)（一套�
 |---|---|
 | 每個專案、每個分支都有固定的 https 網址，不用記 port | [自動偵測專案](#自動偵測專案) |
 | 在網頁上啟動、停止伺服器，看 log | [從 DevDomain 啟動伺服器](#從-devdomain-啟動伺服器) |
+| 常常一起開的專案，按一次照順序全部開好 | [一次啟動好幾個專案](#一次啟動好幾個專案) |
+| 新的分支自動複製 `.env`、安裝套件 | [準備新的分支](#準備新的分支) |
+| 啟動、停止 container，看 log 和用量，也能從 compose 檔建立 | [啟動和停止 container](#啟動和停止-container) |
 | 看請求送了什麼、伺服器回了什麼，修改之後重新送出 | [看請求的完整內容](#看請求的完整內容) |
 | 後端還沒好時先用假回應，或看網路很慢、斷線時的樣子 | [假回應、模擬網路和其他](#假回應模擬網路和其他) |
 | 查哪個網址出錯、哪裡變慢，匯出成 Excel | [記錄](#記錄) |
@@ -120,9 +123,9 @@ macOS 和 Linux 沒有圖示，管理畫面的網址 <https://devdomain.localhos
 
 ## 管理畫面
 
-![「總覽」列出全部的專案和網域，每一列都能直接開啟、啟動、停止或暫停](docs/images/overview.webp)
+![「總覽」列出群組、專案和網域，每一列都能直接開啟、啟動、停止或暫停](docs/images/overview.webp)
 
-打開第一個看到的是「總覽」，專案和沒有專案的網域分成兩區，已經開著的排前面。沒有東西的那一區不會顯示：
+打開第一個看到的是「總覽」，分成下面幾區，已經開著的排前面。沒有東西的那一區不會顯示：
 
 | 哪一區 | 有什麼 |
 |---|---|
@@ -130,6 +133,7 @@ macOS 和 Linux 沒有圖示，管理畫面的網址 <https://devdomain.localhos
 | 群組 | [常常一起開的專案](#一次啟動好幾個專案)，按一次「啟動」照順序全部開好。啟動之後寫出每個伺服器是執行中、啟動失敗還是等待中，失敗的點了到 log |
 | 專案 | 寫出主資料夾的位置。在跑的再寫開在哪個 port，或有幾個分支在跑，可以打開、停止。「停止」是整個專案一起停，有不是從 DevDomain 啟動的會先問 |
 | 沒有專案的網域 | 只知道要接到哪裡的，可以打開、暫停。目標連不到時會寫是哪一個沒有回應，網址還是接著，對方開好就會通 |
+| container | [自動有網域的 container](#container-也自動有網域)，可以打開、停止。按「檢視全部」會到「Containers」頁 |
 
 沒在跑的專案右邊是「啟動」，暫停中的網域右邊是「恢復」。也可以勾選幾個，按「啟動已勾選的」一次全部開起來。勾過的會記住，每天要開的那一組只要勾一次。要排先後順序的話，用[群組](#一次啟動好幾個專案)。
 
@@ -146,6 +150,7 @@ macOS 和 Linux 沒有圖示，管理畫面的網址 <https://devdomain.localhos
 | 狀態 | 每個分支在不在跑、哪些網址會打開它、啟動失敗的原因、會一起啟動的群組。下面列出這個專案的網域，點了會到它的設定 |
 | log | 伺服器印出來的內容。從 DevDomain 啟動的才有 |
 | 連線 | 誰打開過哪個網址、接到哪個目標、狀態碼、花多久。點一列看詳細，也可以[記錄完整內容](#看請求的完整內容) |
+| 壓力測試 | 伺服器撐得住多少人同時用，改完程式快了還是慢了。看[壓力測試](#壓力測試) |
 | 設定 | 名稱、有哪些網域、每個伺服器的 port 和啟動指令、一起啟動的群組、新的分支要複製哪些檔案 |
 
 標題前面寫著現在看的是專案、網域還是 container。
@@ -321,6 +326,8 @@ devdomain run 'node -e \"console.log(1)\"'
 
 ### 一次啟動好幾個專案
 
+![一個群組分成四步：先開資料庫的 container，再開 auth，接著是 shop 的 api 和 web](docs/images/group.webp)
+
 常常一起開的專案可以放進同一個群組，按一次「啟動」就照順序全部開好。按左上角的 + 選「群組」，勾選專案和 container，再把每一項拖到要在第幾步，或按「上移」「下移」。例如 `auth` 在第 1 步，`shop` 的 `api` 在第 2 步，`shop` 的 `web` 在第 3 步。
 
 - **順序由你排**，DevDomain 不會猜哪個是前端、哪個是後端。同一步的一起開，前一步都就緒了才開下一步。
@@ -461,6 +468,8 @@ services:
 每 10 秒看一次，可以在同一頁改。停掉的留多久、docker 多久沒有回答就放棄，是 `host\projects.json` 的 `containerKeep`（`10m`）和 `containerWait`（`10s`）。cmd 版要打開的話，也是在那裡把 `containers` 改成 `true`。要先執行 `.\devdomain down` 再改。
 
 ## 啟動和停止 container
+
+![「Containers」頁：每個 compose 專案一張卡片，寫出幾個在執行、CPU、記憶體、網域和 port](docs/images/containers.webp)
 
 左下角的「Containers」列出 Docker 和 Podman 裡全部的 container，停掉的也有。資料庫這種不是網站的，也可以啟動、停止、重新啟動和看 log。上面可以搜尋，也可以只看執行中或未執行的。DevDomain 自己也會列出來，但是只能看 log。
 
@@ -904,9 +913,32 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 
 ## 移除
 
-**Windows**：雙擊 `uninstall.cmd`。**macOS 和 Linux**：執行 `./devdomain.sh uninstall`。
+1. 在「Containers」頁刪掉從 DevDomain 建立、之後用不到的 container。要連資料一起刪的話，刪除時勾選它的 volume。這些是你的資料，移除 DevDomain 時會留著。
+2. 確認 Docker 或 Podman 開著，再開始移除。
 
-會先問一次，再移除設定、憑證、image、開始功能表的捷徑，還有這台電腦對憑證的信任。最後刪掉這個資料夾就好，專案不會動到。
+   - **Windows**：雙擊 `uninstall.cmd`。
+   - **macOS 和 Linux**：執行 `./devdomain.sh uninstall`。
+
+   會先問一次，輸入 `y`。Windows 接著問要不要刪除憑證，按「是」。按「否」會停在這裡，重新執行一次就好。
+
+3. 刪掉 DevDomain 的資料夾。自己放進 `sites` 的檔案也在裡面，要留的先搬走。
+4. 接過 AI 工具的話，在那個工具裡移除 `devdomain`。Claude Code 是 `claude mcp remove --scope user devdomain`。
+
+| 會移除 | 會留著 |
+|---|---|
+| 設定、變更紀錄、連線記錄、統計和憑證 | 專案的檔案，包含啟動新分支時複製過去的 `.env` 和裝好的套件 |
+| 專案清單、伺服器 log、收到的信 | 從 DevDomain 建立的 container，和它的 image、volume |
+| DevDomain 的 container 和 image | 匯出或下載的檔案 |
+| 開始功能表的捷徑、登入 Windows 時開啟、`devdomain` 指令 | 自己加進 hosts 檔的內容 |
+| 這台電腦對憑證的信任 | 自己匯入 Firefox 的憑證，名稱開頭是 `DevDomain Local CA` |
+
+[只用 container](#只用-container) 的話，沒有移除程式，執行這三行：
+
+```sh
+docker rm -f devdomain
+docker volume rm devdomain_data
+docker rmi ghcr.io/mukula1221/devdomain
+```
 
 ## 常見問題
 

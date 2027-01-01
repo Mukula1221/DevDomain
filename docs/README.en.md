@@ -8,7 +8,7 @@ Start your server the way you usually do. DevDomain works out which project it b
 
 https and certificates are handled by [Caddy](https://caddyserver.com/), a web server with automatic https. It runs in a container and isn't installed on your computer.
 
-![All projects are listed on the left. On the right is the selected project: whether each branch is running, and which addresses open it](images/projects.en.webp)
+![Groups, projects and domains are listed on the left. On the right is the selected project: whether each branch is running, and which addresses open it](images/projects.en.webp)
 
 ## What it does
 
@@ -16,6 +16,9 @@ https and certificates are handled by [Caddy](https://caddyserver.com/), a web s
 |---|---|
 | Give every project and every branch its own https address, with no ports to remember | [Projects are detected automatically](#projects-are-detected-automatically) |
 | Start and stop servers and read their logs from a web page | [Starting servers from DevDomain](#starting-servers-from-devdomain) |
+| Start the projects you often use together, in order, with one click | [Starting several projects at once](#starting-several-projects-at-once) |
+| Copy `.env` and install packages automatically on new branches | [Preparing new branches](#preparing-new-branches) |
+| Start and stop containers, see their logs and usage, or create them from a compose file | [Starting and stopping containers](#starting-and-stopping-containers) |
 | See what a request sent and what the server answered, then edit it and send it again | [Seeing the full content of requests](#seeing-the-full-content-of-requests) |
 | Use mock responses while the backend isn't ready, or see your site on a slow or dropped connection | [Mock responses, a simulated network and more](#mock-responses-a-simulated-network-and-more) |
 | Find which address fails or got slower, and export to Excel | [Activity](#activity) |
@@ -120,9 +123,9 @@ macOS and Linux have no icon. You can still open <https://devdomain.localhost> w
 
 ## The DevDomain page
 
-![“Overview” lists every project and domain. You can open, start, stop or pause each one from its row](images/overview.en.webp)
+![“Overview” lists your groups, projects and domains. You can open, start, stop or pause each one from its row](images/overview.en.webp)
 
-The first thing you see is “Overview”. Projects and domains without a project are in separate sections, with running ones first. Empty sections are hidden:
+The first thing you see is “Overview”. It has the sections below, with running ones first. Empty sections are hidden:
 
 | Section | What's in it |
 |---|---|
@@ -130,6 +133,7 @@ The first thing you see is “Overview”. Projects and domains without a projec
 | “Groups” | [Projects you often use together](#starting-several-projects-at-once). One click on “Start” starts them all in order. Once started, it says for each server whether it is running, failed or waiting. Click a failed one to open its log |
 | “Projects” | The location of the main folder. For running projects, also the port, or how many branches are running. You can open and stop them. Stopping stops the whole project, and asks first if some of it wasn't started from DevDomain |
 | “Domains without a project” | Domains that only know where they lead. You can open and pause them. If a target can't be reached, it says which one isn't responding. The address stays connected and works again once the target is up |
+| “Containers” | [Containers that got a domain automatically](#domains-for-containers). You can open and stop them. “See all” goes to the “Containers” page |
 
 Projects that aren't running have a “Start” button, and paused domains have “Resume”. You can also select several and click “Start selected” to start them all at once. Your selection is remembered, so you only need to select your daily set once. If they have to start in a certain order, use a [group](#starting-several-projects-at-once).
 
@@ -146,6 +150,7 @@ Click a project to see all of it on the right:
 | “Status” | Whether each branch is running, which addresses open it, why a start failed, and the group it starts with. Below are the project's domains. Click one to go to its settings |
 | “Log” | What the servers print. Only servers started from DevDomain have a log |
 | “Requests” | Who opened which address, which target it went to, the status code, and how long it took. Click a row for details. It can also [record the full content](#seeing-the-full-content-of-requests) |
+| “Load test” | How many people the server can handle at once, and whether a change made it faster or slower. See [Load testing](#load-testing) |
 | “Settings” | The name, the domains, the port and start command of each server, the group it starts with, and the files to copy to new branches |
 
 The label before the title says whether this is a project, a domain or a container.
@@ -321,6 +326,8 @@ In cmd, use double quotes on the outside too.
 
 ### Starting several projects at once
 
+![A group with four steps: first the database containers, then auth, then the api and the web of shop](images/group.en.webp)
+
 Put projects you often use together in a group, and one click on “Start” starts them all in order. Click + at the top left, choose “Group”, select projects and containers, then drag each item to the step it belongs to, or use “Move up” and “Move down”. For example, `auth` in step 1, the `api` of `shop` in step 2 and the `web` of `shop` in step 3.
 
 - **You set the order.** DevDomain doesn't guess which one is the frontend or the backend. Everything in a step starts together, and a step starts only after everything before it is ready.
@@ -461,6 +468,8 @@ services:
 DevDomain looks every 10 seconds, which you can change on the same page. How long stopped containers stay and how long to wait for docker are `containerKeep` (`10m`) and `containerWait` (`10s`) in `host\projects.json`. In the cmd version, set `containers` to `true` there. Run `.\devdomain down` before you change them.
 
 ## Starting and stopping containers
+
+![The “Containers” page: one card for each compose project, with how many are running, CPU, memory, domains and ports](images/containers.en.webp)
 
 “Containers” at the bottom left lists every container in Docker and Podman, including stopped ones. Containers that aren't websites, such as databases, can be started, stopped and restarted too, and you can read their logs. You can search at the top, or show only running or stopped ones. DevDomain itself is listed too, but you can only read its log.
 
@@ -904,9 +913,32 @@ On another computer, sign-in passwords and tokens in headers have to be entered 
 
 ## Uninstalling
 
-**Windows**: double-click `uninstall.cmd`. **macOS and Linux**: run `./devdomain.sh uninstall`.
+1. On the “Containers” page, delete the containers you created from DevDomain and no longer need. To delete their data too, select their volumes when you delete them. This is your data, so uninstalling DevDomain leaves it alone.
+2. Make sure Docker or Podman is running, then uninstall.
 
-It asks first, then removes the settings, the certificate, the image, the Start menu shortcut, and this computer's trust in the certificate. Delete the DevDomain folder afterwards. Your projects aren't touched.
+   - **Windows**: double-click `uninstall.cmd`.
+   - **macOS and Linux**: run `./devdomain.sh uninstall`.
+
+   It asks first. Type `y`. Windows then asks whether to delete the certificate. Click “Yes”. Otherwise it stops there, and you can run it again.
+
+3. Delete the DevDomain folder. Files you put in `sites` are in there too, so move the ones you want to keep first.
+4. If you connected an AI tool, remove `devdomain` from that tool. For Claude Code, run `claude mcp remove --scope user devdomain`.
+
+| Removed | Kept |
+|---|---|
+| Settings, change history, requests, statistics and the certificate | Files in your projects, including a `.env` copied to a new branch and the packages installed there |
+| The list of projects, server logs and received mail | Containers created from DevDomain, with their images and volumes |
+| The container and image of DevDomain | Files you exported or downloaded |
+| The Start menu shortcut, opening at Windows sign-in, and the `devdomain` command | Lines you added to the hosts file |
+| This computer's trust in the certificate | A certificate you imported into Firefox yourself. Its name starts with `DevDomain Local CA` |
+
+If you use [only the container](#only-the-container), there is no uninstaller. Run these three lines:
+
+```sh
+docker rm -f devdomain
+docker volume rm devdomain_data
+docker rmi ghcr.io/mukula1221/devdomain
+```
 
 ## Questions
 
