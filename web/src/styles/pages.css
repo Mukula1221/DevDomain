@@ -1467,7 +1467,7 @@ main:has(.crate-split) {
   align-items: center;
   column-gap: 24px;
   min-height: 46px;
-  padding: 6px 0;
+  padding: 6px 19px; /* 跟上面卡片裡的字對齊，多的 1px 是卡片的框線 */
   border-top: 1px solid var(--rule);
 }
 .storage li:last-child {
@@ -1714,9 +1714,13 @@ main:has(.crate-split) {
     column-gap: 12px;
     grid-auto-flow: dense;
   }
+  .storage li > span {
+    grid-row: 1 / 3;
+    grid-column: 2;
+  }
   .storage small {
     grid-row: 2;
-    grid-column: 1 / 3;
+    grid-column: 1;
   }
   .storage .btn {
     grid-row: 1 / 3;
