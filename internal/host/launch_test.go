@@ -3,7 +3,6 @@ package host
 import (
 	"errors"
 	"fmt"
-	"math/rand/v2"
 	"net"
 	"net/http"
 	"os"
@@ -21,6 +20,7 @@ import (
 	"devdomain/internal/host/gate"
 	"devdomain/internal/host/registry"
 	"devdomain/internal/host/scan"
+	"devdomain/internal/testkit/freeport"
 )
 
 // self 是啟動測試用 server 的指令。server 開在 PORT 指定的 port。
@@ -39,20 +39,6 @@ func gated(label, gate string) string {
 	return "HOST_GATE='" + gate + "' " + self(label)
 }
 
-// usualPort 挑一個當成平常的 port。避開系統臨時分配的範圍，不然會被測試自己的連線借走。
-func usualPort(t *testing.T) int {
-	t.Helper()
-	for range 100 {
-		port := 20000 + rand.IntN(10000)
-		if l, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(port)); err == nil {
-			l.Close()
-			return port
-		}
-	}
-	t.Fatal("找不到空的 port")
-	return 0
-}
-
 // remembered 讓 DevDomain 先認得 shop 這個專案，前端和後端都填好啟動指令。
 func remembered(t *testing.T) (k *kit, main, branch string) {
 	t.Helper()
@@ -65,8 +51,8 @@ func remembered(t *testing.T) (k *kit, main, branch string) {
 	api.kill()
 	k.until("停止", 5*time.Second, func() bool { return len(k.state().Projects[0].Copies) == 0 })
 	k.edit(func(p *registry.Project) {
-		p.Servers[0].Port, p.Servers[0].Command = usualPort(t), self("web")
-		p.Servers[1].Port, p.Servers[1].Command = usualPort(t), self("api")
+		p.Servers[0].Port, p.Servers[0].Command = freeport.Pick(t), self("web")
+		p.Servers[1].Port, p.Servers[1].Command = freeport.Pick(t), self("api")
 	})
 	return k, main, branch
 }
@@ -211,9 +197,9 @@ func (k *kit) pid(server string) int {
 func TestGivenPortWins(t *testing.T) {
 	k, _, _ := remembered(t)
 	k.edit(func(p *registry.Project) {
-		set := "HOST_HELPER=many HOST_LABEL=real EXTRA_PORT=" + strconv.Itoa(usualPort(t)) + " '" + os.Args[0] + "'"
+		set := "HOST_HELPER=many HOST_LABEL=real EXTRA_PORT=" + strconv.Itoa(freeport.Pick(t)) + " '" + os.Args[0] + "'"
 		if runtime.GOOS == "windows" {
-			set = "set HOST_HELPER=many&& set HOST_LABEL=real&& set EXTRA_PORT=" + strconv.Itoa(usualPort(t)) + `&& "` + os.Args[0] + `"`
+			set = "set HOST_HELPER=many&& set HOST_LABEL=real&& set EXTRA_PORT=" + strconv.Itoa(freeport.Pick(t)) + `&& "` + os.Args[0] + `"`
 		}
 		p.Servers[0].Command = set
 	})
@@ -446,14 +432,14 @@ func TestLaunchTogether(t *testing.T) {
 		change(&p)
 		k.send("PUT", "project", p)
 	}
-	set("shop", func(p *registry.Project) { p.Servers[0].Port, p.Servers[0].Command = usualPort(t), self("shop") })
+	set("shop", func(p *registry.Project) { p.Servers[0].Port, p.Servers[0].Command = freeport.Pick(t), self("shop") })
 	k.group("搜尋", steps(project("shop").ID, nil), steps(project("search").ID, nil))
 	k.want(0, []string{"server", "edit", "shop", "group=搜尋"}, "已修改")
 	k.want(1, []string{"server", "edit", "shop", "group=nope"}, "找不到「nope」這個群組")
 
 	k.want(0, []string{"server", "start", "shop"}, "已就緒", "search 未一起啟動：尚未設定伺服器的啟動指令", "請使用 devdomain server edit search 填寫啟動指令")
 	k.send("POST", "stop", map[string]any{"project": project("shop").ID})
-	set("search", func(p *registry.Project) { p.Servers[0].Port, p.Servers[0].Command = usualPort(t), self("search") })
+	set("search", func(p *registry.Project) { p.Servers[0].Port, p.Servers[0].Command = freeport.Pick(t), self("search") })
 	k.want(0, []string{"server", "start", "shop"}, "也一起啟動：search")
 	k.until("search 也開好", 10*time.Second, func() bool { return k.get("search.localhost", "/") == "search /" })
 	k.send("POST", "stop", map[string]any{"project": project("search").ID})
@@ -507,7 +493,7 @@ func TestStartRightAfterItStopped(t *testing.T) {
 	if err := r.SaveSettings(s); err != nil {
 		t.Fatal(err)
 	}
-	added, err := r.Add(registry.Addition{Folder: filepath.Join(main, "web"), Command: self("web"), Port: usualPort(t)})
+	added, err := r.Add(registry.Addition{Folder: filepath.Join(main, "web"), Command: self("web"), Port: freeport.Pick(t)})
 	if err != nil {
 		t.Fatal(err)
 	}

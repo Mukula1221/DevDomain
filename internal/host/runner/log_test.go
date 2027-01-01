@@ -4,9 +4,30 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
+
+// 安裝套件時印了很多，前面的已經丟掉了，也要分得出哪裡開始是 server 印的。
+func TestTailSkipsWhatCameBefore(t *testing.T) {
+	l, err := create(t.TempDir(), "main", Limits{Runs: 5, Size: 2000}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 100 {
+		l.print(fmt.Sprintf("installing %d of 100 packages\n", i))
+	}
+	l.note("在 web 執行 npm run dev")
+	l.started()
+	if got := l.tail(5); len(got) != 0 {
+		t.Errorf("server 還沒印東西，得到 %q", got)
+	}
+	l.print("ready\n")
+	if got := l.tail(5); !slices.Equal(got, []string{"ready"}) {
+		t.Errorf("得到 %q", got)
+	}
+}
 
 func TestCleaner(t *testing.T) {
 	for _, c := range []struct{ in, want string }{

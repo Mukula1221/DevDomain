@@ -8,13 +8,14 @@ import (
 
 	"devdomain/internal/host/control"
 	"devdomain/internal/host/registry"
+	"devdomain/internal/testkit/freeport"
 )
 
 // 沒有先自己開過，直接加進來就能啟動。
 func TestAddCommand(t *testing.T) {
 	root, main, _ := shop(t)
 	k := serve(t, root)
-	web, port := filepath.Join(main, "web"), usualPort(t)
+	web, port := filepath.Join(main, "web"), freeport.Pick(t)
 
 	k.want(2, []string{"server", "add"}, "請指定資料夾", "用法")
 	k.want(1, []string{"server", "add", filepath.Join(root, "nope")}, "找不到這個資料夾")

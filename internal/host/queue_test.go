@@ -12,6 +12,7 @@ import (
 
 	"devdomain/internal/host/registry"
 	"devdomain/internal/host/runner"
+	"devdomain/internal/testkit/freeport"
 )
 
 // order 是測試用的群組：群組 → 專案/伺服器 → 第幾步。
@@ -149,7 +150,7 @@ func site(t *testing.T) (k *kit, ids map[string]string) {
 	k = serve(t, root)
 	k.send("PUT", "settings", map[string]string{"checkEvery": "200ms", "askAfter": "0s"})
 	for _, x := range []struct{ folder, label string }{{auth, "auth"}, {filepath.Join(main, "web"), "web"}, {filepath.Join(main, "api"), "api"}} {
-		k.send("POST", "project", map[string]any{"folder": x.folder, "command": self(x.label), "port": usualPort(t)})
+		k.send("POST", "project", map[string]any{"folder": x.folder, "command": self(x.label), "port": freeport.Pick(t)})
 	}
 	ids = map[string]string{}
 	for _, p := range k.state().Projects {
@@ -428,7 +429,7 @@ func TestStartWaitEnds(t *testing.T) {
 		t.Error("時間還沒到")
 	}
 	k.until("等太久就先啟動", 15*time.Second, k.running("shop", "web"))
-	if text := k.serverLog(ids["shop"], "web"); !strings.Contains(text, "auth 超過 10s 仍未就緒，先啟動") {
+	if text := k.serverLog(ids["shop"], "web"); !strings.Contains(text, "auth 超過 10 秒仍未就緒，先啟動") {
 		t.Errorf("log 要寫原因：\n%s", text)
 	}
 }

@@ -114,7 +114,7 @@ func (r *Runner) run(id, command string, env []string, port int) (Job, error) {
 	if err := j.log.note(lang.Sentences(r.speaks(), r.say(lang.T("在{folder}執行{command}", j.Folder, command)), j.Note)); err != nil {
 		return Job{}, lang.T("無法寫入 log：{why}", err)
 	}
-	j.log.header = j.log.size
+	j.log.started()
 	cmd, out, err := r.spawn(j, j.Folder, command, env)
 	if err != nil {
 		return Job{}, err

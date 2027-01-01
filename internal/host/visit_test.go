@@ -12,6 +12,7 @@ import (
 	"devdomain/internal/host/gate"
 	"devdomain/internal/host/registry"
 	"devdomain/internal/host/runner"
+	"devdomain/internal/testkit/freeport"
 )
 
 // open 用瀏覽器打開網頁，回傳是哪一種提示頁和內容。真的網頁沒有提示頁。
@@ -105,7 +106,7 @@ func TestRest(t *testing.T) {
 	if err := r.SaveSettings(s); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.Add(registry.Addition{Folder: filepath.Join(main, "web"), Command: self("web"), Port: usualPort(t)}); err != nil {
+	if _, err := r.Add(registry.Addition{Folder: filepath.Join(main, "web"), Command: self("web"), Port: freeport.Pick(t)}); err != nil {
 		t.Fatal(err)
 	}
 	p := r.State().Projects[0].Project
@@ -159,7 +160,7 @@ func TestRest(t *testing.T) {
 		t.Errorf("閒置停掉的下次不用恢復，得到 %+v", left)
 	}
 	run := runner.Runs(log)[0]
-	if c, err := a.runner.Read(log, run.ID, 0, 64<<10); err != nil || !strings.Contains(c.Text, "閒置 1m，已自動停止") {
+	if c, err := a.runner.Read(log, run.ID, 0, 64<<10); err != nil || !strings.Contains(c.Text, "閒置 1 分鐘，已自動停止") {
 		t.Errorf("log 要說是為什麼停的：%s %v", c.Text, err)
 	}
 }

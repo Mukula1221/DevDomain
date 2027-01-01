@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -67,17 +68,17 @@ func TestOnlySelf(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	allowed := false
+	var allowed atomic.Bool
 	s := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok") }))
 	s.Listener.Close()
-	s.Listener = onlySelf{l, func(net.IP) bool { return allowed }}
+	s.Listener = onlySelf{l, func(net.IP) bool { return allowed.Load() }}
 	s.Start()
 	defer s.Close()
 	client := &http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
 	if _, err := client.Get(s.URL); err == nil {
 		t.Error("別台電腦連進來要馬上斷線")
 	}
-	allowed = true
+	allowed.Store(true)
 	if _, err := client.Get(s.URL); err != nil {
 		t.Errorf("擋掉一個之後，自己的還是要通：%v", err)
 	}

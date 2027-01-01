@@ -37,7 +37,7 @@ func sessions(t *testing.T, root string, change ...func(*control.Options)) (o co
 func (k *kit) addShop(main string) (id string) {
 	k.t.Helper()
 	for _, name := range []string{"web", "api"} {
-		k.send("POST", "project", map[string]any{"folder": filepath.Join(main, name), "command": self(name), "port": usualPort(k.t)})
+		k.send("POST", "project", map[string]any{"folder": filepath.Join(main, name), "command": self(name), "port": freeport.Pick(k.t)})
 	}
 	return k.shop().ID
 }

@@ -420,7 +420,7 @@ func TestSilentEngine(t *testing.T) {
 	stuck := filepath.Join(fakeFolder(), "stuck")
 	put(t, stuck, "")
 	k.until("說明沒有回應", 15*time.Second, func() bool { return len(see().Lost) == 1 })
-	if got := see(); !got.Lost[0].Silent || got.Lost[0].Engine != "docker" || got.Lost[0].Why != "超過 1s 沒有回應" || len(got.Containers) != 1 || got.Containers[0].State != "running" || len(got.Engines) != 0 {
+	if got := see(); !got.Lost[0].Silent || got.Lost[0].Engine != "docker" || got.Lost[0].Why != "超過 1 秒沒有回應" || len(got.Containers) != 1 || got.Containers[0].State != "running" || len(got.Engines) != 0 {
 		t.Errorf("得到 %+v", got)
 	}
 	os.Remove(stuck)

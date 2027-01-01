@@ -139,6 +139,13 @@ func (l *logFile) print(text string) error {
 	return l.append((&cleaner{}).clean([]byte(text)))
 }
 
+// started 記下到這裡為止是 DevDomain 自己寫的，後面才是 server 印的。
+func (l *logFile) started() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.header = l.gone + l.size
+}
+
 // note 加一行 DevDomain 自己的說明。
 func (l *logFile) note(text string) error {
 	if l == nil { // 不記 log 的
@@ -212,9 +219,12 @@ func (l *logFile) tail(count int) []string {
 		return nil
 	}
 	c := l.read(0, 8<<10)
+	l.mu.Lock()
+	header := l.header
+	l.mu.Unlock()
 	text := c.Text
-	if c.From < l.header {
-		text = text[min(int64(len(text)), l.header-c.From):]
+	if c.From < header {
+		text = text[min(int64(len(text)), header-c.From):]
 	}
 	out := []string{}
 	for line := range strings.Lines(text) {

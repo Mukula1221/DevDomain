@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"devdomain/internal/host/registry"
+	"devdomain/internal/testkit/freeport"
 )
 
 // branched 是真的 git 專案：shop 的 web 和 api 共用一個 lockfile，fix-cart 是它的 worktree。
@@ -52,7 +53,7 @@ func branched(t *testing.T, install string) (k *kit, id, main, branch string, ti
 	k = serve(t, root)
 	k.send("PUT", "settings", map[string]string{"checkEvery": "200ms", "askAfter": "0s"})
 	for _, server := range []string{"web", "api"} {
-		k.send("POST", "project", map[string]any{"folder": filepath.Join(main, server), "command": "npm run dev", "env": path, "port": usualPort(t)})
+		k.send("POST", "project", map[string]any{"folder": filepath.Join(main, server), "command": "npm run dev", "env": path, "port": freeport.Pick(t)})
 	}
 	return k, k.shop().ID, main, branch, func() int { b, _ := os.ReadFile(count); return strings.Count(string(b), "x") }
 }
