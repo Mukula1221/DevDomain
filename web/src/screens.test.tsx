@@ -167,7 +167,7 @@ it.each([
   given([site('shop')])
   const { find } = open(<Sidebar currentPath="/" page="home" problems={0} />)
   const did: string[] = []
-  const first = { click: () => did.push('打開第一個'), focus: () => did.push('移到第一個') }
+  const first = { click: () => did.push('打開第一個'), focus: () => did.push('移到第一個'), getBoundingClientRect: () => ({ top: 0, bottom: 0 }), closest: () => null }
   const box = {}
   find('className', 'side').ref.current = { querySelector: () => first, querySelectorAll: () => [first] }
   find('type', 'search').ref.current = box

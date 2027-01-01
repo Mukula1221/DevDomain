@@ -5,6 +5,7 @@ import { api } from './lib/api'
 import { crateMatches } from './lib/bundles'
 import { crateLink, whereIs } from './lib/crates'
 import { troubled } from './lib/edge'
+import { focusStill } from './lib/focus'
 import { type Group, looseTitle, moved, orderOf } from './lib/groups'
 import { type Item, matches, noteOf, shortName, type Stray } from './lib/items'
 import { t } from './lib/lang'
@@ -265,7 +266,7 @@ function useNarrow(root: RefObject<HTMLElement | null>) {
     if (!shown) return
     const list = root.current?.querySelector('.side-list')
     const places = shown === 'search' ? ['input'] : ['.lists .item[aria-current]', '.lists .item', 'input'] // 照順序找，不是看誰在前面
-    places.map((at) => list?.querySelector<HTMLElement>(at)).find(Boolean)?.focus()
+    focusStill(places.map((at) => list?.querySelector<HTMLElement>(at)).find(Boolean))
     const outside = (e: PointerEvent) => {
       const at = e.target as Element
       if (!list?.contains(at) && !at.closest('[aria-controls="side-list"], dialog')) setPanel(null)
@@ -284,7 +285,7 @@ function useNarrow(root: RefObject<HTMLElement | null>) {
     toggle: (want: 'search' | 'list') => setPanel(shown === want ? null : want),
     /** back 是游標要回到打開它的那個圖示。 */
     close: (back = false) => {
-      if (back) root.current?.querySelector<HTMLElement>('.rail [aria-expanded="true"]')?.focus()
+      if (back) focusStill(root.current?.querySelector<HTMLElement>('.rail [aria-expanded="true"]'))
       setPanel(null)
     },
   }
@@ -345,7 +346,7 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
     const next = all[all.indexOf(document.activeElement as HTMLInputElement) + (e.key === 'ArrowDown' ? 1 : -1)]
     if (!next) return
     e.preventDefault()
-    next.focus()
+    focusStill(next)
   }
 
   const overview = groups.length + loose.length + boxes.length > 0 && (
@@ -413,7 +414,7 @@ export function Sidebar({ currentPath, page, problems }: SidebarProps) {
               {overview}
             </nav>
           )}
-          <nav className="lists" aria-label={t('專案和網域')} onKeyDown={onKeyDown}>
+          <nav className="lists" aria-label={t('專案和網域')} data-scrolls onKeyDown={onKeyDown}>
             {shownTeams.length > 0 && (
               <section>
                 <h2>{t('群組')}</h2>

@@ -1,6 +1,7 @@
 import { X } from 'lucide-react'
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useCopy } from '../hooks'
+import { focusStill, seen } from '../lib/focus'
 import { t } from '../lib/lang'
 import { DownloadToast, useDownloads } from '../site/downloads'
 import type { useSubmit } from '../hooks'
@@ -198,15 +199,17 @@ export const opensUp = (at: { top: number; bottom: number }, height: number, bot
 /** 打開的那一塊跟按鈕中間空多少。 */
 const APART = 8
 
-function useUpward(open: boolean, root: RefObject<HTMLDivElement | null>, always = false): boolean {
-  const [up, setUp] = useState(false)
+/** 打開的那一塊往上還是往下。還沒量好是 undefined，這時候先放游標的話，瀏覽器會把頁面捲到它原本的位置。 */
+function useUpward(open: boolean, root: RefObject<HTMLDivElement | null>, always = false): boolean | undefined {
+  const [up, setUp] = useState<boolean>()
   useLayoutEffect(() => {
-    const [button, box] = [root.current?.firstElementChild, root.current?.lastElementChild]
-    if (!open || !button || !box || button === box) return
-    const page = root.current!.closest('main, dialog, [data-scrolls]')?.getBoundingClientRect() // 自己會捲的那一塊，超出去的看不到
-    setUp(opensUp(button.getBoundingClientRect(), box.getBoundingClientRect().height + APART, Math.min(window.innerHeight, page?.bottom ?? Infinity), Math.max(0, page?.top ?? 0)))
-  }, [open, root])
-  return always || up
+    if (!open) return setUp(undefined) // 下次打開時可能已經捲到別的地方，要重新量
+    const [button, box] = [root.current?.firstElementChild, root.current?.lastElementChild as HTMLElement | null | undefined]
+    if (!button || !box) return
+    const { top, bottom } = seen(button)
+    setUp(always || opensUp(button.getBoundingClientRect(), box.offsetHeight + APART, bottom, top)) // 剛出現時有放大的動畫，用 getBoundingClientRect 量會矮一點
+  }, [open, root, always])
+  return up
 }
 
 export function Menu({ label, children, items, className = 'icon-btn', up, align = 'end', disabled }: MenuProps) {
@@ -215,27 +218,28 @@ export function Menu({ label, children, items, className = 'icon-btn', up, align
   const id = useId()
   const groups = items.filter((g) => g.length > 0)
   const upward = useUpward(open, root, up)
+  const placed = upward !== undefined
 
   useEffect(() => {
-    if (!open) return
-    root.current?.querySelector<HTMLElement>('[role=menuitem]:enabled')?.focus()
+    if (!placed) return
+    focusStill(root.current?.querySelector<HTMLElement>('[role=menuitem]:enabled'), root.current?.lastElementChild)
     const outside = (e: PointerEvent) => {
       if (!root.current?.contains(e.target as Node)) setOpen(false)
     }
     document.addEventListener('pointerdown', outside)
     return () => document.removeEventListener('pointerdown', outside)
-  }, [open])
+  }, [placed])
 
   const close = () => {
     setOpen(false)
-    root.current?.querySelector<HTMLElement>('button')?.focus()
+    focusStill(root.current?.querySelector<HTMLElement>('button'))
   }
   const onKeyDown = (e: KeyboardEvent) => {
     const all = [...(root.current?.querySelectorAll<HTMLElement>('[role=menuitem]:enabled') ?? [])]
     const at = all.indexOf(document.activeElement as HTMLElement)
     const go = (i: number) => {
       e.preventDefault()
-      all[(i + all.length) % all.length]?.focus()
+      focusStill(all[(i + all.length) % all.length])
     }
     if (e.key === 'Escape') {
       e.stopPropagation()
@@ -298,18 +302,19 @@ export function Popover({ label, button, children }: PopoverProps) {
   const root = useRef<HTMLDivElement>(null)
   const id = useId()
   const upward = useUpward(open, root)
+  const placed = upward !== undefined
   useEffect(() => {
-    if (!open) return
-    root.current?.querySelector<HTMLElement>('.panel :is(select, input)')?.focus()
+    if (!placed) return
+    focusStill(root.current?.querySelector<HTMLElement>('.panel :is(select, input)'), root.current?.lastElementChild)
     const outside = (e: PointerEvent) => {
       if (!root.current?.contains(e.target as Node)) setOpen(false)
     }
     document.addEventListener('pointerdown', outside)
     return () => document.removeEventListener('pointerdown', outside)
-  }, [open])
+  }, [placed])
   const close = () => {
     setOpen(false)
-    root.current?.querySelector('button')?.focus()
+    focusStill(root.current?.querySelector('button'))
   }
   return (
     <div
