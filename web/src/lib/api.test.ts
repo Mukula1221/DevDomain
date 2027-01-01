@@ -29,3 +29,14 @@ it('按「取消」之後不會再等後端', async () => {
   stop.abort()
   await expect(waiting).rejects.toThrow()
 })
+
+it('後端卡住不回答時，讀狀態不會一直等，當成連不到', async () => {
+  const late = new AbortController()
+  const limit = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(late.signal)
+  answers((signal) => new Promise((_, fail) => signal!.addEventListener('abort', () => fail(signal!.reason))))
+  const waiting = api.state()
+  late.abort()
+  await expect(waiting).rejects.toBeInstanceOf(OfflineError)
+  expect(limit).toHaveBeenCalled()
+  limit.mockRestore()
+})

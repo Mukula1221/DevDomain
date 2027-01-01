@@ -43,6 +43,9 @@ func comeBack(h http.Header, remote *url.URL) {
 	if err != nil || h.Get("Location") == "" || (to.Host != "" && !strings.EqualFold(to.Host, remote.Host)) {
 		return
 	}
+	if remote.Scheme == "http" && to.Scheme == "https" { // 換成本機的網址會再問一次 http，一直轉回同一頁
+		return
+	}
 	path, ok := strings.CutPrefix(to.EscapedPath(), strings.TrimSuffix(remote.EscapedPath(), "/"))
 	if !ok || (path != "" && path[0] != '/') {
 		return

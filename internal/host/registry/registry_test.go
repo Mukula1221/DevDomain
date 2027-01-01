@@ -448,6 +448,39 @@ func TestAskAfter(t *testing.T) {
 	}
 }
 
+// 手動改檔案寫錯的那一項換回預設值，不能當成 0，也不能讓「設定」頁存不進去。
+func TestWrongSettingsInFile(t *testing.T) {
+	usual := DefaultSettings()
+	for saved, get := range map[string]func(Settings) (got, want any){
+		`"checkEvery":"快"`:       func(s Settings) (any, any) { return s.CheckEvery, usual.CheckEvery },
+		`"keepChoice":"2h"`:      func(s Settings) (any, any) { return s.KeepChoice, usual.KeepChoice },
+		`"rememberAfter":"很久"`:   func(s Settings) (any, any) { return s.RememberAfter, usual.RememberAfter },
+		`"stopWait":"三秒"`:        func(s Settings) (any, any) { return s.StopWait, usual.StopWait },
+		`"startWait":"1s"`:       func(s Settings) (any, any) { return s.StartWait, usual.StartWait },
+		`"copySize":"1"`:         func(s Settings) (any, any) { return s.CopySize, usual.CopySize },
+		`"logRuns":0`:            func(s Settings) (any, any) { return s.LogRuns, usual.LogRuns },
+		`"logSize":"大"`:          func(s Settings) (any, any) { return s.LogSize, usual.LogSize },
+		`"eventKeep":-1`:         func(s Settings) (any, any) { return s.EventKeep, usual.EventKeep },
+		`"lookDepth":99`:         func(s Settings) (any, any) { return s.LookDepth, usual.LookDepth },
+		`"containerEvery":"1ms"`: func(s Settings) (any, any) { return s.ContainerEvery, usual.ContainerEvery },
+	} {
+		file := filepath.Join(t.TempDir(), "projects.json")
+		if err := os.WriteFile(file, []byte(`{"schema":1,"settings":{`+saved+`},"projects":[]}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		r, err := Open(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := get(r.State().Settings); got != want {
+			t.Errorf("%s 得到 %v，要的是 %v", saved, got, want)
+		}
+		if err := r.SaveSettings(r.State().Settings); err != nil {
+			t.Errorf("設定檔寫 %s 時，「設定」頁存不進去：%v", saved, err)
+		}
+	}
+}
+
 func TestBrokenFileIsKept(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "projects.json")
 	if err := os.WriteFile(file, []byte("{壞掉"), 0o600); err != nil {

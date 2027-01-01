@@ -109,7 +109,11 @@ const kinds: readonly Kind[] = ['project', 'site', 'group', 'container']
 
 /** 新增專案、網域、群組或 container。?kind= 是先打開哪一個，?from= 是要複製哪一個網域，?port= 是哪個還沒有網域的 server，?project= 是要替哪個專案加網域，?add= 是要替哪個專案加伺服器。 */
 export function NewPage() {
-  const search = new URLSearchParams(useSearch())
+  const search = useSearch()
+  return <AddPage key={search} search={new URLSearchParams(search)} /> // 在這一頁點了要新增別的，也要換過去
+}
+
+function AddPage({ search }: { search: URLSearchParams }) {
   const { host } = useApp().state!
   const asked = kinds.find((k) => k === search.get('kind'))
   const [from, to] = [asked === 'group' ? null : search.get('from'), search.get('project')]

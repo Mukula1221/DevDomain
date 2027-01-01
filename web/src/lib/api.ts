@@ -19,6 +19,9 @@ export class OfflineError extends Error {
   }
 }
 
+/** 讀狀態最多等多久。後端問背景程式最多等 5 秒，超過這麼久就是卡住了。 */
+const STATE_WAIT = 10_000
+
 async function send(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
   let res: Response
   try {
@@ -84,7 +87,7 @@ export const api = {
   newToken: async () => (await json<{ token: string }>('POST', '/api/token')).token,
   dropToken: () => json<unknown>('DELETE', '/api/token'),
   /** 原文，內容沒變時不用重畫。 */
-  state: async () => (await send('GET', '/api/state')).text(),
+  state: async () => (await send('GET', '/api/state', undefined, AbortSignal.timeout(STATE_WAIT))).text(),
   service: (action: 'start' | 'pause' | 'restart') => post(`/api/service/${action}`),
   createSite: (body: SiteBody) => json<Site>('POST', '/api/sites', body),
   updateSite: (body: SiteBody) => json<Site>('PUT', `/api/sites/${body.site.id}`, body),

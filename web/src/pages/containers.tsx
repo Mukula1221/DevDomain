@@ -75,6 +75,7 @@ export function CrateDetail({ find, found: { containers, engines, stacks, lost }
   const all = bundlesOf(containers, stacks)
   const { folded, fold } = useFolds(all)
   const at = locate(all, find)
+  const shown = bundlesWith(all, query, 'all')
   const done = () => void look()
   return (
     <>
@@ -82,7 +83,8 @@ export function CrateDetail({ find, found: { containers, engines, stacks, lost }
       <div className="crate-split">
         <nav aria-label={t('Containers｜頁面的名稱')}>
           <SearchBox label={t('搜尋 container')} value={query} onChange={setQuery} />
-          <CrateTree bundles={bundlesWith(all, query, 'all')} chosen={at?.crate ? find : (at?.bundle.find ?? '')} folded={query.trim() === '' ? folded : []} onFold={fold} />
+          {query.trim() !== '' && shown.length === 0 && <p className="fine">{t('沒有符合條件的 container。')}</p>}
+          <CrateTree bundles={shown} chosen={at?.crate ? find : (at?.bundle.find ?? '')} folded={query.trim() === '' ? folded : []} onFold={fold} />
         </nav>
         {!at ? <Empty>{t('找不到這個 container，可能已刪除。')}</Empty> : at.crate ? <CratePane key={find} crate={at.crate} bundle={at.bundle} usages={usages} onDone={done} /> : <BundlePane key={find} bundle={at.bundle} unknown={!engines.includes(at.bundle.whole?.engine ?? '')} usages={usages} onDone={done} />}
       </div>

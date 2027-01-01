@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from './lib/api'
 import { auto, change as changeLang, resolve } from './lib/lang'
 import { messageOf } from './lib/problems'
@@ -46,6 +46,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const { state, refresh, notify } = useApp()
   const [start] = useState(first)
   const [pending, setPending] = useState<PreferenceChange[]>([]) // 改了還沒存好的，先套用在畫面上
+  const last = useRef(Promise.resolve()) // 一個一個送，同時送的話先改的可能後到
   const saved = state?.preferences ?? start
   const preferences = useMemo(() => pending.reduce(merge, saved), [saved, pending])
 
@@ -62,7 +63,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const change = useCallback(
     (part: PreferenceChange) => {
       setPending((all) => [...all, part])
-      void (async () => {
+      last.current = last.current.then(async () => {
         try {
           await api.savePreferences(part)
           await refresh()
@@ -71,7 +72,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
         } finally {
           setPending((all) => all.filter((p) => p !== part))
         }
-      })()
+      })
     },
     [refresh, notify],
   )
