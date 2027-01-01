@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -196,17 +197,44 @@ func serve(t *testing.T, only string, change ...func(*control.Options)) *kit {
 	if err := os.WriteFile(k.o.Path("projects.json"), []byte(`{"schema":1,"settings":{"askAfter":"0s"},"projects":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error, 1)
-	go func() { done <- Serve(ctx, k.o) }()
+	stop := k.boot()
 	t.Cleanup(func() {
-		cancel()
-		if err := <-done; err != nil {
+		if err := stop(); err != nil {
 			t.Error(err)
 		}
 	})
-	k.until("啟動", 5*time.Second, func() bool { _, err := control.Local(k.o).State(t.Context()); return err == nil })
 	return k
+}
+
+const bootWait = 5 * time.Second
+
+// boot 打開 DevDomain，等到可以用。回傳的用來關掉，等它收乾淨。
+// 打不開時要說得出原因：提早結束的是什麼錯誤，一直沒有回應的卡在哪裡。
+func (k *kit) boot() (stop func() error) {
+	k.t.Helper()
+	ctx, cancel := context.WithCancel(k.t.Context())
+	done := make(chan error, 1)
+	go func() { done <- Serve(ctx, k.o) }()
+	// 卡在開好 port、還不會回答的時候，問一次就會一直等，所以詢問也要有時間限制
+	asking, enough := context.WithTimeout(ctx, bootWait)
+	defer enough()
+	var why error
+	for asking.Err() == nil {
+		if _, why = control.Local(k.o).State(asking); why == nil {
+			return func() error { cancel(); return <-done }
+		}
+		select {
+		case err := <-done:
+			cancel()
+			k.t.Fatalf("DevDomain 打開之後馬上結束：%v", err)
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	stacks := make([]byte, 1<<20)
+	stacks = stacks[:runtime.Stack(stacks, true)]
+	cancel()
+	k.t.Fatalf("DevDomain 打開 %v 之後沒有回應：%v\n%s", bootWait, why, stacks)
+	return nil
 }
 
 func (k *kit) until(what string, within time.Duration, ok func() bool) {

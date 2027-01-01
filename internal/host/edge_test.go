@@ -2,7 +2,6 @@ package host
 
 import (
 	"bufio"
-	"context"
 	"fmt"
 	"net"
 	"net/http"
@@ -90,14 +89,10 @@ func TestEdgeSurvivesRestart(t *testing.T) {
 	db, port := launch(t, "tcp", t.TempDir(), ""), freeport.Pick(t)
 	o := control.Options{Dir: t.TempDir(), Version: "0.0.0", Only: t.TempDir(), Port: freeport.Pick(t), HTTPSPort: httpsPort, UIPort: 8900, Listen: []string{"127.0.0.1"}}
 	run := func(work func(k *kit)) {
-		ctx, cancel := context.WithCancel(t.Context())
-		done := make(chan error, 1)
-		go func() { done <- Serve(ctx, o) }()
 		k := &kit{t, o}
-		k.until("啟動", 5*time.Second, func() bool { _, err := control.Local(o).State(t.Context()); return err == nil })
+		stop := k.boot()
 		work(k)
-		cancel()
-		if err := <-done; err != nil {
+		if err := stop(); err != nil {
 			t.Fatal(err)
 		}
 	}
