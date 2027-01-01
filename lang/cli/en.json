@@ -605,5 +605,6 @@
   "{file}不是 compose 檔或 Dockerfile": "{file} isn't a compose file or Dockerfile",
   "說明": "Description",
   "{time}之後的都不符合。更早的太多，沒有找完": "Nothing matches since {time}. There is too much before that, so it wasn’t searched",
-  "不限時間": "No time limit"
+  "不限時間": "No time limit",
+  "重新啟動 Caddy｜指令": "Restart Caddy"
 }

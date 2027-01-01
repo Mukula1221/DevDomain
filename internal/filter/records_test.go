@@ -378,6 +378,11 @@ func TestPage(t *testing.T) {
 	expect(accesslog.Filter{Until: logged}, 10, "old4 old3 old2 old1 old0", 0)
 	expect(accesslog.Filter{Since: logged}, 10, "new4 new3 new2 new1 new0", 0)
 
+	// 連線記錄全部清掉之後，每一筆都只有這裡有
+	if p := f.Page(all, time.Time{}, 3); len(p.Entries) != 3 || p.Older != 7 {
+		t.Errorf("得到 %d 筆，後面還有 %d", len(p.Entries), p.Older)
+	}
+
 	// 接著來的要加在前面，不用從頭找
 	add("again", "/new", func(r *record) { r.replay = &Origin{} })
 	running := begin(s, "running")

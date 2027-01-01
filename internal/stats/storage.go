@@ -56,12 +56,13 @@ func (s *Stats) Used() (bytes int64, oldest time.Time, err error) {
 		}
 	}
 	s.mu.Unlock()
-	if err == nil {
-		err = s.Save() // 平常幾分鐘才存一次，還沒存的看不出多大
+	if err != nil {
+		return 0, oldest, err
 	}
-	if err == nil {
-		bytes, err = s.size()
-	}
+	// 平常幾分鐘才存一次，還沒存的看不出多大。
+	// 磁碟滿了會存不進去，照上次存的算。這裡回傳錯誤的話，「儲存空間」整頁都看不到，就沒有地方可以清
+	s.Save()
+	bytes, err = s.size()
 	return bytes, oldest, err
 }
 

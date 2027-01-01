@@ -53,7 +53,7 @@ func (q *queries) tidy(now time.Time) {
 	q.list = slices.DeleteFunc(q.list, func(x *query) bool { return now.Sub(x.used) > idle })
 }
 
-// Page 列出符合的，寫完的最多 limit 筆。logged 是連線記錄最早從什麼時候開始有，更早的只有這裡看得到。
+// Page 列出符合的，寫完的最多 limit 筆。logged 是連線記錄最早從什麼時候開始有，更早的只有這裡看得到。零是連線記錄一筆都沒有。
 func (f *Filter) Page(q accesslog.Filter, logged time.Time, limit int) Page {
 	s := &f.records
 	x := f.queries.take(fmt.Sprintf("%+v %d %d", q, logged.UnixMicro(), limit))
@@ -130,7 +130,7 @@ func (f *Filter) Page(q accesslog.Filter, logged time.Time, limit int) Page {
 
 // only 是連線記錄裡沒有的算 1：重送的，和連線記錄已經刪掉的那一段。Caddy 送完才寫記錄，會晚一點。
 func only(x Summary, logged time.Time) int {
-	if x.Replay || x.Ended.Before(logged.Add(-time.Second)) {
+	if x.Replay || logged.IsZero() || x.Ended.Before(logged.Add(-time.Second)) {
 		return 1
 	}
 	return 0

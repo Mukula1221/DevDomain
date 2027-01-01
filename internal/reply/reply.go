@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"syscall"
 
 	"devdomain/internal/config"
 	"devdomain/lang"
@@ -80,6 +81,8 @@ func Fail(err error) (status int, body Error, known bool) {
 		return http.StatusRequestEntityTooLarge, *New("too-big", "", lang.T("內容過大")), true
 	case errors.As(err, &coded):
 		return coded.Code, *New("failed", "", err), true
+	case errors.Is(err, syscall.ENOSPC):
+		return http.StatusInternalServerError, *New("failed", "", lang.T("磁碟空間不足")), false
 	}
 	return http.StatusInternalServerError, *New("failed", "", err), false
 }

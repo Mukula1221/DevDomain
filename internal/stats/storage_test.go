@@ -1,9 +1,31 @@
 package stats
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
+
+// 磁碟全滿時存不進去，用量還是要看得到，不然沒有地方可以清。
+func TestUsedWhenItCannotBeSaved(t *testing.T) {
+	dir := t.TempDir()
+	log := filepath.Join(dir, "access.log")
+	s := Open(filepath.Join(dir, "stats.json.gz"), log, func() Options { return Options{Days: 30, Paths: 10} })
+	if err := s.Read(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(s.file, 0o700); err != nil { // 這個位置是資料夾，就寫不進去
+		t.Fatal(err)
+	}
+	s.dirty = true
+	if s.Save() == nil {
+		t.Fatal("要存不進去才測得到")
+	}
+	if _, _, err := s.Used(); err != nil {
+		t.Errorf("得到 %v", err)
+	}
+}
 
 func TestCutByTime(t *testing.T) {
 	k := open(t)

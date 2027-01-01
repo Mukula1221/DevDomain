@@ -53,7 +53,7 @@ func commands() []command {
 		{help: lang.T("控制")},
 		{"start", lang.T("start [網域]"), lang.T("啟動。不寫網域就是全部"), (*App).start},
 		{"pause", lang.T("pause [網域]"), lang.T("暫停。不寫網域就是全部"), (*App).pause},
-		{"restart", lang.T("restart"), lang.T("重新啟動 Caddy"), (*App).restart},
+		{"restart", lang.T("restart"), lang.T("重新啟動 Caddy｜指令"), (*App).restart},
 		{"reset", lang.T("reset [--all] [--yes]"), lang.T("重設設定，保留網域和 port 轉送。加上 --all 會全部清除"), (*App).reset},
 		{help: lang.T("查看")},
 		{"status", lang.T("status [--quiet]"), lang.T("檢視目前狀態。加上 --quiet 時，僅以結束代碼表示 Caddy 是否執行"), (*App).status},
