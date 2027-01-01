@@ -15,6 +15,7 @@ func TestTailSkipsWhatCameBefore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer l.finish("") // Windows 不能刪還開著的檔案
 	for i := range 100 {
 		l.print(fmt.Sprintf("installing %d of 100 packages\n", i))
 	}
