@@ -153,8 +153,8 @@ func (d *diary) first(job string) bool {
 	return !was
 }
 
-// ended 記下從 DevDomain 啟動，但是自己結束的。
-func (d *diary) ended(jobs []runner.Job) {
+// ended 記下從 DevDomain 啟動，但是自己結束的。now 是現在有哪些，jobs 可能是剛才的。
+func (d *diary) ended(jobs []runner.Job, now func() []runner.Job) {
 	for _, j := range jobs {
 		if j.Failed && d.first(j.ID) {
 			d.failed(events.Self, j)
@@ -162,8 +162,9 @@ func (d *diary) ended(jobs []runner.Job) {
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	left := now()
 	for id := range d.jobs {
-		if !slices.ContainsFunc(jobs, func(j runner.Job) bool { return j.ID == id }) {
+		if !slices.ContainsFunc(left, func(j runner.Job) bool { return j.ID == id }) {
 			delete(d.jobs, id)
 		}
 	}

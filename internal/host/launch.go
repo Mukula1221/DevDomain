@@ -38,7 +38,6 @@ func (a *agent) syncJobs() {
 	out := make([]registry.Job, len(jobs))
 	limit, _ := a.registry.StartWait()
 	waitsFor := a.waitsFor(jobs)
-	active := map[string]bool{}
 	for i, j := range jobs {
 		out[i] = registry.Job{ID: j.ID, Project: j.Project, Copy: j.Copy, Server: j.Server, Stopping: j.Stopping, Failed: j.Failed, Ready: j.Ready, Logged: j.Run != "", Code: j.Code, Lines: j.Lines, Why: j.Why, Waiting: j.Waiting, Group: j.Group}
 		if j.Waiting {
@@ -51,11 +50,15 @@ func (a *agent) syncJobs() {
 				out[i].For = append(out[i].For, registry.At{Project: x.Project, Copy: x.Copy, Server: x.Server})
 			}
 		}
-		active[j.ID] = !j.Failed
 	}
 	a.registry.SetJobs(out)
-	a.diary.ended(jobs)
+	a.diary.ended(jobs, a.runner.Jobs)
 	a.mu.Lock()
+	defer a.mu.Unlock()
+	active := map[string]bool{}
+	for _, j := range a.runner.Jobs() { // 要重新問。用上面那一份的話，剛剛才啟動的不在裡面，會被清掉，一直停在啟動中
+		active[j.ID] = !j.Failed
+	}
 	for pid, l := range a.launched {
 		if l.job != "" && !active[l.job] {
 			delete(a.launched, pid)
@@ -69,7 +72,6 @@ func (a *agent) syncJobs() {
 			delete(a.queue, id)
 		}
 	}
-	a.mu.Unlock()
 }
 
 // findPort 找一個空的 port。只在 127.0.0.1 上找，Windows 才不會跳出防火牆詢問。

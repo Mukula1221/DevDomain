@@ -2,6 +2,8 @@ package host
 
 import (
 	"context"
+	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -12,6 +14,7 @@ import (
 	"devdomain/internal/host/control"
 	"devdomain/internal/host/gate"
 	"devdomain/internal/host/registry"
+	"devdomain/internal/host/runner"
 	"devdomain/internal/testkit/freeport"
 )
 
@@ -61,6 +64,65 @@ func TestRecallIsACopy(t *testing.T) {
 	a.setOpen("g1", false)
 	if last.Use["p1"] != "main" || !slices.Equal(last.Groups, []string{"g1", "g2"}) {
 		t.Errorf("跟著變了：%+v", last)
+	}
+}
+
+// 伺服器失敗後馬上再啟動，上一次可能還沒收拾完。新的那一次不能一起被清掉，不然會一直停在「啟動中」。
+func TestStartWhileLastOneIsCleanedUp(t *testing.T) {
+	a := alone(t)
+	queue := func(server string) runner.Job {
+		j, err := a.runner.Queue(runner.Spec{Project: "p1", Server: server}, runner.Limits{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		a.queue[j.ID], a.launched[len(a.launched)+1] = &queued{}, launched{job: j.ID}
+		return j
+	}
+	old := queue("web")
+	a.diary.mu.Lock() // 讓收拾停在寫事件的時候
+	done := make(chan struct{})
+	go func() { a.syncJobs(); close(done) }()
+	for end := time.Now().Add(5 * time.Second); !a.registry.Up(registry.At{Project: "p1", Server: "web"}); time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			a.diary.mu.Unlock()
+			t.Fatal("等不到開始收拾")
+		}
+	}
+	again := queue("api")
+	a.diary.mu.Unlock()
+	<-done
+	a.runner.Stop(old.ID)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.queue[again.ID] == nil {
+		t.Error("剛排進去的不見了，永遠輪不到")
+	}
+	if !slices.ContainsFunc(slices.Collect(maps.Values(a.launched)), func(l launched) bool { return l.job == again.ID }) {
+		t.Error("不記得是自己開的，會一直停在啟動中")
+	}
+	if a.queue[old.ID] != nil || len(a.launched) != 1 {
+		t.Errorf("停掉的要清掉：%v %v", a.queue, a.launched)
+	}
+}
+
+// 收拾上一次的時候又有一個失敗，事件裡只能寫一次。
+func TestFailureIsNotedOnce(t *testing.T) {
+	a := alone(t)
+	before := a.runner.Jobs()
+	j := a.runner.Fail(runner.Spec{Project: "p1", Server: "web"}, errors.New("exit 1"))
+	if !a.diary.first(j.ID) {
+		t.Fatal("第一次要寫")
+	}
+	a.diary.ended(before, a.runner.Jobs)
+	if a.diary.first(j.ID) {
+		t.Error("寫過的又寫一次")
+	}
+	a.runner.Clear(j.ID)
+	a.diary.ended(nil, a.runner.Jobs)
+	if len(a.diary.jobs) != 0 {
+		t.Errorf("不在的要清掉：%v", a.diary.jobs)
 	}
 }
 
