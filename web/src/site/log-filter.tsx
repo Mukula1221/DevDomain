@@ -62,8 +62,8 @@ export function FilterButton({ value, onChange, plain }: Omit<FieldsProps, 'olde
   )
 }
 
-/** 工具列下面：目前的條件，可以一個一個拿掉，和符合幾筆。 */
-export function FilterChips({ value, total, onChange }: { value: LogFilter; total?: number; onChange: (part: Partial<LogFilter>) => void }) {
+/** 工具列下面：目前的條件，可以一個一個拿掉，和符合幾筆。least 是 total 沒有數完，實際上更多。 */
+export function FilterChips({ value, total, least, onChange }: { value: LogFilter; total?: number; least?: boolean; onChange: (part: Partial<LogFilter>) => void }) {
   return (
     <p className="marks chosen">
       {chipsOf(value).map(({ text, off }) => (
@@ -72,7 +72,7 @@ export function FilterChips({ value, total, onChange }: { value: LogFilter; tota
           <X />
         </button>
       ))}
-      {total !== undefined && <small role="status">{t('符合{n}筆', total)}</small>}
+      {total !== undefined && <small role="status">{least ? t('符合{count}筆以上', total) : t('符合{n}筆', total)}</small>}
     </p>
   )
 }

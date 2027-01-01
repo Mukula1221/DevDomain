@@ -112,7 +112,7 @@ On Windows, an icon appears near the clock after `.\devdomain up`. Click it to o
 | Running projects | Opens a project's domain. The copy in use is shown on the right |
 | Start a group, Stop a group | Starts a [group](#starting-several-projects-at-once) in order, or stops it. Only there when you have groups |
 | Start a project | Starts the servers that aren't running yet and notifies you when they're ready |
-| Update to 0.27.0 | Only there when a new version is out. Asks first |
+| Update to 0.28.0 | Only there when a new version is out. Asks first |
 | Close DevDomain | Same as `.\devdomain down`. Asks first |
 
 Windows 11 puts new icons under `^` at first. Drag the icon out to keep it visible. If you don't want the icon, turn it off in Windows under Settings → Personalization → Taskbar.
@@ -260,7 +260,11 @@ Click “Record full content” under “Requests” of a project or domain. Cli
 - **“Save as mock”**: the same request gets this response from then on, without asking the server.
 - **Copy as curl, PowerShell or fetch**, ready to paste and run. For all of them together, click “Export” and choose HAR, which browser developer tools and many testing tools can read.
 - **Cookies and tokens are hidden** until you click “Show”. They are masked by default when you export, and content that isn't text is left out.
-- **Everything stays in memory**: up to 200 requests, with the first 512 KB of each body. Recording turns itself off after an hour, and what was recorded is cleared an hour after that, or when the container restarts. You can change these numbers under “Advanced” in “Settings” at the bottom left.
+- **Saved to files, however long you record**: nothing is lost if DevDomain crashes, is updated or your computer restarts, and recording carries on if its time isn't up. It turns itself off after an hour. You can change that, or choose “No time limit” to record until you click again. The first 512 KB of each body is kept.
+- **You choose how long to keep it**: 7 days at first. Enter a number of minutes, hours or days, or choose “Keep forever”. A new file is started at 1 GB, and all files together take up to 10 GB, after which the oldest is deleted. With “Keep forever”, recording stops instead and says why. Your sites aren't affected.
+- **It includes passwords and cookies**, which stay on your disk. When you no longer need them, click “Clear”. They are really removed from the files.
+
+You can change these numbers under “Advanced” in “Settings” at the bottom left.
 
 Requests made before you turned it on, and pages opened directly at `http://localhost:3000`, have no content to show.
 
@@ -339,7 +343,7 @@ Put projects you often use together in a group, and one click on “Start” sta
 
 Saved groups appear in the list on the left, where you can start and stop them. Click the name to see how each step is doing, try failed ones again and read their logs. Change the order in “Settings”. If one server fails to start, the dot of the group turns red.
 
-If something isn't ready after 2 minutes, the next step starts anyway and the log says so. Change the time in “Settings” at the bottom left, under “Startup” → “Groups and new branches”.
+If something isn't ready after 2 minutes, the next step starts anyway and the log says so. Change the time in “Settings” at the bottom left, under “Startup” → “Groups and new branches”. Choose “Keep waiting” and it never starts early. A server that isn’t a website never counts as ready, so click “Start now” for the ones after it.
 
 If you had already chosen projects that start together in a project's “Settings”, they are turned into a group when you update, all in step 1.
 
@@ -539,7 +543,7 @@ This was tested with podman on Windows and Linux, docker on Linux and docker ins
 | “Caddy messages” | Messages from Caddy itself. Useful when a domain can't be opened |
 
 - **Only what you open through a domain is recorded.** Usual ports such as `http://localhost:3000` have no requests or statistics.
-- **Headers and contents are not recorded**, except the browser, the referring page and the type of the response, so cookies and sign-in tokens don't end up in the files. Addresses are recorded as they are, including what comes after `?`.
+- **Headers and contents are not recorded**, except the browser, the referring page and the type of the response, so cookies and sign-in tokens don't end up in the files, unless you [record the full content](#seeing-the-full-content-of-requests). Addresses are recorded as they are, including what comes after `?`.
 - **Responses from projects have a new header**, `X-DevDomain-Served`. In the browser's developer tools it shows which port and branch answered.
 
 ![Statistics: the number of requests, the error rate, response times, and how they changed over time](images/stats.en.webp)
@@ -590,13 +594,26 @@ Change it under “Log files” in “Advanced” of “Settings”, or with a c
 | Name | Default | Description |
 |---|---|---|
 | `logMaxSize` | `5MB` | The largest size of the files for requests and Caddy messages. A new file starts when it's full |
-| `logKeep` | `3` | How many old files to keep |
-| `statsDays` | `30` | How many days of statistics to keep, up to 90 |
+| `logKeep` | `3` | How many old files to keep. `0` keeps them forever |
+| `historyKeep` | `50` | How many changes to keep in the history. `0` keeps them forever |
+| `statsDays` | `30` | How many days of statistics to keep, up to 365 |
 | `statsPaths` | `100` | The most paths per domain in the statistics, up to 500 |
 | `eventMaxSize` | `1MB` | The largest size of the event file |
-| `eventKeep` | `3` | How many old event files to keep |
+| `eventKeep` | `3` | How many old event files to keep. `0` keeps them forever |
 
-Events of servers and projects are stored separately by `devdomain-host`. Their limits are `eventSize` and `eventKeep` in `host\projects.json`, also `1MB` and `3` by default. Run `.\devdomain down` before you change them.
+Changing `logMaxSize` or `logKeep` restarts Caddy once, which interrupts your sites for less than a second.
+
+Events of servers and projects are stored separately by `devdomain-host`. Their limits are `eventSize` and `eventKeep` in `host\projects.json`, also `1MB` and `3` by default. `-1` keeps them forever. Run `.\devdomain down` before you change them.
+
+## Storage
+
+“Storage” in “Settings” at the bottom left shows how much space each kind of data uses, how far back it goes and how long it's kept, with the largest first. It covers recorded content, requests, Caddy messages, server logs, mail, events, history, load test results and statistics.
+
+- **Clear**: choose older than 1, 7 or 30 days, or all. It says how much will be deleted before you click “Delete”. Logs of running servers and your current settings aren't touched.
+- **Keep forever**: most of this data can be kept forever. It keeps using disk space, so come back here to clear it.
+- **When less than 5 GB is free**, every page shows a warning at the top with what uses the most, and you can clear it right there. Change the size on the same page, where `0` means no warning, or with `.\devdomain settings diskWarn=10GB`.
+
+On Windows and macOS, containers keep their data in a virtual disk. DevDomain reuses the space you clear there, so the free space on your computer doesn't grow right away. When your computer itself is short of space, clear “Server log” first, which frees it at once.
 
 ## Port forwarding
 
@@ -640,7 +657,7 @@ SMTP_PORT=1025
 - **You can see the web page, the plain text and the source** of each message, download attachments and follow links. External images are only loaded when you click “Load images”.
 - **If the app runs in a container**, it can't use `localhost`. The address to use is shown in the “Settings” of “Mail”.
 - **If the app refuses to send without encryption**, or complains about the certificate, check “Allow encryption (STARTTLS)” in “Settings”. It's off by default.
-- By default the newest 200 messages are kept and there are no notifications. You can change both in “Settings”.
+- By default the newest 200 messages are kept and there are no notifications. You can change both in “Settings”, and choose “Keep forever” for the messages.
 
 ## Notifications
 
@@ -653,7 +670,7 @@ When a server stops on its own in the background, DevDomain can send a message t
 2. In “Settings”, open “Notifications”, choose where to send them, paste the address and click “Send a test”.
 3. When the test arrives, click “Save”.
 
-You are notified when “A server stopped on its own”, “A server didn't start” or “Caddy stopped”. For domains with several targets you can add “A target is failing” and “A target recovered”. Messages are sent within about 5 seconds.
+You are notified when “A server stopped on its own”, “A server didn't start”, “Caddy stopped” or “Low disk space”. If you set up notifications in 0.27 or earlier, turn on “Low disk space” yourself. For domains with several targets you can add “A target is failing” and “A target recovered”. Messages are sent within about 5 seconds.
 
 | Name | Default | Description |
 |---|---|---|
@@ -758,9 +775,9 @@ Change the limits in “Advanced” of “Settings”, or with a command such as
 | Name | Default | Description |
 |---|---|---|
 | `benchClients` | `50` | The most connections at once, up to 500 |
-| `benchTime` | `1m` | The longest test, up to `30m` |
+| `benchTime` | `1m` | The longest test. Leave it empty for no limit, and the test runs until you stop it |
 | `benchTimeout` | `10s` | The longest wait for one response, up to `5m` |
-| `benchKeep` | `10` | How many recent tests to keep per domain, up to 100 |
+| `benchKeep` | `10` | How many recent tests to keep per domain. `0` keeps them forever |
 
 ## Two versions
 
@@ -885,12 +902,12 @@ If both Docker and Podman are installed, choose one with the environment variabl
 
 | Data | Location |
 |---|---|
-| Settings, change history, certificate, downloaded Caddy, requests, statistics, events of domains | A Docker or Podman volume called `devdomain_data` |
+| Settings, change history, certificate, downloaded Caddy, requests, recorded content, statistics, events of domains | A Docker or Podman volume called `devdomain_data` |
 | Folders to open without `devdomain-host` | `sites` in the DevDomain folder |
 | `devdomain-host`, project settings, server logs, events of servers, received mail | `host` in the DevDomain folder |
 | Backups and the log of an update | `host\update` in the DevDomain folder |
 
-**The volume contains the private key of the root certificate.** Anyone who has it can fake websites that your computer trusts, so never give the volume to anyone. Files from “Export settings” can be shared. They don't contain the private key, sign-in passwords, tokens in headers, folder locations or “Address for reaching this computer”. Caddyfile directives you wrote yourself are exported as they are, so remove any passwords from them first. Tokens in headers are recognized by their name and content, such as `X-Auth`. Ones that aren't recognized are exported as they are. Targets and SSH hosts of port forwards are exported too, so remove any that others shouldn't know about.
+**The volume contains the private key of the root certificate.** Anyone who has it can fake websites that your computer trusts. Recorded content is in there too, and may include passwords and cookies. Never give the volume to anyone. Files from “Export settings” can be shared. They don't contain the private key, sign-in passwords, tokens in headers, folder locations or “Address for reaching this computer”. Caddyfile directives you wrote yourself are exported as they are, so remove any passwords from them first. Tokens in headers are recognized by their name and content, such as `X-Auth`. Ones that aren't recognized are exported as they are. Targets and SSH hosts of port forwards are exported too, so remove any that others shouldn't know about.
 
 To back up, or move to another computer:
 
@@ -926,7 +943,7 @@ On another computer, sign-in passwords and tokens in headers have to be entered 
 
 | Removed | Kept |
 |---|---|
-| Settings, change history, requests, statistics and the certificate | Files in your projects, including a `.env` copied to a new branch and the packages installed there |
+| Settings, change history, requests, recorded content, statistics and the certificate | Files in your projects, including a `.env` copied to a new branch and the packages installed there |
 | The list of projects, server logs and received mail | Containers created from DevDomain, with their images and volumes |
 | The container and image of DevDomain | Files you exported or downloaded |
 | The Start menu shortcut, opening at Windows sign-in, and the `devdomain` command | Lines you added to the hosts file |

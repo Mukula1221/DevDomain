@@ -99,6 +99,7 @@ func (s *Server) Handler() http.Handler {
 	handle("POST /api/history/{id}/restore", s.restore)
 	s.records(handle)
 	s.captures(handle)
+	s.storages(handle)
 	handle("GET /api/sites/{id}/cache", s.getCache)
 	handle("DELETE /api/sites/{id}/cache", s.clearCache)
 	handle("GET /api/folders", s.getFolders)

@@ -5,7 +5,6 @@ import { api } from '../lib/api'
 import { type LogFilter, queryOf } from '../lib/filter'
 import { allOf } from '../lib/items'
 import { t } from '../lib/lang'
-import { captures } from '../lib/live'
 import { hostsOf, scopeOf, scopeOptions } from '../lib/scope'
 import { useApp } from '../state'
 import { Button, Field, Select, Text } from '../ui/controls'
@@ -32,10 +31,11 @@ function ClearDialog({ of: from, filter: start, onDone, onClose }: Props & { onC
   const items = scope ? ('items' in scope ? scope.items : []) : allOf(app)
   const query = queryOf(filter, now, hostsOf(scope, allOf(app)).map((host) => ['host', host]))
   const count = useCount(what === 'all' ? `/api/logs/export?${query}` : '')
-  const kept = (captures.rows() ?? []).filter((c) => keysOf(items).includes(c.of)).length
+  const keys = keysOf(items)
+  const kept = useCount(keys.length > 0 ? `/api/captures/usage?${new URLSearchParams(keys.map((key) => ['of', key]))}` : '')
   const n = what === 'all' ? count : kept
   const clear = async () => {
-    const ok = await run('clear', () => (what === 'all' ? api.clearLogs(query) : api.clearCaptures(keysOf(items))), { done: t('已清除') })
+    const ok = await run('clear', () => (what === 'all' ? api.clearLogs(query) : api.clearCaptures(keys)), { done: t('已清除') })
     if (!ok) return
     onDone()
     onClose()
@@ -57,7 +57,7 @@ function ClearDialog({ of: from, filter: start, onDone, onClose }: Props & { onC
     >
       <div className="fields" data-compact="">
         <Field label={t('網域')}>{(p) => <Select {...p} value={scope ? of : ''} options={scopeOptions(app, from)} onChange={setOf} />}</Field>
-        {kept > 0 && (
+        {!!kept && (
           <Field label={t('項目')}>
             {(p) => (
               <Select

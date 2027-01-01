@@ -11,6 +11,7 @@ import (
 	"devdomain/internal/accesslog"
 	"devdomain/internal/config"
 	"devdomain/internal/engine"
+	"devdomain/internal/filter/journal"
 )
 
 // settings 是目前的設定，整理成處理請求時要用的樣子。
@@ -80,9 +81,17 @@ func (f *Filter) look() *settings {
 		}
 	}
 	f.now = next
-	f.records.limit(next.config.InspectKeep, size(next.config.InspectBody), size(next.config.InspectMemory))
+	f.records.limit(size(next.config.InspectBody))
+	if err == nil { // 設定檔壞掉時不知道要留多久，不能照預設值刪
+		f.records.journal.SetLimits(limitsOf(next.config))
+	}
 	f.cache.limit(size(next.config.CacheSize))
 	return next
+}
+
+// limitsOf 裡留空的是 0，不限總量和不刪除都是這樣寫。
+func limitsOf(s config.Settings) journal.Limits {
+	return journal.Limits{File: size(s.InspectFile), Total: size(s.InspectDisk), Hold: length(s.InspectHold), Sync: length(s.InspectSync), Wait: length(s.InspectWait)}
 }
 
 // size 的內容存檔時檢查過了。

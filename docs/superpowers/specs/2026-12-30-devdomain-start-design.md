@@ -479,7 +479,7 @@ devdomain group set 網站 container:shop api.shop shop  # compose 專案或 con
 | 名稱 | 預設值 | 範圍 | 說明 |
 |---|---|---|---|
 | `reopen` | `false` | | 打開 DevDomain 時恢復上次執行中的伺服器。畫面上也能改 |
-| `startWait` | `2m` | `10s` 到 `30m` | 最多等前一步多久 |
+| `startWait` | `2m` | `10s` 到 `3650d`，`off` 是一直等 | 最多等前一步多久 |
 | `copySize` | `100MB` | `1MB` 到 `10GB` | 一次最多複製多大 |
 
 ## 要一起改的文件

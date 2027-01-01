@@ -58,7 +58,7 @@ func TestCaptures(t *testing.T) {
 	c.want(c.send("POST", "/api/captures/watch", map[string]any{"of": []string{of}, "on": true}), 200, nil)
 	var st stateBody
 	c.want(c.send("GET", "/api/state", nil), 200, &st)
-	if left := time.Until(st.Watching[of]); left < 59*time.Minute || left > time.Hour {
+	if left := time.Until(st.Watching[of].Until); left < 59*time.Minute || left > time.Hour {
 		t.Errorf("要說還剩多久，得到 %v", st.Watching)
 	}
 	if list, _ := c.s.Engine.Store.History(); len(list) != 3 {
@@ -171,6 +171,25 @@ func TestCaptureImages(t *testing.T) {
 }
 
 // 在專案的「連線」打開，每個分支的網址都要記。
+func TestWatchWithoutTimeLimit(t *testing.T) {
+	c := open(t, nil)
+	id := c.add(plainSite("shop", "hello"))[0]
+	settings := config.DefaultSettings()
+	settings.InspectFor = ""
+	c.want(c.send("PUT", "/api/settings", settings), 200, nil)
+	c.want(c.send("POST", "/api/captures/watch", map[string]any{"of": []string{"site:" + id}, "on": true}), 200, nil)
+	var state struct {
+		Watching map[string]struct{ Since, Until time.Time }
+	}
+	c.want(c.send("GET", "/api/state", nil), 200, &state)
+	x, on := state.Watching["site:"+id]
+	if !on || !x.Until.IsZero() || time.Since(x.Since) > time.Minute {
+		t.Errorf("得到 %+v", state.Watching)
+	}
+	c.browse("GET", "shop.localhost", "/", "")
+	c.captured(1)
+}
+
 func TestWatchProject(t *testing.T) {
 	c, _ := openAssistant(t)
 	c.want(c.send("POST", "/api/captures/watch", map[string]any{"of": []string{"project:p1"}, "on": true}), 200, nil)

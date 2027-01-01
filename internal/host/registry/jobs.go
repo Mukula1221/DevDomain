@@ -474,14 +474,14 @@ func (r *Registry) Logs(id, server string) (string, error) {
 	return logFolder(r.data.Projects[i], server), nil
 }
 
-// Limits 是停止時最多等多久、log 保留幾次、每次最多幾個 byte。
+// Limits 是停止時最多等多久、log 保留幾次（0 是不刪除）、每次最多幾個 byte。
 func (r *Registry) Limits() (wait time.Duration, runs int, size int64) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	s := r.data.Settings.filled()
 	wait, _ = config.ParseDuration(s.StopWait) // 存進來時檢查過了
 	size, _ = config.ParseSize(s.LogSize)
-	return wait, s.LogRuns, size
+	return wait, max(0, s.LogRuns), size
 }
 
 // remoteProblem 檢查別台主機的網址，回傳給使用者看的說明。沒問題是 nil。

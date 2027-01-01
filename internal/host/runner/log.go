@@ -67,7 +67,7 @@ func create(folder, copy string, l Limits, busy func(path string) bool) (*logFil
 	runs := Runs(folder)
 	left := len(runs)
 	for _, r := range slices.Backward(runs) {
-		if path := filepath.Join(folder, r.ID+".log"); left >= l.Runs && (busy == nil || !busy(path)) {
+		if path := filepath.Join(folder, r.ID+".log"); l.Runs > 0 && left >= l.Runs && (busy == nil || !busy(path)) {
 			os.Remove(path) // 刪不掉就下次再刪
 			left--
 		}

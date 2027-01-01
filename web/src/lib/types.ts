@@ -202,6 +202,7 @@ export interface Settings extends MailSettings {
   alertGroup: string
   alertTries: number
   benchClients: number
+  /** 空白是不限時間。 */
   benchTime: string
   benchTimeout: string
   benchKeep: number
@@ -216,9 +217,17 @@ export interface Settings extends MailSettings {
   downloadLifetime: string
   certWarn: string
   inspectFor: string
-  inspectKeep: number
   inspectBody: string
-  inspectMemory: string
+  /** 單一檔案最大多少，滿了換下一個。 */
+  inspectFile: string
+  /** 空白是不限。 */
+  inspectDisk: string
+  /** 空白是不刪除。 */
+  inspectHold: string
+  inspectSync: string
+  inspectWait: string
+  /** 磁碟剩不到多少時提醒，0 是不提醒。 */
+  diskWarn: string
   cacheSize: string
   mockSize: string
   holdSize: string
@@ -755,6 +764,34 @@ export interface OwnCert {
   broken: boolean
 }
 
+/** 磁碟剩多少。name 是 C: 這種，只有 Windows 有。問不到時 total 是 0。 */
+export interface Disk {
+  name: string
+  free: number
+  total: number
+}
+
+/** 正在記錄完整內容。沒有 until 是一直記到有人關掉。 */
+export interface Watched {
+  since: string
+  until?: string
+}
+
+export type StorageKind = 'captures' | 'logs' | 'messages' | 'servers' | 'mail' | 'events' | 'history' | 'bench' | 'stats'
+
+export interface StorageItem {
+  kind: StorageKind
+  bytes: number
+  /** 沒有資料時沒有這一項。 */
+  oldest?: string
+}
+
+/** 會清掉的。count 是 -1 代表沒有數。 */
+export interface StorageCut {
+  count: number
+  bytes: number
+}
+
 export interface HostState {
   version: string
   elevated: boolean
@@ -765,6 +802,8 @@ export interface HostState {
   stacks?: StackState[]
   /** 可以選登入時開啟 DevDomain。 */
   canLogin?: boolean
+  /** 放伺服器 log 的磁碟。 */
+  disk?: Disk
   projects: Project[]
   groups: ProjectGroup[]
   /** hidden 是看不到在哪個資料夾，通常是用系統管理員身分開的。 */
@@ -808,7 +847,9 @@ export interface AppState {
   host: { enabled: boolean; online: boolean; state: HostState | null }
   edge: EdgeView
   /** 正在記錄完整內容的，記到什麼時候。key 是 site: 或 project: 加編號。 */
-  watching: Record<string, string>
+  watching: Record<string, Watched>
+  /** 放 container 資料的磁碟。 */
+  disk: Disk
   /** 管理畫面有沒有設密碼，有沒有給程式用的 token。 */
   login: { on: boolean; token: boolean }
   /** 使用者自己的憑證，用編號找。 */
@@ -923,7 +964,8 @@ export interface Capture extends LogEntry {
   started: string
   /** 還在進行中是 0001 年。 */
   ended: string
-  broken: '' | 'gone' | 'broken' | 'dropped'
+  /** stopped 是 DevDomain 中途停掉。 */
+  broken: '' | 'gone' | 'broken' | 'dropped' | 'stopped'
   replay: boolean
   /** WebSocket 有幾則訊息。 */
   messages: number
@@ -985,7 +1027,7 @@ export interface BenchPlan {
   method: string
   /** 同時幾個人。 */
   clients: number
-  /** 最久送多久。 */
+  /** 最久送多久，0 是一直送到有人停止。 */
   seconds: number
   /** 送幾次就好，0 是只看時間。 */
   count: number

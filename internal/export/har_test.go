@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/csv"
 	"encoding/json"
+	"iter"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -34,11 +35,21 @@ func (b box) find(id string) (taken, bool) {
 	return b[i], true
 }
 
-func (b box) List() (out []filter.Summary) {
-	for _, x := range b {
-		out = append(out, x.Summary)
+func (b box) Oldest(time.Time) iter.Seq[filter.Summary] {
+	return func(yield func(filter.Summary) bool) {
+		for _, running := range []bool{false, true} {
+			for _, x := range slices.Backward(b) {
+				if x.Ended.IsZero() == running && !yield(x.Summary) {
+					return
+				}
+			}
+		}
 	}
-	return out
+}
+
+func (b box) Near(id string, _ time.Time) (filter.Summary, bool) {
+	x, ok := b.find(id)
+	return x.Summary, ok
 }
 
 func (b box) Detail(id string) (filter.Detail, bool) { x, ok := b.find(id); return x.Detail, ok }
@@ -226,6 +237,22 @@ func TestHARHasWhatTheLogDoesNot(t *testing.T) {
 	}
 	if table := written(t, "csv", source, logged("x", "/logged", 5)); strings.Count(table, "\r\n") != 3 || !strings.Contains(table, "/again") || strings.Contains(table, "/hmr") {
 		t.Errorf("其他格式也要有重送的，但是寫不出還在進行中的：%q", table)
+	}
+}
+
+// 連線記錄已經刪掉的那一段，用記下的補在最前面。同一個請求不能出現兩次。
+func TestHARGoesBackFurtherThanTheLog(t *testing.T) {
+	at := func(ago time.Duration) func(*taken) {
+		return func(x *taken) { x.Started, x.Ended, x.Time = x.Started.Add(-ago), x.Ended.Add(-ago), x.Time.Add(-ago) }
+	}
+	kept := box{capture("a", "GET", "/a", at(20*time.Millisecond)), capture("old2", "GET", "/old2", at(time.Hour)), capture("old1", "GET", "/old1", at(2*time.Hour))}
+	got := readHAR(t, written(t, "har", Source{Kept: kept}, logged("a", "/a", 200), logged("b", "/b", 200)))
+	if !slices.Equal(got.urls(), []string{"/old1", "/old2", "/a", "/b"}) {
+		t.Errorf("得到 %v", got.urls())
+	}
+	source := Source{Kept: kept, Filter: accesslog.Filter{Since: began.Add(-90 * time.Minute)}}
+	if got := readHAR(t, written(t, "har", source, logged("b", "/b", 200))); !slices.Equal(got.urls(), []string{"/old2", "/b", "/a"}) {
+		t.Errorf("得到 %v", got.urls())
 	}
 }
 

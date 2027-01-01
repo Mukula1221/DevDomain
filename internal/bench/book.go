@@ -37,7 +37,7 @@ func (b Book) List() ([]Result, error) {
 	return append([]Result{}, s.Runs...), nil
 }
 
-// Add 記下一次，回傳有編號的。每個網域最多留 keep 次。
+// Add 記下一次，回傳有編號的。每個網域最多留 keep 次，0 是不刪除。
 func (b Book) Add(r Result, keep int) (Result, error) {
 	r.ID = newID(r.At)
 	return r, b.edit(func(list []Result) []Result {
@@ -46,7 +46,7 @@ func (b Book) Add(r Result, keep int) (Result, error) {
 			if x.Host == r.Host {
 				same++
 			}
-			return x.Host == r.Host && same > keep
+			return x.Host == r.Host && keep > 0 && same > keep
 		})
 	})
 }

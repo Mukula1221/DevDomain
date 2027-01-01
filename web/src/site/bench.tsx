@@ -9,12 +9,12 @@ import { poll } from '../lib/poll'
 import { messageOf } from '../lib/problems'
 import { hostsOf, type Scope } from '../lib/scope'
 import { percent } from '../lib/stats'
-import { dateTime } from '../lib/time'
+import { dateTime, lasting } from '../lib/time'
 import type { BenchInput, BenchResult, BenchView } from '../lib/types'
 import { Tile } from '../pages/stats'
 import { useApp } from '../state'
 import { Columns } from '../ui/chart'
-import { Button, Field, IconButton, NumberInput, Select, Text } from '../ui/controls'
+import { Button, Field, IconButton, Lasting, NumberInput, Select, Text } from '../ui/controls'
 import { Fold, Loading } from '../ui/page'
 
 const BUSY = 500
@@ -52,14 +52,14 @@ function useBench() {
 function Running({ now, onStop }: { now: NonNullable<BenchView['running']>; onStop: () => void }) {
   const { isBusy } = useApp()
   const { progress, count, seconds } = now
-  const done = count > 0 ? progress.sent / count : progress.seconds / seconds
+  const done = count > 0 ? progress.sent / count : seconds > 0 ? progress.seconds / seconds : undefined // 不限時間的不知道還剩多少
   return (
     <div className="bench-now" role="status">
       <p>
         {t('正在測試{url}', pathText({ method: now.method, path: now.url }))}
-        <small>{list([planText(now), t('已送出{count}個請求', grouped(progress.sent))])}</small>
+        <small>{list([planText(now), ...(done === undefined ? [t('已測試{time}', lasting(progress.seconds))] : []), t('已送出{count}個請求', grouped(progress.sent))])}</small>
       </p>
-      <progress max={1} value={Math.min(1, done)} aria-label={t('壓力測試的進度')} />
+      <progress max={1} value={done && Math.min(1, done)} aria-label={t('壓力測試的進度')} />
       <Button busy={isBusy('stop-bench')} onClick={onStop}>
         {!isBusy('stop-bench') && <Square />}
         {t('停止')}
@@ -68,12 +68,17 @@ function Running({ now, onStop }: { now: NonNullable<BenchView['running']>; onSt
   )
 }
 
+/** 測試時間寫這個是一直測到有人停止，留空是用預設的時間。 */
+const UNLIMITED = '0s'
+
 export function BenchForm({ hosts, start, onStarted }: { hosts: string[]; start: BenchInput; onStarted: () => void }) {
   const { state } = useApp()
   const [draft, setDraft] = useState(start)
   const number = (n: number) => (Number.isNaN(n) ? 0 : n) // 清空就是沒有填
   const safe = isSafe(draft.method)
-  const plan = { ...draft, clients: number(draft.clients), count: number(draft.count), rate: number(draft.rate), body: safe ? '' : draft.body }
+  const { benchClients, benchTime } = state!.config!.settings
+  const asked = draft.time === UNLIMITED && benchTime ? '' : draft.time // 上次是不限時間，現在設定不能選了
+  const plan = { ...draft, time: asked, clients: number(draft.clients), count: number(draft.count), rate: number(draft.rate), body: safe ? '' : draft.body }
   const { form, busy, errors, submit } = useSubmit([''], { value: plan, ask: () => [api.check('bench', plan)] })
   const set = (part: Partial<BenchInput>) => setDraft((d) => ({ ...d, ...part }))
   const err = (name: string) => errors[`bench.${name}`]
@@ -84,7 +89,7 @@ export function BenchForm({ hosts, start, onStarted }: { hosts: string[]; start:
       onStarted()
     })
   }
-  const { benchClients, benchTime } = state!.config!.settings
+  const time = asked || (draft.count > 0 ? benchTime || UNLIMITED : '10s') // 跟後端沒寫時間時一樣
   const wrong = errors.other ?? (hosts.length > 1 ? undefined : err('host'))
   return (
     <form ref={form} className="form bench-form" onSubmit={go} noValidate>
@@ -112,8 +117,8 @@ export function BenchForm({ hosts, start, onStarted }: { hosts: string[]; start:
           <Field label={t('同時連線數')} tip={t('上限為{most}。', benchClients)} error={err('clients')}>
             {(p) => <NumberInput {...p} min={1} max={benchClients} value={draft.clients} onChange={(clients) => set({ clients })} />}
           </Field>
-          <Field label={t('測試時間')} tip={t('最長{time}。', benchTime)} error={err('time')}>
-            {(p) => <Text {...p} className="input-short" value={draft.time} placeholder={draft.count > 0 ? benchTime : '10s'} onChange={(time) => set({ time })} />}
+          <Field label={t('測試時間')} tip={time === UNLIMITED ? t('會測試到手動停止，期間電腦可能變慢。') : benchTime && t('最長{time}。', benchTime)} error={err('time')}>
+            {(p) => <Lasting {...p} value={time === UNLIMITED ? '' : time} none={benchTime ? undefined : t('不限時間')} units={['s', 'm', 'h']} onChange={(time) => set({ time: time || UNLIMITED })} />}
           </Field>
         </div>
       </section>

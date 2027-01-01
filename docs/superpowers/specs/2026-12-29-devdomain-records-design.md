@@ -258,10 +258,10 @@ POST /api/cart                  96       0    18 ms      90 ms
 
 | 名稱 | 預設 | 可以填 | 是什麼 |
 |---|---|---|---|
-| `statsDays` | `30` | 1 到 90 | 統計保留幾天 |
+| `statsDays` | `30` | 1 到 365 | 統計保留幾天 |
 | `statsPaths` | `100` | 10 到 500 | 每個網域在每段時間最多記幾個路徑 |
 | `eventMaxSize` | `1MB` | 10KB 到 100MB | 事件的檔案最大 |
-| `eventKeep` | `3` | 1 到 100 | 事件的舊檔案保留幾份 |
+| `eventKeep` | `3` | 1 到 1000000，`0` 是不刪除 | 事件的舊檔案保留幾份 |
 
 電腦這邊的事件另外存，參數在 `host/projects.json` 的 `settings`：`eventSize`（`1MB`）、`eventKeep`（`3`）。畫面上不列，跟 `askAfter` 一樣。
 

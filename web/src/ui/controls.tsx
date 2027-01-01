@@ -1,6 +1,7 @@
 import { Search } from 'lucide-react'
 import { type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, useId } from 'react'
 import { t } from '../lib/lang'
+import { lastingOf, type LastingUnit, unitName } from '../lib/time'
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   tone?: 'fill' | 'plain' | 'danger' | 'quiet'
@@ -41,7 +42,7 @@ export const PauseIcon = () => <span className="pause" aria-hidden="true" />
 interface FieldProps {
   label: string
   /** 名稱下面的說明。 */
-  tip?: string
+  tip?: ReactNode
   error?: string
   /** 只有一格時用函式，按名稱就會跳到那一格。好幾格，或只是給人看的，直接放內容。 */
   children: ReactNode | ((props: { id: string; 'aria-invalid'?: true; 'aria-describedby'?: string }) => ReactNode)
@@ -117,6 +118,45 @@ export const SearchBox = ({ label, value, onChange }: { label: string; value: st
 /** 數字欄位清空時先留著空白，不要馬上跳回 0，使用者才改得動。 */
 export function NumberInput({ value, onChange, ...rest }: Omit<TextProps, 'value' | 'onChange'> & { value: number; onChange: (v: number) => void }) {
   return <input className="input input-short" type="number" inputMode="numeric" value={Number.isNaN(value) ? '' : value} onChange={(e) => onChange(e.target.valueAsNumber)} {...rest} />
+}
+
+/** 一段時間：數字加單位，或選 none 就不用填數字，存成空白。沒有 none 就一定要填。 */
+export function Lasting({ value, none, units = ['m', 'h', 'd'], onChange, ...rest }: Omit<TextProps, 'value' | 'onChange'> & { value: string; none?: string; units?: readonly LastingUnit[]; onChange: (v: string) => void }) {
+  const { n, unit } = lastingOf(value, units)
+  return (
+    <div className="row row-tight">
+      {unit && <NumberInput {...rest} min={1} value={n} onChange={(n) => onChange(`${Number.isNaN(n) ? '' : n}${unit}`)} />}
+      <Select
+        {...(unit ? { 'aria-label': t('時間單位') } : (rest as object))}
+        className="input-short"
+        value={unit}
+        options={[...(none ? [['', none] as const] : []), ...units.map((u) => [u, unitName(u)] as const)]}
+        onChange={(u) => onChange(u && `${Number.isNaN(n) ? usual[u] : n}${u}`)}
+      />
+    </div>
+  )
+}
+/** 從「不刪除」換過來時，先填這個數字。 */
+const usual = { s: 30, m: 30, h: 24, d: 7 }
+
+/** 留幾份：填數字，或選「不刪除」，存成 0。usual 是換回來時先填多少。 */
+export function Keeping({ value, unit, usual, onChange, ...rest }: Omit<TextProps, 'value' | 'onChange'> & { value: number; unit: string; usual: number; onChange: (v: number) => void }) {
+  const all = value === 0
+  return (
+    <div className="row row-tight">
+      {!all && <NumberInput {...rest} min={1} value={value} onChange={(n) => onChange(n || NaN)} />}
+      <Select
+        {...(all ? (rest as object) : { 'aria-label': t('保留方式') })}
+        className="input-short"
+        value={all ? '' : 'some'}
+        options={[
+          ['', t('不刪除')],
+          ['some', unit],
+        ]}
+        onChange={(v) => onChange(v ? usual : 0)}
+      />
+    </div>
+  )
 }
 
 type SelectProps<T extends string> = Omit<SelectHTMLAttributes<HTMLSelectElement>, 'value' | 'onChange'> & {

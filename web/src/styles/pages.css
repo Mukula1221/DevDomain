@@ -1455,6 +1455,37 @@ main:has(.crate-split) {
   overflow-wrap: anywhere;
 }
 
+/* 每一種資料用了多少 */
+.storage {
+  display: grid;
+  grid-template-columns: fit-content(40%) auto minmax(0, 1fr) auto;
+}
+.storage li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  column-gap: 24px;
+  min-height: 46px;
+  padding: 6px 0;
+  border-top: 1px solid var(--rule);
+}
+.storage li:last-child {
+  border-bottom: 1px solid var(--rule);
+}
+.storage b {
+  font-weight: 500;
+}
+.storage li > span {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+.storage small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+
 /* 還原和匯入之前，列出會變什麼 */
 .changes {
   display: grid;
@@ -1675,6 +1706,21 @@ main:has(.crate-split) {
   }
   .history li {
     grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .storage {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .storage li {
+    column-gap: 12px;
+    grid-auto-flow: dense;
+  }
+  .storage small {
+    grid-row: 2;
+    grid-column: 1 / 3;
+  }
+  .storage .btn {
+    grid-row: 1 / 3;
+    grid-column: 3;
   }
   .history :is(time, small) {
     grid-column: 1;

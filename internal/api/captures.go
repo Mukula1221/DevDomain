@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"devdomain/internal/accesslog"
 	"devdomain/internal/config"
 	"devdomain/internal/engine"
 	"devdomain/internal/filter"
@@ -21,6 +22,7 @@ import (
 // captures 是「記錄完整內容」用的。
 func (s *Server) captures(handle func(pattern string, h func(w http.ResponseWriter, r *http.Request) error)) {
 	handle("GET /api/captures", s.getCaptures)
+	handle("GET /api/captures/usage", s.getCaptureUsage)
 	handle("POST /api/captures/watch", s.watch)
 	handle("POST /api/captures/clear", s.clearCaptures)
 	handle("GET /api/captures/{id}", s.getCapture)
@@ -48,6 +50,9 @@ func (s *Server) watch(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
+	if b.On {
+		s.Filter.Resume() // 之前寫不進去停下來的話，再試一次
+	}
 	err := s.Engine.Watch(r.Context(), func(all engine.Watching) {
 		for _, key := range b.Of {
 			if delete(all, key); b.On {
@@ -62,11 +67,15 @@ func (s *Server) watch(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) toWatch(r *http.Request, c config.Config, of []string) (map[string]engine.Watched, error) {
-	keep, err := config.ParseDuration(c.Settings.InspectFor)
-	if err != nil {
-		return nil, err
+	now := time.Now()
+	var until time.Time // 沒有寫時間就一直記
+	if c.Settings.InspectFor != "" {
+		keep, err := config.ParseDuration(c.Settings.InspectFor)
+		if err != nil {
+			return nil, err
+		}
+		until = now.Add(keep)
 	}
-	until := time.Now().Add(keep)
 	out := map[string]engine.Watched{}
 	var projects []registry.ProjectState
 	for _, key := range of {
@@ -75,7 +84,7 @@ func (s *Server) toWatch(r *http.Request, c config.Config, of []string) (map[str
 			if !slices.ContainsFunc(c.Sites, func(x config.Site) bool { return engine.SiteKey(x.ID) == key }) {
 				return nil, engine.ErrGone
 			}
-			out[key] = engine.Watched{Until: until}
+			out[key] = engine.Watched{Since: now, Until: until}
 			continue
 		}
 		if projects == nil {
@@ -93,28 +102,54 @@ func (s *Server) toWatch(r *http.Request, c config.Config, of []string) (map[str
 		if i < 0 {
 			return nil, reply.Because(http.StatusNotFound, lang.T("專案已從清單移除"))
 		}
-		out[key] = engine.Watched{Until: until, Hosts: view.Hosts(projects[i], "")}
+		out[key] = engine.Watched{Since: now, Until: until, Hosts: view.Hosts(projects[i], "")}
 	}
 	return out, nil
 }
 
-// watching 是正在記哪些、記到什麼時候。
-func (s *Server) watching() map[string]time.Time {
-	out := map[string]time.Time{}
+// watched 是從什麼時候開始記、記到什麼時候。一直記的沒有 until。
+type watched struct {
+	Since time.Time `json:"since"`
+	Until time.Time `json:"until,omitzero"`
+}
+
+func (s *Server) watching() map[string]watched {
+	out := map[string]watched{}
 	for key, x := range s.Engine.Watching() {
-		out[key] = x.Until
+		out[key] = watched{x.Since, x.Until}
 	}
 	return out
 }
 
-// getCaptures 跟 getLogs 同一種格式。沒有變的時候 entries 是 null。
+// getCaptures 收的條件和筆數跟 getLogs 一樣，兩份才對得起來。沒有變的時候 entries 是 null。
 func (s *Server) getCaptures(w http.ResponseWriter, r *http.Request) error {
-	next := strconv.FormatInt(s.Filter.Tick(), 10) // 先問再列，中間又變了的話，下一次會再列一次
-	var entries []filter.Summary
-	if r.URL.Query().Get("after") != next {
-		entries = s.Filter.List()
+	f, err := filterOf(r)
+	if err != nil {
+		return err
 	}
-	reply.JSON(w, http.StatusOK, map[string]any{"entries": entries, "next": next})
+	next := strconv.FormatInt(s.Filter.Tick(), 10) // 先問再列，中間又變了的話，下一次會再列一次
+	out := struct {
+		Entries []filter.Summary `json:"entries"`
+		Older   int              `json:"older"` // 這些之後還有幾筆，是連線記錄裡沒有的
+		More    bool             `json:"more"`  // older 沒有算完，實際上更多
+		Next    string           `json:"next"`
+		Stopped string           `json:"stopped"` // 為什麼停止記錄，沒有停是空白
+	}{Next: next}
+	if why := s.Filter.Stopped(); why != nil {
+		out.Stopped = why.In(s.speaks(r))
+	}
+	if r.URL.Query().Get("after") != next {
+		page := s.Filter.Page(f, accesslog.Oldest(s.Engine.AccessLog()), logLimit(r))
+		out.Entries, out.Older, out.More = page.Entries, page.Older, page.More
+	}
+	reply.JSON(w, http.StatusOK, out)
+	return nil
+}
+
+// getCaptureUsage 是記下的有幾筆、用了多少空間。有寫 of 的話，只算那幾個網域和專案的筆數。
+func (s *Server) getCaptureUsage(w http.ResponseWriter, r *http.Request) error {
+	count, bytes := s.Filter.Usage(r.URL.Query()["of"])
+	reply.JSON(w, http.StatusOK, map[string]int64{"count": int64(count), "bytes": bytes})
 	return nil
 }
 
@@ -204,7 +239,9 @@ func (s *Server) clearCaptures(w http.ResponseWriter, r *http.Request) error {
 	if err := reply.Read(r, &b); err != nil {
 		return err
 	}
-	s.Filter.Clear(b.Of)
+	if err := s.Filter.Clear(b.Of); err != nil {
+		return err
+	}
 	return ok(w)
 }
 

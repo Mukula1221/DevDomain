@@ -25,16 +25,6 @@ export function scopeOptions({ groups, loose, boxes }: Lists & Pick<Items, 'boxe
   ]
 }
 
-/** host 在不在範圍裡。all 是全部的網域，要都看過才知道是誰的。 */
-export function inScope(scope: Scope | undefined, all: Item[]): (host: string) => boolean {
-  if (!scope) return () => true
-  if ('host' in scope) return (host) => host === scope.host
-  return (host) => {
-    const key = itemOfHost(all, host)?.key
-    return scope.items.some((i) => i.key === key)
-  }
-}
-
 /** 同樣的範圍，寫成後端看得懂的網域，可以有 *.。空的是全部。 */
 export function hostsOf(scope: Scope | undefined, all: Item[]): string[] {
   if (!scope) return []

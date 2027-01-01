@@ -14,25 +14,27 @@ import (
 	"devdomain/internal/hostaddr"
 	"devdomain/internal/release"
 	"devdomain/internal/reply"
+	"devdomain/internal/storage"
 )
 
 type stateBody struct {
-	App      appInfo              `json:"app"`
-	Service  supervisor.Status    `json:"service"`
-	Caddy    caddy.VersionStatus  `json:"caddy"`
-	Update   *updateState         `json:"update"`
-	Release  release.Status       `json:"release"` // DevDomain 自己的
-	Cert     *engine.CertInfo     `json:"cert"`
-	Config   *config.Config       `json:"config"`
-	Reach    map[string]string    `json:"reach"`
-	Targets  targetStates         `json:"targets"`
-	Error    *reply.Error         `json:"error"` // 設定檔讀不出來時才有
-	Defaults defaults             `json:"defaults"`
-	Host     hostView             `json:"host"`
-	Edge     edgeView             `json:"edge"`
-	Prefs    Preferences          `json:"preferences"`
-	Watching map[string]time.Time `json:"watching"` // 正在記錄完整內容的網域和專案，記到什麼時候
-	Login    loginView            `json:"login"`
+	App      appInfo             `json:"app"`
+	Service  supervisor.Status   `json:"service"`
+	Caddy    caddy.VersionStatus `json:"caddy"`
+	Update   *updateState        `json:"update"`
+	Release  release.Status      `json:"release"` // DevDomain 自己的
+	Cert     *engine.CertInfo    `json:"cert"`
+	Config   *config.Config      `json:"config"`
+	Reach    map[string]string   `json:"reach"`
+	Targets  targetStates        `json:"targets"`
+	Error    *reply.Error        `json:"error"` // 設定檔讀不出來時才有
+	Defaults defaults            `json:"defaults"`
+	Host     hostView            `json:"host"`
+	Edge     edgeView            `json:"edge"`
+	Prefs    Preferences         `json:"preferences"`
+	Watching map[string]watched  `json:"watching"` // 正在記錄完整內容的網域和專案
+	Login    loginView           `json:"login"`
+	Disk     storage.Disk        `json:"disk"` // 放 container 資料的磁碟
 
 	Certs map[string]engine.OwnCert `json:"certs"` // 使用者自己的憑證，用編號找。私鑰不在裡面
 }
@@ -64,7 +66,7 @@ func (s *Server) getState(w http.ResponseWriter, r *http.Request) error {
 		Service: s.Supervisor.Status().Said(c), Caddy: s.Engine.Caddy.Versions.Status().Said(c), Update: s.update.get().said(c), Release: s.Engine.Release.Status().Said(c),
 		App:      appInfo{Version: s.Version, HTTPPort: s.Engine.HTTPPort, HTTPSPort: s.Engine.HTTPSPort, UIPort: s.Engine.UIPort, TrustURL: s.trustURL()},
 		Defaults: defaults{config.NewSite(), config.DefaultSettings(), config.NewForward()},
-		Reach:    map[string]string{}, Targets: targetStates{}, Prefs: s.preferences(), Watching: s.watching(), Login: s.loginView(), Certs: map[string]engine.OwnCert{},
+		Reach:    map[string]string{}, Targets: targetStates{}, Prefs: s.preferences(), Watching: s.watching(), Login: s.loginView(), Disk: s.Engine.Disk(), Certs: map[string]engine.OwnCert{},
 	}
 	if info, err := s.Engine.CertInfo(); err == nil {
 		body.Cert = &info

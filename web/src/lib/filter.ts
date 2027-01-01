@@ -1,6 +1,4 @@
-import type { Capture } from './types'
 import { t } from './lang'
-import { isFailed, wordsOf } from './requests'
 
 /** 連線、事件和 Caddy 訊息的篩選。空白是不限制。 */
 export interface LogFilter {
@@ -22,10 +20,10 @@ export const statuses = (): Choices => [['', t('全部')], ['problems', t('只�
 export const methods = (): Choices => [['', t('全部')], ...['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].map((x) => [x, x] as const)]
 export const times = (): Choices => [['', t('全部')], ['1h', t('最近 1 小時')], ['24h', t('最近 24 小時')], ['7d', t('最近 7 天')], ['custom', t('自訂')]]
 /** 清除時才有的。 */
-export const olderTimes = (): Choices => [['old:1d', t('1 天以前')], ['old:7d', t('7 天以前')]]
+export const olderTimes = (): Choices => [['old:1d', t('1 天以前')], ['old:7d', t('7 天以前')], ['old:30d', t('30 天以前')]]
 
 const HOUR = 3_600_000
-const spans: Record<string, number> = { '1h': HOUR, '24h': 24 * HOUR, '1d': 24 * HOUR, '7d': 7 * 24 * HOUR }
+const spans: Record<string, number> = { '1h': HOUR, '24h': 24 * HOUR, '1d': 24 * HOUR, '7d': 7 * 24 * HOUR, '30d': 30 * 24 * HOUR }
 
 const moment = (text: string) => (Number.isNaN(Date.parse(text)) ? '' : new Date(text).toISOString())
 
@@ -43,20 +41,6 @@ export function queryOf(filter: LogFilter, now: number, more: [string, string][]
   const { since, until } = periodOf(filter, now)
   const all: [string, string][] = [...more, ['status', filter.status], ['method', filter.method], ['since', since], ['until', until], ['search', filter.search.trim()]]
   return new URLSearchParams(all.filter(([, value]) => value)).toString()
-}
-
-/** 跟後端的 accesslog.Filter 同一套規則。連線記錄後端篩過了，這裡只看不在記錄裡的：進行中和重送的。 */
-export function matches(query: string, row: Capture & { running?: true }): boolean {
-  const q = new URLSearchParams(query)
-  const [status = '', method = '', since, until, search = ''] = ['status', 'method', 'since', 'until', 'search'].map((name) => q.get(name) ?? undefined)
-  const at = Date.parse(row.time)
-  return (
-    (!status || (status === 'problems' ? isFailed(row) : `${row.status}`.startsWith(status[0]!) && row.status >= 100)) &&
-    (!method || row.method.toUpperCase() === method.toUpperCase()) &&
-    (!since || at >= Date.parse(since)) &&
-    (!until || at < Date.parse(until)) &&
-    wordsOf(row).includes(search.toLowerCase())
-  )
 }
 
 const nameOf = (choices: Choices, value: string) => choices.find(([v]) => v === value)?.[1] ?? value

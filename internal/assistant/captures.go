@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"devdomain/internal/accesslog"
@@ -14,6 +15,9 @@ import (
 	"devdomain/internal/mcp"
 	"devdomain/lang"
 )
+
+// searchFor 是最多找多久。記下的很多時，全部找一遍會讓 AI 工具等太久。
+const searchFor = 5 * time.Second
 
 // captures 看「記錄完整內容」記下的。要不要記由使用者決定，這裡只能看，不能打開。
 func (s *assistant) captures(ctx context.Context, c mcp.Call) (string, error) {
@@ -36,17 +40,18 @@ func (s *assistant) captures(ctx context.Context, c mcp.Call) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	all := s.filter.List()
-	if len(all) == 0 && len(s.engine.Watching()) == 0 {
-		return "", lang.T("目前沒有記錄。請使用者開啟 DevDomain，在專案或網域的「連線」按「記錄完整內容」，再操作一次")
-	}
-	if len(all) == 0 {
-		return "", lang.T("還沒有記下任何請求。打開之後的請求才有")
-	}
 	var out []string
-	for _, x := range all {
+	began, none, early := time.Now(), true, time.Time{}
+	for x := range s.filter.Newest() {
+		if none = false; len(out) == t.Lines {
+			break
+		}
+		if time.Since(began) > searchFor {
+			early = x.Started
+			break
+		}
 		running := x.Status == 0 && x.Ended.IsZero()
-		if !accesslog.Among(hosts, x.Host) || (t.ErrorsOnly && (running || !x.Failed())) || len(out) == t.Lines {
+		if !accesslog.Among(hosts, x.Host) || (t.ErrorsOnly && (running || !x.Failed())) {
 			continue
 		}
 		uri := mask.TextIn(s.lang, x.URI) // 先遮再找，不然可以用 search 試出密碼
@@ -55,7 +60,14 @@ func (s *assistant) captures(ctx context.Context, c mcp.Call) (string, error) {
 		}
 		out = append(out, fmt.Sprintf("%s  %3d  %s  %s%s  %.0f ms  %s  %s  id=%s%s", x.Started.Local().Format("01/02 15:04:05"), x.Status, x.Method, x.Host, uri, x.Millis, cmp.Or(x.Type, "-"), bytesText(x.Size), x.UUID[:min(8, len(x.UUID))], s.marks(x)))
 	}
-	if len(out) == 0 {
+	switch {
+	case none && len(s.engine.Watching()) == 0:
+		return "", lang.T("目前沒有記錄。請使用者開啟 DevDomain，在專案或網域的「連線」按「記錄完整內容」，再操作一次")
+	case none:
+		return "", lang.T("還沒有記下任何請求。打開之後的請求才有")
+	case len(out) == 0 && !early.IsZero():
+		return "", lang.T("{time}之後的都不符合。更早的太多，沒有找完", early.Local().Format("01/02 15:04"))
+	case len(out) == 0:
 		return "", lang.T("沒有符合的。打開之後的請求才有")
 	}
 	slices.Reverse(out) // 最新的在最後，跟 read_requests 一樣
@@ -82,12 +94,14 @@ func bytesText(n int64) string {
 
 // capture 是其中一筆的完整內容。id 寫前面幾個字就好。
 func (s *assistant) capture(id string) (string, error) {
-	all := s.filter.List()
-	i := slices.IndexFunc(all, func(x filter.Summary) bool { return len(id) >= 6 && strings.HasPrefix(x.UUID, strings.ToLower(id)) })
-	if i < 0 {
+	whole, ok := "", false
+	if len(id) >= 6 {
+		whole, ok = s.filter.Starting(strings.ToLower(id))
+	}
+	if !ok {
 		return "", lang.T("沒有這一筆，可能已經清掉了。不寫 id 會列出現在有的")
 	}
-	d, ok := s.filter.Detail(all[i].UUID)
+	d, ok := s.filter.Detail(whole)
 	if !ok {
 		return "", filter.ErrNoRecord
 	}

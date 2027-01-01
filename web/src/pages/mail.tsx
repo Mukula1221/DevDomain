@@ -7,6 +7,7 @@ import { settingLabels } from '../lib/labels'
 import { list, t } from '../lib/lang'
 import { poll } from '../lib/poll'
 import { messageOf } from '../lib/problems'
+import { sendable } from '../lib/settings'
 import { bytes } from '../lib/requests'
 import { clock, dateTime } from '../lib/time'
 import type { Settings } from '../lib/types'
@@ -14,10 +15,11 @@ import { useRemembered } from '../preferences'
 import { Link, navigate } from '../router'
 import { Alarm, Notice } from '../site/status'
 import { useApp } from '../state'
-import { Button, CheckField, Field, NumberInput, PauseIcon, SearchBox, Segmented, Text } from '../ui/controls'
+import { Button, CheckField, Field, Keeping, NumberInput, PauseIcon, SearchBox, Segmented, Text } from '../ui/controls'
 import { Confirm, Copyable } from '../ui/overlay'
 import { Dot, Empty, Form, Head, Loading, Tabs } from '../ui/page'
 import { PublishHint } from './ports'
+import { AllKept } from './settings'
 
 /** 一次多列幾封。 */
 const PAGE = 200
@@ -303,7 +305,7 @@ function Inbox({ id, settings, edge }: { id: string; settings: Settings; edge: E
 function MailForm({ settings, edge }: { settings: Settings; edge: EdgeView }) {
   const { refresh, notify } = useApp()
   const { draft, dirty, set, stored, discard } = useDraft<MailSettings>(mailFields(settings))
-  const next = { ...settings, ...draft, mailOn: settings.mailOn }
+  const next = sendable({ ...settings, ...draft, mailOn: settings.mailOn })
   const { form, busy, errors, submit, clear } = useSubmit([''], { value: draft, ask: () => [api.check('settings', next)] })
   const names = settingLabels()
   const save = () =>
@@ -318,8 +320,8 @@ function MailForm({ settings, edge }: { settings: Settings; edge: EdgeView }) {
         <Field label={names.mailPort} error={errors['settings.mailPort']}>
           {(p) => <NumberInput {...p} min={1} max={65535} value={draft.mailPort} onChange={(mailPort) => set({ mailPort })} />}
         </Field>
-        <Field label={names.mailKeep} tip={t('超過時刪除最舊的信件。')} error={errors['settings.mailKeep']}>
-          {(p) => <NumberInput {...p} min={1} max={5000} value={draft.mailKeep} onChange={(mailKeep) => set({ mailKeep })} />}
+        <Field label={names.mailKeep} tip={draft.mailKeep === 0 ? <AllKept /> : t('超過時刪除最舊的信件。')} error={errors['settings.mailKeep']}>
+          {(p) => <Keeping {...p} value={draft.mailKeep} unit={t('封｜單位')} usual={200} onChange={(mailKeep) => set({ mailKeep })} />}
         </Field>
         <Field label={names.mailMaxSize} error={errors['settings.mailMaxSize']}>
           {(p) => <Text {...p} className="input-short" value={draft.mailMaxSize} placeholder="25MB" onChange={(mailMaxSize) => set({ mailMaxSize })} />}

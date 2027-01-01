@@ -39,39 +39,47 @@ var (
 //
 // 記下的是外層處理過的，所以直接從這裡往下送，不再經過外層。不然標頭和網址會被改兩次。
 func (f *Filter) Replay(id string, change *Change) (string, error) {
-	old, ok := f.records.copy(id)
+	old, from, ok := f.records.find(id, time.Time{})
 	if !ok {
 		return "", ErrNoRecord
 	}
 	now := f.look()
-	until := now.watching[old.of].Until
+	watched, on := now.watching[old.Of]
 	switch {
-	case old.asked.Get("Upgrade") != "":
+	case http.Header(old.Asked).Get("Upgrade") != "":
 		return "", errSocket
-	case old.ended.IsZero():
+	case old.Ended.IsZero():
 		return "", errRunning
-	case !until.After(time.Now()):
+	case !on || watched.Over(time.Now()):
 		return "", errNotStored
-	case old.request.size > int64(len(old.request.data)) && (change == nil || change.Body == nil):
+	case old.Received > old.AskKept && (change == nil || change.Body == nil):
 		return "", errCut
 	}
-	r, body, err := again(old, change)
+	asked, _, err := contentOf(old, from, Ask)
+	if err != nil {
+		return "", ErrNoRecord
+	}
+	r, body, err := again(old, asked, change)
 	if err != nil {
 		return "", err
 	}
-	site, _ := strings.CutPrefix(old.of, engine.SiteKey(""))
+	site, _ := strings.CutPrefix(old.Of, engine.SiteKey(""))
 	before, _ := f.Content(id, Reply)
 	t := &trip{settings: now, site: now.siteFor(site, r), asked: true}
 	next := newID()
 	t.rec = f.records.begin(&record{
-		id: next, of: old.of, proto: old.proto, started: time.Now(), method: r.Method, host: old.host, uri: r.RequestURI, tls: old.tls, ip: old.ip, asked: withHost(r),
-		replay: &Origin{UUID: id, Edited: change != nil, Status: old.status, Millis: millis(old.ended.Sub(old.started)), Size: old.response.size, sum: sha256.Sum256(before.Data)},
+		id: next, of: old.Of, proto: old.Proto, started: time.Now(), method: r.Method, host: r.Host, uri: r.RequestURI, tls: old.TLS, ip: old.IP, asked: withHost(r),
+		replay: &Origin{UUID: old.UUID, Edited: change != nil, Status: old.Status, Millis: millis(old.Ended.Sub(old.Started)), Size: old.Size, sum: sha256.Sum256(before.Data)},
 	})
+	f.records.hold(t.rec)           // 比完內容一不一樣，才算寫完
 	f.records.add(t.rec, ask, body) // 本來就有完整內容，不用等伺服器來讀
 	go func() {
 		// 持續推送的回應不會自己結束，最久到不再記的時候
-		ctx, cancel := context.WithDeadline(context.WithValue(context.Background(), http.ServerContextKey, f.server), until)
+		ctx, cancel := context.WithCancel(context.WithValue(context.Background(), http.ServerContextKey, f.server))
 		defer cancel()
+		if !watched.Until.IsZero() {
+			defer time.AfterFunc(time.Until(watched.Until), cancel).Stop()
+		}
 		defer func() {
 			p := recover()
 			crashed := p != nil && p != http.ErrAbortHandler // 送到一半斷掉的是 ErrAbortHandler，前面已經記好了
@@ -79,7 +87,7 @@ func (f *Filter) Replay(id string, change *Change) (string, error) {
 				log.Printf("%s: %v\n%s", next, p, debug.Stack())
 			}
 			got, _ := f.Content(next, Reply)
-			f.records.update(t.rec, func(x *record) {
+			f.records.release(t.rec, func(x *record) {
 				if crashed {
 					x.broken = Broken
 				}
@@ -100,8 +108,9 @@ func (f *Filter) Replay(id string, change *Change) (string, error) {
 }
 
 // again 照記下的做出一樣的請求。
-func again(old record, change *Change) (*http.Request, []byte, error) {
-	method, uri, headers, body := old.method, old.uri, endToEnd(old.asked), old.request.data
+func again(old saved, body []byte, change *Change) (*http.Request, []byte, error) {
+	sent := http.Header(old.Asked)
+	method, uri, headers := old.Method, old.URI, endToEnd(sent)
 	if change != nil {
 		method, uri = strings.ToUpper(strings.TrimSpace(change.Method)), strings.TrimSpace(change.URI)
 		if change.Body != nil {
@@ -122,7 +131,7 @@ func again(old record, change *Change) (*http.Request, []byte, error) {
 		}
 	}
 	for _, name := range forwarded { // 外層加的不讓改，伺服器才知道網域和 https
-		if v, ok := old.asked[name]; ok {
+		if v, ok := sent[name]; ok {
 			headers[name] = v
 		} else {
 			delete(headers, name)
@@ -133,7 +142,7 @@ func again(old record, change *Change) (*http.Request, []byte, error) {
 	if err != nil || !strings.HasPrefix(uri, "/") {
 		return nil, nil, lang.T("路徑「{path}」格式錯誤，格式例如 /api", uri)
 	}
-	return &http.Request{Method: method, URL: u, RequestURI: uri, Host: old.host, Header: headers, ContentLength: int64(len(body)), Proto: "HTTP/2.0", ProtoMajor: 2}, body, nil
+	return &http.Request{Method: method, URL: u, RequestURI: uri, Host: sent.Get("Host"), Header: headers, ContentLength: int64(len(body)), Proto: "HTTP/2.0", ProtoMajor: 2}, body, nil
 }
 
 // nowhere 收下重送的回應。內容已經記下來了，不用再留一份。
@@ -150,15 +159,4 @@ func newID() string {
 	rand.Read(b[:]) // 不會失敗
 	b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
-}
-
-// copy 是某一筆現在的樣子。
-func (s *records) copy(id string) (record, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	r := s.find(id)
-	if r == nil {
-		return record{}, false
-	}
-	return *r, true
 }

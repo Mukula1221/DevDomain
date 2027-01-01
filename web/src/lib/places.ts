@@ -19,7 +19,7 @@ export type GroupTab = (typeof groupTabs)[number]
 export const portTabs = ['status', 'settings'] as const
 export type PortTab = (typeof portTabs)[number]
 
-export const sections = ['look', 'auto', 'start', 'alerts', 'cert', 'password', 'version', 'backup', 'advanced'] as const
+export const sections = ['look', 'auto', 'start', 'alerts', 'cert', 'password', 'version', 'storage', 'backup', 'advanced'] as const
 export type Section = (typeof sections)[number]
 
 /** 「說明」頁的分類，第一個是打開就看到的。 */

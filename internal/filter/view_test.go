@@ -8,8 +8,7 @@ import (
 
 // 空的訊息也是一則。寫成 null 的話，網頁解不開會整個當掉。
 func TestEmptyMessage(t *testing.T) {
-	f := &Filter{}
-	f.records.limit(10, 1000, 1e6)
+	f := openFilter(t, t.TempDir(), 1000, roomy)
 	r := f.records.begin(&record{id: "a"})
 	f.records.say(r, message{Kind: "text"})
 	all, _ := f.Messages("a", 0)

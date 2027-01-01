@@ -55,7 +55,7 @@ func TestCheckDoesNotSave(t *testing.T) {
 		t.Errorf("填了密碼得到 %v", err)
 	}
 	s := was.Settings
-	s.LogKeep = 0
+	s.LogKeep = -1
 	if got := fieldsOf(t, e.CheckSettings(s)); got != ":settings.logKeep " {
 		t.Errorf("設定得到 %q", got)
 	}

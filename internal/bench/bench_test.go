@@ -106,6 +106,21 @@ func TestTooSlowForTheRate(t *testing.T) {
 	}
 }
 
+func TestNoTimeLimit(t *testing.T) {
+	s := serve(t, func(http.ResponseWriter, *http.Request) {})
+	if r := way(s, "/").Run(t.Context(), Plan{Method: "GET", Clients: 2, Count: 300}, &Live{}, fine); r.Sent != 300 || r.Ended != "" {
+		t.Errorf("只寫幾次的，送完就停：送了 %d 次 %q", r.Sent, r.Ended)
+	}
+	if r := way(s, "/").Run(t.Context(), Plan{Method: "GET", Clients: 1, Count: 5, Rate: 50}, &Live{}, fine); r.Sent != 5 || r.Late != 0 {
+		t.Errorf("送了 %d 次，%d 次沒送出", r.Sent, r.Late)
+	}
+	ctx, stop := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer stop()
+	if r := way(s, "/").Run(ctx, Plan{Method: "GET", Clients: 2}, &Live{}, fine); r.Ended != "" || r.Took < 0.2 || r.Sent < 10 {
+		t.Errorf("要一直送到有人停止：%+v", r)
+	}
+}
+
 func TestStopsEarly(t *testing.T) {
 	var got atomic.Int64
 	s := serve(t, func(w http.ResponseWriter, r *http.Request) {
@@ -203,13 +218,24 @@ func TestBook(t *testing.T) {
 	if got := names(); got != "a4 a3 b2" {
 		t.Errorf("每個網域留兩次，得到 %q", got)
 	}
+	for range 5 {
+		if _, err := b.Add(Result{Plan: Plan{Host: "c"}}, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := names(); got != "c0 c0 c0 c0 c0 a4 a3 b2" {
+		t.Errorf("不刪除時得到 %q", got)
+	}
+	if _, err := b.Add(Result{Plan: Plan{Host: "c"}}, 1); err != nil || names() != "c0 a4 a3 b2" {
+		t.Errorf("改回數字之後得到 %q，%v", names(), err)
+	}
 	if found, err := b.Remove(second.ID); !found || err != nil {
 		t.Errorf("刪掉得到 %v %v", found, err)
 	}
 	if found, err := b.Remove("gone"); found || err != nil {
 		t.Errorf("沒有的得到 %v %v", found, err)
 	}
-	if got := names(); got != "a4 a3" {
+	if got := names(); got != "c0 a4 a3" {
 		t.Errorf("刪掉之後是 %q", got)
 	}
 }

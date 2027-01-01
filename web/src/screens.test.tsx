@@ -11,7 +11,7 @@ import { itemsOf, serverPage } from './lib/items'
 import { rowOf } from './lib/captures'
 import { hold } from './lib/route'
 import { describeAction } from './lib/sites'
-import type { AppState, CaptureDetail, Containers, Crate, ErrorPage, ForeignPlan, Found, Need, Project, ProjectGroup, Settings, Site, StackRead, StackState, UpgradeState } from './lib/types'
+import type { AppState, CaptureDetail, Containers, Crate, ErrorPage, ForeignPlan, Found, HostSettings, Need, Project, ProjectGroup, Settings, Site, StackRead, StackState, UpgradeState } from './lib/types'
 import { Backup, Import } from './pages/backup'
 import { Foreign, rename } from './pages/foreign'
 import { HelpPage } from './pages/help'
@@ -23,6 +23,7 @@ import { PortForm, PortsPage, SwapDialog } from './pages/ports'
 import { PasswordSettings } from './pages/password'
 import { Advanced, AlertSettings, AutoSettings, SettingsPage, StartSettings } from './pages/settings'
 import { Sidebar } from './sidebar'
+import { Lasting } from './ui/controls'
 import { Slide } from './ui/page'
 import { ActionFields } from './site/action-fields'
 import { BenchForm } from './site/bench'
@@ -72,13 +73,13 @@ const fake = vi.hoisted(() => {
   vi.stubGlobal('window', Object.assign(new EventTarget(), { matchMedia: () => ({ matches: true }) }))
   vi.stubGlobal('location', { pathname: '/', search: '' })
   vi.stubGlobal('history', { state: null, replaceState: () => {} })
-  return { path: '/', search: '', shared: null as unknown, view: {} as Record<string, string>, went: [] as string[], captures: [] as unknown[], logged: [] as unknown[] }
+  return { path: '/', search: '', shared: null as unknown, view: {} as Record<string, string>, went: [] as string[], captures: [] as unknown[], logged: [] as unknown[], beyond: {} as { older?: number; more?: boolean; stopped?: string } }
 })
 vi.mock('./state', () => ({ useApp: () => fake.shared }))
 vi.mock('./preferences', () => ({ useRemembered: (name: string, fallback: string) => [fake.view[name] ?? fallback, (value: string) => void (fake.view[name] = value)] }))
 // 沒有瀏覽器時，React 不能訂閱連線記錄和網址的變化，直接給
 vi.mock('./hooks', async (load) => {
-  return { ...(await load<typeof import('./hooks')>()), useLive: () => fake.captures, useLog: () => ({ page: { rows: fake.logged, total: fake.logged.length }, loading: false, more: () => {}, restart: () => {} }), useTrips: () => ({}) }
+  return { ...(await load<typeof import('./hooks')>()), useCaptures: () => ({ page: { rows: fake.captures, total: fake.captures.length, ...fake.beyond }, restart: () => {} }), useLog: () => ({ page: { rows: fake.logged, total: fake.logged.length }, keep: 500, loading: false, more: () => {}, restart: () => {} }), useTrips: () => ({}) }
 })
 vi.mock('./router', async (load) => ({ ...(await load<typeof import('./router')>()), usePath: () => fake.path, useSearch: () => fake.search, navigate: (to: string, { discard = false } = {}) => void fake.went.push(to + (discard ? ' 不再問' : '')) }))
 
@@ -797,7 +798,7 @@ const written = (text: string) => new TextEncoder().encode(text)
 
 it('在「連線」按「記錄完整內容」，專案頁記整個專案。開著時寫還剩多久', async () => {
   const until = new Date(Date.now() + 58 * 60_000).toISOString()
-  const bar = (screen: () => ReactElement, watching: Record<string, string> = {}) => {
+  const bar = (screen: () => ReactElement, watching: AppState['watching'] = {}) => {
     given([linked('my-shop'), site('blog')], { watching }, [shop()])
     const sent = record()
     const { text, parts } = open(screen())
@@ -812,9 +813,12 @@ it('在「連線」按「記錄完整內容」，專案頁記整個專案。開�
   expect(off.sent).toEqual(['POST captures/watch {"of":["site:s-my-shop","project:x"],"on":true}'])
 
   fake.captures = [captured({ of: 'project:x' })]
-  const on = bar(project, { 'site:s-my-shop': until, 'project:x': until })
+  const since = new Date(Date.now() - 3 * 3_600_000).toISOString()
+  const on = bar(project, { 'site:s-my-shop': { since, until }, 'project:x': { since, until } })
   expect([on.button['aria-pressed'], on.text.includes('剩 58 分鐘')]).toEqual([true, true])
-  const other = bar(domain, { 'project:x': until })
+  const always = bar(project, { 'site:s-my-shop': { since }, 'project:x': { since } })
+  expect([always.button['aria-pressed'], always.text.includes('已錄 3 小時')]).toEqual([true, true])
+  const other = bar(domain, { 'project:x': { since, until } })
   expect(other.button['aria-pressed']).toBe(false)
   await other.button.onClick()
   expect(other.sent).toEqual(['POST captures/watch {"of":["site:s-blog"],"on":true}'])
@@ -832,6 +836,43 @@ it('每一列都打得開，進行中的在最上面，不是伺服器回答的�
   expect(rows.map((r) => ['chip', 'code'].map((name) => texts(r, name)))).toEqual([['3 則訊息', '進行中'], ['快取', '200'], ['', '200'], ['重送,未完成', '500']])
   expect(rows.map((r) => r.count('className', 'row-open'))).toEqual([1, 1, 1, 1])
   Object.assign(fake, { logged: [], captures: [] })
+})
+
+it('比連線記錄還舊的也算在總數裡。停止記錄時寫出原因', () => {
+  given([site('shop')])
+  fake.captures = [captured({ uuid: 'u2', uri: '/again', replay: true, broken: 'stopped' })]
+  const say = (beyond: typeof fake.beyond) => {
+    fake.beyond = beyond
+    return open(<Requests scope={{ items: (fake.shared as Shared).own }} />).text
+  }
+  expect(say({})).toContain('共 1 筆')
+  expect(say({})).not.toContain('已停止記錄')
+  expect(say({ older: 1234 })).toContain('已顯示 1 筆，共 1,235 筆')
+  expect(say({ older: 1234, more: true })).toContain('已顯示 1 筆，共 1,235 筆以上')
+  expect(say({ stopped: '磁碟空間不足' })).toContain('已停止記錄完整內容：磁碟空間不足')
+  expect(say({})).toContain('未完成')
+  Object.assign(fake, { captures: [], beyond: {} })
+})
+
+it('保存時間填數字再選單位，也可以選不刪除', () => {
+  const field = (value: string) => {
+    const set: string[] = []
+    const { parts } = open(<Lasting value={value} none="不刪除" onChange={(v) => set.push(v)} />)
+    const [number, unit] = [parts.find((p) => p.type === 'input'), parts.find((p) => p.type === 'select')!]
+    return { set, number, unit, shown: [number?.props.value, unit.props.value] }
+  }
+  expect(['7d', '30m', '12h', '', '1h30m', '48h', 'd'].map((v) => field(v).shown)).toEqual([[7, 'd'], [30, 'm'], [12, 'h'], [undefined, ''], [90, 'm'], [48, 'h'], ['', 'd']])
+  const days = field('7d')
+  days.number!.props.onChange({ target: { valueAsNumber: 3 } })
+  days.number!.props.onChange({ target: { valueAsNumber: NaN } })
+  days.unit.props.onChange({ target: { value: 'h' } })
+  days.unit.props.onChange({ target: { value: '' } })
+  expect(days.set).toEqual(['3d', 'd', '7h', ''])
+  const never = field('')
+  never.unit.props.onChange({ target: { value: 'd' } })
+  never.unit.props.onChange({ target: { value: 'm' } })
+  expect(never.set).toEqual(['7d', '30m'])
+  expect(open(<Lasting value="7d" none="不刪除" onChange={() => {}} />).text).toBe('不刪除分鐘小時天')
 })
 
 it('詳細只列有發生的事，沒有接到伺服器的說是誰回答的，模擬網路、複製請求、跟原本比都看得懂', () => {
@@ -855,7 +896,7 @@ it('詳細只列有發生的事，沒有接到伺服器的說是誰回答的，�
 })
 
 it('沒有記下內容的，直接在那裡就能打開「記錄完整內容」。已經在記的不用再按', async () => {
-  const note = (host: string, watching: Record<string, string> = {}) => {
+  const note = (host: string, watching: AppState['watching'] = {}) => {
     given([linked('my-shop'), site('blog')], { watching }, [shop()])
     const sent = record()
     return { sent, ...open(<NotKept host={host} />) }
@@ -865,7 +906,7 @@ it('沒有記下內容的，直接在那裡就能打開「記錄完整內容」�
   await project.find('type', 'button').onClick()
   expect(project.sent).toEqual(['POST captures/watch {"of":["site:s-my-shop","project:x"],"on":true}'])
   const later = new Date(Date.now() + 60_000).toISOString()
-  const blog = note('blog.localhost', { 'site:s-blog': later })
+  const blog = note('blog.localhost', { 'site:s-blog': { since: later, until: later } })
   expect([blog.text, blog.count('type', 'button')]).toEqual(['這筆連線未記錄標頭和內容。正在記錄，請再操作一次。', 0])
   expect(note('gone.localhost').text).toBe('') // 已經刪掉的網域沒有地方可以打開
 })
@@ -887,7 +928,7 @@ it('登入用的標頭先遮起來，內容照類型顯示', () => {
 })
 
 it('沒有在記、內容不完整、WebSocket 都不能直接再送，固定接到某個分支的不能存假回應', async () => {
-  const at = (over: Partial<CaptureDetail> = {}, watching: Record<string, string> = { 'site:s-shop': '2099-01-01T00:00:00Z' }) => {
+  const at = (over: Partial<CaptureDetail> = {}, watching: AppState['watching'] = { 'site:s-shop': { since: '2026-12-29T00:00:00Z', until: '2099-01-01T00:00:00Z' } }) => {
     given([site('shop')], { watching }, [project({ name: 'cart' })])
     const page = open(<Actions detail={captured(over)} asked={written('{}')} replied={written('{}')} onOpen={() => {}} />)
     const able = page.parts.filter((p) => p.type === 'button' && !p.props.disabled).map((p) => open(p).text)
@@ -1438,7 +1479,7 @@ it('通知的網址存過就看不到，不動它就照舊，換地方要重新�
   const kinds = () => page().parts.filter((p) => p.props.type === 'checkbox')
   kinds()[0]!.props.onChange({ target: { checked: false } })
   kinds()[3]!.props.onChange({ target: { checked: true } })
-  expect(draft.alertOn).toEqual(['fail', 'caddy', 'down'])
+  expect(draft.alertOn).toEqual(['fail', 'caddy', 'disk', 'down'])
 })
 
 const authOf = (over: Partial<Project> = {}) => project({ id: 'y', name: 'auth', servers: [{ ...web, path: '.' }], guesses: { '.': 'npm start' }, missing: ['.'], ...over })
@@ -1591,8 +1632,41 @@ it('「啟動」分頁：登入時開啟、恢復上次執行中的，和兩個�
   const draft = { reopen: false, login: false, startWait: '2m', copySize: '100MB' } as never
   const draw = (canLogin: boolean) => open(<StartSettings draft={draft} canLogin={canLogin} errors={{}} set={() => {}} />)
   const { text, count } = draw(true)
-  expect([text.includes('登入 Windows 時開啟 DevDomain'), text.includes('恢復上次執行中的伺服器'), count('value', '2m'), count('value', '100MB')]).toEqual([true, true, 1, 1])
+  expect([text.includes('登入 Windows 時開啟 DevDomain'), text.includes('恢復上次執行中的伺服器'), text.includes('逾時後仍會啟動下一步'), count('value', '100MB')]).toEqual([true, true, true, 1])
   expect(draw(false).text).not.toContain('登入 Windows') // macOS 和 Linux 沒有
+})
+
+it('選不限制時不用填數字，也會說明會怎樣', () => {
+  given([])
+  let draft = { ...settings, logKeep: 0, benchTime: '', inspectFor: '' } as Settings
+  const page = () => open(<Advanced app={(fake.shared as Shared).state!.app} draft={draft} errors={{}} set={(part) => void (draft = { ...draft, ...part })} />)
+  const { text } = page()
+  for (const said of ['會持續占用磁碟空間，可在儲存空間清除。', '會一直記錄到手動停止，內容包含密碼和 cookie。', '會測試到手動停止，期間電腦可能變慢。']) expect(text).toContain(said)
+  const keep = () => page().parts.filter((p) => p.type === 'select' && p.props['aria-label'] === '保留方式')
+  const shown = keep().length
+  page().parts.find((p) => p.type === 'select' && p.props.value === '' && !p.props['aria-label'])!.props.onChange({ target: { value: 'some' } })
+  expect([draft.logKeep, keep().length]).toEqual([3, shown + 1]) // 換回來時先填預設值
+
+  const change = (value: number) => page().parts.find((p) => p.props.type === 'number')!.props.onChange({ target: { valueAsNumber: value } })
+  change(0) // 打到一半的 0 不是不刪除
+  expect(draft.logKeep).toBeNaN()
+  change(200)
+  expect(draft.logKeep).toBe(200)
+
+  let host = { startWait: 'off', copySize: '100MB' } as never as HostSettings
+  const start = () => open(<StartSettings draft={host} canLogin={false} errors={{}} set={(part) => void (host = { ...host, ...part })} />)
+  expect(start().text).toContain('前一步未就緒時會一直等待')
+  start().parts.find((p) => p.type === 'select')!.props.onChange({ target: { value: 's' } })
+  expect(host.startWait).toBe('30s')
+  start().parts.find((p) => p.type === 'select')!.props.onChange({ target: { value: '' } })
+  expect(host.startWait).toBe('off')
+})
+
+it('磁碟快滿時，每一頁上面都看得到', () => {
+  given([], { disk: { name: '', free: 3.2e9, total: 1e12 } })
+  expect(open(<Banners cert={false} />).text).toContain('container 的磁碟剩餘 3.2 GB。')
+  given([])
+  expect(open(<Banners cert={false} />).text).toBe('')
 })
 
 it('啟動失敗的原因是缺少套件或指令時，旁邊就能處理', async () => {

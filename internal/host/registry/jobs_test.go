@@ -436,11 +436,11 @@ func TestStartSettings(t *testing.T) {
 	for field, change := range map[string]func(*Settings){
 		"host.askAfter":  func(s *Settings) { s.AskAfter = "1h" },
 		"host.stopWait":  func(s *Settings) { s.StopWait = "1h" },
-		"host.logRuns":   func(s *Settings) { s.LogRuns = -1 },
+		"host.logRuns":   func(s *Settings) { s.LogRuns = -2 },
 		"host.logSize":   func(s *Settings) { s.LogSize = "很大" },
 		"host.logSize ":  func(s *Settings) { s.LogSize = "1KB" },
 		"host.eventSize": func(s *Settings) { s.EventSize = "1KB" },
-		"host.eventKeep": func(s *Settings) { s.EventKeep = 101 },
+		"host.eventKeep": func(s *Settings) { s.EventKeep = -2 },
 	} {
 		s := r.State().Settings
 		change(&s)
@@ -465,7 +465,7 @@ func TestStartSettings(t *testing.T) {
 // 只能手動改檔案的，寫錯時換回預設值。留著錯的話，「設定」頁會一直存不進去
 func TestWrongEventSettings(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "projects.json")
-	if err := os.WriteFile(file, []byte(`{"schema":1,"settings":{"checkEvery":"2s","keepChoice":"30s","rememberAfter":"10s","eventSize":"很大","eventKeep":-1},"projects":[]}`), 0o600); err != nil {
+	if err := os.WriteFile(file, []byte(`{"schema":1,"settings":{"checkEvery":"2s","keepChoice":"30s","rememberAfter":"10s","eventSize":"很大","eventKeep":-2},"projects":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	r, err := Open(file)

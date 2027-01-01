@@ -127,6 +127,24 @@ func DefaultSettings() Settings {
 	return Settings{CheckEvery: "1s", KeepChoice: "30s", AskAfter: "3s", RememberAfter: "10s", WakeWait: "30s", StartWait: "2m", CopySize: "100MB", StopWait: "10s", LogRuns: 5, LogSize: "5MB", EventSize: "1MB", EventKeep: 3, ContainerEvery: "10s", ContainerKeep: "10m", ContainerWait: "10s", BuildWait: "30m", LookDepth: 2, SearchFrom: 8}
 }
 
+// 空白和 0 是用預設值，所以不限制另外寫。
+const (
+	NoLimit = "off" // 時間不限制
+	AllKept = -1    // 份數不限制
+)
+
+// Forever 是沒有時間限制。
+const Forever = time.Duration(1 << 62)
+
+// durationOf 是存著的時間。讀進來和存進來時都檢查過了。
+func durationOf(text string) time.Duration {
+	if text == NoLimit {
+		return Forever
+	}
+	d, _ := config.ParseDuration(text)
+	return d
+}
+
 // filled 把沒填的補上預設值。
 func (s Settings) filled() Settings {
 	d := DefaultSettings()
@@ -164,19 +182,26 @@ func rules(s *Settings) []rule {
 	count := func(field string, value *int, usual, least, most int, message *lang.Text) rule {
 		return rule{field, func() bool { return *value >= least && *value <= most }, func() { *value = usual }, message}
 	}
+	longest, _ := config.ParseDuration(config.Longest)
+	// 可以選不限制的
+	open := func(x rule, off func() bool) rule {
+		ok := x.ok
+		x.ok = func() bool { return off() || ok() }
+		return x
+	}
 	return []rule{
 		span("checkEvery", &s.CheckEvery, d.CheckEvery, 200*time.Millisecond, time.Minute, lang.T("必須介於 200ms 到 1m，例如 1s")),
-		span("keepChoice", &s.KeepChoice, d.KeepChoice, 0, time.Hour, lang.T("最多 1h，例如 30s")),
+		open(span("keepChoice", &s.KeepChoice, d.KeepChoice, 0, longest, lang.T("最多{most}，例如 30s。off 代表一直記得", config.Longest)), func() bool { return s.KeepChoice == NoLimit }),
 		span("askAfter", &s.AskAfter, d.AskAfter, 0, 10*time.Minute, lang.T("最多 10m，例如 3s")),
 		span("rememberAfter", &s.RememberAfter, d.RememberAfter, 0, 10*time.Minute, lang.T("最多 10m，例如 10s")),
 		span("wakeWait", &s.WakeWait, d.WakeWait, 0, 5*time.Minute, lang.T("最多 5m，例如 30s")),
 		span("stopWait", &s.StopWait, d.StopWait, 0, 5*time.Minute, lang.T("最多 5m，例如 10s")),
-		span("startWait", &s.StartWait, d.StartWait, 10*time.Second, 30*time.Minute, lang.T("必須介於 10s 到 30m，例如 2m")),
+		open(span("startWait", &s.StartWait, d.StartWait, 10*time.Second, longest, lang.T("必須介於 10s 到{most}，例如 2m。off 代表一直等", config.Longest)), func() bool { return s.StartWait == NoLimit }),
 		size("copySize", &s.CopySize, d.CopySize, 1_000_000, 10_000_000_000, lang.T("必須介於 1MB 到 10GB，例如 100MB")),
-		count("logRuns", &s.LogRuns, d.LogRuns, 1, 100, lang.T("必須介於 1 到 100")),
+		open(count("logRuns", &s.LogRuns, d.LogRuns, 1, config.MostKept, lang.T("必須介於 1 到{most}，-1 代表不刪除", config.MostKept)), func() bool { return s.LogRuns == AllKept }),
 		size("logSize", &s.LogSize, d.LogSize, 100_000, 1_000_000_000, lang.T("必須介於 100KB 到 1GB，例如 5MB")),
 		size("eventSize", &s.EventSize, d.EventSize, 10_000, 100_000_000, lang.T("大小必須介於 10KB 到 100MB，例如 1MB")),
-		count("eventKeep", &s.EventKeep, d.EventKeep, 1, 100, lang.T("必須介於 1 到 100")),
+		open(count("eventKeep", &s.EventKeep, d.EventKeep, 1, config.MostKept, lang.T("必須介於 1 到{most}，-1 代表不刪除", config.MostKept)), func() bool { return s.EventKeep == AllKept }),
 		span("containerEvery", &s.ContainerEvery, d.ContainerEvery, 2*time.Second, 10*time.Minute, lang.T("必須介於 2s 到 10m，例如 10s")),
 		span("containerKeep", &s.ContainerKeep, d.ContainerKeep, 0, 24*time.Hour, lang.T("最多 24h，例如 10m")),
 		span("containerWait", &s.ContainerWait, d.ContainerWait, time.Second, time.Minute, lang.T("必須介於 1s 到 1m，例如 10s")),
@@ -338,7 +363,7 @@ func (r *Registry) Set(running, unknown []Running) error {
 	}
 	r.settle()
 	now := r.now()
-	keep, _ := config.ParseDuration(r.data.Settings.KeepChoice) // 存進來時檢查過了
+	keep := durationOf(r.data.Settings.KeepChoice)
 	for id, c := range r.picked {
 		switch {
 		case r.up(id, c.copy):
@@ -656,12 +681,12 @@ func (r *Registry) SaveSettings(s Settings) error {
 	return r.save()
 }
 
-// EventLimits 是事件的檔案最大幾個 byte、舊的留幾份。
+// EventLimits 是事件的檔案最大幾個 byte、舊的留幾份，0 是不刪除。
 func (r *Registry) EventLimits() (size int64, keep int) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	size, _ = config.ParseSize(r.data.Settings.EventSize) // 讀進來和存進來時都檢查過了
-	return size, r.data.Settings.EventKeep
+	return size, max(0, r.data.Settings.EventKeep)
 }
 
 // CheckEvery 是多久檢查一次。
@@ -680,8 +705,7 @@ func (r *Registry) StartWait() (limit time.Duration, said string) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	said = r.data.Settings.StartWait
-	limit, _ = config.ParseDuration(said) // 讀進來和存進來時都檢查過了
-	return limit, said
+	return durationOf(said), said
 }
 
 // Reopens 是打開 DevDomain 時要不要恢復上次執行中的伺服器。

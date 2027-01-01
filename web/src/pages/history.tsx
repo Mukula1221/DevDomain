@@ -5,6 +5,7 @@ import { list, t } from '../lib/lang'
 import { messageOf } from '../lib/problems'
 import { dateTime } from '../lib/time'
 import type { HistoryEntry } from '../lib/types'
+import { MoreRows } from '../site/requests'
 import { useApp } from '../state'
 import { Button } from '../ui/controls'
 import { Confirm } from '../ui/overlay'
@@ -67,11 +68,15 @@ function Restore({ entry, onClose }: { entry: HistoryEntry; onClose: () => void 
   )
 }
 
+/** 一次多列幾筆。變更紀錄可以一直留著。 */
+const PAGE = 200
+
 export function History() {
   const { state } = useApp()
   const [entries, setEntries] = useState<HistoryEntry[] | null>(null)
   const [error, setError] = useState('')
   const [chosen, setChosen] = useState<HistoryEntry | null>(null)
+  const [most, setMost] = useState(PAGE)
   const load = useCallback(() => {
     api.history().then(
       (list) => {
@@ -92,7 +97,7 @@ export function History() {
   return (
     <>
       <ol className="history">
-        {entries.map((e, i) => (
+        {entries.slice(0, most).map((e, i) => (
           <li key={e.id}>
             <time dateTime={e.at}>{dateTime(e.at)}</time>
             <b>{e.label}</b>
@@ -107,6 +112,7 @@ export function History() {
           </li>
         ))}
       </ol>
+      {entries.length > PAGE && <MoreRows shown={Math.min(most, entries.length)} total={entries.length} loading={false} onMore={() => setMost(most + PAGE)} />}
       {chosen && <Restore entry={chosen} onClose={() => setChosen(null)} />}
     </>
   )

@@ -26,6 +26,7 @@
 		output file /data/devdomain/logs/caddy.log {
 			roll_size 5MB
 			roll_keep 3
+			roll_keep_for 36500d
 		}
 		format json
 		level INFO
@@ -45,6 +46,7 @@
 		output file /data/devdomain/logs/access.log {
 			roll_size 5MB
 			roll_keep 3
+			roll_keep_for 36500d
 		}
 		format filter {
 			wrap json

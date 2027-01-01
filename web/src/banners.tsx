@@ -1,11 +1,15 @@
 import { X } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { type ReactNode, useCallback, useEffect, useState } from 'react'
 import { api } from './lib/api'
 import { currentOS } from './lib/browser'
 import { commandOf } from './lib/checks'
 import { rich, sentences, t } from './lib/lang'
+import { bytes } from './lib/requests'
+import { lowDisk, onComputer, storageNames } from './lib/storage'
+import type { StorageItem } from './lib/types'
 import { useRemembered } from './preferences'
 import { Link } from './router'
+import { ClearStorage } from './site/clear-storage'
 import { usePauseAll } from './site/power'
 import { useUpgrade } from './site/upgrade'
 import { useApp } from './state'
@@ -85,6 +89,41 @@ function OwnRelease() {
   )
 }
 
+/** 磁碟快滿了：寫出用最多的是哪一種，可以直接清。清了那個磁碟也不會變大的不寫。 */
+function LowDisk() {
+  const state = useApp().state!
+  const low = lowDisk(state)
+  const computer = low?.computer
+  const [most, setMost] = useState<StorageItem>()
+  const [clearing, setClearing] = useState(false)
+  const load = useCallback(() => {
+    if (computer === undefined) return
+    api.storage().then(
+      (list) => setMost(list.find((x) => x.bytes > 0 && (!computer || !low?.disk.name || onComputer(x.kind, state)))),
+      () => {}, // 只是少了建議，提醒照樣寫
+    )
+  }, [computer])
+  useEffect(load, [load])
+  if (!low) return null
+  const free = bytes(low.disk.free)
+  return (
+    <Banner tone="bad">
+      <span>
+        {sentences(t('{where}剩餘{size}。', low.computer ? t('這台電腦的磁碟') : t('container 的磁碟'), free), most && t('用量最多的是{what}（{size}）。', storageNames()[most.kind], bytes(most.bytes)))}
+      </span>
+      <span className="row">
+        {most && (
+          <Button className="btn-small" onClick={() => setClearing(true)}>
+            {t('清除')}
+          </Button>
+        )}
+        <Link className="btn btn-plain btn-small" to="/settings/storage">{t('儲存空間')}</Link>
+      </span>
+      {most && clearing && <ClearStorage kind={most.kind} onDone={load} onClose={() => setClearing(false)} />}
+    </Banner>
+  )
+}
+
 /** 整個服務的狀況，每一頁最上面都看得到。cert 是要不要提醒憑證，正在處理的那一頁就不用。 */
 export function Banners({ cert }: { cert: boolean }) {
   const { state, offline, upgrading, trusted, run, isBusy } = useApp()
@@ -117,6 +156,7 @@ export function Banners({ cert }: { cert: boolean }) {
         </Banner>
       )}
       <OwnRelease />
+      <LowDisk />
       {!host.enabled && alone === '' && (
         <Banner tone="info" onClose={() => hideAlone('1')}>
           <span>{t('連接這台電腦後，會自動顯示專案，並可在此啟動。')}</span>

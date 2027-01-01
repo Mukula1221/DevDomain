@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"iter"
 	"net/http"
 	"net/url"
 	"slices"
@@ -19,7 +20,8 @@ import (
 
 // Kept 是記下的完整內容，由 internal/filter 提供。
 type Kept interface {
-	List() []filter.Summary
+	Oldest(since time.Time) iter.Seq[filter.Summary]     // 舊的在前面，進行中的在最後
+	Near(id string, at time.Time) (filter.Summary, bool) // 大概在 at 結束的那一筆
 	Detail(id string) (filter.Detail, bool)
 	Content(id string, which filter.Side) (filter.Content, bool)
 	Messages(id string, after int) (out []filter.Message, from int)
@@ -83,7 +85,9 @@ func (e *har) add(r accesslog.Request) error {
 	var d filter.Detail
 	full := false
 	if e.kept != nil {
-		d, full = e.kept.Detail(r.UUID)
+		if _, full = e.kept.Near(r.UUID, r.Time); full {
+			d, full = e.kept.Detail(r.UUID)
+		}
 	}
 	start := r.Start()
 	if full {

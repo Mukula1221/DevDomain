@@ -28,6 +28,8 @@ func KindOf(e events.Entry) string {
 		return config.AlertDown
 	case e.Kind == events.Up:
 		return config.AlertUp
+	case e.Kind == events.Disk:
+		return config.AlertDisk
 	case stopped && e.Project == "": // 伺服器一定有專案
 		return config.AlertCaddy
 	case e.Kind == events.Crashed:

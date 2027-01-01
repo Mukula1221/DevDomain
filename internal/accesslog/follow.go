@@ -247,12 +247,30 @@ func first(path string) (ts float64) {
 	return ts
 }
 
+// Oldest 是最舊的一筆是什麼時候，沒有任何一筆是零。
+func Oldest(path string) time.Time {
+	list, err := files(path, time.Time{})
+	if err != nil {
+		return time.Time{}
+	}
+	for _, x := range list {
+		if ts := first(x); ts != 0 {
+			return seconds(ts)
+		}
+	}
+	return time.Time{}
+}
+
 // find 是要從第幾個檔案的哪裡接著讀。after 是只要這個時間之後的，0 是全部。
 func find(list []string, m Mark) (index int, offset int64, after float64) {
 	if m == (Mark{}) {
 		return 0, 0, 0
 	}
-	for i := len(list) - 1; i >= 0; i-- {
+	now := len(list) - 1
+	for i := now; i >= 0; i-- {
+		if i < now && rolledAt(list[now], list[i]).Add(time.Second).Before(seconds(m.Last)) { // 那一筆之前就換下來的不可能有，不用解壓縮來看
+			break
+		}
 		if holds(list[i], m) {
 			return i, m.Offset, 0
 		}

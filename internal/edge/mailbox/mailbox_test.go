@@ -116,6 +116,9 @@ func TestKeepsOnlyTheNewest(t *testing.T) {
 	if got := ids(b.List()); !slices.Equal(got, []int{5, 4, 3}) {
 		t.Errorf("得到 %v", got)
 	}
+	if err := b.Trim(0); err != nil || len(b.List()) != 3 {
+		t.Errorf("不刪除時一封都不能少：%v %v", ids(b.List()), err)
+	}
 	if err := b.Trim(1); err != nil || !slices.Equal(ids(b.List()), []int{5}) {
 		t.Errorf("改小之後馬上照新的：%v %v", ids(b.List()), err)
 	}

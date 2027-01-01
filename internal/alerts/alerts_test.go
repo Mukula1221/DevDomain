@@ -82,7 +82,7 @@ func TestKinds(t *testing.T) {
 		want string
 	}{
 		{event(events.Crashed, "p1", ""), "crash"}, {event(events.Failed, "p1", ""), "fail"}, {event(events.Crashed, "", ""), "caddy"}, {event(events.Failed, "", ""), "caddy"},
-		{event(events.Down, "", ""), "down"}, {event(events.Up, "", ""), "up"}, {event(events.Alert, "", ""), ""}, {event(events.Stopped, "p1", ""), ""}, {event(events.Started, "p1", ""), ""},
+		{event(events.Down, "", ""), "down"}, {event(events.Up, "", ""), "up"}, {event(events.Disk, "", ""), "disk"}, {event(events.Alert, "", ""), ""}, {event(events.Stopped, "p1", ""), ""}, {event(events.Started, "p1", ""), ""},
 	} {
 		if got := KindOf(c.e); got != c.want {
 			t.Errorf("%s 得到 %q，要的是 %q", c.e.Kind, got, c.want)

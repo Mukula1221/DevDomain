@@ -279,8 +279,9 @@ func checkSpeed(report func(field string, msg *lang.Text), field, value string) 
 
 func (s *Settings) normalizeFilter() {
 	s.DownloadLifetime, s.CertWarn = tidyDuration(s.DownloadLifetime), tidyDuration(s.CertWarn)
+	s.InspectHold, s.InspectSync, s.InspectWait = tidyDuration(s.InspectHold), tidyDuration(s.InspectSync), tidyDuration(s.InspectWait)
 	s.InspectFor, s.ShareFor, s.LoginFor, s.ShareAddress = tidyDuration(s.InspectFor), tidyDuration(s.ShareFor), tidyDuration(s.LoginFor), strings.TrimSpace(s.ShareAddress)
-	for _, size := range []*string{&s.InspectBody, &s.InspectMemory, &s.CacheSize, &s.MockSize, &s.HoldSize} {
+	for _, size := range []*string{&s.InspectBody, &s.InspectFile, &s.InspectDisk, &s.CacheSize, &s.MockSize, &s.HoldSize, &s.DiskWarn} {
 		*size = tidySize(*size)
 	}
 }
@@ -297,15 +298,32 @@ func validateFilterSettings(s Settings, report func(field string, msg *lang.Text
 		high, _ := ParseSize(most)
 		between(field, least, most, err == nil && n >= low && n <= high)
 	}
-	d, err := ParseDuration(s.InspectFor)
-	between("inspectFor", "1m", "24h", err == nil && d >= minute && d <= 24*60*minute)
-	between("inspectKeep", "10", "2000", s.InspectKeep >= 10 && s.InspectKeep <= 2000)
-	inside("inspectBody", s.InspectBody, "1KB", "64MB")
-	least := "1MB" // 至少要放得下一個內容
-	if n, err := ParseSize(s.InspectBody); err == nil && n > 1e6 {
-		least = s.InspectBody
+	lasting := func(field, value, least, most string) {
+		d, err := ParseDuration(value)
+		low, _ := ParseDuration(least)
+		high, _ := ParseDuration(most)
+		between(field, least, most, err == nil && d >= low && d <= high)
 	}
-	inside("inspectMemory", s.InspectMemory, least, "2GB")
+	if s.InspectFor != "" { // 空白是不限時間
+		lasting("inspectFor", s.InspectFor, "1m", Longest)
+	}
+	inside("inspectBody", s.InspectBody, "1KB", "64MB")
+	inside("inspectFile", s.InspectFile, "1MB", "100GB")
+	if s.InspectDisk != "" { // 空白是不限
+		least := "1MB"
+		if n, err := ParseSize(s.InspectFile); err == nil && n > 1e6 {
+			least = s.InspectFile
+		}
+		inside("inspectDisk", s.InspectDisk, least, "10000GB")
+	}
+	if s.InspectHold != "" { // 空白是不刪除
+		lasting("inspectHold", s.InspectHold, "1m", Longest)
+	}
+	lasting("inspectSync", s.InspectSync, "100ms", "1m")
+	lasting("inspectWait", s.InspectWait, "100ms", "30s")
+	if s.DiskWarn != "0" { // 0 是不提醒
+		inside("diskWarn", s.DiskWarn, "100MB", "1000GB")
+	}
 	inside("cacheSize", s.CacheSize, "1MB", "10GB")
 	inside("mockSize", s.MockSize, "1KB", "2MB") // 整筆網域最多 4 MB
 	inside("holdSize", s.HoldSize, "64KB", "256MB")

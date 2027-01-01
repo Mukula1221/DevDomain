@@ -160,15 +160,21 @@ func (s *Store) entryPath(id string) string { return filepath.Join(s.historyDir(
 
 // nextID 一定排在現有的紀錄後面。同一毫秒存了兩筆，或電腦的時間往回調過，順序都不會亂。
 func nextID(at time.Time, ids []string) string {
-	const layout = "20060102-150405.000"
 	at = at.UTC().Truncate(time.Millisecond)
 	if len(ids) > 0 {
-		newest := ids[0]
-		if last, err := time.Parse(layout, newest[:15]+"."+newest[16:19]); err == nil && !at.After(last) {
+		if last := entryAt(ids[0]); !at.After(last) {
 			at = last.Add(time.Millisecond)
 		}
 	}
-	return strings.ReplaceAll(at.Format(layout), ".", "-") + "-" + NewID()[:4]
+	return strings.ReplaceAll(at.Format(entryLayout), ".", "-") + "-" + NewID()[:4]
+}
+
+const entryLayout = "20060102-150405.000"
+
+// entryAt 是一筆變更紀錄的時間，寫在編號的開頭。看不懂是零。
+func entryAt(id string) time.Time {
+	at, _ := time.Parse(entryLayout, id[:15]+"."+id[16:19])
+	return at
 }
 
 func (s *Store) writeEntry(c Config, label *lang.Text) (string, error) {
@@ -205,7 +211,11 @@ func (s *Store) entryIDs() ([]string, error) {
 	return ids, nil
 }
 
+// prune 只留最新的 keep 筆，0 是不刪除。
 func (s *Store) prune(keep int) error {
+	if keep == 0 {
+		return nil
+	}
 	ids, err := s.entryIDs()
 	if err != nil {
 		return err

@@ -1,6 +1,6 @@
 import type { Forward, ForwardDetail, MailDetail, MailList } from './edge'
 import { t } from './lang'
-import type { Added, BenchInput, BenchView, Capture, CaptureDetail, CapturedMessage, Config, ErrorBody, EventEntry, ForeignPlan, HistoryEntry, HostSettings, Imported, LogEntry, MessageEntry, OwnCert, Preferences, Progress, Containers, CrateVolume, Need, Project, Proposal, Replayed, SavedGroup, ServerLogPart, Settings, ShareAddress, ShareLink, Site, Stack, StackFile, StackImage, StackRead, StatsRange, StatsReport, Usage } from './types'
+import type { Added, BenchInput, BenchView, Capture, CaptureDetail, CapturedMessage, Config, ErrorBody, EventEntry, ForeignPlan, HistoryEntry, HostSettings, Imported, LogEntry, MessageEntry, OwnCert, Preferences, Progress, Containers, CrateVolume, Need, Project, Proposal, Replayed, SavedGroup, ServerLogPart, Settings, ShareAddress, ShareLink, Site, Stack, StackFile, StackImage, StackRead, StorageCut, StorageItem, StorageKind, StatsRange, StatsReport, Usage } from './types'
 
 /** 後端回報的錯誤。problems 有值時，代表某些欄位要修改。 */
 export class ApiError extends Error {
@@ -59,6 +59,12 @@ export interface LogPage<T> {
   /** 這一段有幾筆符合，entries 只有新的那些。每次都給整份的沒有這一項。 */
   matched?: number
   next: string
+  /** matched 或 older 沒有算完，實際上更多。 */
+  more?: boolean
+  /** 下面兩項只有記下的內容才有。older 是 entries 之後還有幾筆，是連線記錄裡沒有的。 */
+  older?: number
+  /** 為什麼停止記錄，沒有停是空白。 */
+  stopped?: string
 }
 
 /** query 是篩選，見 lib/filter.ts。 */
@@ -126,7 +132,13 @@ export const api = {
   clearStats: () => json<unknown>('DELETE', '/api/stats'),
   clearEvents: () => json<unknown>('DELETE', '/api/events'),
   /** 記下的完整內容，每次都是整份。跟上次一樣時 entries 是 null。 */
-  captures: (cursor: string) => json<LogPage<Capture>>('GET', `/api/captures?${new URLSearchParams({ after: cursor })}`),
+  captures: page<Capture>('/api/captures'),
+  /** 全部用了多少空間。 */
+  storage: () => json<StorageItem[]>('GET', '/api/storage'),
+  /** before 空白是全部。 */
+  storageCut: (kind: StorageKind, before: string) => json<StorageCut>('GET', `/api/storage/${kind}?${new URLSearchParams({ before })}`),
+  clearStorage: (kind: StorageKind, before: string) => json<StorageCut>('DELETE', `/api/storage/${kind}?${new URLSearchParams({ before })}`),
+  captureUsage: () => json<{ count: number; bytes: number }>('GET', '/api/captures/usage'),
   capture: (id: string) => json<CaptureDetail>('GET', `/api/captures/${id}`),
   captureContent: async (id: string, part: 'request' | 'response') => new Uint8Array(await (await send('GET', contentUrl(id, part))).arrayBuffer()),
   /** from 是第一則是第幾則，前面的可能已經丟掉了。 */

@@ -284,6 +284,12 @@ func checkHeaders(report func(field string, msg *lang.Text), field string, heade
 	}
 }
 
+// 可以選不限制的，自己填的時候最多是這兩個。
+const (
+	MostKept = 1_000_000 // 份數和筆數
+	Longest  = "3650d"   // 時間
+)
+
 func validateSettings(s Settings, report func(field string, msg *lang.Text)) {
 	if len(s.Protocols) == 0 {
 		report("protocols", lang.T("請至少選擇一種通訊協定"))
@@ -310,23 +316,22 @@ func validateSettings(s Settings, report func(field string, msg *lang.Text)) {
 	if m := sizeRE.FindStringSubmatch(s.LogMaxSize); m == nil || strings.Trim(m[1], "0.") == "" {
 		report("logMaxSize", lang.T("大小格式例如 5MB，且不能為 0"))
 	}
-	if s.LogKeep < 1 || s.LogKeep > 100 {
-		report("logKeep", lang.T("保留份數必須介於 1 到 100"))
+	for _, x := range []struct {
+		field string
+		n     int
+	}{{"logKeep", s.LogKeep}, {"historyKeep", s.HistoryKeep}, {"eventKeep", s.EventKeep}, {"benchKeep", s.BenchKeep}, {"mailKeep", s.MailKeep}} {
+		if x.n < 0 || x.n > MostKept {
+			report(x.field, lang.T("必須介於 1 到{most}，0 代表不刪除", MostKept))
+		}
 	}
-	if s.HistoryKeep < 1 || s.HistoryKeep > 1000 {
-		report("historyKeep", lang.T("保留筆數必須介於 1 到 1000"))
-	}
-	if s.StatsDays < 1 || s.StatsDays > 90 {
-		report("statsDays", lang.T("保留天數必須介於 1 到 90"))
+	if s.StatsDays < 1 || s.StatsDays > 365 {
+		report("statsDays", lang.T("保留天數必須介於 1 到 365"))
 	}
 	if s.StatsPaths < 10 || s.StatsPaths > 500 {
 		report("statsPaths", lang.T("路徑數必須介於 10 到 500"))
 	}
 	if n, err := ParseSize(s.EventMaxSize); err != nil || n < 10e3 || n > 100e6 {
 		report("eventMaxSize", lang.T("大小必須介於 10KB 到 100MB，例如 1MB"))
-	}
-	if s.EventKeep < 1 || s.EventKeep > 100 {
-		report("eventKeep", lang.T("保留份數必須介於 1 到 100"))
 	}
 	if s.UpdateCheckHours < 0 || s.UpdateCheckHours > 24*30 {
 		report("updateCheckHours", lang.T("間隔必須介於 0 到 720 小時，0 代表不檢查"))
@@ -335,14 +340,11 @@ func validateSettings(s Settings, report func(field string, msg *lang.Text)) {
 	if s.BenchClients < 1 || s.BenchClients > 500 {
 		report("benchClients", lang.T("連線數必須介於 1 到 500"))
 	}
-	if d, err := ParseDuration(s.BenchTime); err != nil || d < time.Second || d > 30*time.Minute {
-		report("benchTime", lang.T("必須介於 1s 到 30m，例如 1m"))
+	if s.BenchTime != "" { // 空白是不限時間
+		within(report, "benchTime", s.BenchTime, "1s", Longest)
 	}
 	if d, err := ParseDuration(s.BenchTimeout); err != nil || d < time.Second || d > 5*time.Minute {
 		report("benchTimeout", lang.T("必須介於 1s 到 5m，例如 10s"))
-	}
-	if s.BenchKeep < 1 || s.BenchKeep > 100 {
-		report("benchKeep", lang.T("保留次數必須介於 1 到 100"))
 	}
 	if s.HostAddress != "" {
 		if _, err := netip.ParseAddr(s.HostAddress); err != nil && !hostRE.MatchString(strings.ToLower(s.HostAddress)) {
@@ -363,9 +365,6 @@ func validateSettings(s Settings, report func(field string, msg *lang.Text)) {
 	within(report, "issuedLifetime", s.IssuedLifetime, "1h", "825d") // 再長的話，macOS 和 iOS 不收
 	if s.MailPort < 1 || s.MailPort > 65535 {
 		report("mailPort", lang.T("port 必須介於 1 到 65535"))
-	}
-	if s.MailKeep < 1 || s.MailKeep > 5000 {
-		report("mailKeep", lang.T("保留封數必須介於 1 到 5000"))
 	}
 	if n, err := ParseSize(s.MailMaxSize); err != nil || n < 1000 || n > 200_000_000 {
 		report("mailMaxSize", lang.T("必須介於{min}到{max}", "1KB", "200MB"))

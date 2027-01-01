@@ -1,24 +1,27 @@
-import { type ReactNode, useEffect } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { useDraft, useSubmit } from '../hooks'
 import { api } from '../lib/api'
 import { mailFields } from '../lib/edge'
 import { alertKinds, alertPlaces, logLevels, protocolNames, settingLabels } from '../lib/labels'
-import { t } from '../lib/lang'
+import { rich, t } from '../lib/lang'
 import { type Section, sections } from '../lib/places'
+import { bytes } from '../lib/requests'
+import { sendable } from '../lib/settings'
 import type { FieldErrors } from '../lib/problems'
 import type { AppState, HostSettings, Settings } from '../lib/types'
-import { navigate } from '../router'
+import { Link, navigate } from '../router'
 import { useApp } from '../state'
 import { Appearance } from '../ui/appearance'
-import { Button, Check, CheckField, CodeInput, Field, NumberInput, Select, Text, TextField } from '../ui/controls'
+import { Button, Check, CheckField, CodeInput, Field, Keeping, Lasting, NumberInput, Select, Text, TextField } from '../ui/controls'
 import { Fold, Form, Group, Head, Tabs } from '../ui/page'
 import { Backup } from './backup'
 import { Certificate } from './cert'
 import { History } from './history'
 import { PasswordSettings } from './password'
+import { StorageList } from './storage'
 import { CaddyVersion, OwnVersion } from './version'
 
-const titles = (): Record<Section, string> => ({ look: t('外觀和語言'), auto: t('自動偵測'), start: t('啟動｜設定的分類'), alerts: t('通知'), cert: t('憑證'), password: t('密碼'), version: t('版本'), backup: t('備份'), advanced: t('進階') })
+const titles = (): Record<Section, string> => ({ look: t('外觀和語言'), auto: t('自動偵測'), start: t('啟動｜設定的分類'), alerts: t('通知'), cert: t('憑證'), password: t('密碼'), version: t('版本'), storage: t('儲存空間'), backup: t('備份'), advanced: t('進階') })
 
 interface GroupProps {
   draft: Settings
@@ -26,15 +29,45 @@ interface GroupProps {
   set: (part: Partial<Settings>) => void
 }
 
-const TextSetting = ({ name, draft, errors, set, ...rest }: GroupProps & { name: keyof Settings; placeholder: string; tip?: string; wide?: boolean }) => (
+const TextSetting = ({ name, draft, errors, set, ...rest }: GroupProps & { name: keyof Settings; placeholder: string; tip?: ReactNode; wide?: boolean }) => (
   <TextField {...rest} label={settingLabels()[name]} error={errors[`settings.${name}`]} value={`${draft[name]}`} onChange={(v) => set({ [name]: v })} />
 )
-function NumberSetting({ name, tip, draft, errors, set }: GroupProps & { name: 'logKeep' | 'historyKeep' | 'updateCheckHours' | 'statsDays' | 'statsPaths' | 'eventKeep' | 'inspectKeep' | 'forwardRecent' | 'alertTries' | 'benchClients' | 'benchKeep'; tip?: string }) {
+function NumberSetting({ name, tip, draft, errors, set }: GroupProps & { name: 'updateCheckHours' | 'statsDays' | 'statsPaths' | 'forwardRecent' | 'alertTries' | 'benchClients'; tip?: string }) {
   return (
     <Field label={settingLabels()[name]} tip={tip} error={errors[`settings.${name}`]}>
       {(p) => <NumberInput {...p} min={0} value={draft[name]} onChange={(v) => set({ [name]: v })} />}
     </Field>
   )
+}
+
+/** 選了「不刪除」會怎樣，到哪裡清。 */
+export const AllKept = () => rich('會持續占用磁碟空間，可在{storage}清除。', { storage: <Link to="/settings/storage">{t('儲存空間')}</Link> })
+
+const units = { logKeep: () => t('份｜單位'), eventKeep: () => t('份｜單位'), historyKeep: () => t('筆｜單位'), benchKeep: () => t('次｜單位') }
+
+function KeepSetting({ name, draft, errors, set }: GroupProps & { name: keyof typeof units }) {
+  const usual = useApp().state!.defaults.settings[name]
+  return (
+    <Field label={settingLabels()[name]} tip={draft[name] === 0 && <AllKept />} error={errors[`settings.${name}`]}>
+      {(p) => <Keeping {...p} value={draft[name]} unit={units[name]()} usual={usual} onChange={(v) => set({ [name]: v })} />}
+    </Field>
+  )
+}
+
+/** 記下的完整內容用了多少空間。 */
+function CaptureUsage() {
+  const [used, setUsed] = useState<{ count: number; bytes: number }>()
+  useEffect(() => {
+    let stopped = false
+    api.captureUsage().then(
+      (now) => stopped || setUsed(now),
+      () => {}, // 只是說明，問不到就不寫
+    )
+    return () => {
+      stopped = true
+    }
+  }, [])
+  return used && <Field label={t('記錄內容的用量')}>{used.count === 0 ? t('無') : t('{n}筆，{size}', used.count, bytes(used.bytes))}</Field>
 }
 
 export function Advanced({ app, ...group }: GroupProps & { app: AppState['app'] }) {
@@ -87,28 +120,38 @@ export function Advanced({ app, ...group }: GroupProps & { app: AppState['app'] 
             {(p) => <Select {...p} value={draft.logLevel as ReturnType<typeof logLevels>[number][0]} options={logLevels()} onChange={(logLevel) => set({ logLevel })} />}
           </Field>
           <TextSetting {...group} name="logMaxSize" placeholder="5MB" />
-          <NumberSetting {...group} name="logKeep" />
-          <NumberSetting {...group} name="historyKeep" />
+          <KeepSetting {...group} name="logKeep" />
+          <KeepSetting {...group} name="historyKeep" />
           <NumberSetting {...group} name="statsDays" />
           <NumberSetting {...group} name="statsPaths" />
           <TextSetting {...group} name="eventMaxSize" placeholder="1MB" />
-          <NumberSetting {...group} name="eventKeep" />
+          <KeepSetting {...group} name="eventKeep" />
           <NumberSetting {...group} name="forwardRecent" />
         </Group>
-        <Group {...fold} title={t('完整內容、快取和假回應')} note={t('保存時間、記憶體用量')} keys={['inspectFor', 'inspectKeep', 'inspectBody', 'inspectMemory', 'cacheSize', 'mockSize', 'holdSize']}>
-          <TextSetting {...group} name="inspectFor" placeholder="1h" />
-          <NumberSetting {...group} name="inspectKeep" />
+        <Group {...fold} title={t('完整內容、快取和假回應')} note={t('保存時間、空間用量')} keys={['inspectFor', 'inspectBody', 'inspectHold', 'inspectFile', 'inspectDisk', 'inspectSync', 'inspectWait', 'cacheSize', 'mockSize', 'holdSize']}>
+          <Field label={settingLabels().inspectFor} tip={draft.inspectFor === '' && t('會一直記錄到手動停止，內容包含密碼和 cookie。')} error={err('inspectFor')}>
+            {(p) => <Lasting {...p} value={draft.inspectFor} none={t('不限時間')} onChange={(inspectFor) => set({ inspectFor })} />}
+          </Field>
           <TextSetting {...group} name="inspectBody" placeholder="512KB" />
-          <TextSetting {...group} name="inspectMemory" placeholder="64MB" />
+          <Field label={settingLabels().inspectHold} tip={draft.inspectHold === '' && <AllKept />} error={err('inspectHold')}>
+            {(p) => <Lasting {...p} value={draft.inspectHold} none={t('不刪除')} onChange={(inspectHold) => set({ inspectHold })} />}
+          </Field>
+          <TextSetting {...group} name="inspectFile" placeholder="1GB" />
+          <TextSetting {...group} name="inspectDisk" placeholder={t('不限')} tip={draft.inspectDisk === '' ? undefined : draft.inspectHold === '' ? t('達到上限時停止記錄。') : t('達到上限時刪除最舊的記錄。')} />
+          <CaptureUsage />
+          <TextSetting {...group} name="inspectSync" placeholder="1s" />
+          <TextSetting {...group} name="inspectWait" placeholder="2s" tip={t('逾時後停止記錄，網站不受影響。')} />
           <TextSetting {...group} name="cacheSize" placeholder="100MB" />
           <TextSetting {...group} name="mockSize" placeholder="256KB" />
           <TextSetting {...group} name="holdSize" placeholder="10MB" tip={t('用於複製請求，以及使用正規表示式取代文字。')} />
         </Group>
         <Group {...fold} title={t('壓力測試')} note={t('連線數、時間上限')} keys={['benchClients', 'benchTime', 'benchTimeout', 'benchKeep']}>
           <NumberSetting {...group} name="benchClients" />
-          <TextSetting {...group} name="benchTime" placeholder="1m" />
+          <Field label={settingLabels().benchTime} tip={draft.benchTime === '' && t('會測試到手動停止，期間電腦可能變慢。')} error={err('benchTime')}>
+            {(p) => <Lasting {...p} value={draft.benchTime} none={t('不限時間')} units={['s', 'm', 'h']} onChange={(benchTime) => set({ benchTime })} />}
+          </Field>
           <TextSetting {...group} name="benchTimeout" placeholder="10s" />
-          <NumberSetting {...group} name="benchKeep" />
+          <KeepSetting {...group} name="benchKeep" />
         </Group>
         <Group {...fold} title={t('自訂 Caddyfile')} note={t('全域選項、自訂網域設定')} keys={['globalOptions', 'extraCaddyfile']}>
           <Field label={settingLabels().globalOptions} tip={t('Caddyfile 開頭大括號中的內容。')} error={err('globalOptions')}>
@@ -122,6 +165,11 @@ export function Advanced({ app, ...group }: GroupProps & { app: AppState['app'] 
     </section>
   )
 }
+
+/** 電腦這邊的設定，留空和 0 是用預設值，所以不限制另外寫。跟背景程式的 registry 一樣。 */
+const OFF = 'off'
+const ALL = -1
+const unlimited = (time: string) => (time === OFF ? '' : time)
 
 interface HostProps {
   draft: HostSettings
@@ -144,7 +192,9 @@ export function StartSettings({ draft, errors, set, canLogin }: HostProps & { ca
         <h2>{t('進階')}</h2>
         <div className="fields">
           <Fold title={t('群組和新的分支')} note={t('等待時間、大小上限')} broken={['host.startWait', 'host.copySize'].some((name) => errors[name])}>
-            <TextField label={t('等待前一步的時間上限')} tip={t('逾時後仍會啟動下一步。')} error={errors['host.startWait']} value={draft.startWait} placeholder="2m" onChange={(startWait) => set({ startWait })} />
+            <Field label={t('等待前一步的時間上限')} tip={draft.startWait === OFF ? t('前一步未就緒時會一直等待，可按「直接啟動」略過。') : t('逾時後仍會啟動下一步。')} error={errors['host.startWait']}>
+              {(p) => <Lasting {...p} value={unlimited(draft.startWait)} none={t('一直等待')} units={['s', 'm', 'h']} onChange={(startWait) => set({ startWait: startWait || OFF })} />}
+            </Field>
             <TextField label={t('複製到新分支的大小上限')} tip={t('超過時不會複製，也不會啟動。')} error={errors['host.copySize']} value={draft.copySize} placeholder="100MB" onChange={(copySize) => set({ copySize })} />
           </Fold>
         </div>
@@ -154,7 +204,7 @@ export function StartSettings({ draft, errors, set, canLogin }: HostProps & { ca
 }
 
 export function AutoSettings({ draft, errors, set }: HostProps) {
-  const text = (name: 'checkEvery' | 'keepChoice' | 'stopWait' | 'logSize' | 'containerEvery', label: string, placeholder: string, tip?: string) => (
+  const text = (name: 'checkEvery' | 'stopWait' | 'logSize' | 'containerEvery', label: string, placeholder: string, tip?: string) => (
     <TextField label={label} tip={tip} error={errors[`host.${name}`]} value={draft[name]} placeholder={placeholder} onChange={(v) => set({ [name]: v })} />
   )
   const broken = (...names: (keyof HostSettings)[]) => names.some((name) => errors[`host.${name}`])
@@ -172,12 +222,14 @@ export function AutoSettings({ draft, errors, set }: HostProps) {
         <div className="fields">
           <Fold title={t('檢查和停止')} note={t('間隔、等待時間')} broken={broken('checkEvery', 'keepChoice', 'stopWait')}>
             {text('checkEvery', t('伺服器檢查間隔'), '1s')}
-            {text('keepChoice', t('分支停止後切回主資料夾的時間'), '30s')}
+            <Field label={t('分支停止後切回主資料夾的時間')} tip={draft.keepChoice === OFF && t('再次啟動該分支時，專案網址會切換過去。')} error={errors['host.keepChoice']}>
+              {(p) => <Lasting {...p} value={unlimited(draft.keepChoice)} none={t('一直記住')} units={['s', 'm', 'h']} onChange={(keepChoice) => set({ keepChoice: keepChoice || OFF })} />}
+            </Field>
             {text('stopWait', t('停止伺服器的等待時間'), '10s', t('逾時後強制結束。'))}
           </Fold>
           <Fold title={t('伺服器 log')} note={t('保留數量、大小上限')} broken={broken('logRuns', 'logSize')}>
-            <Field label={t('伺服器 log 保留次數')} error={errors['host.logRuns']}>
-              {(p) => <NumberInput {...p} min={1} max={100} value={draft.logRuns} onChange={(logRuns) => set({ logRuns })} />}
+            <Field label={t('伺服器 log 保留次數')} tip={draft.logRuns === ALL && <AllKept />} error={errors['host.logRuns']}>
+              {(p) => <Keeping {...p} value={draft.logRuns === ALL ? 0 : draft.logRuns} unit={t('次｜單位')} usual={5} onChange={(runs) => set({ logRuns: runs === 0 ? ALL : runs })} />}
             </Field>
             {text('logSize', t('單次伺服器 log 大小上限'), '5MB')}
           </Fold>
@@ -235,13 +287,13 @@ export function AlertSettings({ saved, ...group }: GroupProps & { saved: Setting
   )
 }
 
-const sectionOf = (field: string): Section => (['host.startWait', 'host.copySize', 'host.login', 'host.reopen'].includes(field) ? 'start' : field.startsWith('host.') ? 'auto' : field.startsWith('settings.alert') ? 'alerts' : field === 'settings.updateCheckHours' ? 'version' : field === 'settings.loginFor' ? 'password' : 'advanced')
+const sectionOf = (field: string): Section => (['host.startWait', 'host.copySize', 'host.login', 'host.reopen'].includes(field) ? 'start' : field.startsWith('host.') ? 'auto' : field.startsWith('settings.alert') ? 'alerts' : field === 'settings.updateCheckHours' ? 'version' : field === 'settings.loginFor' ? 'password' : field === 'settings.diskWarn' ? 'storage' : 'advanced')
 
 /** 整頁共用一份草稿，換到別的分類再回來，改到一半的還在。 */
 function SettingsForm({ section, settings, host, app }: { section: Section; settings: Settings; host: HostSettings | null; app: AppState['app'] }) {
   const { state, refresh, notify } = useApp()
   const { draft, dirty, set, stored, discard } = useDraft({ settings, host }, '/settings')
-  const next = { ...draft.settings, ...mailFields(settings) } // 收信的在「信件」頁改，這裡的可能是舊的
+  const next = sendable({ ...draft.settings, ...mailFields(settings) }) // 收信的在「信件」頁改，這裡的可能是舊的
   const nextHost = draft.host && { ...draft.host, logRuns: Number.isNaN(draft.host.logRuns) ? 0 : draft.host.logRuns } // 清空就換回預設值
   const { form, busy, errors, failed = {}, submit, clear } = useSubmit([''], { value: draft, ask: () => [api.check('settings', next), ...(nextHost ? [api.host.check('settings', nextHost)] : [])] }, section)
   const wrong = Object.keys(failed).find((field) => field !== 'other')
@@ -286,6 +338,11 @@ function SettingsForm({ section, settings, host, app }: { section: Section; sett
           </div>
         </section>
       </>
+    ),
+    storage: (
+      <StorageList>
+        <TextSetting {...group} name="diskWarn" placeholder="5GB" tip={t('剩餘空間低於此大小時提醒，0 代表不提醒。')} />
+      </StorageList>
     ),
     advanced: <Advanced {...group} app={app} />,
   }

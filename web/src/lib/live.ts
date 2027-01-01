@@ -1,4 +1,4 @@
-import { api, type LogPage } from './api'
+import type { LogPage } from './api'
 import { poll } from './poll'
 
 const EVERY = 1000
@@ -11,6 +11,11 @@ export interface Page<T> {
   rows: Row<T>[]
   /** 符合條件的總共有幾筆，rows 只有新的那些。 */
   total: number
+  /** total 沒有算完，實際上更多。 */
+  more?: boolean
+  /** 這兩項只有記下的內容才有，見 LogPage。 */
+  older?: number
+  stopped?: string
 }
 
 interface LiveOptions {
@@ -40,7 +45,6 @@ export class Live<T> {
 
   /** 還沒讀到之前是 null。 */
   page = () => this.#page
-  rows = () => this.#page?.rows ?? null
 
   subscribe = (fn: () => void) => {
     this.#watchers.add(fn)
@@ -67,15 +71,16 @@ export class Live<T> {
     const turn = this.#turn
     const first = this.#cursor === ''
     try {
-      const { entries, matched = 0, next } = await this.#read(this.#cursor)
+      const { entries, matched = 0, next, older, more, stopped } = await this.#read(this.#cursor)
       if (turn !== this.#turn) return 0
       this.#cursor = next
       if (this.#whole) {
-        if (entries) this.#show({ rows: entries.map((e, id) => ({ ...e, id })), total: entries.length })
+        if (entries) this.#show({ rows: entries.map((e, id) => ({ ...e, id })), total: entries.length, older, more, stopped })
+        else if (this.#page && this.#page.stopped !== stopped) this.#show({ ...this.#page, stopped })
         return EVERY
       }
-      const old = first || !this.#page ? { rows: [], total: 0 } : this.#page
-      if (first || entries.length > 0) this.#show({ rows: [...entries.map((e) => ({ ...e, id: this.#nextId++ })).toReversed(), ...old.rows].slice(0, this.#keep), total: old.total + matched })
+      const old = first || !this.#page ? { rows: [], total: 0, more } : this.#page
+      if (first || entries.length > 0) this.#show({ rows: [...entries.map((e) => ({ ...e, id: this.#nextId++ })).toReversed(), ...old.rows].slice(0, this.#keep), total: old.total + matched, more: old.more })
     } catch {
       // 斷線時畫面上方會說明，這裡繼續試就好
     }
@@ -87,6 +92,3 @@ export class Live<T> {
     for (const fn of this.#watchers) fn()
   }
 }
-
-/** 記下的完整內容，整個畫面共用一份。 */
-export const captures = new Live(api.captures, { whole: true })

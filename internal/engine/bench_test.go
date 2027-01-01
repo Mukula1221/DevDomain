@@ -95,6 +95,7 @@ func TestBench(t *testing.T) {
 		want string
 	}{
 		{engine.BenchInput{Host: "gone"}, "目前無法測試"},
+		{engine.BenchInput{Host: "shop", Time: "0"}, "最多 1m"},
 		{engine.BenchInput{Host: "login"}, "要登入"},
 		{engine.BenchInput{Host: "asks"}, "要登入"},
 		{engine.BenchInput{Host: "https://example.com/"}, "example.com 不是 DevDomain 的網域"},
@@ -119,6 +120,24 @@ func TestBench(t *testing.T) {
 		}
 		if err == nil || !strings.Contains(lang.Say(lang.Source, err), x.want) {
 			t.Errorf("%+v 得到 %v，要有「%s」", x.in, err, x.want)
+		}
+	}
+
+	c, _ := e.Store.Load()
+	c.Settings.BenchTime = ""
+	if err := e.SaveSettings(t.Context(), c.Settings); err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range []struct {
+		in   engine.BenchInput
+		want float64
+	}{{engine.BenchInput{Host: "shop", Time: "0"}, 0}, {engine.BenchInput{Host: "shop", Count: 2_000_000}, 0}, {engine.BenchInput{Host: "shop"}, 10}, {engine.BenchInput{Host: "shop", Time: "2h"}, 7200}} {
+		b, err := e.PrepareBench(t.Context(), x.in)
+		if err != nil {
+			t.Fatalf("不限時間時 %+v 得到 %v", x.in, err)
+		}
+		if b.Close(); b.Plan.Seconds != x.want {
+			t.Errorf("%+v 得到 %v 秒", x.in, b.Plan.Seconds)
 		}
 	}
 

@@ -25,7 +25,7 @@ type Plan struct {
 	Path    string  `json:"path"`
 	Method  string  `json:"method"`
 	Clients int     `json:"clients"` // 同時幾個人
-	Seconds float64 `json:"seconds"` // 最久送多久
+	Seconds float64 `json:"seconds"` // 最久送多久，0 是一直送到有人按停止
 	Count   int     `json:"count"`   // 送幾次就好，0 是只看時間
 	Rate    int     `json:"rate"`    // 每秒幾次，0 是收到回應就送下一次
 	Body    int     `json:"body"`    // 送出去的內容有幾個 byte
@@ -240,6 +240,7 @@ func (w Way) Run(ctx context.Context, p Plan, live *Live, judge func(Answer) (lo
 	began := time.Now()
 	live.began.Store(began.UnixNano())
 	end := began.Add(time.Duration(p.Seconds * float64(time.Second)))
+	over := func(at time.Time) bool { return p.Seconds > 0 && !at.Before(end) }
 	var gap time.Duration
 	if p.Rate > 0 {
 		gap = time.Second / time.Duration(p.Rate)
@@ -261,11 +262,11 @@ func (w Way) Run(ctx context.Context, p Plan, live *Live, judge func(Answer) (lo
 			}
 			from := time.Now()
 			if gap > 0 { // 從應該送的時間算起。前面的卡住、輪到的時候已經晚了，也要算進去
-				if from = began.Add(time.Duration(ticket) * gap); !from.Before(end) || !sleep(inside, time.Until(from)) {
+				if from = began.Add(time.Duration(ticket) * gap); over(from) || !sleep(inside, time.Until(from)) {
 					return
 				}
 			}
-			if inside.Err() != nil || !time.Now().Before(end) {
+			if inside.Err() != nil || over(time.Now()) {
 				return
 			}
 			a := w.ask(inside, client, p.Method)
@@ -305,7 +306,7 @@ func (w Way) Run(ctx context.Context, p Plan, live *Live, judge func(Answer) (lo
 	switch {
 	case errors.As(context.Cause(inside), &why):
 		r.Ended = string(why)
-	case ctx.Err() != nil:
+	case ctx.Err() != nil && (p.Seconds > 0 || p.Count > 0): // 不限時間的，本來就是有人按停止才結束
 		r.Ended = Stopped
 	}
 	if all.answered > 0 {
@@ -320,8 +321,8 @@ func (w Way) Run(ctx context.Context, p Plan, live *Live, judge func(Answer) (lo
 	}
 	if gap > 0 && r.Ended == "" {
 		planned := int64((end.Sub(began) + gap - 1) / gap)
-		if p.Count > 0 {
-			planned = min(planned, int64(p.Count))
+		if p.Count > 0 && (p.Seconds == 0 || int64(p.Count) < planned) {
+			planned = int64(p.Count)
 		}
 		r.Late = max(0, planned-all.all)
 	}

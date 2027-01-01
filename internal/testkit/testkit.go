@@ -142,7 +142,7 @@ func Start(t *testing.T, e *engine.Engine) (s *supervisor.Supervisor, stop func(
 	t.Helper()
 	log := &buffer{}
 	s = supervisor.New(e.Caddy, e.PrepareCaddyfile, log)
-	s.Note = e.Note
+	s.Note, e.NextStart = e.Note, s.NextStart
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { s.Run(ctx); close(done) }()

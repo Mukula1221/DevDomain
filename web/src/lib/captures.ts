@@ -5,8 +5,8 @@ import type { Row } from './live'
 import { serverDomain } from './projects'
 import { isCut } from './requests'
 import { siteOfProject } from './sites'
-import { isZeroTime } from './time'
-import type { AppState, Capture, CaptureDetail, LogEntry, Mock, Options, Site } from './types'
+import { isZeroTime, millisOf } from './time'
+import type { AppState, Capture, CaptureDetail, LogEntry, Mock, Options, Site, Watched } from './types'
 
 /** 連線的表格上的一列。capture 是有記錄完整內容的。id 是 0 的不在連線記錄裡：還在進行中，或重送的。 */
 export type RequestRow = Row<LogEntry> & { capture?: Capture; running?: true }
@@ -14,8 +14,8 @@ export type RequestRow = Row<LogEntry> & { capture?: Capture; running?: true }
 export const rowOf = (c: Capture): RequestRow & Capture => ({ ...c, id: 0, capture: c, ...(isZeroTime(c.ended) && { running: true }) })
 
 /** 把連線記錄和記下的內容合成一份。進行中和重送的不在連線記錄裡，進行中的排最上面。
- * wanted 是不在記錄裡的要不要列出來。older 是還有更舊的沒有列出來，比最舊的那一列還早的就先不列。 */
-export function merge(rows: Row<LogEntry>[], captures: Capture[], wanted: (row: RequestRow & Capture) => boolean = () => true, older = false): RequestRow[] {
+ * older 是還有更舊的沒有列出來，比最舊的那一列還早的就先不列。 */
+export function merge(rows: Row<LogEntry>[], captures: Capture[], older = false): RequestRow[] {
   if (captures.length === 0) return rows
   const left = new Map(captures.map((c) => [c.uuid, c]))
   const known = rows.map((r): RequestRow => {
@@ -26,7 +26,7 @@ export function merge(rows: Row<LogEntry>[], captures: Capture[], wanted: (row: 
   })
   const at = (r: RequestRow) => Date.parse(r.time)
   const oldest = older && rows.length > 0 ? at(rows.at(-1)!) : -Infinity
-  const more = [...left.values()].map(rowOf).filter((r) => wanted(r) && (r.running || at(r) >= oldest))
+  const more = [...left.values()].map(rowOf).filter((r) => r.running || at(r) >= oldest)
   return [...more.filter((r) => r.running), ...[...known, ...more.filter((r) => !r.running)].toSorted((a, b) => at(b) - at(a))]
 }
 
@@ -174,13 +174,12 @@ export function mockFrom(c: CaptureDetail, content: Uint8Array): Mock {
 }
 
 
-const units: Record<string, number> = { ms: 1, s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 }
-/** 1h30m 這種寫法是幾毫秒。 */
-export const millisOf = (text: string) => [...text.matchAll(/([\d.]+)(ms|s|m|h|d)/g)].reduce((sum, [, n, unit]) => sum + Number(n) * units[unit!]!, 0)
-
 /** 用平常說話的方式寫一段時間，最短 1 分鐘。 */
+/** 現在有沒有在記。 */
+export const isWatched = (w: Watched | undefined, now: number) => !!w && (!w.until || Date.parse(w.until) > now)
+
 export function spoken(time: string | number): string {
   const minutes = Math.max(1, Math.round((typeof time === 'number' ? time : millisOf(time)) / 60_000))
   const say = (n: number, unit: string) => new Intl.NumberFormat(dateTag(), { style: 'unit', unit, unitDisplay: 'long', maximumFractionDigits: 1 }).format(n)
-  return minutes < 60 ? say(minutes, 'minute') : say(minutes / 60, 'hour')
+  return minutes < 60 ? say(minutes, 'minute') : minutes < 48 * 60 ? say(minutes / 60, 'hour') : say(minutes / 60 / 24, 'day')
 }

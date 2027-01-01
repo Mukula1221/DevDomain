@@ -33,6 +33,7 @@ func newBench(t *testing.T, inner http.HandlerFunc, change func(*config.Options)
 	t.Parallel()
 	b := &bench{t: t, e: testkit.Open(t, nil)}
 	b.f = filter.New(b.e)
+	t.Cleanup(func() { b.f.Close() })
 	l, err := net.Listen("unix", b.e.InnerSocket())
 	if err != nil {
 		t.Fatal(err)

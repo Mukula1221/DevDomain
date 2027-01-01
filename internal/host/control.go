@@ -17,6 +17,7 @@ import (
 	"devdomain/internal/host/scan"
 	"devdomain/internal/host/view"
 	"devdomain/internal/reply"
+	"devdomain/internal/storage"
 	"devdomain/lang"
 )
 
@@ -243,6 +244,7 @@ func (a *agent) handler(token string, quit context.CancelFunc) http.Handler {
 	})
 	handle("DELETE "+control.Path+"update", func(*http.Request) error { a.upgrade.Clear(); return nil })
 	handle("POST "+control.Path+"quit", func(*http.Request) error { quit(); return nil })
+	a.serveStorage(answer)
 	a.serveEdge(api)
 	a.serveShares(answer, handle)
 
@@ -292,6 +294,9 @@ func (a *agent) state() view.State {
 	s := view.State{Version: a.o.Version, Elevated: scan.Elevated(), Started: a.started, Port: a.o.Port, HTTPSPort: a.o.HTTPSPort, UIPort: a.o.UIPort, Update: a.upgrade.State(), Shares: a.shares.List(), Stacks: a.stackNews(), State: a.registry.State()}
 	if s.CanLogin = a.canLogin(); s.CanLogin {
 		s.Settings.Login = a.login().On()
+	}
+	if disk, err := storage.DiskOf(a.o.Dir); err == nil {
+		s.Disk = disk
 	}
 	if newer := a.newer.Load(); newer != nil {
 		s.Update.Newer = *newer

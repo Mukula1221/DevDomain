@@ -44,8 +44,8 @@ func (w *world) tend() {
 	w.t.Cleanup(func() { cancel(); <-done })
 }
 
-// 時間到就換回直接接，記下的內容再過同樣的時間才清掉。
-func TestTendStopsAndForgets(t *testing.T) {
+// 時間到就換回直接接，記下的內容留著。
+func TestTendStopsOnTime(t *testing.T) {
 	w := open(t, http.HandlerFunc(echo))
 	shop := w.add("shop", nil)
 	w.watch(shop)
@@ -61,11 +61,7 @@ func TestTendStopsAndForgets(t *testing.T) {
 	w.tend()
 	eventually(t, "換回直接接", func() bool { return !strings.Contains(testkit.Caddyfile(t, w.e), "filter.sock") })
 	if len(w.f.List()) != 1 {
-		t.Error("剛停的時候還要看得到")
-	}
-	time.Sleep(200 * time.Millisecond)
-	if len(w.f.List()) != 1 {
-		t.Error("還沒過一小時")
+		t.Error("停了之後還要看得到")
 	}
 }
 

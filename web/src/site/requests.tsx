@@ -1,14 +1,14 @@
 import { Play } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
-import { useLive, useLog, useNow, useSettled } from '../hooks'
+import { useCaptures, useLog, useNow, useSettled } from '../hooks'
 import { api } from '../lib/api'
 import { merge, type RequestRow, rowOf } from '../lib/captures'
-import { isFiltered, type LogFilter, matches, noFilter, queryOf } from '../lib/filter'
+import { isFiltered, type LogFilter, noFilter, queryOf } from '../lib/filter'
 import { allOf } from '../lib/items'
 import { t } from '../lib/lang'
-import { captures, type Row } from '../lib/live'
+import type { Row } from '../lib/live'
 import { duration, isCut, toneOf } from '../lib/requests'
-import { hostsOf, inScope, type Scope } from '../lib/scope'
+import { hostsOf, type Scope } from '../lib/scope'
 import { clock } from '../lib/time'
 import type { MessageEntry } from '../lib/types'
 import { useRemembered } from '../preferences'
@@ -21,6 +21,7 @@ import { ClearLogs } from './clear-logs'
 import { ExportNotes, ExportRequests } from './export'
 import { FilterButton, FilterChips } from './log-filter'
 import { RequestDetail } from './request-detail'
+import { Notice } from './status'
 /** 還沒結束的，時間一直往上加。 */
 function Elapsed({ since }: { since: string }) {
   return duration(Math.max(0, useNow(1000) - Date.parse(since)))
@@ -171,16 +172,20 @@ export function useFilter(more: [string, string][] = []) {
   }
 }
 
-/** 列出來的不是全部時，下面說總共幾筆，可以再多看一些。 */
-export function MoreRows({ shown, total, loading, onMore }: { shown: number; total: number; loading: boolean; onMore: () => void }) {
+/** 後端一次最多給幾筆，再舊的要用時間篩選。 */
+const MOST = 10_000
+
+/** 列出來的不是全部時，下面說總共幾筆，可以再多看一些。least 是 total 沒有算完，實際上更多。 */
+export function MoreRows({ shown, total, least = false, loading, onMore }: { shown: number; total: number; least?: boolean; loading: boolean; onMore: () => void }) {
+  const counts = [shown.toLocaleString('en'), total.toLocaleString('en')] as const
   return (
     <div className="row more-rows">
-      {shown < total && (
+      {(shown < total || least) && shown < MOST && (
         <Button busy={loading} onClick={onMore}>
           {t('載入更多')}
         </Button>
       )}
-      <small>{shown < total ? t('已顯示{shown}筆，共{total}筆', shown.toLocaleString('en'), total.toLocaleString('en')) : t('共{n}筆', total)}</small>
+      <small>{least ? t('已顯示{shown}筆，共{total}筆以上', ...counts) : shown < total ? t('已顯示{shown}筆，共{total}筆', ...counts) : t('共{n}筆', total)}</small>
     </div>
   )
 }
@@ -189,12 +194,12 @@ export function MoreRows({ shown, total, loading, onMore }: { shown: number; tot
 export function Requests({ scope, of = '', children, record }: { scope?: Scope; of?: string; children?: ReactNode; record?: ReactNode }) {
   const app = useApp()
   const { filter, query, all, set, live, pause } = useFilter(hostsOf(scope, allOf(app)).map((host) => ['host', host]))
-  const { page, loading, more, restart } = useLog(api.logs, query)
-  const kept = useLive(captures)
-  const wanted = inScope(scope, allOf(app))
-  const rows = page && merge(page.rows, kept ?? [], (c) => wanted(c.host) && matches(query, c), page.rows.length < page.total)
-  // 重送的不在連線記錄裡，匯出時也有。進行中的還沒結束，不算
-  const total = page && rows ? page.total + rows.filter((r) => r.id === 0 && !r.running).length : 0
+  const { page, keep, loading, more, restart } = useLog(api.logs, query)
+  const { page: kept, restart: again } = useCaptures(query, keep)
+  const rows = page && merge(page.rows, kept?.rows ?? [], page.rows.length < page.total || !!page.more)
+  // 重送的，和連線記錄已經刪掉的那一段，只有記下的內容裡有，匯出時也有。進行中的還沒結束，不算
+  const total = page && rows ? page.total + rows.filter((r) => r.id === 0 && !r.running).length + (kept?.older ?? 0) : 0
+  const least = page?.more || kept?.more
   const filtered = isFiltered(filter)
   return (
     <>
@@ -207,14 +212,15 @@ export function Requests({ scope, of = '', children, record }: { scope?: Scope; 
           <>
             {record}
             <ExportRequests query={query} all={filtered ? all : undefined} />
-            <ClearLogs of={scope ? of : ''} filter={filter} onDone={() => (restart(), captures.restart())} />
+            <ClearLogs of={scope ? of : ''} filter={filter} onDone={() => (restart(), again())} />
           </>
         }
       >
         {children}
         <FilterButton value={filter} onChange={set} />
       </LogToolbar>
-      {filtered && <FilterChips value={filter} total={rows ? total : undefined} onChange={set} />}
+      {kept?.stopped && <Notice title={t('已停止記錄完整內容：{why}', kept.stopped)} />}
+      {filtered && <FilterChips value={filter} total={rows ? total : undefined} least={least} onChange={set} />}
       {!rows ? (
         <Loading />
       ) : rows.length === 0 ? (
@@ -222,7 +228,7 @@ export function Requests({ scope, of = '', children, record }: { scope?: Scope; 
       ) : (
         <div>
           <RequestTable rows={rows} host={!scope || new Set(rows.map((r) => r.host)).size > 1} />
-          <MoreRows shown={rows.filter((r) => !r.running).length} total={total} loading={loading} onMore={more} />
+          <MoreRows shown={rows.filter((r) => !r.running).length} total={total} least={least} loading={loading} onMore={more} />
         </div>
       )}
     </>
@@ -250,7 +256,7 @@ export function Messages() {
       >
         <FilterButton value={filter} onChange={set} plain />
       </LogToolbar>
-      {filtered && <FilterChips value={filter} total={page?.total} onChange={set} />}
+      {filtered && <FilterChips value={filter} total={page?.total} least={page?.more} onChange={set} />}
       {!page ? (
         <Loading />
       ) : page.rows.length === 0 ? (
@@ -258,7 +264,7 @@ export function Messages() {
       ) : (
         <div>
           <MessageTable rows={page.rows} />
-          <MoreRows shown={page.rows.length} total={page.total} loading={loading} onMore={more} />
+          <MoreRows shown={page.rows.length} total={page.total} least={page.more} loading={loading} onMore={more} />
         </div>
       )}
     </>

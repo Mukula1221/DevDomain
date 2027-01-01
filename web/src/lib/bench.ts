@@ -29,7 +29,7 @@ export const failedOf = ({ codes, errors }: Pick<BenchResult, 'codes' | 'errors'
 
 /** 同時幾個人、多久、幾次。 */
 export const planText = ({ clients, seconds, count, rate }: BenchPlan) =>
-  list([t('{n}個連線', clients), count > 0 ? t('{n}次', count) : t('{seconds}秒', seconds), ...(rate > 0 ? [t('每秒{count}次', grouped(rate))] : [])])
+  list([t('{n}個連線', clients), count > 0 ? t('{n}次', count) : seconds > 0 ? t('{seconds}秒', seconds) : t('不限時間'), ...(rate > 0 ? [t('每秒{count}次', grouped(rate))] : [])])
 
 /** 網址前面有方法時才寫，大多是 GET。 */
 export const pathText = ({ method, path }: Pick<BenchPlan, 'method' | 'path'>) => (method === 'GET' ? path : `${method} ${path}`)

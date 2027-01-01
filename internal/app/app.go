@@ -131,7 +131,7 @@ func ServeUI(o engine.Options, version string, ui fs.FS) error {
 	}
 	e.Opened(version)
 	sup := supervisor.New(e.Caddy, e.PrepareCaddyfile, os.Stderr)
-	sup.Note = e.Note
+	sup.Note, e.NextStart = e.Note, sup.NextStart
 	token := rand.Text()
 	middle := filter.New(e)
 	server := &api.Server{Engine: e, Supervisor: sup, Filter: middle, Version: version, Token: token, UI: ui}
@@ -171,6 +171,7 @@ func ServeUI(o engine.Options, version string, ui fs.FS) error {
 	go detectAtStart(ctx, e, sup, server, token)
 	go checkUpdates(ctx, e)
 	go e.WatchTargets(ctx)
+	go e.WatchDisks(ctx)
 	go e.RunAlerts(ctx, func(err error) { logf("讀不到事件，不能通知：{why}", err) })
 	if o.HostToken == "" {
 		closeEdge, err := serveEdge(e)

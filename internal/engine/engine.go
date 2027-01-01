@@ -88,6 +88,8 @@ type Engine struct {
 
 	// BeforeApply 在 Caddy 換上新設定之前執行。指令沒有
 	BeforeApply func(ctx context.Context, next config.Config) error
+	// NextStart 從現在開始算，回傳的函式等到 Caddy 下一次開好。指令沒有
+	NextStart func() (wait func(ctx context.Context) error)
 }
 
 func Open(o Options) (*Engine, error) {
@@ -345,6 +347,9 @@ func (e *Engine) commit(ctx context.Context, old, next config.Config, label *lan
 			relay.Wait(ctx, dir, old, next)
 		}
 		e.waitForCerts(ctx, newDomains(old, next))
+		if old.Settings.LogMaxSize != next.Settings.LogMaxSize || old.Settings.LogKeep != next.Settings.LogKeep {
+			return e.restartAndWait(ctx) // 記錄檔多大、留幾份，Caddy 只有重新打開時才會看
+		}
 	}
 	return nil
 }
@@ -671,12 +676,30 @@ func (e *Engine) replace(ctx context.Context, label *lang.Text, change func(curr
 // StopLaterCommand 是 Restart 在 cmd 版用的內部指令，不給使用者直接執行。
 const StopLaterCommand = "stop-later"
 
+// startsWithin 是最多等 Caddy 多久重新打開。
+const startsWithin = 20 * time.Second
+
 // Restart 讓 Caddy 結束。看守的程式（或 container 的重啟設定）會馬上再開起來。
 func (e *Engine) Restart(ctx context.Context) error {
 	if err := e.stopCaddy(ctx); err != nil {
 		return err
 	}
 	e.Note(ctx, events.Event{Kind: events.Caddy, Say: lang.T("重新啟動 Caddy")})
+	return nil
+}
+
+// restartAndWait 重新啟動 Caddy，開好才回來。不等的話，這時候打開網站會連不上。
+func (e *Engine) restartAndWait(ctx context.Context) error {
+	wait := func(context.Context) error { return nil }
+	if e.NextStart != nil {
+		wait = e.NextStart()
+	}
+	if err := e.Restart(ctx); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, startsWithin)
+	defer cancel()
+	wait(ctx) // 等不到也已經存好了，畫面會說 Caddy 現在怎樣
 	return nil
 }
 

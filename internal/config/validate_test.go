@@ -197,12 +197,12 @@ func TestValidateSettings(t *testing.T) {
 		"settings.idleTimeout":      func(s *Settings) { s.IdleTimeout = "久一點" },
 		"settings.logLevel":         func(s *Settings) { s.LogLevel = "LOUD" },
 		"settings.logMaxSize":       func(s *Settings) { s.LogMaxSize = "0" },
-		"settings.logKeep":          func(s *Settings) { s.LogKeep = 0 },
-		"settings.historyKeep":      func(s *Settings) { s.HistoryKeep = 0 },
-		"settings.statsDays":        func(s *Settings) { s.StatsDays = 91 },
+		"settings.logKeep":          func(s *Settings) { s.LogKeep = -1 },
+		"settings.historyKeep":      func(s *Settings) { s.HistoryKeep = MostKept + 1 },
+		"settings.statsDays":        func(s *Settings) { s.StatsDays = 366 },
 		"settings.statsPaths":       func(s *Settings) { s.StatsPaths = 9 },
 		"settings.eventMaxSize":     func(s *Settings) { s.EventMaxSize = "9KB" },
-		"settings.eventKeep":        func(s *Settings) { s.EventKeep = 101 },
+		"settings.eventKeep":        func(s *Settings) { s.EventKeep = -1 },
 		"settings.updateCheckHours": func(s *Settings) { s.UpdateCheckHours = -1 },
 		"settings.certLifetime":     func(s *Settings) { s.CertLifetime = "30d" },
 		"settings.caName":           func(s *Settings) { s.CAName = "" },
@@ -217,10 +217,23 @@ func TestValidateSettings(t *testing.T) {
 			t.Errorf("%s：得到 %+v", field, ps)
 		}
 	}
-	c := Default()
-	Normalize(&c)
-	if ps := Validate(c, Ports{HTTP: 80, HTTPS: 443, UI: 8900}); len(ps) != 0 {
-		t.Errorf("預設值應該沒有問題：%v", ps)
+	for name, edit := range map[string]func(*Settings){
+		"預設值": func(*Settings) {},
+		"不限制": func(s *Settings) {
+			s.LogKeep, s.HistoryKeep, s.EventKeep, s.BenchKeep, s.MailKeep = 0, 0, 0, 0, 0
+			s.InspectFor, s.InspectHold, s.InspectDisk, s.BenchTime, s.DiskWarn = "", "", "", "", "0"
+		},
+		"超過原本的上限": func(s *Settings) {
+			s.LogKeep, s.HistoryKeep, s.EventKeep, s.BenchKeep, s.MailKeep, s.StatsDays = 101, 1001, 101, 101, 5001, 91
+			s.InspectFor, s.BenchTime = "8d", "45m"
+		},
+	} {
+		c := Default()
+		edit(&c.Settings)
+		Normalize(&c)
+		if ps := Validate(c, Ports{HTTP: 80, HTTPS: 443, UI: 8900}); len(ps) != 0 {
+			t.Errorf("%s應該沒有問題：%v", name, ps)
+		}
 	}
 }
 

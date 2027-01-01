@@ -12,7 +12,7 @@ import (
 	"devdomain/internal/host/view"
 )
 
-// Tend 每隔一段時間看一次：時間到的不再記，專案多了分支就一起記，切換分支之後清掉快取，太久沒看的內容丟掉。
+// Tend 每隔一段時間看一次：時間到的不再記，專案多了分支就一起記，切換分支之後清掉快取。
 // 做不到時用 report 說原因，過一陣子再試。
 func (f *Filter) Tend(ctx context.Context, every time.Duration, report func(error)) {
 	k := &keeping{f: f}
@@ -35,13 +35,13 @@ func (f *Filter) Tend(ctx context.Context, every time.Duration, report func(erro
 type keeping struct {
 	f      *Filter
 	copies map[string]string // 專案目前使用哪一份
-	idle   time.Time         // 什麼時候開始沒有在記
 	failed error
 }
 
 func (k *keeping) check(ctx context.Context) error {
 	k.failed = nil
 	now := k.f.look()
+	k.f.queries.tidy(time.Now())
 	projects := k.projects(ctx, now)
 	k.switched(now, projects)
 
@@ -54,15 +54,6 @@ func (k *keeping) check(ctx context.Context) error {
 				}
 			}
 		})
-	}
-	// 內容裡有 cookie 和密碼，不要一直留在記憶體
-	switch keep := length(now.config.InspectFor); {
-	case len(k.f.engine.Watching()) > 0 || k.f.records.empty():
-		k.idle = time.Time{}
-	case k.idle.IsZero():
-		k.idle = time.Now()
-	case time.Since(k.idle) > keep:
-		k.f.Clear(nil)
 	}
 	return k.failed
 }

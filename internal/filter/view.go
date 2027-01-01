@@ -6,7 +6,6 @@ import (
 	"compress/gzip"
 	"compress/zlib"
 	"io"
-	"runtime/debug"
 	"slices"
 	"strings"
 	"time"
@@ -17,23 +16,20 @@ import (
 // Tick 變了，List 才會不一樣。畫面每秒問一次，沒有變就不用再送。
 func (f *Filter) Tick() int64 { return f.records.now() }
 
-// List 是記下的全部請求，新的在前面。
-func (f *Filter) List() []Summary { return f.records.summaries() }
-
 // Detail 是一筆的全部，內容另外用 Content 拿。
-func (f *Filter) Detail(id string) (Detail, bool) { return f.records.detail(id) }
+func (f *Filter) Detail(id string) (Detail, bool) {
+	s, _, ok := f.records.find(id, time.Time{})
+	if !ok {
+		return Detail{}, false
+	}
+	return s.detail(), true
+}
 
 // Clear 清掉在這幾個地方記下的，沒有寫就是全部。
-func (f *Filter) Clear(of []string) {
-	f.records.clear(of)
-	go debug.FreeOSMemory() // 不催的話，Go 會把用過的記憶體留著好幾分鐘
-}
+func (f *Filter) Clear(of []string) error { return f.records.clear(of) }
 
 // Drop 清掉符合的那幾筆。
-func (f *Filter) Drop(match func(accesslog.Request) bool) {
-	f.records.drop(match)
-	go debug.FreeOSMemory()
-}
+func (f *Filter) Drop(match func(accesslog.Request) bool) error { return f.records.remove(match) }
 
 // Message 是 WebSocket 的一則訊息，Data 只留前面的一段。
 type Message struct {
@@ -66,23 +62,37 @@ type Content struct {
 }
 
 func (f *Filter) Content(id string, which Side) (Content, bool) {
-	kept, ok := f.records.content(id, which)
-	d, found := f.records.detail(id)
-	if !ok || !found {
+	s, from, ok := f.records.find(id, time.Time{})
+	if !ok {
 		return Content{}, false
 	}
+	kept, size, err := contentOf(s, from, which)
+	if err != nil { // 剛好過期，檔案刪掉了
+		return Content{}, false
+	}
+	d := s.detail()
 	info := d.Request
 	if which == Reply {
 		info = d.Response
 	}
-	out := Content{Data: kept.data, Type: info.Type, Cut: kept.size > int64(len(kept.data))}
-	data, clean, ok := unpack(kept.data, info.Encoding)
+	out := Content{Data: kept, Type: info.Type, Cut: size > int64(len(kept))}
+	data, clean, ok := unpack(kept, info.Encoding)
 	if !ok {
 		out.Raw = true
 		return out, true
 	}
 	out.Data, out.Cut = data, out.Cut || !clean
 	return out, true
+}
+
+// contentOf 讀留下的內容，size 是全部有多大。
+func contentOf(s saved, from reader, which Side) (kept []byte, size int64, err error) {
+	kind, size := kindAsk, s.Received
+	if which == Reply {
+		kind, size = kindReply, s.Size
+	}
+	parts, err := from.Read(kind)
+	return slices.Concat(parts...), size, err
 }
 
 // 解開之後最多是原本的幾倍。有人會做出解開之後非常大的檔案。

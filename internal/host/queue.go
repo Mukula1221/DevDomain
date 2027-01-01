@@ -16,7 +16,7 @@ import (
 )
 
 // forever 是不管等多久都算。
-const forever = 1 << 62
+const forever = registry.Forever
 
 // queued 是排隊中的 server 或 container，輪到時要用到的事。
 type queued struct {

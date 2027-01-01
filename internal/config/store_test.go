@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -149,6 +150,20 @@ func TestHistoryKeepsNewestAndCanGoBack(t *testing.T) {
 	}
 	if _, err := s.At("../config"); !errors.Is(err, ErrNoEntry) {
 		t.Errorf("不能讀到別的檔案：%v", err)
+	}
+}
+
+func TestHistoryIsKeptForever(t *testing.T) {
+	s := openStore(t)
+	for i := range 60 { // 預設只留 50 筆
+		save(t, s, fmt.Sprint(i), func(c *Config) { c.Settings.HistoryKeep = 0 })
+	}
+	if h, err := s.History(); err != nil || len(h) != 61 { // 多一筆「初始設定」
+		t.Errorf("不刪除時得到 %d 筆，%v", len(h), err)
+	}
+	save(t, s, "改回來", func(c *Config) { c.Settings.HistoryKeep = 2 })
+	if h, err := s.History(); err != nil || len(h) != 2 || h[0].Label != "改回來" {
+		t.Errorf("改回數字之後得到 %+v，%v", h, err)
 	}
 }
 

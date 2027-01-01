@@ -243,7 +243,7 @@ devdomain mail on                                 開始收信。off 是停止
 | `forwardRecent` | `50` | 0 到 1000 |
 | `issuedLifetime` | `30d` | 1 小時到 825 天 |
 | `mailPort` | `1025` | 1 到 65535 |
-| `mailKeep` | `200` | 1 到 5000 |
+| `mailKeep` | `200` | 1 到 1000000，`0` 是不刪除 |
 | `mailMaxSize` | `25MB` | 1 KB 到 200 MB |
 | `mailOn` | 不收 | 「信件」頁的「開始收信」 |
 | `mailTLS` | 不打開 | |

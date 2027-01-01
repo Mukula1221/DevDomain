@@ -198,11 +198,11 @@ func (b *Box) Add(sender string, to []string, body io.Reader, keep int) (Letter,
 	return l, b.save(keep)
 }
 
-// Trim 只留最新的 keep 封。
+// Trim 只留最新的 keep 封，0 是不限。
 func (b *Box) Trim(keep int) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if len(b.letters) <= keep {
+	if keep == 0 || len(b.letters) <= keep {
 		return nil
 	}
 	return b.save(keep)
@@ -267,6 +267,7 @@ func (b *Box) Clear() error {
 		b.stale = append(b.stale, l.ID)
 	}
 	b.letters = nil
+	b.sweep() // 磁碟全滿時，先刪掉才寫得進去
 	return b.save(0)
 }
 

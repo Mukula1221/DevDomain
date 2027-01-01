@@ -152,6 +152,9 @@ func (d *duplicate) finish() {
 
 func (d *duplicate) send() {
 	d.done = true
+	if d.t.rec != nil {
+		d.f.records.hold(d.t.rec) // 結果通常比原本的晚，等到了才算寫完
+	}
 	go func() {
 		m := d.t.site.mirror
 		ctx, cancel := context.WithTimeout(d.like.Context(), m.timeout)
@@ -175,7 +178,9 @@ func (d *duplicate) send() {
 			use.Error = MirrorNoAnswer
 		}
 		d.release()
-		d.f.note(d.t, func(x *record) { x.mirror = &use })
+		if d.t.rec != nil {
+			d.f.records.release(d.t.rec, func(x *record) { x.mirror = &use })
+		}
 	}()
 }
 

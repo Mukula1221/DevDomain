@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { app, project, site } from './fixtures'
 import { groupsOf } from './groups'
 import { itemsOf } from './items'
-import { eventsOf, hostsOf, inScope, scopeOf, scopeOptions } from './scope'
+import { eventsOf, hostsOf, scopeOf, scopeOptions } from './scope'
 
 const state = app([site('nas'), site('shop-api', { type: 'project', project: 'x', server: 'api', domains: ['shop-api.localhost', '*.api.test'] })], [project(), project({ id: 'y', name: 'blog' })])
 const all = itemsOf(state)
@@ -51,12 +51,5 @@ describe('只看哪些網域', () => {
     expect(mine('s-shop-api')).toEqual(['site s-shop-api']) // 整個專案的事不是它的
     expect(mine('nas.localhost')).toEqual(['site s-nas'])
     expect(mine('gone.localhost')).toEqual(['site -']) // 對不到的不能變成全部
-  })
-
-  it('畫面上的篩選跟後端的一樣', () => {
-    const inShop = inScope(scopeOf('p-x', lists), items)
-    expect(['shop.localhost', 'api.shop.localhost', 'shop-api.localhost', 'nas.localhost', 'blog.localhost'].map(inShop)).toEqual([true, true, true, false, false])
-    expect(inScope(undefined, items)('whatever.test')).toBe(true)
-    expect(inScope({ host: 'shop.localhost' }, items)('api.shop.localhost')).toBe(false)
   })
 })

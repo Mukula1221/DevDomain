@@ -103,6 +103,8 @@ func (a *App) planOf(p bench.Plan) string {
 	parts := []string{a.t("{n}個連線", p.Clients)}
 	if p.Count > 0 {
 		parts = append(parts, a.t("{n}次", p.Count))
+	} else if p.Seconds == 0 {
+		parts = append(parts, a.t("不限時間"))
 	} else {
 		parts = append(parts, a.t("{seconds}秒", trim(p.Seconds)))
 	}

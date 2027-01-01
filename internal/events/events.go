@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"slices"
 	"strings"
@@ -44,6 +45,7 @@ const (
 	Down      = "down"  // 目標壞掉
 	Up        = "up"
 	Alert     = "alert" // 通知送不出去
+	Disk      = "disk"  // 磁碟快滿了
 )
 
 // 是誰做的。
@@ -155,7 +157,7 @@ func (f Filter) Match(e Entry, c lang.Code) bool {
 // Limits 是最多留多少。
 type Limits struct {
 	Size int64 // 一個檔案最大幾個 byte
-	Keep int   // 舊檔案留幾份
+	Keep int   // 舊檔案留幾份，0 是不刪除
 }
 
 // Log 把事件存成檔案，一行一個 JSON。
@@ -185,8 +187,11 @@ func (l *Log) lock() (unlock func(), err error) {
 	return func() { release(); l.mu.Unlock() }, nil
 }
 
-// old 是第幾份舊檔案，1 是最新的。
+// old 是第幾份舊檔案，1 是最新的，0 是還在寫的。
 func (l *Log) old(i int) string {
+	if i == 0 {
+		return l.path
+	}
 	return fmt.Sprintf("%s-%d.jsonl", strings.TrimSuffix(l.path, ".jsonl"), i)
 }
 
@@ -258,19 +263,32 @@ func (l *Log) roll(more int64) error {
 	if err != nil || info.Size() == 0 || info.Size()+more <= limits.Size {
 		return err
 	}
-	for i := limits.Keep; ; i++ { // 最舊的，還有改小保留份數之後多出來的
+	last := limits.Keep - 1
+	if limits.Keep == 0 {
+		last = l.olds()
+	}
+	for i := limits.Keep; i > 0; i++ { // 最舊的，還有改小保留份數之後多出來的
 		if err := os.Remove(l.old(i)); errors.Is(err, fs.ErrNotExist) && i > limits.Keep {
 			break
 		} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 	}
-	for i := limits.Keep - 1; i >= 1; i-- {
+	for i := last; i >= 1; i-- {
 		if err := os.Rename(l.old(i), l.old(i+1)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 	}
 	return os.Rename(l.path, l.old(1))
+}
+
+// olds 是有幾個舊檔案。
+func (l *Log) olds() int {
+	for i := 1; ; i++ {
+		if _, err := os.Stat(l.old(i)); err != nil {
+			return i - 1
+		}
+	}
 }
 
 // newest 是最後一筆的編號，沒有是 0。
@@ -292,27 +310,48 @@ func (l *Log) Read(after int64, limit int, oldest bool) ([]Event, error) {
 		return nil, err
 	}
 	defer unlock()
-	enough := limit
 	if oldest {
-		enough = 0
+		return l.forward(after, limit)
 	}
-	list, err := l.collect(after, enough)
-	if len(list) > limit && oldest {
-		list = list[:limit]
-	} else if len(list) > limit {
-		list = list[len(list)-limit:]
-	}
-	return list, err
+	list, err := l.collect(after, limit)
+	return list[max(0, len(list)-limit):], err
 }
 
-// collect 從新的檔案往回找，直到找到讀過的，或已經有 enough 筆。0 是全部都要。
+// forward 從讀過的地方往後找 limit 筆。舊檔案很多時，一段一段讀也不用每次都從最新的找回來。
+func (l *Log) forward(after int64, limit int) (out []Event, err error) {
+	from := 0
+	for last := l.olds(); from < last && beginsWith(l.old(from)) > after; from++ { // 從讀過的那個檔案開始
+	}
+	for i := from; i >= 0 && len(out) < limit; i-- {
+		list, _, err := newer(l.old(i), after)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+		out = append(out, list...)
+	}
+	return out[:min(len(out), limit)], nil
+}
+
+// beginsWith 是檔案裡第一筆的編號。讀不出來時當成很新，再往前找。
+func beginsWith(path string) int64 {
+	f, err := os.Open(path)
+	if err != nil {
+		return math.MaxInt64
+	}
+	defer f.Close()
+	b := make([]byte, tail)
+	n, _ := io.ReadFull(f, b)
+	if list := parse(b[:n]); len(list) > 0 {
+		return list[0].N
+	}
+	return math.MaxInt64
+}
+
+// collect 從新的檔案往回找，直到找到讀過的，或已經有 enough 筆。
 func (l *Log) collect(after int64, enough int) ([]Event, error) {
 	var out []Event
-	for i, path := 0, l.path; ; i++ {
-		if i > 0 {
-			path = l.old(i)
-		}
-		list, more, err := newer(path, after)
+	for i := 0; ; i++ {
+		list, more, err := newer(l.old(i), after)
 		if errors.Is(err, fs.ErrNotExist) {
 			if i > 0 {
 				return out, nil
@@ -323,7 +362,7 @@ func (l *Log) collect(after int64, enough int) ([]Event, error) {
 			return nil, err
 		}
 		out = append(list, out...)
-		if !more || (enough > 0 && len(out) >= enough) {
+		if !more || len(out) >= enough {
 			return out, nil
 		}
 	}
@@ -385,11 +424,8 @@ func (l *Log) Clear(by string) error {
 	if err != nil {
 		return err
 	}
-	for i, path := 0, l.path; ; i++ {
-		if i > 0 {
-			path = l.old(i)
-		}
-		if err := os.Remove(path); errors.Is(err, fs.ErrNotExist) && i > 0 {
+	for i := 0; ; i++ {
+		if err := os.Remove(l.old(i)); errors.Is(err, fs.ErrNotExist) && i > 0 {
 			break
 		} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err

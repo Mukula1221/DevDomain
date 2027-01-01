@@ -17,9 +17,13 @@ import (
 
 // Watched 是正在記錄完整內容的網域，或整個專案。
 type Watched struct {
-	Until time.Time `json:"until"`
+	Since time.Time `json:"since"`
+	Until time.Time `json:"until"`           // 零是一直記到有人關掉
 	Hosts []string  `json:"hosts,omitempty"` // 專案自動的網域有哪些。存過的網域看設定就知道
 }
+
+// Over 是時間到了沒有。
+func (x Watched) Over(now time.Time) bool { return !x.Until.IsZero() && !x.Until.After(now) }
 
 // Watching 是現在正在記哪些，用 SiteKey 和 ProjectKey 找。
 type Watching map[string]Watched
@@ -33,16 +37,16 @@ func ProjectKey(id string) string { return projectKey + id }
 func ProjectOf(key string) (id string, ok bool) { return strings.CutPrefix(key, projectKey) }
 
 // Find 找出一個請求是在哪裡打開記錄的。site 是網域的編號，專案自動的網域沒有編號，要看 host。
-func (w Watching) Find(site, host string) (key string, until time.Time, ok bool) {
+func (w Watching) Find(site, host string) (key string, x Watched, ok bool) {
 	if x, found := w[SiteKey(site)]; found {
-		return SiteKey(site), x.Until, true
+		return SiteKey(site), x, true
 	}
 	for key, x := range w {
 		if slices.Contains(x.Hosts, host) {
-			return key, x.Until, true
+			return key, x, true
 		}
 	}
-	return "", time.Time{}, false
+	return "", Watched{}, false
 }
 
 func (w Watching) targets() (sites, hosts []string) {
@@ -55,9 +59,12 @@ func (w Watching) targets() (sites, hosts []string) {
 	return sites, hosts
 }
 
-// WatchFile 記著現在正在記哪些網域。只放在記憶體裡的檔案系統，container 重開就沒有了。
+// WatchFile 記著現在正在記哪些網域。放在 volume 裡，container 重開之後接著記到原本的時間。
 // 指令是另外一個程式，改設定時也要看得到，所以不能只放在變數裡。
-func (e *Engine) WatchFile() string { return filepath.Join(e.RunDir, "watching.json") }
+func (e *Engine) WatchFile() string { return filepath.Join(e.DataDir, "devdomain", "watching.json") }
+
+// CaptureDir 放記下的完整內容。裡面有 cookie 和密碼。
+func (e *Engine) CaptureDir() string { return filepath.Join(e.DataDir, "devdomain", "captures") }
 
 // Watching 是現在正在記的，時間到的不算。
 func (e *Engine) Watching() Watching {
@@ -75,7 +82,7 @@ func (e *Engine) readWatching() Watching {
 	return out
 }
 
-func expired(_ string, x Watched) bool { return !x.Until.After(time.Now()) }
+func expired(_ string, x Watched) bool { return x.Over(time.Now()) }
 
 // WatchExpired 是有時間到的，Caddyfile 還沒換回來。
 func (e *Engine) WatchExpired() bool {

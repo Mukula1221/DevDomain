@@ -280,3 +280,9 @@ func (s *Supervisor) WaitStarted(ctx context.Context, since int) error {
 		}
 	}
 }
+
+// NextStart 記下現在啟動過幾次，回傳的函式等到下一次開好。
+func (s *Supervisor) NextStart() func(ctx context.Context) error {
+	since := s.Starts()
+	return func(ctx context.Context) error { return s.WaitStarted(ctx, since) }
+}

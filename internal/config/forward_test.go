@@ -193,7 +193,7 @@ func TestEdgeSettings(t *testing.T) {
 		"settings.forwardRecent":  func(s *Settings) { s.ForwardRecent = 1001 },
 		"settings.issuedLifetime": func(s *Settings) { s.IssuedLifetime = "10m" },
 		"settings.mailPort":       func(s *Settings) { s.MailPort = 0 },
-		"settings.mailKeep":       func(s *Settings) { s.MailKeep = 0 },
+		"settings.mailKeep":       func(s *Settings) { s.MailKeep = -1 },
 		"settings.mailMaxSize":    func(s *Settings) { s.MailMaxSize = "1B" },
 	} {
 		c := Default()

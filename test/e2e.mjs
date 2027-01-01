@@ -487,7 +487,7 @@ try {
     const of = [`site:${made.id}`]
     try {
       assert.equal((await api('POST', '/api/captures/watch', { of, on: true })).status, 200)
-      assert.ok(Date.parse((await state()).watching[of[0]]) > Date.now())
+      assert.ok(Date.parse((await state()).watching[of[0]].until) > Date.now())
       await open(at('tape.localhost', '/login?page=2'), { method: 'POST', headers: { Cookie: 'sid=old-secret' }, body: '{"user":"demo"}' })
       await open(at('shop.localhost', '/not-recorded'))
       const [one, ...more] = await until('記下來', async () => {
@@ -529,6 +529,81 @@ try {
       await api('POST', '/api/captures/clear', {})
       await api('DELETE', `/api/sites/${made.id}`)
       tape.close()
+    }
+  })
+
+  await step('強制結束 container：瀏覽器收到的都錄到了，重開之後接著錄，清除之後檔案裡也沒有', async () => {
+    const made = await create({ ...site('probe', 0), type: 'respond', body: 'ok', targets: [] })
+    const of = [`site:${made.id}`]
+    const files = async () => (await run(engine, ['exec', name, 'sh', '-c', 'cat /data/devdomain/captures/* 2>/dev/null | grep -c probe-secret || true'])).stdout.trim()
+    try {
+      await api('POST', '/api/captures/watch', { of, on: true })
+      await until('經過中間層', async () => (await open(at('probe.localhost', '/first'))).status === 200)
+      const told = []
+      let go = true
+      const senders = Array.from({ length: 10 }, async (_, w) => {
+        for (let i = 0; go; i++) {
+          const mark = `${w}-${i}`
+          const got = await open(at('probe.localhost', `/n?${mark}`), { method: 'POST', body: `probe-secret ${mark}` }).catch(() => null)
+          if (got?.status === 200) told.push(mark)
+          else await sleep(20)
+        }
+      })
+      await sleep(600)
+      await run(engine, ['kill', '-s', 'KILL', name])
+      go = false
+      await Promise.all(senders)
+      await run(engine, ['start', name])
+      await until('重開', async () => (await open(at('probe.localhost', '/after'))).status === 200)
+      const all = await until('讀回來', async () => {
+        const list = (await api('GET', '/api/captures?limit=10000&host=probe.localhost')).body.entries
+        return list.some((e) => e.uri === '/first') && list.some((e) => e.uri === '/after') && list
+      })
+      const found = new Map(all.map((e) => [e.uri.slice(3), e]))
+      assert.ok(told.length > 20, `只送了 ${told.length} 個，測不出來`)
+      assert.deepEqual(told.filter((mark) => found.get(mark)?.status !== 200), [], '瀏覽器收到的一個都不能少')
+      const last = told.at(-1)
+      assert.equal(await (await fetch(`${ui}/api/captures/${found.get(last).uuid}/request`)).text(), `probe-secret ${last}`)
+      assert.notEqual(await files(), '0')
+      await api('POST', '/api/captures/clear', { of })
+      await until('檔案裡也沒有', async () => (await files()) === '0')
+    } finally {
+      await api('POST', '/api/captures/watch', { of, on: false })
+      await api('DELETE', `/api/sites/${made.id}`)
+    }
+  })
+
+  await step('記錄檔改大小馬上生效，選不刪除時 90 天以前的也還在，儲存空間清得掉', async () => {
+    const made = await create({ ...site('probe', 0), type: 'respond', body: 'ok', targets: [] })
+    const before = (await state()).config.settings
+    const files = async () => (await inside('ls /data/devdomain/logs')).split('\n').filter((f) => f.startsWith('access-'))
+    const old = 'access-2020-01-01T00-00-00.000-size.log'
+    try {
+      await api('PUT', '/api/settings', { ...before, logMaxSize: '1MB', logKeep: 0 })
+      await inside(`echo '{"ts":1577836000.5,"request":{"method":"GET","host":"probe.localhost","uri":"/2020"},"status":200}' > /data/devdomain/logs/${old} && gzip /data/devdomain/logs/${old}`)
+      const had = (await files()).length
+      const long = 'x'.repeat(1500)
+      await Promise.all(Array.from({ length: 20 }, async () => {
+        for (let i = 0; i < 40; i++) await open(at('probe.localhost', `/big?${long}`))
+      }))
+      await until('換檔', async () => (await files()).length > had)
+      assert.ok((await files()).includes(`${old}.gz`), '90 天以前的也要留著')
+
+      const used = (await api('GET', '/api/storage')).body
+      const logs = used.find((x) => x.kind === 'logs')
+      assert.ok(logs.bytes > 0 && Date.parse(logs.oldest) === 1_577_836_000_500, `得到 ${JSON.stringify(logs)}`)
+      assert.equal(used.some((x) => x.kind === 'servers'), (await state()).host.online, '連到這台電腦時才有伺服器的 log')
+      const moment = encodeURIComponent(new Date(Date.now() - 30 * 86_400_000).toISOString())
+      const asked = (await api('GET', `/api/storage/logs?before=${moment}`)).body
+      assert.ok(asked.bytes > 0 && asked.bytes < 1000, `得到 ${JSON.stringify(asked)}`)
+      assert.deepEqual((await api('DELETE', `/api/storage/logs?before=${moment}`)).body, asked)
+      const left = await files()
+      assert.ok(!left.includes(`${old}.gz`) && left.length >= had, `剩下 ${left}`)
+      await api('DELETE', '/api/storage/logs')
+      assert.deepEqual(await files(), [])
+    } finally {
+      await api('PUT', '/api/settings', before)
+      await api('DELETE', `/api/sites/${made.id}`)
     }
   })
 

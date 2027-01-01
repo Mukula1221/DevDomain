@@ -6,13 +6,11 @@ package export
 import (
 	"bufio"
 	"io"
-	"maps"
 	"slices"
 	"strings"
 	"time"
 
 	"devdomain/internal/accesslog"
-	"devdomain/internal/filter"
 	"devdomain/internal/mask"
 	"devdomain/lang"
 )
@@ -128,6 +126,9 @@ func (s Source) write(b io.Writer, f Format) error {
 	return s.each(e, f)
 }
 
+// lag 是連線記錄最多比記下的內容晚多久。Caddy 送完才寫記錄，那時候內容早就記好了。
+const lag = 10 * time.Minute
+
 // each 把要的連線一筆一筆交給 e。
 func (s Source) each(e encoder, f Format) error {
 	hide := newHider()
@@ -140,28 +141,47 @@ func (s Source) each(e encoder, f Format) error {
 		}
 		return e.add(r)
 	}
-	left := map[string]filter.Summary{} // 連線記錄裡還沒看到的
-	if s.Kept != nil {
-		for _, x := range s.Kept.List() {
-			left[x.UUID] = x
-		}
-	}
 	if err := e.begin(); err != nil {
 		return err
 	}
+	var logged time.Time
+	if s.Kept != nil {
+		// 記下的內容可能留得比連線記錄久，更早的那一段先寫
+		logged = accesslog.Oldest(s.Path).Add(-lag)
+		for x := range s.Kept.Oldest(s.Filter.Since) {
+			if x.Ended.IsZero() || !x.Ended.Before(logged) {
+				break
+			}
+			if err := add(x.Request); err != nil {
+				return err
+			}
+		}
+	}
+	seen := map[string]bool{}
 	if err := s.Meter.Each(s.Path, s.Here, s.Filter.Since, func(r accesslog.Request) error {
-		if x, kept := left[r.UUID]; kept {
-			if delete(left, r.UUID); r.Cut() { // 傳到一半斷線時 Caddy 來不及寫這幾項，中間層知道
-				r.Millis, r.Wait, r.Target, r.Branch, r.By, r.Type = x.Millis, x.Wait, x.Target, x.Branch, x.By, x.Type
+		if s.Kept != nil {
+			seen[r.UUID] = true
+			if r.Cut() { // 傳到一半斷線時 Caddy 來不及寫這幾項，中間層知道
+				if x, kept := s.Kept.Near(r.UUID, r.Time); kept {
+					r.Millis, r.Wait, r.Target, r.Branch, r.By, r.Type = x.Millis, x.Wait, x.Target, x.Branch, x.By, x.Type
+				}
 			}
 		}
 		return add(r)
 	}); err != nil {
 		return err
 	}
+	if s.Kept == nil {
+		return e.end()
+	}
 	// 重送的和還在進行中的，連線記錄裡沒有。進行中的只有 HAR 寫得進去，別的格式會看起來像中斷
-	for _, x := range slices.SortedFunc(maps.Values(left), func(a, b filter.Summary) int { return a.Started.Compare(b.Started) }) {
-		if x.Ended.IsZero() && f.Name != "har" {
+	since := logged
+	if s.Filter.Since.After(since) {
+		since = s.Filter.Since
+	}
+	for x := range s.Kept.Oldest(since) {
+		running := x.Ended.IsZero()
+		if seen[x.UUID] || (running && f.Name != "har") || (!running && x.Ended.Before(logged)) {
 			continue
 		}
 		if err := add(x.Request); err != nil {

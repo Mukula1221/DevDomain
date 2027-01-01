@@ -469,7 +469,10 @@ func (a *agent) now(id string) registry.Glance {
 	return registry.Glance{}
 }
 
-const logPart = 256 << 10
+const (
+	logPart  = 256 << 10
+	mostRuns = 500 // 選哪一次的清單最多列幾次，log 可以一直留著
+)
 
 func (a *agent) log(r *http.Request) (any, error) {
 	q := r.URL.Query()
@@ -492,6 +495,10 @@ func (a *agent) log(r *http.Request) (any, error) {
 		out.Runs = append(out.Runs, control.LogRun{Run: run, Title: registry.CopyTitle(run.Copy).String(), Active: active[run.ID]})
 	}
 	out.Gone = out.Run != "" && !slices.ContainsFunc(out.Runs, func(r control.LogRun) bool { return r.ID == out.Run })
+	if len(out.Runs) > mostRuns {
+		i := 0
+		out.Runs = slices.DeleteFunc(out.Runs, func(r control.LogRun) bool { i++; return i > mostRuns && r.ID != out.Run })
+	}
 	if out.Run == "" || out.Gone {
 		return out, nil
 	}

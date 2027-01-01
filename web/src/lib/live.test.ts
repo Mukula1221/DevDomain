@@ -33,6 +33,21 @@ it('還在讀的時候換分頁，同一段不會加兩次', async () => {
   stop()
 })
 
+it('每次都給整份的，沒有變就留著原本的，只有停止的原因會換', async () => {
+  const pages = [{ entries: [{ n: 2 }, { n: 1 }], next: 'a', older: 5, more: true, stopped: '' }, { entries: null, next: 'a', older: 0, more: false, stopped: '磁碟空間不足' }] as unknown as LogPage<{ n: number }>[]
+  let answer = () => {}
+  const live = new Live<{ n: number }>(() => new Promise((r) => (answer = () => r(pages.shift()!))), { whole: true })
+  const stop = live.subscribe(() => {})
+  answer()
+  await settled()
+  expect(live.page()).toEqual({ rows: [{ n: 2, id: 0 }, { n: 1, id: 1 }], total: 2, older: 5, more: true, stopped: '' })
+  page.dispatchEvent(new Event('visibilitychange'))
+  answer()
+  await settled()
+  expect(live.page()).toMatchObject({ total: 2, older: 5, more: true, stopped: '磁碟空間不足' })
+  stop()
+})
+
 it('只留最新的幾列，但是知道總共有幾筆。清除之後從頭算，讀好之前先留著原本的', async () => {
   const pages: LogPage<{ n: number }>[] = [{ entries: [{ n: 8 }, { n: 9 }], matched: 9, next: 'a' }, { entries: [{ n: 10 }], matched: 1, next: 'b' }, { entries: [], matched: 0, next: 'c' }]
   const asked: string[] = []

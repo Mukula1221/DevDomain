@@ -122,6 +122,43 @@ func TestOldFilesAreLimited(t *testing.T) {
 }
 
 // 管理程式和指令會同時寫，一筆都不能少，也不能混在一起。
+func TestOldFilesAreKeptForever(t *testing.T) {
+	k := open(t)
+	k.limits = Limits{Size: 1000}
+	const all = 300
+	for i := range all {
+		k.add(i + 1)
+	}
+	files, _ := filepath.Glob(filepath.Join(filepath.Dir(k.path), "events*.jsonl"))
+	if len(files) < 20 {
+		t.Fatalf("只有 %d 個檔案，測不出來", len(files))
+	}
+	// 一段一段從頭讀到完，每個檔案都要接得上
+	var got []Event
+	for after := int64(0); ; after = got[len(got)-1].N {
+		part := k.read(after, 7, true)
+		if len(part) == 0 {
+			break
+		}
+		got = append(got, part...)
+	}
+	for i, e := range got {
+		if name := said([]Event{e}); name != fmt.Sprint(i+1) {
+			t.Fatalf("第 %d 筆是 %s", i+1, name)
+		}
+	}
+	if len(got) != all {
+		t.Errorf("讀到 %d 筆", len(got))
+	}
+	k.limits.Keep = 2
+	for i := range 20 {
+		k.add(all + i + 1)
+	}
+	if files, _ := filepath.Glob(filepath.Join(filepath.Dir(k.path), "events*.jsonl")); len(files) != 3 {
+		t.Errorf("改回數字之後要有 3 個檔案，得到 %v", files)
+	}
+}
+
 func TestTwoWriters(t *testing.T) {
 	k := open(t)
 	other := Open(k.path, true, func() Limits { return k.limits })

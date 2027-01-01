@@ -1,6 +1,5 @@
-import { millisOf } from './captures'
 import { t } from './lang'
-import { fullDate } from './time'
+import { fullDate, millisOf } from './time'
 import type { AppState, OwnCert, Site } from './types'
 
 /** 自己的憑證要提醒什麼。沒有要提醒的是空白。 */

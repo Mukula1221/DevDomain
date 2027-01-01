@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"devdomain/internal/accesslog"
@@ -139,27 +138,23 @@ func (s *assistant) requests(ctx context.Context, c mcp.Call) (string, error) {
 	if t.ErrorsOnly {
 		filter.Status = accesslog.Problems
 	}
-	var out accesslog.Page[accesslog.Request]
-	if err := accesslog.Each(s.engine.AccessLog(), s.engine.Here(), time.Time{}, func(e accesslog.Request) error {
-		if !filter.Match(e) || e.Millis < float64(t.SlowerThan) {
-			return nil
+	list, err := accesslog.Latest(s.engine.AccessLog(), s.engine.Here(), t.Lines, func(e *accesslog.Request) bool {
+		if !filter.Match(*e) || e.Millis < float64(t.SlowerThan) {
+			return false
 		}
 		if t.Search != "" {
 			e.URI = mask.TextIn(s.lang, e.URI) // 先遮再找，不然可以用 search 試出密碼
 		}
-		if strings.Contains(strings.ToLower(e.URI), strings.ToLower(t.Search)) {
-			out.Keep(e, t.Lines)
-		}
-		return nil
-	}); err != nil {
+		return strings.Contains(strings.ToLower(e.URI), strings.ToLower(t.Search))
+	})
+	if err != nil {
 		return "", err
 	}
-	if out.Matched == 0 {
+	if len(list) == 0 {
 		return s.t("沒有符合的連線記錄。從 https 網域打開的才有記錄。"), nil
 	}
-	out.Last(t.Lines)
-	said := make([]string, len(out.Entries))
-	for i, e := range out.Entries {
+	said := make([]string, len(list))
+	for i, e := range list {
 		said[i] = s.line(e)
 	}
 	return s.lastPart(mask.TextIn(s.lang, strings.Join(said, "\n")), s.engine.MCPMaxText), nil

@@ -122,8 +122,14 @@ func (s *Server) exportMessages(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if asked, err := counting(w, r, func() (int, error) {
-		page, err := accesslog.Messages(s.Engine.RuntimeLog(), "", filter, 1)
-		return page.Matched, err
+		n := 0
+		err := (*accesslog.Meter)(nil).EachMessage(s.Engine.RuntimeLog(), filter.Since, func(m accesslog.Message) error {
+			if filter.MatchMessage(m) {
+				n++
+			}
+			return nil
+		})
+		return n, err
 	}); asked {
 		return err
 	}

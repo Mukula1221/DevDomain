@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"slices"
 	"strconv"
@@ -61,17 +60,13 @@ func (a *App) hosts(args []string) ([]string, error) {
 	if bad != nil {
 		return nil, err
 	}
-	seen := accesslog.Each(a.Engine.AccessLog(), a.Engine.Here(), time.Time{}, func(r accesslog.Request) error {
-		if r.Host == domain || r.Host == domain+".localhost" { // api.shop 這種的，後面可以不寫
-			domain = r.Host
-			return io.EOF // 找到一筆就夠了
-		}
-		return nil
+	found, failed := accesslog.Latest(a.Engine.AccessLog(), a.Engine.Here(), 1, func(r *accesslog.Request) bool {
+		return r.Host == domain || r.Host == domain+".localhost" // api.shop 這種的，後面可以不寫
 	})
-	if errors.Is(seen, io.EOF) {
-		return []string{domain}, nil
+	if len(found) > 0 {
+		return []string{found[0].Host}, nil
 	}
-	return nil, errors.Join(err, seen)
+	return nil, errors.Join(err, failed)
 }
 
 func (a *App) exportLogs(_ context.Context, args []string) error {

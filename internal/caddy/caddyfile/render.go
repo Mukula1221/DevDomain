@@ -202,7 +202,12 @@ func renderGlobal(w *writer, s config.Settings, filtering bool, env Env) {
 func renderLogFile(w *writer, s config.Settings, file string) {
 	w.p("output file %s {", quote(file))
 	w.p("roll_size %s", s.LogMaxSize)
-	w.p("roll_keep %d", s.LogKeep)
+	keep := s.LogKeep
+	if keep == 0 { // 不刪除。新舊版的 Caddy 對 0 和 -1 的解釋不一樣，寫很大的數字最保險
+		keep = config.MostKept
+	}
+	w.p("roll_keep %d", keep)
+	w.p("roll_keep_for 36500d") // 不寫的話，Caddy 會把 90 天以前的刪掉
 	w.p("}")
 }
 

@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"io/fs"
+	"math"
 	"net"
 	"net/http"
 	"net/netip"
@@ -34,8 +35,7 @@ const (
 	benchClients = 10
 	benchTime    = "10s"
 
-	benchFastest = 10_000    // 每秒最多幾次，再多只會量到這個程式自己有多快
-	benchMost    = 1_000_000 // 最多送幾次
+	benchFastest = 10_000 // 每秒最多幾次，再多只會量到這個程式自己有多快
 )
 
 var benchMethods = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
@@ -139,8 +139,10 @@ func (e *Engine) planBench(c config.Config, in BenchInput) (*Bench, error) {
 	in.Clients = cmp.Or(in.Clients, benchClients)
 	if in.Time == "" {
 		if in.Time = benchTime; in.Count > 0 { // 只寫幾次的，時間不要擋在前面
-			in.Time = s.BenchTime
+			in.Time = cmp.Or(s.BenchTime, "0s")
 		}
+	} else if in.Time == "0" {
+		in.Time = "0s"
 	}
 	site, host, err := benchSite(c, in.Host)
 	if err != nil {
@@ -163,12 +165,15 @@ func (e *Engine) planBench(c config.Config, in BenchInput) (*Bench, error) {
 	}
 	longest, _ := config.ParseDuration(s.BenchTime) // 存進來時檢查過了
 	timeout, _ := config.ParseDuration(s.BenchTimeout)
-	last, err := config.ParseDuration(in.Time)
-	if err != nil || last < 100*time.Millisecond || last > longest {
+	last, err := config.ParseDuration(in.Time) // 0 是不限時間
+	right := err == nil && (last >= 100*time.Millisecond || (last == 0 && longest == 0))
+	if longest > 0 && (!right || last > longest) {
 		report("time", lang.T("最多{most}，例如 10s", s.BenchTime))
+	} else if !right {
+		report("time", lang.T("時間格式錯誤：「{what}」", in.Time))
 	}
-	if in.Count < 0 || in.Count > benchMost {
-		report("count", lang.T("請求數必須介於 1 到{most}", benchMost))
+	if in.Count < 0 || in.Count > math.MaxInt32 {
+		report("count", lang.T("請求數必須介於 1 到{most}", math.MaxInt32))
 	}
 	if in.Rate < 0 || in.Rate > benchFastest {
 		report("rate", lang.T("請求數必須介於 1 到{most}", benchFastest))

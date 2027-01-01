@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 
 const image = process.argv[2]
 if (!image) {
-  console.log('要寫是哪個 image，例如 node test/podman.mjs ghcr.io/mukula1221/devdomain:0.27.0')
+  console.log('要寫是哪個 image，例如 node test/podman.mjs ghcr.io/mukula1221/devdomain:0.28.0')
   process.exit(2)
 }
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))

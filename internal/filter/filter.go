@@ -17,11 +17,16 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"time"
 
 	"devdomain/internal/accesslog"
 	"devdomain/internal/caddy"
+	"devdomain/internal/config"
 	"devdomain/internal/engine"
+	"devdomain/internal/events"
+	"devdomain/internal/filter/journal"
 	"devdomain/internal/host/control"
 	"devdomain/lang"
 )
@@ -37,6 +42,8 @@ type Filter struct {
 	proxy   *httputil.ReverseProxy
 	server  *http.Server
 	records records
+	queries queries
+	why     atomic.Pointer[lang.Text] // 為什麼停止記錄，沒有停是 nil
 	cache   cache
 	outward *outward
 
@@ -56,7 +63,50 @@ func New(e *engine.Engine) *Filter {
 	protocols.SetUnencryptedHTTP2(true) // gRPC 用的
 	// 標頭的大小外層已經擋過了
 	f.server = &http.Server{Handler: f, Protocols: protocols, MaxHeaderBytes: 64 << 20}
+	// 還沒讀到設定之前什麼都不刪，使用者可能選了不刪除
+	limits := limitsOf(config.DefaultSettings())
+	limits.Hold, limits.Total = 0, 0
+	f.records.journal = journal.Open(journal.Options{
+		Dir: e.CaptureDir(), Limits: limits, Interrupted: interrupted, Failed: f.stopped,
+		Report: func(err error) {
+			e.Note(context.Background(), events.Event{Kind: events.App, Bad: true, Say: reasonOf(err)})
+		},
+	})
+	f.look()
 	return f
+}
+
+// stopped 是寫不進檔案了。網站照常，只是不再記錄。
+func (f *Filter) stopped(err error) {
+	why := reasonOf(err)
+	f.why.Store(why)
+	f.records.abandon()
+	ctx := context.Background()
+	f.engine.Note(ctx, events.Event{Kind: events.App, Bad: true, Say: lang.T("已停止記錄完整內容：{why}", why)})
+	if err := f.engine.Watch(ctx, func(all engine.Watching) { clear(all) }); err != nil {
+		log.Printf("stop recording: %v", err) // 已經不記了，只是請求還會經過中間層
+	}
+}
+
+// reasonOf 把作業系統的英文換成看得懂的。
+func reasonOf(err error) *lang.Text {
+	var said *lang.Text
+	switch {
+	case errors.As(err, &said):
+		return said
+	case errors.Is(err, syscall.ENOSPC):
+		return lang.T("磁碟空間不足")
+	}
+	return lang.T("無法寫入磁碟（{why}）", err)
+}
+
+// Stopped 是為什麼停止記錄，沒有停是 nil。
+func (f *Filter) Stopped() *lang.Text { return f.why.Load() }
+
+// Resume 在使用者再按一次「記錄完整內容」時呼叫，從新的檔案開始記。
+func (f *Filter) Resume() {
+	f.why.Store(nil)
+	f.records.journal.Resume()
 }
 
 // Listen 要在 Caddy 啟動之前呼叫，不然用到中間層的網域一開始會打不開。
@@ -76,7 +126,11 @@ func (f *Filter) Serve(l net.Listener) error {
 	return nil
 }
 
-func (f *Filter) Close() error { return f.server.Close() }
+func (f *Filter) Close() error {
+	err := f.server.Close()
+	f.records.stop()
+	return errors.Join(err, f.records.journal.Close())
+}
 
 // trip 是一個請求經過中間層的過程。
 type trip struct {
@@ -125,7 +179,7 @@ func (f *Filter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get(checkHeader) == "" { // 提示頁的檢查直接往下送，不然會問不到伺服器開了沒
 		t.site = now.siteFor(told[0], r)
 		host, _ := accesslog.SplitHost(r.Host)
-		if of, until, ok := now.watching.Find(told[0], host); ok && !t.quiet && until.After(time.Now()) {
+		if of, watched, ok := now.watching.Find(told[0], host); ok && !t.quiet && !watched.Over(time.Now()) {
 			rec := &record{
 				id: told[1], of: of, proto: told[2], started: time.Now(), method: r.Method, host: r.Host, uri: r.RequestURI, ip: now.here.From(r.Header.Get("X-Forwarded-For")), asked: withHost(r),
 			}

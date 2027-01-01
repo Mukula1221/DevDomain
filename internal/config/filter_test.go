@@ -32,7 +32,7 @@ func TestOldSitesReadWithEverythingOff(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"schema":1,"settings":{"logKeep":5},"sites":[]}`), &c); err != nil {
 		t.Fatal(err)
 	}
-	if x := c.Settings; x.LogKeep != 5 || x.InspectFor != "1h" || x.InspectKeep != 200 || x.InspectBody != "512KB" || x.InspectMemory != "64MB" || x.CacheSize != "100MB" || x.MockSize != "256KB" || x.HoldSize != "10MB" {
+	if x := c.Settings; x.LogKeep != 5 || x.InspectFor != "1h" || x.InspectBody != "512KB" || x.InspectFile != "1GB" || x.InspectDisk != "10GB" || x.InspectHold != "7d" || x.InspectSync != "1s" || x.InspectWait != "2s" || x.CacheSize != "100MB" || x.MockSize != "256KB" || x.HoldSize != "10MB" {
 		t.Errorf("整體設定要有預設值：%+v", x)
 	}
 }
@@ -144,10 +144,13 @@ func TestInspectSettingsAreChecked(t *testing.T) {
 		name, field string
 		change      func(*Settings)
 	}{
-		{"太久", "inspectFor", func(s *Settings) { s.InspectFor = "25h" }}, {"看不懂", "inspectFor", func(s *Settings) { s.InspectFor = "一下" }},
-		{"太少筆", "inspectKeep", func(s *Settings) { s.InspectKeep = 9 }}, {"太小", "inspectBody", func(s *Settings) { s.InspectBody = "10B" }},
-		{"比一個內容還小", "inspectMemory", func(s *Settings) { s.InspectBody, s.InspectMemory = "10MB", "5MB" }}, {"太大", "inspectMemory", func(s *Settings) { s.InspectMemory = "3GB" }},
-		{"太大", "cacheSize", func(s *Settings) { s.CacheSize = "20GB" }}, {"未填寫", "cacheSize", func(s *Settings) { s.CacheSize = "" }},
+		{"太久", "inspectFor", func(s *Settings) { s.InspectFor = "3651d" }}, {"看不懂", "inspectFor", func(s *Settings) { s.InspectFor = "一下" }},
+		{"太小", "inspectBody", func(s *Settings) { s.InspectBody = "10B" }}, {"太小", "inspectFile", func(s *Settings) { s.InspectFile = "100KB" }},
+		{"未填寫", "inspectFile", func(s *Settings) { s.InspectFile = "" }}, {"比一個檔案還小", "inspectDisk", func(s *Settings) { s.InspectDisk = "500MB" }},
+		{"太短", "inspectHold", func(s *Settings) { s.InspectHold = "30s" }}, {"看不懂", "inspectHold", func(s *Settings) { s.InspectHold = "forever" }},
+		{"太短", "inspectSync", func(s *Settings) { s.InspectSync = "1ms" }}, {"未填寫", "inspectWait", func(s *Settings) { s.InspectWait = "" }},
+		{"太小", "diskWarn", func(s *Settings) { s.DiskWarn = "1MB" }}, {"未填寫", "diskWarn", func(s *Settings) { s.DiskWarn = "" }},
+		{"太短", "benchTime", func(s *Settings) { s.BenchTime = "0" }}, {"太大", "cacheSize", func(s *Settings) { s.CacheSize = "20GB" }}, {"未填寫", "cacheSize", func(s *Settings) { s.CacheSize = "" }},
 		{"太大", "mockSize", func(s *Settings) { s.MockSize = "3MB" }}, {"太小", "holdSize", func(s *Settings) { s.HoldSize = "1KB" }},
 	} {
 		x := Default()
@@ -155,6 +158,24 @@ func TestInspectSettingsAreChecked(t *testing.T) {
 		Normalize(&x)
 		if ps := Validate(x, Ports{}); len(ps) != 1 || ps[0].Field != "settings."+c.field {
 			t.Errorf("%s%s：得到 %+v", c.field, c.name, ps)
+		}
+	}
+}
+
+// 留空是不刪除和不限總量。以前的版本存的兩項已經不用了，讀到時略過。
+func TestInspectCanKeepForever(t *testing.T) {
+	var c Config
+	if err := json.Unmarshal([]byte(`{"schema":1,"settings":{"inspectKeep":2000,"inspectMemory":"2GB","inspectHold":"","inspectDisk":"","inspectFile":" 2 gb "},"sites":[]}`), &c); err != nil {
+		t.Fatal(err)
+	}
+	Normalize(&c)
+	if ps := Validate(c, Ports{}); len(ps) != 0 || c.Settings.InspectHold != "" || c.Settings.InspectDisk != "" || c.Settings.InspectFile != "2GB" {
+		t.Errorf("得到 %v %+v", ps, c.Settings)
+	}
+	for _, hold := range []string{"1m", "90m", "12h", "7d", "3650d"} {
+		c.Settings.InspectHold = hold
+		if ps := Validate(c, Ports{}); len(ps) != 0 {
+			t.Errorf("%s 得到 %v", hold, ps)
 		}
 	}
 }

@@ -23,18 +23,35 @@ var (
 )
 
 // Clear 清掉全部的記錄，換下來的舊檔直接刪掉。
-func Clear(path string) error { return wipe(path, nil) }
+func Clear(path string) error { return wipe(path, nil, nil) }
 
 // Remove 清掉符合的連線，其他的留著。
 func Remove(path string, here Here, f Filter) error {
 	return wipe(path, func(line []byte) bool {
 		r, _, ok := here.read(line)
 		return ok && f.Match(r)
+	}, func(old string) extent { // 看得出來整個檔案都不用動的，就不用讀
+		if rolled := rolledAt(path, old); !f.Since.IsZero() && rolled.Before(f.Since) {
+			return nothing
+		}
+		if ts := first(old); !f.Until.IsZero() && ts != 0 && !seconds(ts).Before(f.Until) {
+			return nothing
+		}
+		return some
 	})
 }
 
-// wipe 清掉 drop 說要清的那幾行，nil 是全部。清的時候 Caddy 可能剛好換了新檔，所以要做到沒有新的舊檔為止。
-func wipe(path string, drop func(line []byte) bool) error {
+// extent 是一個舊檔要清掉多少。
+type extent int
+
+const (
+	some extent = iota
+	whole
+	nothing
+)
+
+// wipe 清掉 drop 說要清的那幾行，nil 是全部。look 先看一個舊檔要不要讀，nil 是都要。清的時候 Caddy 可能剛好換了新檔，所以要做到沒有新的舊檔為止。
+func wipe(path string, drop func(line []byte) bool, look func(old string) extent) error {
 	wiping.Lock()
 	defer wiping.Unlock()
 	done := map[string]bool{}
@@ -51,7 +68,16 @@ func wipe(path string, drop func(line []byte) bool) error {
 				continue
 			}
 			done[name], more = true, true
-			failed = errors.Join(failed, rewrite(name, drop))
+			how := some
+			if look != nil {
+				how = look(old)
+			}
+			switch how {
+			case whole:
+				failed = errors.Join(failed, rewrite(name, nil))
+			case some:
+				failed = errors.Join(failed, rewrite(name, drop))
+			}
 		}
 		if !first && !more {
 			return failed

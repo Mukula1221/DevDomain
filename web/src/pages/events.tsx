@@ -1,4 +1,4 @@
-import { ArrowRightLeft, BellOff, CircleCheck, Eraser, GitBranch, type LucideIcon, Pause, Pencil, Play, Plus, Power, RotateCcw, RotateCw, Server, Settings, Smartphone, Square, Trash2, TriangleAlert } from 'lucide-react'
+import { ArrowRightLeft, BellOff, CircleCheck, Eraser, GitBranch, HardDrive, type LucideIcon, Pause, Pencil, Play, Plus, Power, RotateCcw, RotateCw, Server, Settings, Smartphone, Square, Trash2, TriangleAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useLog } from '../hooks'
 import { api } from '../lib/api'
@@ -19,7 +19,7 @@ import { Empty, Loading } from '../ui/page'
 
 const icons: Record<string, LucideIcon> = {
   start: Play, ready: CircleCheck, restart: RotateCw, stop: Square, crash: TriangleAlert, fail: TriangleAlert, switch: GitBranch, add: Plus, change: Pencil, remove: Trash2,
-  pause: Pause, resume: Play, settings: Settings, restore: RotateCcw, caddy: Server, app: Power, clear: Eraser, down: TriangleAlert, up: CircleCheck, alert: BellOff, share: Smartphone,
+  pause: Pause, resume: Play, settings: Settings, restore: RotateCcw, caddy: Server, app: Power, clear: Eraser, down: TriangleAlert, up: CircleCheck, alert: BellOff, share: Smartphone, disk: HardDrive,
 }
 
 /** 誰做的。DevDomain 自己做的是空白。 */
@@ -31,6 +31,7 @@ export function whoOf(by = ''): string {
 /** 點了要去哪裡。已經刪掉的沒有地方可以去。 */
 export function pathOfEvent({ project, site, crate, kind, at, server, run }: EventEntry, { own, groups, state }: Pick<ReturnType<typeof useApp>, 'own' | 'groups' | 'state'>): string | undefined {
   if (crate) return `/containers?${new URLSearchParams({ find: crate })}`
+  if (kind === 'disk') return '/settings/storage'
   const forward = site && state?.config?.forwards.find((f) => f.id === site)
   if (forward) return `/ports/${forward.id}`
   const path = own.find((i) => i.site?.id === site)?.path ?? groups.find((g) => g.item.project!.id === project)?.item.path

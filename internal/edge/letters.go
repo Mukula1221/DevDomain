@@ -11,6 +11,7 @@ import (
 
 	"devdomain/internal/edge/mailbox"
 	"devdomain/internal/reply"
+	"devdomain/internal/storage"
 )
 
 // MailList 是「信件」的清單。
@@ -108,6 +109,28 @@ func (e *Edge) mailRoutes(answer func(string, func(*http.Request) (any, error)),
 		list.Unread, list.Total = b.Count()
 		return list, nil
 	})
+	answer("GET /mail/storage", func(r *http.Request) (any, error) {
+		b, err := box()
+		if err != nil {
+			return nil, err
+		}
+		return b.Used(), nil
+	})
+	cut := func(really bool) func(r *http.Request) (any, error) {
+		return func(r *http.Request) (any, error) {
+			b, err := box()
+			if err != nil {
+				return nil, err
+			}
+			before, err := storage.ParseBefore(r.URL.Query().Get("before"))
+			if err != nil {
+				return nil, reply.Because(http.StatusBadRequest, err)
+			}
+			return b.Cut(before, really)
+		}
+	}
+	answer("GET /mail/storage/cut", cut(false))
+	answer("DELETE /mail/storage/cut", cut(true))
 	answer("GET /mail/{id}", func(r *http.Request) (any, error) {
 		b, err := box()
 		if err != nil {

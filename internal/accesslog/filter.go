@@ -94,7 +94,7 @@ func (f Filter) status(r Request) bool {
 	return code == f.Status
 }
 
-// words 是搜尋會比對的內容，跟網頁上的搜尋一樣。
+// words 是搜尋會比對的內容。
 func words(r Request) string {
 	return strings.ToLower(strings.Join([]string{r.Method, r.Host + r.URI, strconv.Itoa(r.Status), r.Target, r.Branch, r.Agent}, " "))
 }

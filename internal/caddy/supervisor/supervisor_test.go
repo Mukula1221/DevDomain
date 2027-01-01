@@ -370,3 +370,32 @@ func TestChangesWhileCaddyIsDown(t *testing.T) {
 		t.Errorf("還是要檢查設定：%v", err)
 	}
 }
+
+// 記錄檔多大、留幾份，Caddy 換設定時不會重新看，要重新打開才有用。
+func TestLogLimitsNeedARestart(t *testing.T) {
+	t.Parallel()
+	e, s, stop := start(t)
+	defer stop()
+	already(t, e)
+	if _, err := e.SaveSite(t.Context(), newSite("shop")); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := e.Store.Load()
+	before := s.Starts()
+	c.Settings.StatsDays = 9
+	if err := e.SaveSettings(t.Context(), c.Settings); err != nil || s.Starts() != before || !e.Caddy.Running(t.Context()) {
+		t.Fatalf("改別的設定不用重新啟動：%v，啟動 %d 次", err, s.Starts())
+	}
+	c.Settings.LogKeep = 0
+	if err := e.SaveSettings(t.Context(), c.Settings); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if err := s.WaitStarted(ctx, before); err != nil || s.Starts() != before+1 {
+		t.Fatalf("得到 %v，啟動 %d 次", err, s.Starts())
+	}
+	if got := body(e, "shop.localhost"); got != "ok" {
+		t.Errorf("重新啟動之後得到 %q", got)
+	}
+}

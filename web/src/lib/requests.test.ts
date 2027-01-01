@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { use } from './lang'
-import { browserOf, bytes, curlOf, duration, isFailed, reasonOf, statusText, toneOf, urlOf, wordsOf } from './requests'
+import { browserOf, bytes, curlOf, duration, reasonOf, statusText, toneOf, urlOf } from './requests'
 import type { LogEntry } from './types'
 
 const request = (over: Partial<LogEntry> = {}): LogEntry => ({ time: '2026-12-29T14:03:05+08:00', host: 'shop.localhost', method: 'GET', uri: '/a?b=1', status: 200, millis: 12, size: 10, uuid: 'x', tls: 'tls1.3', ...over })
@@ -9,8 +9,6 @@ it('狀態碼說得出意思，沒列到的照第一位數字說', () => {
   expect([200, 404, 499, 101].map(statusText)).toEqual(['成功', '找不到', '用戶端中斷連線', '切換為 WebSocket'])
   expect([207, 399, 418, 599, 0].map(statusText)).toEqual(['成功', '轉址到其他網址', '請求錯誤', '伺服器錯誤', '中斷'])
   expect([200, 304, 404, 500, 0, 499].map(toneOf)).toEqual(['ok', 'ok', 'warn', 'bad', 'bad', 'warn'])
-  expect([200, 404, 500, 0, 499].map((status) => isFailed(request({ status })))).toEqual([false, true, true, true, true])
-  expect([0, 200, 500].map((status) => isFailed({ status, running: true }))).toEqual([false, false, true]) // 還沒有回應的不是出錯
 })
 
 it('花費和大小', () => {
@@ -66,9 +64,4 @@ it('錯誤原因先看是哪一種提示頁，再來才是 Caddy 說的', () => 
   expect(reasonOf(request({ status: 413, error: 'http: request body too large' }))).toBe('http: request body too large')
   expect(reasonOf(request({ status: 500 }))).toBe('') // 伺服器自己回的錯誤，不知道為什麼
   expect(reasonOf(request({ millis: 0 }))).toContain('傳輸中斷')
-})
-
-it('搜尋找得到目標、分支和瀏覽器', () => {
-  const words = wordsOf(request({ target: 'localhost:53211', branch: 'fix-cart', agent: 'Mozilla/5.0 Firefox/145.0' }))
-  for (const word of ['get', 'shop.localhost/a?b=1', '200', 'localhost:53211', 'fix-cart', 'firefox']) expect(words).toContain(word)
 })

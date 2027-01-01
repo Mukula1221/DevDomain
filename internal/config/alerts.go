@@ -26,11 +26,12 @@ const (
 	AlertCaddy = "caddy"
 	AlertDown  = "down" // 目標壞掉
 	AlertUp    = "up"
+	AlertDisk  = "disk" // 磁碟快滿了
 )
 
 var (
 	AlertPlaces = []string{"", AlertSlack, AlertTeams, AlertDiscord, AlertJSON}
-	AlertKinds  = []string{AlertCrash, AlertFail, AlertCaddy, AlertDown, AlertUp}
+	AlertKinds  = []string{AlertCrash, AlertFail, AlertCaddy, AlertDown, AlertUp, AlertDisk}
 )
 
 // ParseAlertURL 看懂要送去的網址。錯誤裡不能有網址，它等於密碼。

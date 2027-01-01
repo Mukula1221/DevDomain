@@ -3,7 +3,7 @@ import { app, container, project, site } from './lib/fixtures'
 import { groupsOf } from './lib/groups'
 import { allOf, itemOfHost, itemsOf, matches } from './lib/items'
 import { itemAt, parsePlace, tabPath } from './lib/places'
-import { hostsOf, inScope, scopeOf, scopeOptions } from './lib/scope'
+import { hostsOf, scopeOf, scopeOptions } from './lib/scope'
 import type { AppState, Container, Site } from './lib/types'
 
 const given = (containers: Container[], sites: Site[] = []): AppState => {
@@ -45,5 +45,4 @@ it('container 的頁面用名稱找，記錄也能只看它的', () => {
   expect(itemOfHost(allOf(all), 'web.shop.localhost')).toBe(item)
   expect(scopeOptions(lists, item!.key).at(-1)).toEqual([item!.key, 'web.shop.localhost'])
   expect(hostsOf(scopeOf(item!.key, lists), allOf(all))).toEqual(['web.shop.localhost'])
-  expect(['web.shop.localhost', 'shop.localhost'].map(inScope(scopeOf(item!.key, lists), allOf(all)))).toEqual([true, false])
 })

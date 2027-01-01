@@ -237,7 +237,7 @@ type Settings struct {
 
 	LogLevel   string `json:"logLevel"`
 	LogMaxSize string `json:"logMaxSize"`
-	LogKeep    int    `json:"logKeep"`
+	LogKeep    int    `json:"logKeep"` // 0 是不刪除，下面幾個 Keep 也是
 
 	HistoryKeep      int  `json:"historyKeep"`
 	UpdateCheckHours int  `json:"updateCheckHours"`
@@ -248,21 +248,25 @@ type Settings struct {
 	EventMaxSize string `json:"eventMaxSize"`
 	EventKeep    int    `json:"eventKeep"`
 
-	AlertTo       string   `json:"alertTo"`       // 出事時通知到哪裡，空白是不通知
-	AlertURL      string   `json:"alertUrl"`      // 拿到的人都能送訊息，等於密碼
-	AlertOn       []string `json:"alertOn"`       // 哪些事要通知
-	AlertGroup    string   `json:"alertGroup"`    // 一樣的事多久合成一則
-	AlertTries    int      `json:"alertTries"`    // 送不出去時最多試幾次
-	InspectFor    string   `json:"inspectFor"`    // 記多久之後自己關掉
-	InspectKeep   int      `json:"inspectKeep"`   // 最多留幾筆
-	InspectBody   string   `json:"inspectBody"`   // 每個內容最多留多大
-	InspectMemory string   `json:"inspectMemory"` // 全部加起來
-	CacheSize     string   `json:"cacheSize"`     // 快取全部加起來
-	MockSize      string   `json:"mockSize"`      // 每個假回應的內容
-	HoldSize      string   `json:"holdSize"`      // 複製請求、用正規表示式取代時，先放在記憶體的內容
+	AlertTo     string   `json:"alertTo"`     // 出事時通知到哪裡，空白是不通知
+	AlertURL    string   `json:"alertUrl"`    // 拿到的人都能送訊息，等於密碼
+	AlertOn     []string `json:"alertOn"`     // 哪些事要通知
+	AlertGroup  string   `json:"alertGroup"`  // 一樣的事多久合成一則
+	AlertTries  int      `json:"alertTries"`  // 送不出去時最多試幾次
+	InspectFor  string   `json:"inspectFor"`  // 記多久之後自己關掉，空白是不限時間
+	InspectBody string   `json:"inspectBody"` // 每個內容最多留多大
+	InspectFile string   `json:"inspectFile"` // 存的檔案一個最多多大，滿了換下一個
+	InspectDisk string   `json:"inspectDisk"` // 全部的檔案加起來，空白是不限
+	InspectHold string   `json:"inspectHold"` // 留多久，空白是不刪除
+	InspectSync string   `json:"inspectSync"` // 多久存進磁碟一次
+	InspectWait string   `json:"inspectWait"` // 一次寫入最多等多久
+	DiskWarn    string   `json:"diskWarn"`    // 磁碟剩不到多少時提醒，0 是不提醒
+	CacheSize   string   `json:"cacheSize"`   // 快取全部加起來
+	MockSize    string   `json:"mockSize"`    // 每個假回應的內容
+	HoldSize    string   `json:"holdSize"`    // 複製請求、用正規表示式取代時，先放在記憶體的內容
 
 	BenchClients int    `json:"benchClients"` // 壓力測試時最多同時幾個人
-	BenchTime    string `json:"benchTime"`    // 最久量多久
+	BenchTime    string `json:"benchTime"`    // 最久量多久，空白是不限時間
 	BenchTimeout string `json:"benchTimeout"` // 一次最多等多久
 	BenchKeep    int    `json:"benchKeep"`    // 每個網域留最近幾次
 
@@ -322,7 +326,7 @@ func DefaultSettings() Settings {
 		StatsPaths:           100,
 		EventMaxSize:         "1MB",
 		EventKeep:            3,
-		AlertOn:              []string{AlertCrash, AlertFail, AlertCaddy},
+		AlertOn:              []string{AlertCrash, AlertFail, AlertCaddy, AlertDisk},
 		AlertGroup:           "5m",
 		AlertTries:           5,
 		BenchClients:         50,
@@ -330,9 +334,13 @@ func DefaultSettings() Settings {
 		BenchTimeout:         "10s",
 		BenchKeep:            10,
 		InspectFor:           "1h",
-		InspectKeep:          200,
 		InspectBody:          "512KB",
-		InspectMemory:        "64MB",
+		InspectFile:          "1GB",
+		InspectDisk:          "10GB",
+		InspectHold:          "7d",
+		InspectSync:          "1s",
+		InspectWait:          "2s",
+		DiskWarn:             "5GB",
 		CacheSize:            "100MB",
 		MockSize:             "256KB",
 		HoldSize:             "10MB",

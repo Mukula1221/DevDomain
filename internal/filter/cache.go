@@ -391,3 +391,12 @@ func trimmed(h http.Header) (status int) {
 	}
 	return http.StatusNotModified
 }
+
+func headerSize(h http.Header) (n int64) {
+	for name, values := range h {
+		for _, v := range values {
+			n += int64(len(name) + len(v) + 32)
+		}
+	}
+	return n
+}

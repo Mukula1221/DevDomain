@@ -89,7 +89,9 @@
 
 ## 記下的請求內容
 
-- 「記錄完整內容」平常是關的，打開之後會自己關掉，預設是 1 小時，再過同樣的時間就清掉。內容裡有 cookie、密碼和 token，只放在 container 的記憶體，不會寫進檔案。
+- 「記錄完整內容」平常是關的，打開之後會自己關掉，預設是 1 小時。內容裡有 cookie、密碼和 token，會存在 volume `devdomain_data` 的 `captures` 資料夾，只有 DevDomain 的帳號讀得到，沒有加密。
+- 錄到的內容預設 7 天後刪掉，最多晚 12 小時。可以在「設定」改短，也可以選不刪除。按「清除」會真的從檔案拿掉。
+- 換回 0.27 以前的版本之前，先按「清除」。舊版不認得這些檔案，不會列出來，也不會刪掉。
 - 打得開管理畫面的人都看得到記下的內容。畫面上先遮掉標頭裡的 cookie 和 token，內容裡的密碼不會遮。
 - 記下的網頁和程式在管理畫面只會顯示成文字，或當成檔案下載，不會執行。
 - 「重新送出」只能送到你自己的網域，不能借它連到別的地方。
@@ -238,7 +240,9 @@ Only the latest version is fixed. Please update first and check whether the prob
 
 ## Recorded requests
 
-- “Record full content” is off by default. It turns itself off again, after an hour unless you change that, and what was recorded is cleared after the same time again. It includes cookies, passwords and tokens. It is only kept in the container's memory and never written to a file.
+- “Record full content” is off by default, and turns itself off again, after an hour unless you change that. What it records includes cookies, passwords and tokens. It is saved in the folder `captures` in the volume `devdomain_data`, which only DevDomain's own account can read. It isn't encrypted.
+- Recorded content is deleted after 7 days, at most 12 hours late. You can choose a shorter time in “Settings”, or keep it forever. “Clear” really removes it from the files.
+- Click “Clear” before you go back to 0.27 or earlier. Older versions don't know these files, so they neither list nor delete them.
 - Anyone who can open the DevDomain page can see what was recorded. Cookies and tokens in headers are hidden at first. Passwords inside a body are not.
 - Recorded pages and scripts are only shown as text or downloaded as files on the DevDomain page. They never run there.
 - “Send again” only sends to your own domains, so it can't be used to reach other places.

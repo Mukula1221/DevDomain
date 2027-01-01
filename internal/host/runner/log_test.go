@@ -92,6 +92,26 @@ func TestCutsBetweenCharacters(t *testing.T) {
 	}
 }
 
+func TestKeepAllRuns(t *testing.T) {
+	dir := t.TempDir()
+	add := func(keep int) int {
+		l, err := create(dir, "main", Limits{Runs: keep, Size: 1000}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		l.finish("")
+		return len(Runs(dir))
+	}
+	for i := range 12 {
+		if got := add(0); got != i+1 {
+			t.Fatalf("第 %d 次之後剩 %d 個", i+1, got)
+		}
+	}
+	if got := add(3); got != 3 {
+		t.Errorf("改回數字之後剩 %d 個", got)
+	}
+}
+
 func TestKeepRuns(t *testing.T) {
 	dir := t.TempDir()
 	limit := Limits{Runs: 2, Size: 1000}

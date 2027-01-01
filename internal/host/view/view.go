@@ -11,6 +11,7 @@ import (
 	"devdomain/internal/config"
 	"devdomain/internal/host/registry"
 	"devdomain/internal/reply"
+	"devdomain/internal/storage"
 	"devdomain/lang"
 )
 
@@ -20,12 +21,13 @@ type State struct {
 	Elevated bool   `json:"elevated"` // 用系統管理員身分在跑
 	Started  int64  `json:"started"`  // 什麼時候開始跑的，用來分辨是不是重開過
 	// 開在哪些 port。改過設定之後，要重開才會換成新的
-	Port      int     `json:"port"`
-	HTTPSPort int     `json:"httpsPort"`
-	UIPort    int     `json:"uiPort"` // 管理畫面，cmd 版沒有，是 0
-	Update    Upgrade `json:"update"`
-	Shares    []Share `json:"shares"`   // 正在分享給手機看的
-	CanLogin  bool    `json:"canLogin"` // 可以選登入時打開 DevDomain
+	Port      int          `json:"port"`
+	HTTPSPort int          `json:"httpsPort"`
+	UIPort    int          `json:"uiPort"` // 管理畫面，cmd 版沒有，是 0
+	Update    Upgrade      `json:"update"`
+	Shares    []Share      `json:"shares"`   // 正在分享給手機看的
+	CanLogin  bool         `json:"canLogin"` // 可以選登入時打開 DevDomain
+	Disk      storage.Disk `json:"disk"`     // 放伺服器 log 的磁碟，問不到是零
 	// Stacks 是從檔案建立的 container 裡，正在處理的，和啟動失敗、還沒處理的
 	Stacks []StackState `json:"stacks"`
 	registry.State

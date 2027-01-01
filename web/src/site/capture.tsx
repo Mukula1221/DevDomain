@@ -2,7 +2,7 @@ import { BookmarkPlus, ChevronDown, Copy, Pencil, Send, Terminal } from 'lucide-
 import { type ReactNode, useEffect, useState } from 'react'
 import { useCopy } from '../hooks'
 import { api, OfflineError } from '../lib/api'
-import { homeOf, keysOf, plainText, type RequestRow } from '../lib/captures'
+import { homeOf, isWatched, keysOf, plainText, type RequestRow } from '../lib/captures'
 import { type Copied, curl, curlCmd, fetchCode, powerShell } from '../lib/copy-as'
 import { itemOfHost } from '../lib/items'
 import { list, sentences, t } from '../lib/lang'
@@ -20,7 +20,7 @@ import { ReplayDialog } from './replay'
 
 /** 清單上網址旁邊的小標籤：不是伺服器回答的、重送的、沒送完的、WebSocket 有幾則訊息。 */
 export function Marks({ row: { by, capture } }: { row: RequestRow }) {
-  const marks = [capture?.replay && t('重送'), by && byText(by), capture?.broken === 'broken' && t('未完成'), capture !== undefined && capture.messages > 0 && t('{n}則訊息', capture.messages)].filter(Boolean)
+  const marks = [capture?.replay && t('重送'), by && byText(by), ['broken', 'stopped'].includes(capture?.broken ?? '') && t('未完成'), capture !== undefined && capture.messages > 0 && t('{n}則訊息', capture.messages)].filter(Boolean)
   return marks.map((text) => (
     <span key={`${text}`} className="chip">
       {text}
@@ -55,7 +55,7 @@ export function useCapture(id: string): { detail?: CaptureDetail; failed?: strin
   return got.id === id ? got : {}
 }
 
-export const brokenText = (d: CaptureDetail): string => ({ '': '', gone: t('瀏覽器中斷連線'), broken: t('伺服器中斷連線'), dropped: t('模擬網路中斷連線') })[d.broken]
+export const brokenText = (d: CaptureDetail): string => ({ '': '', gone: t('瀏覽器中斷連線'), broken: t('伺服器中斷連線'), dropped: t('模擬網路中斷連線'), stopped: t('DevDomain 停止，未記錄到結束') })[d.broken]
 
 function mirrorText({ target, status, millis, error, done }: NonNullable<CaptureDetail['mirror']>): string {
   if (!done) return t('等待{target}回應', target)
@@ -97,7 +97,7 @@ export function NotKept({ host }: { host: string }) {
   const item = itemOfHost([...own, ...auto], host)
   const of = item ? keysOf([item]) : []
   if (of.length === 0) return null
-  const on = of.every((key) => Date.parse(state!.watching[key] ?? '') > Date.now())
+  const on = of.every((key) => isWatched(state!.watching[key], Date.now()))
   return (
     <p className="fine">
       {t('這筆連線未記錄標頭和內容。')}

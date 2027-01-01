@@ -603,5 +603,7 @@
   "○ 尚未建立": "○ not created",
   "{name}不是從檔案建立的 container": "{name} wasn't created from a file",
   "{file}不是 compose 檔或 Dockerfile": "{file} isn't a compose file or Dockerfile",
-  "說明": "Description"
+  "說明": "Description",
+  "{time}之後的都不符合。更早的太多，沒有找完": "Nothing matches since {time}. There is too much before that, so it wasn’t searched",
+  "不限時間": "No time limit"
 }

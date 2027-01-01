@@ -56,7 +56,7 @@ func TestAlertSettings(t *testing.T) {
 		t.Error("不通知了，網址不用留著")
 	}
 	var old Config
-	if err := json.Unmarshal([]byte(`{"schema":1,"settings":{"logKeep":3},"sites":[]}`), &old); err != nil || old.Settings.AlertTo != "" || len(old.Settings.AlertOn) != 3 || old.Settings.AlertTries != 5 || old.Settings.AlertGroup != "5m" {
+	if err := json.Unmarshal([]byte(`{"schema":1,"settings":{"logKeep":3},"sites":[]}`), &old); err != nil || old.Settings.AlertTo != "" || len(old.Settings.AlertOn) != 4 || old.Settings.AlertTries != 5 || old.Settings.AlertGroup != "5m" {
 		t.Errorf("舊的設定檔要用預設值：%v %+v", err, old.Settings)
 	}
 }

@@ -136,5 +136,5 @@ it('開著的才寫在標題下面，關掉的假回應不算', () => {
 })
 
 it('時間寫成平常說話的樣子', () => {
-  expect([spoken('1h'), spoken('30m'), spoken('1h30m'), spoken('90m'), spoken('45s')]).toEqual(['1 小時', '30 分鐘', '1.5 小時', '1.5 小時', '1 分鐘'])
+  expect([spoken('1h'), spoken('30m'), spoken('1h30m'), spoken('90m'), spoken('45s'), spoken('24h'), spoken('7d')]).toEqual(['1 小時', '30 分鐘', '1.5 小時', '1.5 小時', '1 分鐘', '24 小時', '7 天'])
 })

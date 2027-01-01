@@ -1,18 +1,23 @@
 package filter
 
 import (
+	"cmp"
+	"encoding/hex"
 	"net/http"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"devdomain/internal/accesslog"
+	"devdomain/internal/filter/journal"
 	"devdomain/internal/host/control"
 	"devdomain/internal/mask"
 )
 
-// record 是記下的一個請求。每個欄位都要拿著 records 的鎖才能讀寫，標頭放進來之後就不會再改。
+// record 是正在記的一個請求。每個欄位都要拿著 records 的鎖才能讀寫，標頭放進來之後就不會再改。
+// 內容不在這裡，一段一段寫進檔案了。
 type record struct {
 	id     string // Caddy 給的編號，跟連線記錄裡的一樣
 	of     string // 在哪裡打開記錄的，engine.SiteKey 或 ProjectKey
@@ -32,9 +37,9 @@ type record struct {
 	served control.Served
 	broken string // 沒有好好結束的原因，看 Gone 那幾個
 
-	messages []message
-	said     int   // 總共有幾則
-	kept     int64 // messages 用了多少
+	said  int     // 總共有幾則訊息
+	sizes []int64 // 留下的每一則用了多少，舊的在前面
+	used  int64   // sizes 的總和
 
 	mock     *MockUse
 	network  *NetworkUse
@@ -42,8 +47,10 @@ type record struct {
 	mirror   *MirrorUse
 	replaced int // 換掉幾個地方
 
-	cost int64
-	gone bool // 已經丟掉了，之後來的內容都不用記
+	item    *journal.Item
+	waits   int        // 結束之後還要等幾件事，例如複製請求的結果。等到了才算寫完
+	gone    bool       // 寫完、清掉，或寫不進去了。之後來的都不用記
+	writing sync.Mutex // 一次只寫一份，檔案裡的順序才會跟這裡一樣。要先拿這個再拿 records 的鎖
 }
 
 // 沒有好好結束的原因。
@@ -51,9 +58,10 @@ const (
 	Gone    = "gone"    // 瀏覽器中途關掉
 	Broken  = "broken"  // 伺服器中途斷掉
 	Dropped = "dropped" // 模擬網路斷線
+	Stopped = "stopped" // DevDomain 中途停掉
 )
 
-// Origin 是重送的那一筆，原本的結果。原本的可能先被丟掉，所以留著要比的。
+// Origin 是重送的那一筆，原本的結果。原本的可能先被刪掉，所以留著要比的。
 type Origin struct {
 	UUID   string  `json:"uuid"`
 	Edited bool    `json:"edited"` // 改過才送的
@@ -97,10 +105,10 @@ const (
 
 const ask, reply = Ask, Reply
 
-// content 是請求或回應的內容，只留前面的一段。
+// content 是請求或回應的內容有多大，和留下前面的多少。
 type content struct {
-	data []byte // 只會往後加，所以拿出去的一段不用複製
-	size int64  // 全部有多大
+	size int64 // 全部有多大
+	kept int64
 }
 
 // message 是 WebSocket 的一則訊息。
@@ -112,48 +120,64 @@ type message struct {
 	data []byte
 }
 
-// 每一筆和每一則訊息除了內容之外大約用多少記憶體。
-const recordCost, messageCost = 1000, 100
+// messageCost 是每一則訊息除了內容之外大約用多少。
+const messageCost = 100
 
-// records 是記下的全部請求，只放在記憶體裡。
+// records 是記下的請求。寫完的在檔案裡，還沒寫完的才放在 list。
 type records struct {
+	journal *journal.Journal
+
 	mu     sync.Mutex
 	list   []*record // 舊的在前面
-	used   int64
 	tick   int64
-	keep   int
-	body   int64
-	memory int64
+	body   int64  // 每個內容最多留多少
+	sealed int64  // 寫完過幾筆
+	fresh  []last // 最近寫完的，畫面每秒來問的時候，不用再從檔案找
+
+	found atomic.Pointer[found]
 }
 
-func (s *records) limit(keep int, body, memory int64) {
+// found 是上一次在檔案裡找到的。看一筆的時候，標頭、內容和訊息會分開來拿。
+type found struct {
+	id         string
+	generation int64
+	saved
+	reader
+}
+
+// last 是最近寫完的一筆，n 是第幾個寫完的。
+type last struct {
+	n int64
+	Summary
+}
+
+// mostFresh 是 fresh 最多留幾筆。一秒內超過這麼多的話，清單會從檔案重新找一次。
+const mostFresh = 2000
+
+func (s *records) limit(body int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.keep, s.body, s.memory = keep, body, memory
-	s.trim()
+	s.body = body
 }
 
 // now 變了，代表清單上看得到的東西有變。
 func (s *records) now() int64 {
+	deleted := s.journal.Generation()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.tick
+	return s.tick + deleted
 }
 
-func (s *records) empty() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return len(s.list) == 0
-}
-
+// begin 寫進檔案才回來。寫不進去的就不記了，不影響請求。
 func (s *records) begin(r *record) *record {
+	item, err := s.journal.Begin(keyOf(r.id), r.save().encode())
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	r.cost = recordCost + int64(len(r.uri)) + headerSize(r.asked)
-	s.used += r.cost
+	if r.item, r.gone = item, err != nil; r.gone {
+		return r
+	}
 	s.list = append(s.list, r)
 	s.tick++
-	s.trim()
 	return r
 }
 
@@ -161,136 +185,266 @@ func (s *records) begin(r *record) *record {
 func (s *records) update(r *record, change func(*record)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if r.gone {
-		return
+	if !r.gone {
+		change(r)
+		s.tick++
 	}
-	before := headerSize(r.replied) + headerSize(r.trailers)
-	change(r)
-	s.charge(r, headerSize(r.replied)+headerSize(r.trailers)-before)
-	s.tick++
-	s.trim()
 }
 
-// add 記下經過的一段內容。
+// write 把現在的樣子寫進檔案。當掉的話，看得到的就是最後一次寫的。
+func (s *records) write(r *record) {
+	r.writing.Lock()
+	defer r.writing.Unlock()
+	s.mu.Lock()
+	if r.gone {
+		s.mu.Unlock()
+		return
+	}
+	b := r.save().encode()
+	s.mu.Unlock()
+	r.item.State(b)
+}
+
+// add 先寫進檔案才回來，呼叫的人再往下送。
 func (s *records) add(r *record, which Side, p []byte) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if r.gone || len(p) == 0 {
-		return
-	}
-	c := &r.request
+	c, kind := &r.request, kindAsk
 	if which == reply {
-		c = &r.response
+		c, kind = &r.response, kindReply
+	}
+	if r.gone || len(p) == 0 {
+		s.mu.Unlock()
+		return
 	}
 	c.size += int64(len(p))
-	if room := s.body - int64(len(c.data)); room > 0 {
-		before := cap(c.data)
-		c.data = append(c.data, p[:min(room, int64(len(p)))]...)
-		s.charge(r, int64(cap(c.data)-before))
-		s.trim()
+	p = p[:min(int64(len(p)), max(s.body-c.kept, 0))]
+	c.kept += int64(len(p))
+	s.mu.Unlock()
+	if len(p) > 0 {
+		r.item.Add(kind, p)
 	}
 }
 
-// say 記下一則訊息。太多時丟掉最舊的。
+// say 記下一則訊息。太多時不要最舊的。
 func (s *records) say(r *record, m message) {
+	r.writing.Lock()
+	defer r.writing.Unlock()
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if r.gone {
+		s.mu.Unlock()
 		return
 	}
-	m.data = slices.Clip(m.data[:min(int64(len(m.data)), s.body)])
-	r.messages = append(r.messages, m)
+	m.data = m.data[:min(int64(len(m.data)), s.body)]
+	grown, drop := messageCost+int64(len(m.data)), 0
+	for r.used+grown > max(s.body, grown) {
+		r.used -= r.sizes[drop]
+		drop++
+	}
+	r.sizes = append(slices.Clone(r.sizes[drop:]), grown)
+	r.used += grown
 	r.said++
-	grown := messageCost + int64(len(m.data))
-	for r.kept+grown > max(s.body, grown) {
-		old := messageCost + int64(len(r.messages[0].data))
-		r.messages = slices.Delete(r.messages, 0, 1)
-		r.kept -= old
-		s.charge(r, -old)
-	}
-	r.kept += grown
-	s.charge(r, grown)
-	s.trim()
-}
-
-func (s *records) charge(r *record, n int64) {
-	r.cost += n
-	s.used += n
-}
-
-// trim 丟到放得下為止。最新的一定留著。
-func (s *records) trim() {
-	for len(s.list) > 1 && (len(s.list) > s.keep || s.used > s.memory) {
-		i := slices.IndexFunc(s.list[:len(s.list)-1], func(r *record) bool { return !r.ended.IsZero() })
-		s.remove(max(i, 0))
-	}
-}
-
-func (s *records) remove(i int) {
-	r := s.list[i]
-	r.gone = true
-	s.used -= r.cost
-	s.list = slices.Delete(s.list, i, i+1)
 	s.tick++
+	s.mu.Unlock()
+	r.item.Replace(kindMessage, m.encode(), drop)
+}
+
+// hold 說結束之後還有一件事要等，做完要呼叫 release。
+func (s *records) hold(r *record) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r.waits++
+}
+
+func (s *records) release(r *record, change func(*record)) {
+	s.update(r, func(r *record) { change(r); r.waits-- })
+	s.seal(r)
+}
+
+// end 結束一筆。
+func (s *records) end(r *record, change func(*record)) {
+	s.update(r, change)
+	s.seal(r)
+}
+
+// seal 在沒有別的要等時，把這一筆寫完，之後從檔案讀。
+func (s *records) seal(r *record) {
+	r.writing.Lock()
+	defer r.writing.Unlock()
+	s.mu.Lock()
+	if r.gone || r.ended.IsZero() {
+		s.mu.Unlock()
+		return
+	}
+	all, at, waiting := r.save(), r.ended, r.waits > 0
+	s.mu.Unlock()
+	if waiting { // 等的時候當掉，也要知道已經結束了
+		r.item.State(all.encode())
+		return
+	}
+	err := r.item.Seal(at, all.encode())
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if r.gone { // 寫的時候剛好按了清除
+		return
+	}
+	s.forget(r)
+	if err != nil {
+		return
+	}
+	s.sealed++
+	if s.fresh = append(s.fresh, last{s.sealed, all.Summary}); len(s.fresh) > 2*mostFresh {
+		s.fresh = slices.Clone(s.fresh[mostFresh:])
+	}
+}
+
+func (s *records) forget(r *record) {
+	r.gone = true
+	s.list = slices.DeleteFunc(s.list, func(x *record) bool { return x == r })
+	s.tick++
+}
+
+// abandon 不再記手上的，寫不進去了。已經寫的那些，下次打開 DevDomain 時會列成中途停止。
+func (s *records) abandon() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range slices.Clone(s.list) {
+		s.forget(r)
+	}
+	s.tick++
+}
+
+// stop 是 DevDomain 要停了，手上的都寫完。
+func (s *records) stop() {
+	s.mu.Lock()
+	left := slices.Clone(s.list)
+	for _, r := range left {
+		if r.waits = 0; r.ended.IsZero() {
+			r.ended, r.broken = time.Now(), cmp.Or(r.broken, Stopped)
+		}
+	}
+	s.mu.Unlock()
+	for _, r := range left {
+		s.seal(r)
+	}
+}
+
+// drop 不要手上符合的。
+func (s *records) drop(match func(*record) bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range slices.Clone(s.list) {
+		if match(r) {
+			s.forget(r)
+			r.item.Drop()
+		}
+	}
 }
 
 // clear 清掉在這幾個地方記下的，沒有寫就是全部。
-func (s *records) clear(of []string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for i := len(s.list) - 1; i >= 0; i-- {
-		if of == nil || slices.Contains(of, s.list[i].of) {
-			s.remove(i)
-		}
+func (s *records) clear(of []string) error {
+	s.drop(func(r *record) bool { return of == nil || slices.Contains(of, r.of) })
+	if of == nil {
+		return s.journal.Clear()
 	}
+	_, err := s.journal.Remove(func(e *journal.Entry) bool { return slices.Contains(of, summaryOf(e).Of) })
+	return err
 }
 
-// drop 清掉符合的。還在進行中的留著，畫面上還在跑。
-func (s *records) drop(match func(accesslog.Request) bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for i := len(s.list) - 1; i >= 0; i-- {
-		if r := s.list[i]; !r.ended.IsZero() && match(r.summary().Request) {
-			s.remove(i)
-		}
-	}
+// remove 清掉符合的。還在進行中的留著，畫面上還在跑。
+func (s *records) remove(match func(accesslog.Request) bool) error {
+	s.drop(func(r *record) bool { return !r.ended.IsZero() && match(r.save().Request) })
+	_, err := s.journal.Remove(func(e *journal.Entry) bool { return match(summaryOf(e).Request) })
+	return err
 }
 
-func (s *records) find(id string) *record {
-	for _, r := range s.list {
-		if r.id == id {
-			return r
-		}
-	}
-	return nil
+// reader 讀得到一筆的內容，還沒寫完的和寫完的都可以。
+type reader interface {
+	Read(journal.Kind) ([][]byte, error)
 }
 
-func (s *records) content(id string, which Side) (content, bool) {
+// find 找一筆。near 是大概什麼時候結束的，不知道就給零。
+func (s *records) find(id string, near time.Time) (saved, reader, bool) {
+	for range 2 { // 找完手上的，剛好寫完了，再找檔案就有。反過來也可能剛好開始
+		s.mu.Lock()
+		if i := slices.IndexFunc(s.list, func(r *record) bool { return r.id == id }); i >= 0 {
+			defer s.mu.Unlock()
+			return s.list[i].save(), s.list[i].item, true
+		}
+		s.mu.Unlock()
+		generation := s.journal.Generation()
+		if x := s.found.Load(); x != nil && x.id == id && x.generation == generation {
+			return x.saved, x.reader, true
+		}
+		if e, ok := s.journal.Find(keyOf(id), near); ok {
+			if all, err := decode(e.State); err == nil {
+				s.found.Store(&found{id, generation, all, e})
+				return all, e, true
+			}
+		}
+	}
+	return saved{}, nil, false
+}
+
+// starting 找編號是這樣開頭的，dash 有沒有都可以。
+func (s *records) starting(prefix string) (id string, ok bool) {
+	for _, x := range s.running() {
+		if strings.HasPrefix(x.UUID, prefix) {
+			return x.UUID, true
+		}
+	}
+	plain := strings.ReplaceAll(prefix, "-", "")
+	if len(plain) > 32 {
+		return "", false
+	}
+	low, err := hex.DecodeString(plain + strings.Repeat("0", 32-len(plain)))
+	if err != nil {
+		return "", false
+	}
+	high, _ := hex.DecodeString(plain + strings.Repeat("f", 32-len(plain)))
+	e, ok := s.journal.Between(journal.ID(low), journal.ID(high))
+	if !ok {
+		return "", false
+	}
+	return summaryOf(e).UUID, true
+}
+
+// running 是還沒寫完的，新的在前面。
+func (s *records) running() []Summary {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	r := s.find(id)
-	if r == nil {
-		return content{}, false
+	out := make([]Summary, 0, len(s.list))
+	for _, r := range slices.Backward(s.list) {
+		out = append(out, r.save().Summary)
 	}
-	c := r.request
-	if which == reply {
-		c = r.response
-	}
-	c.data = slices.Clip(c.data)
-	return c, true
+	return out
 }
 
 // messages 是第 after 則之後的。from 是回傳的第一則是第幾則，從 0 開始。
 func (s *records) messages(id string, after int) (out []message, from int) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	r := s.find(id)
-	if r == nil {
+	i := slices.IndexFunc(s.list, func(r *record) bool { return r.id == id })
+	if i >= 0 {
+		r := s.list[i]
+		s.mu.Unlock()
+		r.writing.Lock() // 剛好在寫的話，則數和內容會差一則
+		defer r.writing.Unlock()
+	} else {
+		s.mu.Unlock()
+	}
+	all, kept, ok := s.find(id, time.Time{})
+	if !ok {
 		return nil, 0
 	}
-	first := r.said - len(r.messages)
-	from = min(max(after, first), r.said)
-	return slices.Clone(r.messages[from-first:]), from
+	parts, err := kept.Read(kindMessage)
+	if err != nil {
+		return nil, 0
+	}
+	first := all.Messages - len(parts)
+	start := min(max(after, first, 0), all.Messages)
+	for _, b := range parts[start-first:] {
+		out = append(out, decodeMessage(b))
+	}
+	return out, start
 }
 
 // Summary 是清單上的一列。前半跟連線記錄的一樣，還在進行中的 Time 是開始的時間，Millis 是 0。
@@ -356,33 +510,6 @@ func (r *record) summary() Summary {
 
 func millis(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
 
-func (s *records) summaries() []Summary {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	out := make([]Summary, 0, len(s.list))
-	for _, r := range slices.Backward(s.list) {
-		out = append(out, r.summary())
-	}
-	return out
-}
-
-func (s *records) detail(id string) (Detail, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	r := s.find(id)
-	if r == nil {
-		return Detail{}, false
-	}
-	out := Detail{
-		Summary:        r.summary(),
-		RequestHeaders: lines(r.asked), ResponseHeaders: lines(r.replied), Trailers: lines(r.trailers), Request: r.request.info(r.asked), Response: r.response.info(r.replied),
-		Cache: r.cache, Replaced: r.replaced,
-	}
-	// 這幾個之後還會改，要複製一份
-	out.Origin, out.Mock, out.Network, out.Mirror = copied(r.replay), copied(r.mock), copied(r.network), copied(r.mirror)
-	return out, true
-}
-
 func copied[T any](p *T) *T {
 	if p == nil {
 		return nil
@@ -391,8 +518,8 @@ func copied[T any](p *T) *T {
 	return &v
 }
 
-func (c content) info(h http.Header) ContentInfo {
-	return ContentInfo{Type: h.Get("Content-Type"), Encoding: strings.ToLower(h.Get("Content-Encoding")), Size: c.size, Kept: int64(len(c.data))}
+func info(h http.Header, size, kept int64) ContentInfo {
+	return ContentInfo{Type: h.Get("Content-Type"), Encoding: strings.ToLower(h.Get("Content-Encoding")), Size: size, Kept: kept}
 }
 
 func lines(h http.Header) []HeaderLine {
@@ -404,13 +531,4 @@ func lines(h http.Header) []HeaderLine {
 	}
 	slices.SortStableFunc(out, func(a, b HeaderLine) int { return strings.Compare(a.Name, b.Name) })
 	return out
-}
-
-func headerSize(h http.Header) (n int64) {
-	for name, values := range h {
-		for _, v := range values {
-			n += int64(len(name) + len(v) + 32)
-		}
-	}
-	return n
 }

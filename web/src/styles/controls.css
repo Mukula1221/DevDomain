@@ -216,6 +216,9 @@ a.btn-quiet:hover {
 .field .select {
   width: 100%;
 }
+.field .select.input-short {
+  max-width: 180px;
+}
 /* 打開後跟「更多操作」的選單一樣。不支援的瀏覽器照自己原本的樣子 */
 @supports (appearance: base-select) {
   .select,

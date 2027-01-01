@@ -21,9 +21,6 @@ export function statusText(status: number): string {
 
 export const toneOf = (status: number) => (status >= 500 || status === 0 ? 'bad' : status >= 400 ? 'warn' : 'ok')
 
-/** 「只顯示錯誤」會留下的。還沒有回應的不算。 */
-export const isFailed = ({ status, running }: { status: number; running?: true }) => status >= 400 || (status === 0 && !running)
-
 /** 傳到一半斷線。這時候不知道花了多久，一律是 0。 */
 export const isCut = ({ millis }: Pick<LogEntry, 'millis'>) => millis === 0
 
@@ -87,6 +84,3 @@ const pages = (): Record<string, string> => ({
 /** 為什麼出錯。伺服器自己回的錯誤，這裡不知道原因，是空白。 */
 export const reasonOf = (request: Pick<LogEntry, 'page' | 'error' | 'millis'>): string =>
   pages()[request.page ?? ''] ?? (request.error || (isCut(request) ? t('傳輸中斷，可能已離開頁面或伺服器停止。') : ''))
-
-/** 搜尋會比對的內容。 */
-export const wordsOf = ({ method, host, uri, status, target = '', branch = '', agent = '' }: LogEntry) => `${method} ${host}${uri} ${status} ${target} ${branch} ${agent}`.toLowerCase()

@@ -118,6 +118,7 @@ export const alertKinds = () => [
   ['caddy', t('Caddy 停止')],
   ['down', t('目標無法連線')],
   ['up', t('目標恢復')],
+  ['disk', t('磁碟空間不足')],
 ] as const
 
 /** 連到目標的設定，網域和 port 轉送都有。 */
@@ -265,9 +266,13 @@ export const settingLabels = (): Record<keyof Settings, string> => ({
   shareAddress: t('手機預覽使用的位址'),
   loginFor: t('登入有效時間'),
   inspectFor: t('記錄完整內容的時間'),
-  inspectKeep: t('記錄的請求數上限'),
   inspectBody: t('單一內容大小上限'),
-  inspectMemory: t('記錄內容的總大小上限'),
+  inspectHold: t('記錄內容的保存時間'),
+  inspectFile: t('單一檔案大小上限'),
+  inspectDisk: t('記錄內容的總大小上限'),
+  inspectSync: t('寫入磁碟的間隔'),
+  inspectWait: t('等待磁碟寫入的時間上限'),
+  diskWarn: t('磁碟空間不足時提醒'),
   cacheSize: t('快取的總大小上限'),
   mockSize: t('假回應的大小上限'),
   holdSize: t('暫存內容的大小上限'),

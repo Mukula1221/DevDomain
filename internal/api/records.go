@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 
 	"devdomain/internal/accesslog"
@@ -37,11 +38,9 @@ func (s *Server) clearLogs(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if f.All() {
-		err = accesslog.Clear(s.Engine.AccessLog())
-		s.Filter.Clear(nil)
+		err = errors.Join(accesslog.Clear(s.Engine.AccessLog()), s.Filter.Clear(nil))
 	} else {
-		err = accesslog.Remove(s.Engine.AccessLog(), s.Engine.Here(), f)
-		s.Filter.Drop(f.Match)
+		err = errors.Join(accesslog.Remove(s.Engine.AccessLog(), s.Engine.Here(), f), s.Filter.Drop(f.Match))
 	}
 	if err != nil {
 		return err

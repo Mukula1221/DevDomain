@@ -34,9 +34,8 @@ func (w *recorder) Write(p []byte) (int, error) {
 	if !w.wrote {
 		w.WriteHeader(http.StatusOK)
 	}
-	n, err := w.ResponseWriter.Write(p)
-	w.records.add(w.rec, reply, p[:n])
-	return n, err
+	w.records.add(w.rec, reply, p) // 先寫進檔案再給瀏覽器，當掉時才不會少
+	return w.ResponseWriter.Write(p)
 }
 
 // finish 在最後呼叫。aborted 是送到一半斷掉。
@@ -52,7 +51,7 @@ func (w *recorder) finish(r *http.Request, aborted bool) {
 			trailers[rest] = v
 		}
 	}
-	w.records.update(w.rec, func(x *record) {
+	w.records.end(w.rec, func(x *record) {
 		x.ended, x.trailers = time.Now(), trailers
 		switch {
 		case x.broken != "":
@@ -72,6 +71,7 @@ func (s *records) answered(r *record, status int, h http.Header) {
 	s.update(r, func(r *record) {
 		r.status, r.replied, r.answered, r.served = status, h, time.Now(), served
 	})
+	s.write(r)
 }
 
 // early 不等有人來讀，先收下很小的內容。伺服器不看內容就回答時（例如還沒登入），才看得到瀏覽器送了什麼。

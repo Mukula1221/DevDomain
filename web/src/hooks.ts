@@ -3,27 +3,34 @@ import { copyText } from './lib/browser'
 import { catchUp, fresh, isDirty, land, sent } from './lib/draft'
 import { t } from './lib/lang'
 import { api, type LogPage } from './lib/api'
-import { Live, type Row } from './lib/live'
+import { Live, type Page } from './lib/live'
 import { errorsFrom, type FieldErrors, messageOf, worthSaying } from './lib/problems'
 import { useSearch, useUnsaved } from './router'
 import { useApp } from './state'
 
-/** 持續更新的記錄。 */
-export function useLive<T>(live: Live<T>): Row<T>[] | null {
-  return useSyncExternalStore(live.subscribe, live.rows)
+/** 持續更新的記錄。換了一份還沒讀好之前，先留著原本的，畫面才不會閃。 */
+function useLive<T>(live: Live<T>): { now: Page<T> | null; page: Page<T> | null } {
+  const now = useSyncExternalStore(live.subscribe, live.page)
+  const [last, setLast] = useState(now)
+  if (now && now !== last) setLast(now)
+  return { now, page: now ?? last }
 }
 
 /** 「載入更多」一次多幾筆。 */
 const PART = 500
 
-/** 照條件讀記錄。換了條件就重新讀，讀好之前先留著原本的，畫面才不會閃。 */
+/** 照條件讀記錄。換了條件就重新讀。keep 是最多幾列，按「載入更多」會變多。 */
 export function useLog<T>(read: (query: string, cursor: string, limit: number) => Promise<LogPage<T>>, query: string) {
   const [keep, setKeep] = useState(PART)
   const live = useMemo(() => new Live((cursor) => read(query, cursor, keep), { keep }), [read, query, keep])
-  const now = useSyncExternalStore(live.subscribe, live.page)
-  const [last, setLast] = useState(now)
-  if (now && now !== last) setLast(now)
-  return { page: now ?? last, loading: !now, more: () => setKeep((n) => n + PART), restart: () => live.restart() }
+  const { now, page } = useLive(live)
+  return { page, keep, loading: !now, more: () => setKeep((n) => n + PART), restart: () => live.restart() }
+}
+
+/** 記下的完整內容。條件和筆數跟連線記錄一樣，兩份才對得起來。 */
+export function useCaptures(query: string, keep: number) {
+  const live = useMemo(() => new Live((cursor) => api.captures(query, cursor, keep), { whole: true }), [query, keep])
+  return { page: useLive(live).page, restart: () => live.restart() }
 }
 
 /** 下載這個網址會有幾筆。還不知道，或 url 是空白時是 undefined。 */
