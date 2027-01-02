@@ -143,6 +143,7 @@ async function installHost() {
   fs.mkdirSync(path.dirname(program), { recursive: true })
   fs.writeFileSync(path.join(path.dirname(program), 'token'), token)
   const system = `${{ win32: 'windows' }[process.platform] ?? process.platform}-${process.arch === 'x64' ? 'amd64' : process.arch}`
+  await run(engine, ['logs', '--tail', '1', name]) // 跟 devdomain.ps1 一樣，不然 podman 之後讀不到 log
   await run(engine, ['cp', `${name}:/opt/devdomain/host/${system}.gz`, `${program}.gz`]).catch(() => {
     throw new Error('image 裡沒有這台電腦的 devdomain-host，先執行 devdomain up --build')
   })
@@ -537,7 +538,8 @@ try {
   await step('強制結束 container：瀏覽器收到的都錄到了，重開之後接著錄，清除之後檔案裡也沒有', async () => {
     const made = await create({ ...site('probe', 0), type: 'respond', body: 'ok', targets: [] })
     const of = [`site:${made.id}`]
-    const files = async () => (await run(engine, ['exec', name, 'sh', '-c', 'cat /data/devdomain/captures/* 2>/dev/null | grep -c probe-secret || true'])).stdout.trim()
+    // 檔案裡不全是文字，沒有加 -F 的話，同一行有別的 byte 就比對不到，會少數很多
+    const files = async () => Number((await run(engine, ['exec', name, 'sh', '-c', 'cat /data/devdomain/captures/* 2>/dev/null | grep -cF probe-secret || true'])).stdout)
     try {
       await api('POST', '/api/captures/watch', { of, on: true })
       await until('經過中間層', async () => (await open(at('probe.localhost', '/first'))).status === 200)
@@ -564,13 +566,14 @@ try {
       const found = new Map(all.map((e) => [e.uri.slice(3), e]))
       assert.ok(told.length > 20, `只送了 ${told.length} 個，測不出來`)
       assert.deepEqual(told.filter((mark) => found.get(mark)?.status !== 200), [], '瀏覽器收到的一個都不能少')
-      const last = told.at(-1)
+      const last = told.findLast((mark) => !found.get(mark).broken) // 關掉的那一瞬間還沒收完的會標成未完成，內容可能不完整
       assert.equal(await (await fetch(`${ui}/api/captures/${found.get(last).uuid}/request`)).text(), `probe-secret ${last}`)
-      assert.notEqual(await files(), '0')
+      assert.ok((await files()) > told.length / 2, `檔案裡只有 ${await files()} 行，送了 ${told.length} 個`)
       await api('POST', '/api/captures/clear', { of })
-      await until('檔案裡也沒有', async () => (await files()) === '0')
+      await until('檔案裡也沒有', async () => (await files()) === 0)
     } finally {
       await api('POST', '/api/captures/watch', { of, on: false })
+      await api('POST', '/api/captures/clear', { of }) // 中途失敗時也要清掉，不然後面的步驟會跟著失敗
       await api('DELETE', `/api/sites/${made.id}`)
     }
   })

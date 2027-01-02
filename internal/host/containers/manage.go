@@ -580,6 +580,9 @@ func failure(err error, said string) error {
 	if unfetched.MatchString(said) {
 		return ErrRemote
 	}
+	if unreadable.MatchString(said) {
+		return ErrUnreadable
+	}
 	if text := reason(said); text != "" {
 		return errors.New(text)
 	}
@@ -595,6 +598,12 @@ var noCompose = regexp.MustCompile("(?i)'compose' is not a docker command|unknow
 var ErrRemote = lang.T("compose 檔引用了網路上的檔案，DevDomain 不會下載")
 
 var unfetched = regexp.MustCompile(`(?:git|OCI) remote resource is disabled by`)
+
+// ErrUnreadable 是 podman 的 bug：它的服務從 container 複製過檔案之後，就讀不到任何 container 的 log，
+// 要等服務閒置幾秒自己關掉才會好。https://github.com/podman-container-tools/podman/issues/29822
+var ErrUnreadable = lang.T("Podman 暫時讀不到 log，請過幾秒再試")
+
+var unreadable = regexp.MustCompile("unable to open a handle to the library")
 
 // chatter 是跟失敗無關的：podman 說它改用哪個程式，和 compose 的警告。
 var chatter = regexp.MustCompile("^>>>> Executing external compose provider|level=warning|^Error: executing .* exit status")

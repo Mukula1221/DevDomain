@@ -112,7 +112,7 @@ Port 轉送和信件也能用，但是要另外開放 port，例如收信加上 
 | 執行中的專案 | 開啟專案的網域。右邊寫目前使用哪一份 |
 | 啟動群組、停止群組 | 照順序啟動一個[群組](#一次啟動好幾個專案)，或把它停掉。有群組時才有 |
 | 啟動專案 | 把還沒開的伺服器開起來，好了會跳通知 |
-| 更新到 0.28.3 | 有新版時才有，會先問一次 |
+| 更新到 0.28.4 | 有新版時才有，會先問一次 |
 | 關閉 DevDomain | 跟 `.\devdomain down` 一樣，會先問一次 |
 
 Windows 11 會先把新的圖示收在 `^` 裡，拖出來就會一直顯示。不想看到圖示的話，在 Windows 的「設定 → 個人化 → 工作列」關掉。
@@ -1061,7 +1061,7 @@ node test/linux.mjs
 只用 `docker run` 開 image 的測試。用的是別的 port，不會動到正在用的那一套：
 
 ```powershell
-node test/image.mjs ghcr.io/mukula1221/devdomain:0.28.3
+node test/image.mjs ghcr.io/mukula1221/devdomain:0.28.4
 ```
 
 推上 GitHub 之後，每次都會自動跑上面的測試。推 `v0.5.0` 這種標籤會自動建立 image、打包並建立 Release，步驟在 [CONTRIBUTING.md](CONTRIBUTING.md)。每一版改了什麼在 [CHANGELOG.md](CHANGELOG.md)。

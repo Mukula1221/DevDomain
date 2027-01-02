@@ -17,6 +17,9 @@ import { LogToolbar } from './requests'
 
 const LOG_EVERY = 2000
 
+/** 多久之後再讀一次 log，null 是不讀了。讀不到時，停掉的也要再試，不然會一直停在錯誤訊息。 */
+export const readAgain = (live: boolean, every: number | null, failed: boolean) => (live ? (failed ? LOG_EVERY : every) : null)
+
 interface LogProps {
   need: Pick<Need, 'engine' | 'name'>
   /** 多久讀一次，null 是讀一次就好，例如已經停掉的。 */
@@ -32,13 +35,15 @@ export function CrateConsole({ need: { engine, name }, every = LOG_EVERY }: LogP
   useEffect(
     () =>
       poll(async () => {
+        let failed = false
         try {
           setText((await api.host.containerLog(engine, name)).text)
           setWrong('')
         } catch (e) {
           setWrong(messageOf(e))
+          failed = true
         }
-        return live ? every : null
+        return readAgain(live, every, failed)
       }),
     [engine, name, live, every],
   )

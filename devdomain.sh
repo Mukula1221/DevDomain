@@ -164,6 +164,8 @@ start_host() {
       "$host_exe" stop
       rm -f "$host_exe" # devdomain run 還開著時不能直接覆蓋，刪掉再放新的就可以
     fi
+    # podman 的服務從 container 複製過檔案之後，就讀不到任何 container 的 log。先讀過一次就不會（podman#29822）
+    "$engine" logs --tail 1 "$name" >/dev/null 2>&1
     "$engine" cp "$name:$(host_inside).gz" "$host_exe.gz" >/dev/null 2>&1 && gunzip -f "$host_exe.gz" && chmod +x "$host_exe"
     if [ "$new" != "$(hash_of "$host_exe")" ]; then
       t '無法複製 devdomain-host，因此無法自動偵測專案。手動新增的網域不受影響。' "Couldn't copy devdomain-host, so projects won't be detected automatically. Domains you added yourself aren't affected."

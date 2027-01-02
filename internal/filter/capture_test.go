@@ -334,8 +334,34 @@ func TestAnswerDoesNotWaitForContent(t *testing.T) {
 	if _, err := io.ReadAll(res.Body); err != nil || time.Since(began) > 2*time.Second {
 		t.Errorf("回應等了 %v，%v", time.Since(began), err)
 	}
-	if kept, _ := b.f.Content(b.record("slow").UUID, filter.Ask); string(kept.Data) != "abc" {
+	d := b.record("slow")
+	if kept, _ := b.f.Content(d.UUID, filter.Ask); string(kept.Data) != "abc" {
 		t.Errorf("記下的是 %q", kept.Data)
+	}
+	if d.Request.Size != 10 || d.Request.Kept != 3 {
+		t.Errorf("要看得出只收到一部分，得到 %+v", d.Request)
+	}
+}
+
+// 伺服器已經回答了，內容晚一點才讀得到，例如電腦很忙。不能記成空的。
+func TestContentArrivesAfterAnswer(t *testing.T) {
+	b := newBench(t, nil, nil)
+	b.f.Through(roundTrip(refuse))
+	c, err := net.Dial("tcp", strings.TrimPrefix(b.url, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(10 * time.Second))
+	io.WriteString(c, "POST /late HTTP/1.1\r\nHost: shop.localhost\r\nX-DevDomain-Site: shop late HTTP/1.1\r\nContent-Length: 10\r\n\r\n")
+	time.Sleep(300 * time.Millisecond)
+	io.WriteString(c, "abcdefghij")
+	if res, err := http.ReadResponse(bufio.NewReader(c), nil); err != nil || res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("得到 %+v %v", res, err)
+	}
+	d := b.record("late")
+	if kept, _ := b.f.Content(d.UUID, filter.Ask); string(kept.Data) != "abcdefghij" || d.Request.Size != 10 || d.Request.Kept != 10 {
+		t.Errorf("記下的是 %q %+v", kept.Data, d.Request)
 	}
 }
 

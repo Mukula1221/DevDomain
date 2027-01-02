@@ -22,12 +22,22 @@ import (
 	"devdomain/internal/host/view"
 )
 
+// renewService 照 podman 的服務做：一秒沒有人問就關掉，下一個指令會開新的，壞掉的就好了。unreadable 是現在這個服務讀不到 log。
+func renewService(folder string) {
+	asked := filepath.Join(folder, "asked")
+	if info, err := os.Stat(asked); err != nil || time.Since(info.ModTime()) >= time.Second {
+		os.Remove(filepath.Join(folder, "unreadable"))
+	}
+	os.WriteFile(asked, nil, 0o600)
+}
+
 // fakeEngine 是假的 docker 和 podman，印出測試寫在檔案裡的內容。
 func fakeEngine() {
 	exe, err := os.Executable()
 	if err != nil {
 		panic(err)
 	}
+	renewService(filepath.Dir(exe))
 	if file := filepath.Join(filepath.Dir(exe), "crates.json"); os.Args[1] != "ps" || slices.Contains(os.Args, "-a") {
 		actEngine(file, os.Args[1:])
 		return
@@ -353,6 +363,11 @@ func actEngine(file string, args []string) {
 		fmt.Println("shop-db|0.02%|40.87MB / 16.48GB")
 		fmt.Println("other|0.02%|40.87MB / 16.48GB") // 不是測試用的，不能列
 	case "logs":
+		if _, err := os.Stat(filepath.Join(filepath.Dir(file), "unreadable")); err == nil {
+			fmt.Fprintf(os.Stderr, "Error: failed to obtain logs for Container '%s': unable to open a handle to the library\n", name)
+			os.Remove(file + ".lock")
+			os.Exit(125)
+		}
 		changes = false
 		fmt.Println("log of " + name)
 	case "start", "stop", "restart":
@@ -456,4 +471,29 @@ func actEngine(file string, args []string) {
 	}
 	b, _ := json.Marshal(all)
 	os.WriteFile(file, b, 0o600)
+}
+
+// 讀不到 log、停幾秒不問的時候，自動有網域的 container 沒有停，不能變成沒在跑。
+func TestContainersStayWhilePaused(t *testing.T) {
+	defer func(old time.Duration) { podmanRest = old }(podmanRest)
+	podmanRest = 5 * time.Second
+	k, _, _ := docked(t, nil, t.TempDir(), crate{Name: "shop-web", State: "running"})
+	web := website(t, "web")
+	folder := filepath.SplitList(os.Getenv("PATH"))[0]
+	put(t, filepath.Join(folder, "docker.txt"), ran("1", "shop-web", portOn(web.Listener.Addr(), 80)))
+	k.watch(true, nil)
+	k.until("出現", 5*time.Second, func() bool { return k.containers() == "shop-web.localhost true" })
+	read := func() error { return k.ask("GET", "container/log?engine=docker&name=shop-web", nil, nil) }
+	if err := read(); err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(folder, "unreadable"), "")
+	if err := read(); err == nil {
+		t.Fatal("這一次要讀不到，不然沒有測到")
+	}
+	for end := time.Now().Add(podmanRest + 3*time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		if got := k.containers(); got != "shop-web.localhost true" {
+			t.Fatalf("得到 %q", got)
+		}
+	}
 }

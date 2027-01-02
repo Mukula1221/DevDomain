@@ -1,6 +1,7 @@
 package containers
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -144,6 +145,14 @@ func TestBoundPorts(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(got, map[string][]Port{"a3": {{Inside: 80, Outside: 8080}, {Inside: 443, Outside: 8443}}, "a5": nil}) {
+		t.Errorf("得到 %v", got)
+	}
+}
+
+// podman 的 bug，看 ErrUnreadable。原本的英文看不懂，也不知道等一下就會好。
+func TestUnreadable(t *testing.T) {
+	said := "Error: failed to obtain logs for Container 'shop-web': unable to open a handle to the library\n"
+	if got := failure(errors.New("exit status 125"), said); got != ErrUnreadable {
 		t.Errorf("得到 %v", got)
 	}
 }
