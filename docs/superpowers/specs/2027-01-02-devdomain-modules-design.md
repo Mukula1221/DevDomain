@@ -1,6 +1,6 @@
 # DevDomain：拆成別人也能用的模組（規劃）
 
-DevDomain 裡有很多功能不只它自己用得到，例如管理 container、攔截開發中的信件、查是誰佔著 port。這一份規劃怎麼把這些功能拆成一塊一塊，放進兩個獨立的 repo。別人寫自己的應用程式時，只拿需要的那一塊，不用安裝 DevDomain。
+DevDomain 裡有很多功能不只它自己用得到，例如安全地存檔、攔截開發中的信件、查是誰佔著 port。這一份規劃怎麼把這些功能拆成一塊一塊，放進兩個獨立的 repo。別人寫自己的應用程式時，只拿需要的那一塊，不用安裝 DevDomain。
 
 階段 1 做完了，Gokula 已經發布 `v0.1.0`。編號接在 D929 後面。
 
@@ -12,7 +12,8 @@ DevDomain 裡有很多功能不只它自己用得到，例如管理 container、
 - 後端那幾塊只給用 Go 寫的程式用，介面包給 React 用。不另外做執行檔給其他語言。〔使用者定 01/02〕
 - 另外開兩個 repo，Go 一個，React 一個，專門放可以發布出去的套件，像 DeskKit 一樣。〔使用者定 01/02〕
 - Go 的 repo 叫 Gokula，React 的 repo 叫 mukula-ui-react。名稱跟 DevDomain 沒有關係。〔使用者定 01/02〕
-- 先開 Gokula，用檔案管理這一塊把發布走過一遍，接著做容器管理。〔使用者定 01/02〕
+- 先開 Gokula，用檔案管理這一塊把發布走過一遍。〔使用者定 01/02〕
+- 容器管理不放進 Gokula，留在 DevDomain。別人要管理 container，直接用 Docker 官方的套件。〔使用者定 01/02〕原因看「不拆的」。
 
 ## Claude 自己補的決定
 
@@ -24,10 +25,10 @@ DevDomain 裡有很多功能不只它自己用得到，例如管理 container、
 | D933 | DevDomain 自己用的就是對外提供的那一份，不留第二份。〔Claude 定・使用者看過 01/02〕 | 有兩份的話，修了一邊會忘記另一邊。 |
 | D934 | Gokula 不用外部套件。DevDomain 的 Go 程式只會多這一個。〔Claude 定・使用者看過 01/02〕 | 〔查過〕現在 `go.mod` 沒有任何外部套件。別人拿一塊就是一塊，不會多帶東西進來。 |
 | D935 | 版本從 `v0.1.0` 開始，有別人在用之前可以改介面。〔Claude 定・使用者看過 01/02〕 | 第一次拆一定會改，太早承諾會綁住自己。 |
-| D936 | 每做完一塊就停下來檢討，再做下一塊。容器管理之後的順序看「分幾個階段」。〔Claude 定・使用者看過 01/02〕 | 怎麼命名、怎麼發布、文件怎麼寫，做過一次才知道。 |
+| D936 | 每做完一塊就停下來檢討，再做下一塊。順序看「分幾個階段」。〔Claude 定・使用者看過 01/02〕 | 怎麼命名、怎麼發布、文件怎麼寫，做過一次才知道。 |
 | D937 | 不做外掛系統，也就是別人寫功能放進 DevDomain。〔Claude 定・使用者看過 01/02〕 | 那是另一件事。這次要的是別人拿去寫自己的應用程式。 |
 | D938 | DevDomain 用版本號引用兩個 repo，不用 submodule。在自己的電腦開發時，用 `go.work` 指到旁邊的資料夾。〔使用者定 01/02〕 | Go 和 npm 的專案大多這樣做。submodule 要改打包，也不適合跟 worktree 一起用。 |
-| D939 | `containers/http` 的 API 只加欄位，不改名，也不刪掉。`mukula-ui-react` 的容器清單寫明最低要配哪一版的 Gokula。〔Claude 定・使用者看過 01/02〕 | 兩邊分開發布，別人可能只更新其中一個。 |
+| D939 | 功能包的 HTTP API 只加欄位，不改名，也不刪掉。`mukula-ui-react` 裡接 API 的畫面寫明最低要配哪一版的 Gokula。〔Claude 定・使用者看過 01/02〕 | 兩邊分開發布，別人可能只更新其中一個。 |
 | D940 | npm 上的名稱跟 repo 一樣，也叫 `mukula-ui-react`。〔Claude 定・使用者看過 01/02〕 | 只有一個名稱，別人在 GitHub 看到什麼就裝什麼。 |
 | D941 | 檔案管理補上 Windows 的鎖定檔案。〔Claude 定・使用者看過 01/02〕 | 〔查過〕現在 Windows 會回答「這個系統不支援鎖定檔案」，因為 DevDomain 只在 container 裡用到。別人在 Windows 上會用到。 |
 | D942 | 「每種資料用了多少」留在 DevDomain，不放進檔案管理。〔Claude 定・使用者看過 01/02〕 | 〔查過〕有哪幾種資料是寫死的，例如連線記錄、信件，都是 DevDomain 自己的。 |
@@ -42,13 +43,14 @@ DevDomain 裡有很多功能不只它自己用得到，例如管理 container、
 | D951 | DevDomain 這次不改版本號，也不另外發布，跟著下一版出去。〔Claude 定〕 | 使用者看不出差別，不值得讓大家更新一次。 |
 | D952 | Gokula 發布時只打標籤、寫 `CHANGELOG.md`，不另外建 GitHub Release。〔Claude 定〕 | Go 的套件用標籤就能安裝，沒有要下載的檔案。 |
 | D953 | 拿了鎖卻沒把放開的函式存起來時，一直鎖到程式結束。〔Claude 定〕 | 〔查過〕原本 Go 回收記憶體時會順便把鎖放掉。很多人會這樣寫，想讓程式同時只開一個。 |
+| D954 | 後端加畫面的功能包，第一個做收信，做得起來再做 log。〔Claude 定〕 | 容器管理不做之後，剩下的裡面收信最獨立，現在就有畫面可以拿來改。 |
+| D955 | 介面包先只放通用的元件，信件清單的畫面跟收信同一個階段做。〔Claude 定〕 | 要有 API 才知道畫面會拿到什麼。 |
 
 ### 還沒查的
 
 - npm 會不會因為名稱跟別人的太像而不給用。〔沒查〕第一次發布才知道。
 - 官方的 MCP 套件能不能替換 DevDomain 現在接 AI 工具的那一段。〔沒查〕
 - 每一塊在市面上有沒有更好的選擇。檔案管理比較過了，結果在「第一塊：檔案管理」。其他的動工前先比，有更好的就不做：
-  - 容器管理：[Docker 官方的 Go 套件](https://github.com/moby/moby)、[testcontainers-go](https://github.com/testcontainers/testcontainers-go)。只看過簡介。
   - 收信：[go-smtp-mock](https://github.com/mocktools/go-smtp-mock)、[Mailpit](https://github.com/axllent/mailpit)。只看過簡介。
   - 大量記錄：[lumberjack](https://github.com/natefinch/lumberjack)。只看過簡介。
   - 其他的〔沒查〕
@@ -79,7 +81,6 @@ DevDomain 裡有很多功能不只它自己用得到，例如管理 container、
 | 收信 | 三種系統都編得過，原本的測試全部通過 | 3 句訊息。打開 port 的那一小段現在在 `edge`，要一起搬。還用到「每種資料用了多少」的型別，要拆開 |
 | 大量記錄 | 三種系統都編得過，原本的測試全部通過 | 4 句訊息 |
 | Excel、QR code | 三種系統都編得過，原本的測試全部通過 | 沒有 |
-| 容器管理 | 補上三個小東西才編得過 | 名稱轉網址的函式、隱藏視窗的函式、要跳過的資料夾清單，還有 7 句訊息和 `devdomain.` 標籤 |
 | 程式和 port | 查 port 的那一半通過，啟動程式的那一半編不過 | log 裡的說明會照使用者的語言寫，要改成由外面給 |
 
 ## 拆成哪幾塊
@@ -91,7 +92,6 @@ DevDomain 裡有很多功能不只它自己用得到，例如管理 container、
 | 名稱 | 別人拿來做什麼 | 現在在哪裡 | 行數 | 難度 |
 |---|---|---|---|---|
 | `filesys` 檔案管理 | 存檔存到一半當掉，原本的檔案還在。同時只讓一個程式改檔案。看磁碟還剩多少 | `fsutil`，加上 `storage` 裡看磁碟的部分 | 140 | 很低。要補 Windows 的鎖定 |
-| `containers` 容器管理 | 列出、啟動、停止、看 log 和用量、下載 image 的進度、讀 compose 檔和 Dockerfile。Docker 和 Podman 都能用，Windows 也看得到 WSL 裡的 | `host/containers`、`host/stacks`、`host/wsl` | 1,550 | 低 |
 | `mail` 收信 | 在自己的程式或測試裡開一個假的寄信伺服器，信不會真的寄出去，可以讀內容和附件 | `edge/smtp`、`edge/mailbox` | 1,430 | 很低 |
 | `journal` 大量記錄 | 一直往後寫的記錄檔，當掉不會少，自動換檔、建索引、刪掉過期的 | `filter/journal` | 1,740 | 很低 |
 
@@ -159,15 +159,17 @@ DevDomain 裡有很多功能不只它自己用得到，例如管理 container、
 
 ## 功能包：後端加畫面
 
-有些人要的不是函式，是「在我的管理畫面裡放一個容器清單」。這種把後端和畫面配成一組：
+有些人要的不是函式，是「在我的管理畫面裡放一個信件清單」。這種把後端和畫面配成一組：
 
 ```text
-Gokula            containers         查和操作 container
-                  └ containers/http  包成 HTTP 的 API，放進自己的伺服器
-mukula-ui-react   容器清單           接上面那組 API
+Gokula            mail          收信，讀內容和附件
+                  └ HTTP 那一層  包成 HTTP 的 API，放進自己的伺服器
+mukula-ui-react   信件清單      接上面那組 API
 ```
 
-三層都能單獨拿。先做容器管理，做得起來再做收信和 log。〔查過〕DevDomain 現在的容器畫面大約 1,040 行，信件 420 行，log 190 行，儲存空間 200 行。
+三層都能單獨拿。先做收信，做得起來再做 log。〔查過〕DevDomain 現在的信件畫面大約 420 行，log 190 行，儲存空間 200 行。
+
+HTTP 那一層的套件不要叫 `http`，會跟 Go 內建的 `net/http` 同名，用的人一定兩個都要引用。名稱動工前再定。
 
 這個分法參考 [Docker Desktop 的擴充功能](https://docs.docker.com/extensions/extensions-sdk/architecture/)：畫面、後端服務、電腦上的程式，三種可以只用其中一種。
 
@@ -176,6 +178,10 @@ mukula-ui-react   容器清單           接上面那組 API
 - `engine`、`config`、`api`、`cli`：這些就是 DevDomain 本身。
 - `registry`、`host`：專案、分支和群組的規則，離開 DevDomain 沒有意義。
 - `mcp`（接 AI 工具）：440 行，已經有官方的 Go 套件。
+- `host/containers`、`host/stacks`、`host/wsl`（容器管理）：1,550 行。〔使用者定 01/02〕
+  - 〔查過〕[Docker 官方的 Go 套件](https://github.com/moby/moby/tree/master/client)做得到列出、啟動、停止和看 log，Docker 和 Podman 都能用。在這台 Windows 連 Podman 試過，也比執行指令快。
+  - 〔查過〕官方的不會讀 compose 檔，也沒有內建連到 WSL 裡的做法。讀 compose 檔有[另一個官方套件](https://github.com/docker/compose/blob/main/docs/sdk.md)，會多帶一百多個套件。
+  - DevDomain 維持現在的寫法：執行 `docker`、`podman` 指令，不用多帶套件。〔使用者定 01/02〕
 - `semver`、`cors`、`lowport`、`tail`：不到 70 行，別人自己寫比較快。
 
 ## 放在哪裡
@@ -186,17 +192,15 @@ mukula-ui-react   容器清單           接上面那組 API
 Gokula/
   go.mod               全部共用一個版本號碼
   filesys/
-  containers/
-    http/              包成 HTTP 的 API
-  mail/
-mukula-ui-react/       介面包，之後加上容器清單
+  mail/                裡面再放包成 HTTP 的 API
+mukula-ui-react/       介面包，之後加上信件清單
   package.json
 DevDomain/             跟其他人一樣，抓指定的版本來用
 ```
 
 〔查過〕用假的 repo 在沒有網路的 container 裡試過：
 
-- 別人只用收信那一塊時，容器管理不會編進他的程式。
+- 別人只用收信那一塊時，別的套件不會編進他的程式。
 - DevDomain 的 module 名稱 `devdomain` 不用改。
 - 兩邊要一起改時，在自己的電腦用 [`go.work`](https://go.dev/ref/mod#workspaces) 指到旁邊的資料夾，不用先發布就看得到結果。`go.work` 不提交。
 
@@ -211,13 +215,15 @@ DevDomain 要跟著改的地方：
 
 ```go
 // 對外的那一塊
-return &containers.Error{Code: containers.NotRunning, Program: "docker"} // 英文：docker is not running
+var ErrLocked = errors.New("file is locked")
 
-// DevDomain 裡，只有一個地方負責換成使用者的語言
-lang.T("{program}未執行", e.Program)
+// DevDomain 裡，認出是哪一種錯誤，再換成使用者的語言
+if errors.Is(err, filesys.ErrLocked) {
+	return lang.T("……")
+}
 ```
 
-「很好拆的」四塊加起來不到 20 句，「要先整理的」大約 30 句，介面包另外有 39 處。
+「很好拆的」三塊加起來不到 10 句，「要先整理的」大約 30 句，介面包另外有 39 處。
 
 ## 分幾個階段
 
@@ -226,18 +232,17 @@ lang.T("{program}未執行", e.Program)
 | 階段 | 做什麼 | 怎樣算做完 |
 |---|---|---|
 | 1 檔案管理 | 開 Gokula，放好授權、說明和三種系統的測試，定好錯誤代號的寫法。放進 `filesys`，發布 `v0.1.0`，DevDomain 改用 Gokula 的 | 在一個全新的空專案裡裝起來，照例子存得了檔。DevDomain 的測試和建 image 都會過 |
-| 2 容器管理 | `containers`，再加上 HTTP 的那一層。發布前做一次安全檢查 | 空專案裡列得出 container，能啟動和停止。DevDomain 的容器頁跟以前一樣 |
-| 3 介面包 | 開 `mukula-ui-react`，先做通用的元件，接著是容器清單的畫面 | 一個空的 React 專案接上階段 2 的 API，看得到清單。DevDomain 的畫面跟以前一樣 |
-| 4 收信和大量記錄 | `mail`、`journal`。發布前做一次安全檢查 | 空專案裡照例子收得到信。記錄寫到一半當掉，前面寫好的都還在 |
-| 5 程式和 port | `ports`、`runner`、`tray` | 空專案能啟動一個伺服器、看 log、正常停掉 |
-| 6 看需求 | 「有人要再做的」 | 有人要用，或自己的另一個專案要用 |
+| 2 介面包 | 開 `mukula-ui-react`，放進通用的元件 | 一個空的 React 專案裝起來，按鈕、表單和對話框都能用。DevDomain 的畫面跟以前一樣 |
+| 3 收信和大量記錄 | `mail`、`journal`，再加上收信的 HTTP 那一層和信件清單的畫面。發布前做一次安全檢查 | 空專案裡照例子收得到信，空的 React 專案接上 API 看得到信件清單。記錄寫到一半當掉，前面寫好的都還在 |
+| 4 程式和 port | `ports`、`runner`、`tray` | 空專案能啟動一個伺服器、看 log、正常停掉 |
+| 5 看需求 | 「有人要再做的」 | 有人要用，或自己的另一個專案要用 |
 
 ## 風險
 
 - **介面一公開就不好改。** 用 `v0` 開頭，並寫明還會變。DevDomain 自己也用同一份，不好用會先發現。
 - **拆的時候改壞 DevDomain。** 每一塊都先搬檔案、不改行為，原本的測試照跑，再調整介面。
 - **要回答別人的問題。** 每一塊的說明第一行就寫支援到哪裡。沒有人用的不急著做，所以最後一類看需求。
-- **改一塊要發布好幾次。** 先發布那一塊的 repo，再到 DevDomain 換版本、發布。容器清單同時改到後端和畫面時，兩個 repo 都要發布，一共三次。平常開發直接用旁邊的資料夾，發布時才換版本。
+- **改一塊要發布好幾次。** 先發布那一塊的 repo，再到 DevDomain 換版本、發布。信件清單同時改到後端和畫面時，兩個 repo 都要發布，一共三次。平常開發直接用旁邊的資料夾，發布時才換版本。
 - **介面包剛發布時，這台電腦裝不到。** 〔查過〕這台的 npm 設定成只裝發布滿 7 天的版本。開發時用旁邊的資料夾，建 image 時在 container 裡裝，不受影響。
 - **Windows 上存檔不能保證萬無一失。** 〔查過〕renameio 的說明寫，Windows 沒有可靠的方法能一次換掉檔案。說明文件要照實寫，不能寫成「絕對不會壞」。
-- **收信和容器管理會處理外來的內容。** 對外之前各做一次安全檢查。
+- **收信會處理外來的內容。** 對外之前做一次安全檢查。
