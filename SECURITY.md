@@ -14,8 +14,8 @@
 
 ## 誰連得到
 
-- 管理畫面、網域、背景程式都只開在 `127.0.0.1` 和 `::1`，別台電腦連不進來。只有你按「手機預覽」的時候，會另外開 port 給同一個網路，看下面的「手機預覽」。
-- 管理畫面預設不用登入，可以在「設定」設密碼。只收 `localhost` 和 `devdomain.localhost` 的請求，別的網站送來的會被擋掉。
+- 管理畫面、網域、背景程式都只開在 `127.0.0.1`，別台電腦連不進來。背景程式替專案接手的 port 也開在 `::1`，一樣只有這台電腦連得到。只有你按「手機預覽」的時候，會另外開 port 給同一個網路，看下面的「手機預覽」。
+- 管理畫面預設不用登入，可以在「設定」設密碼。只收 `localhost`、`127.0.0.1`、`::1` 和 `devdomain.localhost` 的請求，別的網站送來的會被擋掉。
 - 管理畫面能啟動程式。多人同時登入的電腦上，別的使用者打得開管理畫面，等於能用你的身分啟動程式，一定要設密碼。背景程式和開發中的伺服器還是用你的身分在跑，密碼只擋管理畫面。
 - 背景程式 `devdomain-host` 的操作都要帶 token。token 在 `host/token`，第一次啟動時自動產生。
 - 自己新增的網域，會請 `devdomain-host` 連到這台電腦的某個 port，或讀某個資料夾。這種請求也要帶 token，別的網站不能借它連其他 port、讀其他檔案。token 不會交給你的伺服器，也不會出現在「檢視 Caddyfile」和匯出的檔案裡。
@@ -165,8 +165,8 @@ Only the latest version is fixed. Please update first and check whether the prob
 
 ## Who can connect
 
-- The DevDomain page, the domains and the background program only listen on `127.0.0.1` and `::1`, so other computers can't connect. Only when you use “View on phone” is another port opened for the same network, see “Viewing on a phone” below.
-- The DevDomain page has no sign-in by default. You can set a password in “Settings”. It only accepts requests for `localhost` and `devdomain.localhost`, and requests sent by other websites are blocked.
+- The DevDomain page, the domains and the background program only listen on `127.0.0.1`, so other computers can't connect. Ports that the background program takes over for your projects are also opened on `::1`, which only this computer can reach too. Only when you use “View on phone” is another port opened for the same network, see “Viewing on a phone” below.
+- The DevDomain page has no sign-in by default. You can set a password in “Settings”. It only accepts requests for `localhost`, `127.0.0.1`, `::1` and `devdomain.localhost`, and requests sent by other websites are blocked.
 - The DevDomain page can start programs. On a computer that several people are signed in to at the same time, another user who can open the page can start programs as you, so always set a password there. The background program and your dev servers still run as you. The password only protects the page.
 - Every action of the background program `devdomain-host` needs a token. The token is in `host/token` and is created on the first start.
 - For domains you added yourself, `devdomain-host` is asked to connect to a port of this computer or to read a folder. These requests need a token too, so other websites can't use it to reach other ports or read other files. The token is never passed to your servers, and it doesn't appear in “View Caddyfile” or in exported files.

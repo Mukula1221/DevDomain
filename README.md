@@ -112,7 +112,7 @@ Port 轉送和信件也能用，但是要另外開放 port，例如收信加上 
 | 執行中的專案 | 開啟專案的網域。右邊寫目前使用哪一份 |
 | 啟動群組、停止群組 | 照順序啟動一個[群組](#一次啟動好幾個專案)，或把它停掉。有群組時才有 |
 | 啟動專案 | 把還沒開的伺服器開起來，好了會跳通知 |
-| 更新到 0.28.0 | 有新版時才有，會先問一次 |
+| 更新到 0.28.1 | 有新版時才有，會先問一次 |
 | 關閉 DevDomain | 跟 `.\devdomain down` 一樣，會先問一次 |
 
 Windows 11 會先把新的圖示收在 `^` 裡，拖出來就會一直顯示。不想看到圖示的話，在 Windows 的「設定 → 個人化 → 工作列」關掉。
@@ -993,7 +993,7 @@ docker rmi ghcr.io/mukula1221/devdomain
 
 **Node 程式連本機網域出現憑證錯誤。** 舊版的 Node 不看系統的憑證清單。啟動時加上 `--use-system-ca`。
 
-**.NET 程式第一次連本機網域要等 20 秒左右。** .NET 會先試 IPv6，而 WSL 的 mirrored 網路模式不支援。執行程式之前，把環境變數 `DOTNET_SYSTEM_NET_DISABLEIPV6` 設成 `1`。瀏覽器只會慢 0.3 秒，而且只有第一次連線。
+**.NET 程式或 PowerShell 第一次連 `localhost` 要等 20 秒左右。** WSL 用 mirrored 網路模式時，Windows 走 IPv6 的 `::1` 連不到 container，等很久才會改試 IPv4（[WSL 開發者的說明](https://github.com/microsoft/WSL/issues/10803#issuecomment-1883712221)）。不只 DevDomain，資料庫這些別的 container 也一樣。網址改寫 `127.0.0.1` 就不用等，例如 `http://127.0.0.1:8900`。.NET 程式要連 `https://shop.localhost` 這種網域的話，執行之前把環境變數 `DOTNET_SYSTEM_NET_DISABLEIPV6` 設成 `1`。設了之後會連不到只開在 `::1` 的伺服器，Vite 常常就是這樣。.NET 10 和更早的版本認不得 `.localhost`，要先照上面 Node 的做法改 hosts 檔。瀏覽器只會慢 0.3 秒，而且只有第一次連線。
 
 **伺服器說不認得這個網域。** 自己新增的網域，在「設定」的「進階 → 連線」把「傳給目標的 Host」改成「使用目標位址」。
 
@@ -1061,7 +1061,7 @@ node test/linux.mjs
 只用 `docker run` 開 image 的測試。用的是別的 port，不會動到正在用的那一套：
 
 ```powershell
-node test/image.mjs ghcr.io/mukula1221/devdomain:0.28.0
+node test/image.mjs ghcr.io/mukula1221/devdomain:0.28.1
 ```
 
 推上 GitHub 之後，每次都會自動跑上面的測試。推 `v0.5.0` 這種標籤會自動建立 image、打包並建立 Release，步驟在 [CONTRIBUTING.md](CONTRIBUTING.md)。每一版改了什麼在 [CHANGELOG.md](CHANGELOG.md)。

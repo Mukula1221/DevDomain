@@ -1,7 +1,7 @@
 # Downloads DevDomain and installs it. Run one of these in PowerShell:
 #
 #   irm https://github.com/Mukula1221/DevDomain/releases/latest/download/install.ps1 | iex
-#   irm http://localhost:8900/connect.ps1 | iex      (when it already runs in a container)
+#   irm http://127.0.0.1:8900/connect.ps1 | iex      (when it already runs in a container)
 #
 # The second one installs the version that is running and keeps its settings.
 # Set $env:DEVDOMAIN_FOLDER first to install somewhere else.

@@ -2,7 +2,8 @@ import type { OS } from './browser'
 
 // 只用 docker run 開的時候，電腦上沒有 DevDomain 的資料夾，不能叫使用者執行 devdomain 指令。
 
-const page = (uiPort: number) => `http://localhost:${uiPort}`
+// 不能寫 localhost。WSL 是 mirrored 網路模式時，PowerShell 會先試 ::1，等 21 秒才改試 127.0.0.1
+const page = (uiPort: number) => `http://127.0.0.1:${uiPort}`
 
 /** 把這台電腦接上來。會裝上同一版，沿用原本的設定。 */
 export const connectCommand = (os: OS, uiPort: number) => (os === 'windows' ? `irm ${page(uiPort)}/connect.ps1 | iex` : `curl -fsSL ${page(uiPort)}/connect.sh | sh`)
