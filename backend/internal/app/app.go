@@ -87,6 +87,18 @@ func OptionsFromEnv(version string) (engine.Options, error) {
 	if o.MCPMaxText, err = strconv.Atoi(text); err != nil || o.MCPMaxText < 1000 || o.MCPMaxText > 200_000 {
 		return o, lang.T("{setting}不對，要在 1000 到 200000 之間，例如 20000", "DEVDOMAIN_MCP_MAX_TEXT="+text)
 	}
+	sites := env("DEVDOMAIN_SITES_MAX", "500")
+	if o.SitesMax, err = strconv.Atoi(sites); err != nil || o.SitesMax < 10 || o.SitesMax > 10_000 {
+		return o, lang.T("{setting}不對，要在 {least} 到 {most} 之間，例如 {example}", "DEVDOMAIN_SITES_MAX="+sites, 10, 10_000, 500)
+	}
+	depth := env("DEVDOMAIN_SITES_DEPTH", "3")
+	if o.SitesDepth, err = strconv.Atoi(depth); err != nil || o.SitesDepth < 1 || o.SitesDepth > 10 {
+		return o, lang.T("{setting}不對，要在 {least} 到 {most} 之間，例如 {example}", "DEVDOMAIN_SITES_DEPTH="+depth, 1, 10, 3)
+	}
+	reach := env("DEVDOMAIN_REACH_TTL", "4s")
+	if o.ReachTTL, err = config.ParseDuration(reach); err != nil || o.ReachTTL < time.Second || o.ReachTTL > time.Minute {
+		return o, lang.T("{setting}不對，要在 {least} 到 {most} 之間，例如 {example}", "DEVDOMAIN_REACH_TTL="+reach, "1s", "1m", "4s")
+	}
 	if o.Source, err = caddy.GitHub(os.Getenv("DEVDOMAIN_PROXY")); err != nil {
 		return o, err
 	}

@@ -62,6 +62,11 @@ type Options struct {
 	// 給 AI 工具用的功能
 	MCPWait    time.Duration // 啟動 server 最多等多久才先回答
 	MCPMaxText int           // 看 log 時一次最多給幾個字
+
+	// 網域頁的 sites 資料夾
+	SitesMax   int           // 最多列幾個資料夾
+	SitesDepth int           // 資料夾最多幾層，1 代表只列最上層
+	ReachTTL   time.Duration // 網域連得到不到的結果，多久內不重新檢查
 }
 
 // Command 是請使用者在 DevDomain 的資料夾執行的指令，照著打就能用。rest 例如 up。

@@ -121,10 +121,13 @@ type Settings struct {
 	BuildWait  string `json:"buildWait"`  // 建置和下載 image 最多等多久
 	LookDepth  int    `json:"lookDepth"`  // 找 compose 檔和 Dockerfile 時往下看幾層
 	SearchFrom int    `json:"searchFrom"` // 要選的專案超過幾個，畫面上才有搜尋
+
+	ShareDomains int `json:"shareDomains"` // 分享一次最多幾個網域
+	ShareDevices int `json:"shareDevices"` // 一個分享連結最多記住幾台裝置
 }
 
 func DefaultSettings() Settings {
-	return Settings{CheckEvery: "1s", KeepChoice: "30s", AskAfter: "3s", RememberAfter: "10s", WakeWait: "30s", StartWait: "2m", CopySize: "100MB", StopWait: "10s", LogRuns: 5, LogSize: "5MB", EventSize: "1MB", EventKeep: 3, ContainerEvery: "10s", ContainerKeep: "10m", ContainerWait: "10s", BuildWait: "30m", LookDepth: 2, SearchFrom: 8}
+	return Settings{CheckEvery: "1s", KeepChoice: "30s", AskAfter: "3s", RememberAfter: "10s", WakeWait: "30s", StartWait: "2m", CopySize: "100MB", StopWait: "10s", LogRuns: 5, LogSize: "5MB", EventSize: "1MB", EventKeep: 3, ContainerEvery: "10s", ContainerKeep: "10m", ContainerWait: "10s", BuildWait: "30m", LookDepth: 2, SearchFrom: 8, ShareDomains: 30, ShareDevices: 200}
 }
 
 // 空白和 0 是用預設值，所以不限制另外寫。
@@ -154,6 +157,7 @@ func (s Settings) filled() Settings {
 	s.EventSize, s.EventKeep = cmp.Or(s.EventSize, d.EventSize), cmp.Or(s.EventKeep, d.EventKeep)
 	s.ContainerEvery, s.ContainerKeep, s.ContainerWait = cmp.Or(s.ContainerEvery, d.ContainerEvery), cmp.Or(s.ContainerKeep, d.ContainerKeep), cmp.Or(s.ContainerWait, d.ContainerWait)
 	s.BuildWait, s.LookDepth, s.SearchFrom = cmp.Or(s.BuildWait, d.BuildWait), cmp.Or(s.LookDepth, d.LookDepth), cmp.Or(s.SearchFrom, d.SearchFrom)
+	s.ShareDomains, s.ShareDevices = cmp.Or(s.ShareDomains, d.ShareDomains), cmp.Or(s.ShareDevices, d.ShareDevices)
 	return s
 }
 
@@ -205,6 +209,8 @@ func rules(s *Settings) []rule {
 		span("buildWait", &s.BuildWait, d.BuildWait, "1m", "24h"),
 		count("lookDepth", &s.LookDepth, d.LookDepth, 1, 10),
 		count("searchFrom", &s.SearchFrom, d.SearchFrom, 1, 1000),
+		count("shareDomains", &s.ShareDomains, d.ShareDomains, 1, 100),
+		count("shareDevices", &s.ShareDevices, d.ShareDevices, 1, 1000),
 	}
 }
 
@@ -676,6 +682,13 @@ func (r *Registry) SaveSettings(s Settings) error {
 	defer r.mu.Unlock()
 	r.data.Settings = s
 	return r.save()
+}
+
+// ShareLimits 是分享一次最多幾個網域、一個連結最多記住幾台裝置。
+func (r *Registry) ShareLimits() (domains, devices int) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.data.Settings.ShareDomains, r.data.Settings.ShareDevices
 }
 
 // EventLimits 是事件的檔案最大幾個 byte、舊的留幾份，0 是不刪除。

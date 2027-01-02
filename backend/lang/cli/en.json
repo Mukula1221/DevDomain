@@ -2,6 +2,7 @@
   "{setting}不對，只能填 ui 或 cmd": "{setting} is invalid. Use ui or cmd",
   "{setting}不對，要在 1s 到 1h 之間，例如 90s": "{setting} is invalid. It must be between 1s and 1h, such as 90s",
   "{setting}不對，要在 1000 到 200000 之間，例如 20000": "{setting} is invalid. It must be between 1000 and 200000, such as 20000",
+  "{setting}不對，要在 {least} 到 {most} 之間，例如 {example}": "{setting} is invalid. It must be between {least} and {most}, such as {example}",
   "管理畫面在 http://localhost:{port}": "DevDomain is at http://localhost:{port}",
   "記不住本機位址：{why}": "Couldn't remember this computer's address: {why}",
   "本機位址是{address}": "This computer's address is {address}",

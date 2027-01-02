@@ -704,6 +704,7 @@ Choose “View on phone” in “More actions” of a project or a domain, or on
 - **Front end and back end are shared together**: `localhost:5000` and `https://api.shop.localhost` in the page become addresses the phone can reach. Signing in and hot reload work.
 - **Nobody sees it without the link**: the address contains a part that can't be guessed. Others on the network who find the port can't even tell which project it is.
 - **It turns off by itself**: after 1 hour by default and 24 hours at most, or when you click “Stop sharing”. Phones that are connected are cut off at once. After a restart of the computer or an update of DevDomain, you have to share again.
+- **Up to 30 domains at once, and 200 devices remembered per link**: these limits are `shareDomains` and `shareDevices` in `host\projects.json`. Run `.\devdomain down` before you change them.
 - **It is only open on the network you choose**: if a VPN is connected too, it isn't opened there.
 
 The first time, the system may ask whether `devdomain-host` can accept connections. Allow it. On a company computer, ask the people who manage it first.
@@ -897,6 +898,9 @@ If 80, 443 or 8900 is used by another program, copy `.env.example` to `.env`, ch
 | `DEVDOMAIN_IMAGE` | `ghcr.io/mukula1221/devdomain` | Where to download the image from, such as your company's own registry. The version is added to it |
 | `DEVDOMAIN_MCP_WAIT` | `90s` | How long to wait when an AI tool starts a server before answering that it's still starting |
 | `DEVDOMAIN_MCP_MAX_TEXT` | `20000` | The most characters an AI tool gets at once from logs, requests and events |
+| `DEVDOMAIN_SITES_MAX` | `500` | The most folders listed from the sites folder on the domains page |
+| `DEVDOMAIN_SITES_DEPTH` | `3` | How many levels deep the sites folder is searched. `3` means up to the third level |
+| `DEVDOMAIN_REACH_TTL` | `4s` | How long the result of whether a domain can be reached is kept before checking again. From `1s` to `1m` |
 
 If both Docker and Podman are installed, choose one with the environment variable `DEVDOMAIN_ENGINE`.
 

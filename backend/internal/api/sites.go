@@ -108,7 +108,7 @@ func (s *Server) getFolders(w http.ResponseWriter, _ *http.Request) error {
 		if !d.IsDir() || path == "." {
 			return nil
 		}
-		if strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules" || strings.Count(path, "/") > 2 || len(folders) >= 500 {
+		if strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules" || strings.Count(path, "/") >= s.Engine.SitesDepth || len(folders) >= s.Engine.SitesMax {
 			return fs.SkipDir
 		}
 		folders = append(folders, path)

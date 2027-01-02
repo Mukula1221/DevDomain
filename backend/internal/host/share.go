@@ -16,12 +16,15 @@ import (
 
 // openShares 準備分享給手機看。沒有人按「開始分享」之前，不會開任何 port。
 func (a *agent) openShares() {
+	domains, devices := a.registry.ShareLimits()
 	a.shares = share.New(share.Options{
-		HTTPSPort: a.o.HTTPSPort,
-		Addresses: a.lan,
-		Rewrites:  a.registry.Rewrites,
-		Speaks:    a.gate.Speaks,
-		Ended:     func(x view.Share) { a.shared(events.Self, x, lang.T("{name}的分享已到期", x.Host)) },
+		MaxDomains: domains,
+		MaxDevices: devices,
+		HTTPSPort:  a.o.HTTPSPort,
+		Addresses:  a.lan,
+		Rewrites:   a.registry.Rewrites,
+		Speaks:     a.gate.Speaks,
+		Ended:      func(x view.Share) { a.shared(events.Self, x, lang.T("{name}的分享已到期", x.Host)) },
 	})
 }
 

@@ -45,8 +45,10 @@ func open(t *testing.T) *kit {
 	}))
 	t.Cleanup(caddy.Close)
 	k.s = New(Options{
-		HTTPSPort: portOf(t, caddy.URL),
-		Addresses: func() []view.Address { return []view.Address{{IP: "127.0.0.1", Name: "test"}} },
+		MaxDomains: 30,
+		MaxDevices: 200,
+		HTTPSPort:  portOf(t, caddy.URL),
+		Addresses:  func() []view.Address { return []view.Address{{IP: "127.0.0.1", Name: "test"}} },
 		Rewrites: func(string) map[string]string {
 			return map[string]string{"localhost:3000": "shop.localhost", "localhost:5000": "api.shop.localhost", "localhost:7000": "other.localhost"}
 		},

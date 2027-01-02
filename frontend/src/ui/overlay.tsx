@@ -227,6 +227,19 @@ function useUpward(open: boolean, root: RefObject<HTMLDivElement | null>, always
   return up
 }
 
+/** 打開時把焦點放到第一個項目，點到外面就關掉。Menu 和 Popover 共用。 */
+function useOpened(placed: boolean, root: RefObject<HTMLDivElement | null>, setOpen: (open: boolean) => void, first: string) {
+  useEffect(() => {
+    if (!placed) return
+    focusStill(root.current?.querySelector<HTMLElement>(first), root.current?.lastElementChild)
+    const outside = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', outside)
+    return () => document.removeEventListener('pointerdown', outside)
+  }, [placed])
+}
+
 export function Menu({ label, children, items, className = 'icon-btn', up, align = 'end', disabled }: MenuProps) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -236,15 +249,7 @@ export function Menu({ label, children, items, className = 'icon-btn', up, align
   const upward = useUpward(shown, root, up)
   const placed = open && upward !== undefined
 
-  useEffect(() => {
-    if (!placed) return
-    focusStill(root.current?.querySelector<HTMLElement>('[role=menuitem]:enabled'), root.current?.lastElementChild)
-    const outside = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('pointerdown', outside)
-    return () => document.removeEventListener('pointerdown', outside)
-  }, [placed])
+  useOpened(placed, root, setOpen, '[role=menuitem]:enabled')
 
   const close = () => {
     setOpen(false)
@@ -320,15 +325,7 @@ export function Popover({ label, button, children }: PopoverProps) {
   const { shown, left } = useLeaving(open)
   const upward = useUpward(shown, root)
   const placed = open && upward !== undefined
-  useEffect(() => {
-    if (!placed) return
-    focusStill(root.current?.querySelector<HTMLElement>('.panel :is(select, input)'), root.current?.lastElementChild)
-    const outside = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('pointerdown', outside)
-    return () => document.removeEventListener('pointerdown', outside)
-  }, [placed])
+  useOpened(placed, root, setOpen, '.panel :is(select, input)')
   const close = () => {
     setOpen(false)
     focusStill(root.current?.querySelector('button'))

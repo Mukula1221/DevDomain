@@ -97,7 +97,7 @@ func (d *door) enter(w http.ResponseWriter, r *http.Request, key string) bool {
 		device := rand.Text()
 		s := d.shares
 		s.mu.Lock()
-		if len(d.of.devices) >= mostDevices {
+		if len(d.of.devices) >= s.o.MaxDevices {
 			for old := range maps.Keys(d.of.devices) {
 				delete(d.of.devices, old)
 				break

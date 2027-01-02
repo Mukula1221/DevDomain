@@ -28,17 +28,16 @@ const (
 	// Shortest 和 Longest 是可以分享多久。
 	Shortest = time.Minute
 	Longest  = 24 * time.Hour
-
-	mostDomains = 30
-	mostDevices = 200 // 連結一直重複打開時，記住的裝置不能無限增加
 )
 
 type Options struct {
-	HTTPSPort int
-	Addresses func() []view.Address
-	Rewrites  func(host string) map[string]string // 這個網域的頁面裡，localhost:5000 是哪個網域
-	Speaks    func(r *http.Request) lang.Code
-	Ended     func(view.Share) // 時間到的時候呼叫
+	HTTPSPort  int
+	Addresses  func() []view.Address
+	Rewrites   func(host string) map[string]string // 這個網域的頁面裡，localhost:5000 是哪個網域
+	Speaks     func(r *http.Request) lang.Code
+	Ended      func(view.Share) // 時間到的時候呼叫
+	MaxDomains int              // 一次最多分享幾個網域，來自 projects.json 的 shareDomains
+	MaxDevices int              // 一個連結最多記住幾台裝置，連結一直重複打開時不能無限增加，來自 shareDevices
 }
 
 // Shares 是正在分享的。只放在記憶體，程式停掉就全部關掉。
@@ -143,8 +142,8 @@ func (s *Shares) check(r *view.ShareRequest) (domains []view.ShareDomain, err er
 	if r.For < Shortest || r.For > Longest {
 		return nil, lang.T("必須介於{min}到{max}", config.Amount("1m"), config.Amount("24h"))
 	}
-	if len(r.Domains) == 0 || len(r.Domains) > mostDomains {
-		return nil, lang.T("一次最多分享{most}個網域", mostDomains)
+	if len(r.Domains) == 0 || len(r.Domains) > s.o.MaxDomains {
+		return nil, lang.T("一次最多分享{most}個網域", s.o.MaxDomains)
 	}
 	for _, d := range r.Domains {
 		name, err := config.NormalizeDomain(d.Host)

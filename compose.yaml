@@ -7,11 +7,11 @@ services:
     build:
       context: .
       args:
-        VERSION: 0.29.0
+        VERSION: 0.29.1
         HOST_OS: ${DEVDOMAIN_HOST_OS:-}
         HOST_ARCH: ${DEVDOMAIN_HOST_ARCH:-}
     # 沒有這個 image 時，devdomain up 會先下載，下載不到才用上面的 build 建立
-    image: ${DEVDOMAIN_IMAGE:-ghcr.io/mukula1221/devdomain}:0.29.0
+    image: ${DEVDOMAIN_IMAGE:-ghcr.io/mukula1221/devdomain}:0.29.1
     container_name: ${DEVDOMAIN_NAME:-devdomain}
     restart: unless-stopped
     environment:
@@ -27,6 +27,9 @@ services:
       DEVDOMAIN_RELEASES: ${DEVDOMAIN_RELEASES:-}
       DEVDOMAIN_MCP_WAIT: ${DEVDOMAIN_MCP_WAIT:-90s}
       DEVDOMAIN_MCP_MAX_TEXT: ${DEVDOMAIN_MCP_MAX_TEXT:-20000}
+      DEVDOMAIN_SITES_MAX: ${DEVDOMAIN_SITES_MAX:-500}
+      DEVDOMAIN_SITES_DEPTH: ${DEVDOMAIN_SITES_DEPTH:-3}
+      DEVDOMAIN_REACH_TTL: ${DEVDOMAIN_REACH_TTL:-4s}
       DEVDOMAIN_LANG: ${DEVDOMAIN_LANG:-}
       TZ: ${TZ:-UTC}
     # 只綁 127.0.0.1，同一個網路的其他電腦連不進來。

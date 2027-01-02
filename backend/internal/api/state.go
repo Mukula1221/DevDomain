@@ -106,12 +106,10 @@ type reachCache struct {
 	targets targetStates
 }
 
-const reachTTL = 4 * time.Second
-
 func (r *reachCache) get(e *engine.Engine, c config.Config) (map[string]string, targetStates) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if !r.busy && time.Since(r.at) > reachTTL {
+	if !r.busy && time.Since(r.at) > e.ReachTTL {
 		r.busy = true
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

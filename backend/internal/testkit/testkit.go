@@ -71,6 +71,7 @@ func Open(t *testing.T, github http.Handler) *engine.Engine {
 		HTTPPort: freeport.Pick(t), HTTPSPort: freeport.Pick(t), UIPort: freeport.Pick(t), UI: true, HostOverride: "127.0.0.1",
 		Source:   caddy.Source{HTTP: srv.Client(), LatestURL: srv.URL + "/latest", DownloadURL: srv.URL + "/download", Arch: "amd64"},
 		Releases: release.Source{HTTP: srv.Client(), Base: srv.URL + "/releases"}, Version: "0.1.0",
+		SitesMax: 500, SitesDepth: 3, ReachTTL: 4 * time.Second,
 	})
 	if err != nil {
 		t.Fatal(err)

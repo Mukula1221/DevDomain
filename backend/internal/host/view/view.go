@@ -208,15 +208,24 @@ func labels(p registry.ProjectState) (out []string) {
 	return out
 }
 
+// named 用資料夾名稱、標題或分支名稱找第一筆。找不到回傳 false。
+func named[T any](items []T, name string, names func(T) (key, title, branch string)) (T, bool) {
+	for _, x := range items {
+		if key, title, branch := names(x); key == name || title == name || branch == name {
+			return x, true
+		}
+	}
+	var none T
+	return none, false
+}
+
 // Running 用分支名稱或 worktree 名稱找一份在跑的。沒寫就是主資料夾。
 func Running(p registry.ProjectState, name string) (registry.Copy, error) {
 	if name == "" {
 		name = "main"
 	}
-	for _, x := range p.Copies {
-		if x.Key == name || x.Title == name || x.Branch == name {
-			return x, nil
-		}
+	if x, ok := named(p.Copies, name, func(c registry.Copy) (string, string, string) { return c.Key, c.Title, c.Branch }); ok {
+		return x, nil
 	}
 	if len(p.Copies) == 0 {
 		return registry.Copy{}, lang.T("{name}未執行", p.Name)
@@ -229,10 +238,8 @@ func Folder(p registry.ProjectState, name string) (registry.Folder, error) {
 	if name == "" {
 		name = "main"
 	}
-	for _, x := range p.Folders {
-		if x.Key == name || x.Title == name || x.Branch == name {
-			return x, nil
-		}
+	if x, ok := named(p.Folders, name, func(f registry.Folder) (string, string, string) { return f.Key, f.Title, f.Branch }); ok {
+		return x, nil
 	}
 	return registry.Folder{}, lang.T("{name}沒有「{what}」這個分支。可啟動的有：{names}", p.Name, name, Join(p.Folders, func(f registry.Folder) string { return f.Title }))
 }

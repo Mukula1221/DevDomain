@@ -704,6 +704,7 @@ DevDomain 停著的時候發生的事不會補送。用公司的 proxy 上網時
 - **前端和後端一起分享**：頁面裡的 `localhost:5000` 和 `https://api.shop.localhost` 會換成手機連得到的網址，登入和熱更新都會動。
 - **沒有連結的人看不到**：網址裡有一段猜不到的字。同一個網路的人掃到這個 port，也看不出是哪個專案。
 - **時間到自己關掉**：預設 1 小時，最長 24 小時，也可以按「停止分享」。正在看的會馬上斷線。電腦重開、DevDomain 更新之後要重新分享。
+- **一次最多 30 個網域，一個連結最多記住 200 台裝置**：這兩個上限是 `host\projects.json` 的 `shareDomains` 和 `shareDevices`，改之前要先執行 `.\devdomain down`。
 - **只開在你選的那個網路**：電腦同時接著 VPN 時，不會連那邊一起開。
 
 第一次用的時候，系統可能會問要不要讓 `devdomain-host` 接受連線，選允許就好。公司的電腦要問過管理的人。
@@ -897,6 +898,9 @@ Get-Content extra.txt | .\devdomain edit shop custom=-
 | `DEVDOMAIN_IMAGE` | `ghcr.io/mukula1221/devdomain` | 從別的地方下載 image，例如公司自己的倉庫。版本號會自己加在後面 |
 | `DEVDOMAIN_MCP_WAIT` | `90s` | AI 工具啟動伺服器時最多等多久，超過就先回答「還在啟動」 |
 | `DEVDOMAIN_MCP_MAX_TEXT` | `20000` | AI 工具看 log、連線記錄和事件時，一次最多給幾個字 |
+| `DEVDOMAIN_SITES_MAX` | `500` | 網域頁列出 sites 資料夾時，最多列幾個資料夾 |
+| `DEVDOMAIN_SITES_DEPTH` | `3` | sites 資料夾往下最多看幾層，`3` 代表第 3 層以內 |
+| `DEVDOMAIN_REACH_TTL` | `4s` | 網域連得到不到的結果，多久內不重新檢查，可填 `1s` 到 `1m` |
 
 同時裝了 Docker 和 Podman 時，可以用環境變數 `DEVDOMAIN_ENGINE` 指定要用哪一個。
 
@@ -1064,7 +1068,7 @@ node test/linux.mjs
 只用 `docker run` 開 image 的測試。用的是別的 port，不會動到正在用的那一套：
 
 ```powershell
-node test/image.mjs ghcr.io/mukula1221/devdomain:0.29.0
+node test/image.mjs ghcr.io/mukula1221/devdomain:0.29.1
 ```
 
 推上 GitHub 之後，每次都會自動跑上面的測試。推 `v0.5.0` 這種標籤會自動建立 image、打包並建立 Release，步驟在 [CONTRIBUTING.md](CONTRIBUTING.md)。每一版改了什麼在 [CHANGELOG.md](CHANGELOG.md)。
