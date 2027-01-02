@@ -12,7 +12,7 @@ const LIKE_CHINESE = ['nan-TW', 'ja']
 const PARTS = ['web', 'app', 'page', 'cli']
 
 // 指令的輸出和給 AI 看的。同一句別的地方也有用到時，算在 app
-const FOR_CLI = /^(cmd|internal\/(cli|app|assistant|mcp|term)|internal\/host\/(command|advise|background|host|listen|upgrade\/log)\b)/
+const FOR_CLI = /^backend\/(cmd|internal\/(cli|app|assistant|mcp|term)|internal\/host\/(command|advise|background|host|listen|upgrade\/log)\b)/
 
 const cjk = /[\u3400-\u9fff]/
 const marks = /[，。、：；（）「」？！　]/ // 全形標點也是中文，別的語言有自己的
@@ -70,10 +70,10 @@ const slots = (text) => [...new Set([...text.matchAll(/\{([a-z]+)\}/g)].map((m) 
 const tags = (text) => (text.match(/<\/?a>/g) ?? []).join('')
 
 const calls = {
-  web: { files: /^web\/src\/.*\.tsx?$/, skip: /\.test\.tsx?$|fixtures|lib\/lang\.ts$/, find: new RegExp(`(?<![\\w.])(t|rich)\\((?:${quoted})`, 'g') },
-  go: { files: /^(cmd|internal)\/.*\.go$/, skip: /_test\.go$|testkit|^internal\/mask\//, find: new RegExp(`(?:\\blang\\.(T)|\\b\\w+\\.(say|print|t)|\\b(logf))\\((?:${quoted})`, 'g') },
-  own: { files: /^lang\/.*\.go$/, skip: /_test\.go$/, find: new RegExp(`\\b(T)\\((?:${quoted})`, 'g') }, // 語言套件裡面不用寫 lang.
-  page: { files: /^pages\/.*\.html$/, skip: /$^/, find: /(?:template "t" \(list|index) \$words "([^"]*)"/g },
+  web: { files: /^frontend\/src\/.*\.tsx?$/, skip: /\.test\.tsx?$|fixtures|lib\/lang\.ts$/, find: new RegExp(`(?<![\\w.])(t|rich)\\((?:${quoted})`, 'g') },
+  go: { files: /^backend\/(cmd|internal)\/.*\.go$/, skip: /_test\.go$|testkit|^backend\/internal\/mask\//, find: new RegExp(`(?:\\blang\\.(T)|\\b\\w+\\.(say|print|t)|\\b(logf))\\((?:${quoted})`, 'g') },
+  own: { files: /^backend\/lang\/.*\.go$/, skip: /_test\.go$/, find: new RegExp(`\\b(T)\\((?:${quoted})`, 'g') }, // 語言套件裡面不用寫 lang.
+  page: { files: /^backend\/pages\/.*\.html$/, skip: /$^/, find: /(?:template "t" \(list|index) \$words "([^"]*)"/g },
 }
 
 /** 每一句原文，和它用在哪裡。 */
@@ -89,7 +89,9 @@ export function collect(files, read) {
     found.set(`${part === 'cli' ? 'app' : part}|${text}`, { part, text, at })
   }
   for (const [kind, { files: which, skip, find }] of Object.entries(calls)) {
-    for (const file of files.filter((f) => which.test(f) && !skip.test(f))) {
+    const wanted = files.filter((f) => which.test(f) && !skip.test(f))
+    if (wanted.length === 0) problems.push(`tools/lang.mjs 找不到符合 ${which} 的檔案，資料夾搬過的話這裡也要改`)
+    for (const file of wanted) {
       const text = kind === 'page' ? read(file) : code(read(file))
       let left = text
       for (const m of text.matchAll(find)) {
@@ -116,9 +118,10 @@ export function collect(files, read) {
   return { sentences: [...found.values()], problems }
 }
 
-const fileOf = (part, code) => (part === 'page' ? `pages/lang/${code}.json` : `lang/${part}/${code}.json`)
+const folders = { web: 'frontend/lang', page: 'backend/pages/lang', app: 'backend/lang/app', cli: 'backend/lang/cli' }
+const fileOf = (part, code) => `${folders[part]}/${code}.json`
 const load = (read, part, code) => JSON.parse(read(fileOf(part, code)))
-export const codesOf = (read) => Object.values(JSON.parse(read('lang/languages.json'))).map((l) => l.code).filter((c) => c !== SOURCE)
+export const codesOf = (read) => Object.values(JSON.parse(read('backend/lang/languages.json'))).map((l) => l.code).filter((c) => c !== SOURCE)
 
 // 每種語言的整數會用到哪幾種說法。百萬才會用到的不算
 const formsOf = (code) => {
@@ -130,9 +133,9 @@ const formsOf = (code) => {
 export function checkWords(files, read, only) {
   const { sentences, problems } = collect(files, read)
   const labels = new Set(sentences.filter((s) => s.part === 'web').map((s) => s.text.replace(/｜.*$/, '')))
-  const plurals = /^func plural\([\s\S]*?^}/m.exec(read('lang/lang.go'))[0] // 瀏覽器有內建的規則，後端要自己寫
+  const plurals = /^func plural\([\s\S]*?^}/m.exec(read('backend/lang/lang.go'))[0] // 瀏覽器有內建的規則，後端要自己寫
   for (const code of codesOf(read).filter((c) => !only || c === only)) {
-    if (formsOf(code).length > 1 && !plurals.includes(`"${code}"`)) problems.push(`lang/lang.go 的 plural 少了 ${code} 的單複數規則`)
+    if (formsOf(code).length > 1 && !plurals.includes(`"${code}"`)) problems.push(`backend/lang/lang.go 的 plural 少了 ${code} 的單複數規則`)
     const buttons = load(read, 'web', code)
     const nameOf = (label) => {
       const found = buttons[label] ?? Object.entries(buttons).find(([text]) => text.startsWith(`${label}｜`))?.[1]

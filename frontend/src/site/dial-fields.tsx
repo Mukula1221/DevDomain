@@ -3,7 +3,7 @@ import { t } from '../lib/lang'
 import type { Options } from '../lib/types'
 import { Field, Select } from '../ui/controls'
 
-// 連到目標的設定，網域和 port 轉送都有。後端的規則在 internal/config/target.go
+// 連到目標的設定，網域和 port 轉送都有。後端的規則在 backend/internal/config/target.go
 
 interface Props<T> {
   value: T

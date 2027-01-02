@@ -67,7 +67,7 @@ func Open(t *testing.T, github http.Handler) *engine.Engine {
 	srv := httptest.NewServer(github)
 	t.Cleanup(srv.Close)
 	e, err := engine.Open(engine.Options{
-		DataDir: t.TempDir(), RunDir: t.TempDir(), PagesDir: "/pages", SitesDir: t.TempDir(), InstallDir: "../../scripts", SeedCaddy: "/usr/local/bin/caddy",
+		DataDir: t.TempDir(), RunDir: t.TempDir(), PagesDir: "/pages", SitesDir: t.TempDir(), InstallDir: "../../../scripts", SeedCaddy: "/usr/local/bin/caddy",
 		HTTPPort: freeport.Pick(t), HTTPSPort: freeport.Pick(t), UIPort: freeport.Pick(t), UI: true, HostOverride: "127.0.0.1",
 		Source:   caddy.Source{HTTP: srv.Client(), LatestURL: srv.URL + "/latest", DownloadURL: srv.URL + "/download", Arch: "amd64"},
 		Releases: release.Source{HTTP: srv.Client(), Base: srv.URL + "/releases"}, Version: "0.1.0",

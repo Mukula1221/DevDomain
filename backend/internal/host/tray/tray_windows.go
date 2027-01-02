@@ -13,7 +13,7 @@ import (
 	"devdomain/lang"
 )
 
-// 從 web/public/icon.svg 轉出來的，logo 改了要重做。
+// 從 frontend/public/icon.svg 轉出來的，logo 改了要重做。
 //
 //go:embed icon.ico
 var logo []byte

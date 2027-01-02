@@ -404,7 +404,7 @@ This removes:
         foreach ($image in @(& $engine images --format '{{.Repository}}:{{.Tag}}' | Where-Object { $_ -match '(^|/)devdomain:\d' })) { & $engine rmi $image 2>&1 | Out-Null }
     }
     if ([IO.File]::Exists((Get-ShortcutPath))) { [IO.File]::Delete((Get-ShortcutPath)) }
-    # 登入 Windows 時開啟。名稱跟 internal/host/login 一樣
+    # 登入 Windows 時開啟。名稱跟 backend/internal/host/login 一樣
     Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name ([IO.Path]::GetFileNameWithoutExtension((Get-ShortcutPath))) -ErrorAction SilentlyContinue
     if ($name -eq 'devdomain' -and (Test-OurCommand)) { [IO.File]::Delete((Get-CommandPath)) }
     if ([IO.Directory]::Exists($hostDir)) {

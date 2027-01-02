@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 
 const image = process.argv[2]
 if (!image) {
-  console.log('要寫是哪個 image，例如 node test/podman.mjs ghcr.io/mukula1221/devdomain:0.28.4')
+  console.log('要寫是哪個 image，例如 node test/podman.mjs ghcr.io/mukula1221/devdomain:0.29.0')
   process.exit(2)
 }
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
@@ -22,7 +22,7 @@ fs.chmodSync(work, 0o755) // 裡面的一般使用者也要讀得到
 fs.writeFileSync(path.join(work, 'try.sh'), `# try.sh <設定> <網址的 port> <專案平常的 port>
 cd && podman load -q -i /work/image.tar > /dev/null
 app=$HOME/DevDomain && mkdir -p "$app" demo
-tar cf - -C /src --exclude=./host --exclude=./.git --exclude=./web/node_modules . 2>/dev/null | tar xf - -C "$app"
+tar cf - -C /src --exclude=./host --exclude=./.git --exclude=./frontend/node_modules . 2>/dev/null | tar xf - -C "$app"
 printf 'DEVDOMAIN_IMAGE=${image.replace(/:[^:/]+$/, '')}\\nDEVDOMAIN_LANG=zh-TW\\n%b' "$1" > "$app/.env"
 "$app/devdomain.sh" up || exit 1
 cd demo && git init -q -b main . && echo '{"scripts":{"dev":"node server.mjs"}}' > package.json

@@ -1,5 +1,5 @@
 import { createElement, Fragment, isValidElement, type ReactNode, useSyncExternalStore } from 'react'
-import known from '../../../lang/languages.json'
+import known from '../../../backend/lang/languages.json'
 
 /** 語言的代碼，例如 de。auto 是跟著瀏覽器。 */
 export type Lang = string
@@ -29,7 +29,7 @@ export const resolve = (choice: Lang): Lang => (languages.some((l) => l.code ===
 type Forms = string | Partial<Record<Intl.LDMLPluralRule, string>>
 export type Words = Record<string, Forms>
 
-const files = import.meta.glob<{ default: Words }>('../../../lang/web/*.json')
+const files = import.meta.glob<{ default: Words }>('../../lang/*.json')
 
 interface Current {
   code: Lang
@@ -61,7 +61,7 @@ let wanted: Lang = source
 /** 換語言。翻譯要先下載，馬上又換了一種就不用管前一種。 */
 export async function change(code: Lang) {
   wanted = code
-  const words = code === source ? {} : (await files[`../../../lang/web/${code}.json`]!()).default
+  const words = code === source ? {} : (await files[`../../lang/${code}.json`]!()).default
   if (wanted === code && now.code !== code) use(code, words)
 }
 

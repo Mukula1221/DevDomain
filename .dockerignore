@@ -1,12 +1,9 @@
 *
-!go.mod
-!cmd/
-!internal/
-!lang/
-!pages/
+!backend/
+!frontend/
 !scripts/install.*
-!web/
-web/node_modules/
-web/dist/
+backend/internal/webui/dist/
+frontend/node_modules/
+frontend/dist/
 **/*_test.go
 **/testdata/

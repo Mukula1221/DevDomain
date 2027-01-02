@@ -1,6 +1,6 @@
 import { dateTag } from './lang'
 
-// 數字加單位的寫法，跟後端的 internal/config/units.go 一樣：時間是 30s、5m，大小是 512KB、1GB。
+// 數字加單位的寫法，跟 backend/internal/config/units.go 一樣：時間是 30s、5m，大小是 512KB、1GB。
 
 export type Unit = 'ms' | 's' | 'm' | 'h' | 'd' | 'KB' | 'MB' | 'GB'
 

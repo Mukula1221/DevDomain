@@ -31,17 +31,17 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: node tools/check.mjs ${TAG:+--tag "$TAG"}
       - name: 腳本的寫法
-        run: shellcheck -S warning devdomain.sh scripts/install.sh internal/host/tray/icon.sh
+        run: shellcheck -S warning devdomain.sh scripts/install.sh backend/internal/host/tray/icon.sh
       # 不執行套件的安裝腳本，惡意套件大多靠這個攻擊
       - name: 安裝網頁的套件
         run: npm ci --ignore-scripts --no-audit --no-fund
-        working-directory: web
+        working-directory: frontend
       - name: 網頁的型別和測試
         run: npm run check && npm test
-        working-directory: web
+        working-directory: frontend
       - name: 已知的漏洞和套件的簽章
         run: npm audit --audit-level=high && npm audit signatures
-        working-directory: web
+        working-directory: frontend
 
   # 會啟動真的 Caddy，所以在 container 裡跑，跟 README 寫的一樣
   linux:
@@ -53,7 +53,7 @@ jobs:
       - name: 建立測試環境
         run: docker build -q -t devdomain-dev -f test/Dockerfile .
       - name: 格式、vet、單元測試
-        run: docker run --rm -v "$PWD:/src" devdomain-dev sh -c 'test -z "$(gofmt -l cmd internal lang web/embed.go)" && go vet ./... && go test -timeout 5m ./...'
+        run: docker run --rm -v "$PWD:/src" devdomain-dev sh -c 'test -z "$(gofmt -l .)" && go vet ./... && go test -timeout 5m ./...'
       - name: 已知的漏洞
         run: docker run --rm -v "$PWD:/src" devdomain-dev sh -c 'go install golang.org/x/vuln/cmd/govulncheck@latest && govulncheck ./... && GOOS=windows govulncheck ./cmd/devdomain-host'
 
@@ -66,11 +66,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
+          go-version-file: backend/go.mod
           check-latest: true
           cache: false
       - run: go vet ./cmd/devdomain-host ./internal/host/... ./internal/edge/... ./internal/filesys ./internal/storage ./lang
+        working-directory: backend
       - run: go test -timeout 5m ./internal/host/... ./internal/edge/... ./internal/filesys ./internal/storage ./lang
+        working-directory: backend
       - name: devdomain.cmd
         run: node test/windows.mjs
 

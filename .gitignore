@@ -1,6 +1,7 @@
 node_modules/
-web/dist/*
-!web/dist/.gitkeep
+/frontend/dist/
+/backend/internal/webui/dist/*
+!/backend/internal/webui/dist/.gitkeep
 /host/
 /sites/*
 !/sites/README.txt
