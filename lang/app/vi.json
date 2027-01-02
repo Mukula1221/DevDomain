@@ -665,6 +665,7 @@
   "container 名稱錯誤": "Tên container không hợp lệ",
   "{file}不是 compose 檔": "{file} không phải là tệp compose",
   "compose 檔不能引用網路分享的檔案：{file}": "Tệp compose không thể tham chiếu đến tệp do máy khác chia sẻ: {file}",
+  "Podman 暫時讀不到 log，請過幾秒再試": "Podman hiện chưa đọc được nhật ký. Hãy thử lại sau vài giây",
   "compose 檔引用了網路上的檔案，DevDomain 不會下載": "Tệp compose tham chiếu đến các tệp trên internet, DevDomain sẽ không tải xuống",
   "僅能指定專案裡的檔案": "Chỉ dùng được tệp trong dự án",
   "無法讀取{file}：{why}": "Không đọc được {file}: {why}",

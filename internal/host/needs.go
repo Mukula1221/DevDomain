@@ -468,7 +468,7 @@ func (a *agent) serveContainers(answer func(pattern string, h func(r *http.Reque
 		}
 		_, every, _, _ := a.registry.Watching()
 		if a.stock.age() >= every/2 { // 畫面開著時會一直問，不用每次都執行指令
-			a.takeStock(a.engines()...)
+			a.takeStock(a.pause.awake(a.engines())...)
 		}
 		return show(), nil
 	})
@@ -485,10 +485,16 @@ func (a *agent) serveContainers(answer func(pattern string, h func(r *http.Reque
 		if err != nil {
 			return nil, err
 		}
+		if a.pause.on(c.Engine) {
+			return nil, refused(containers.ErrUnreadable)
+		}
 		_, _, _, wait := a.registry.Watching()
 		ctx, cancel := context.WithTimeout(r.Context(), wait)
 		defer cancel()
 		text, err := containers.Logs(ctx, c.Engine, c.Name, containerLines)
+		if err == containers.ErrUnreadable {
+			a.pause.begin()
+		}
 		if err != nil {
 			return nil, refused(err)
 		}
@@ -572,6 +578,7 @@ func (a *agent) serveContainers(answer func(pattern string, h func(r *http.Reque
 // usages 是正在執行的用了多少 CPU 和記憶體。問不到的那一邊不列，其他的照樣有。
 func (a *agent) usages(ctx context.Context) []containers.Usage {
 	_, engines := a.registry.Crates()
+	engines = a.pause.awake(engines)
 	_, _, _, wait := a.registry.Watching()
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()

@@ -665,6 +665,7 @@
   "container 名稱錯誤": "Nama kontainer tidak valid",
   "{file}不是 compose 檔": "{file} bukan file compose",
   "compose 檔不能引用網路分享的檔案：{file}": "File compose tidak bisa merujuk ke file yang dibagikan komputer lain: {file}",
+  "Podman 暫時讀不到 log，請過幾秒再試": "Podman belum bisa membaca log saat ini. Coba lagi beberapa detik lagi",
   "compose 檔引用了網路上的檔案，DevDomain 不會下載": "File compose merujuk ke file di internet, yang tidak diunduh oleh DevDomain",
   "僅能指定專案裡的檔案": "Hanya file di dalam proyek yang bisa dipakai",
   "無法讀取{file}：{why}": "{file} tidak bisa dibaca: {why}",

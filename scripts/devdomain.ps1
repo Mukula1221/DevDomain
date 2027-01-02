@@ -204,6 +204,8 @@ function Start-HostProgram {
             # devdomain run 還開著的話，舊的執行檔刪不掉，但是可以改名
             [IO.File]::Move($hostExe, "$hostExe.$([DateTime]::Now.Ticks).old")
         }
+        # podman 的服務從 container 複製過檔案之後，就讀不到任何 container 的 log。先讀過一次就不會（podman#29822）
+        & $engine logs --tail 1 $name 2>&1 | Out-Null
         & $engine cp "${name}:$(Get-HostInside).gz" "$hostExe.gz" 2>&1 | Out-Null
         if ([IO.File]::Exists("$hostExe.gz")) { Expand-Gzip "$hostExe.gz" $hostExe; [IO.File]::Delete("$hostExe.gz") }
         Get-ChildItem $hostDir -Filter '*.old' | Remove-Item -ErrorAction SilentlyContinue # 還在用的留到下次

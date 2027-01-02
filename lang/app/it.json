@@ -687,6 +687,7 @@
   "container 名稱錯誤": "Il nome del container non è valido",
   "{file}不是 compose 檔": "{file} non è un file compose",
   "compose 檔不能引用網路分享的檔案：{file}": "Un file compose non può fare riferimento a un file condiviso da un altro computer: {file}",
+  "Podman 暫時讀不到 log，請過幾秒再試": "Al momento Podman non riesce a leggere il log. Riprova tra qualche secondo",
   "compose 檔引用了網路上的檔案，DevDomain 不會下載": "Il file compose fa riferimento a file su Internet, che DevDomain non scarica",
   "僅能指定專案裡的檔案": "Si possono usare solo file del progetto",
   "無法讀取{file}：{why}": "Impossibile leggere {file}: {why}",

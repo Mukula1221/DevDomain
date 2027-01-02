@@ -119,7 +119,7 @@ func (a *agent) engines() []string {
 func (a *agent) asks() []string {
 	return slices.DeleteFunc(a.engines(), func(e string) bool {
 		_, distro := wsl.Split(e)
-		return distro != "" && !a.linuxes.due(e)
+		return a.pause.on(e) || (distro != "" && !a.linuxes.due(e))
 	})
 }
 

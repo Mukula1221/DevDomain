@@ -39,7 +39,7 @@ import { ProjectPicks } from './site/project-picks'
 import { VolumePicks } from './site/remove-crates'
 import { AlreadyAdded, StackFields } from './site/stack-form'
 import { filled } from './lib/stacks'
-import { cratesOn } from './site/crates'
+import { cratesOn, readAgain } from './site/crates'
 import { Detail } from './site/detail'
 import { ErrorPages } from './site/error-pages'
 import { ExportDialog } from './site/export'
@@ -2139,4 +2139,9 @@ it('要選的專案很多時才有搜尋，已經勾選的不會因為搜尋而�
   expect(chosen).toEqual([['p1', 'p3']])
 })
 
-
+it('讀不到 log 時過一下再讀，停掉的也一樣，關掉自動更新就不讀', () => {
+  expect(readAgain(true, 2000, false)).toBe(2000)
+  expect(readAgain(true, null, false)).toBeNull() // 停掉的讀一次就好
+  expect(readAgain(true, null, true)).toBe(2000)
+  expect(readAgain(false, 2000, true)).toBeNull()
+})

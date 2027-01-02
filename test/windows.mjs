@@ -47,6 +47,7 @@ class Fake {
       if (all.StartsWith("inspect -f {{.RestartCount}}")) Console.Write(File.ReadAllText(Environment.GetEnvironmentVariable("FAKE_CALLS")).Split(new[] { "RestartCount" }, StringSplitOptions.None).Length);
       if (all.StartsWith("logs")) Console.Error.WriteLine("reason in the log");
     }
+    if (Environment.GetEnvironmentVariable("FAKE_HOST") == "1" && all.Contains(".sha256")) Console.Write("abc"); // image 裡有新的背景程式
     string cert = Environment.GetEnvironmentVariable("FAKE_CERT");
     if (all.EndsWith("devdomain cert") && !File.Exists(cert)) return 1; // 這一套沒有在跑
     if (all.EndsWith("devdomain cert")) Console.Write(File.ReadAllText(cert));
@@ -172,6 +173,11 @@ try {
     assert.deepEqual(did(), ['up -d --build'], '要自己建立的就不用下載')
     devdomain('up', { FAKE_NO_IMAGE: '1', DEVDOMAIN_IMAGE: 'registry.test/tools/devdomain' })
     assert.equal(did()[0], `pull registry.test/tools/devdomain:${image.split(':').at(-1)}`)
+  })
+  test('複製背景程式之前先讀過一次 log，不然 podman 之後讀不到', () => {
+    devdomain('up', { FAKE_HOST: '1' })
+    const got = calls('docker').map((c) => c[0])
+    assert.deepEqual(got.slice(got.indexOf('cp') - 1, got.indexOf('cp') + 1), ['logs', 'cp'], got.join(' '))
   })
   test('用 docker run 開的會換過來，設定搬到平常的 volume，port 也沿用', () => {
     const got = devdomain('up', { FAKE_PLAIN: '1' })

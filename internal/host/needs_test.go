@@ -617,3 +617,34 @@ func TestContainerActions(t *testing.T) {
 	k.want(1, []string{"container", "start", "nope"}, "找不到 container nope")
 	k.want(2, []string{"container", "prune", "shop-web"}, "用法")
 }
+
+// podman 的服務讀不到 log 之後，要閒置幾秒才會換新的。log 視窗和清單一直問的話，就永遠不會好。
+func TestLogRecovers(t *testing.T) {
+	defer func(old time.Duration) { podmanRest = old }(podmanRest)
+	podmanRest = 1500 * time.Millisecond
+	k, _, _ := docked(t, nil, t.TempDir(), crate{Name: "shop-web", State: "running"})
+	read := func() (string, error) {
+		var log struct{ Text string }
+		err := k.ask("GET", "container/log?engine=docker&name=shop-web", nil, &log)
+		return log.Text, err
+	}
+	if _, err := read(); err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(filepath.SplitList(os.Getenv("PATH"))[0], "unreadable"), "")
+	if _, err := read(); err == nil || !strings.Contains(err.Error(), "暫時讀不到 log") {
+		t.Fatalf("要說暫時讀不到，得到 %v", err)
+	}
+	for end := time.Now().Add(15 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+		k.ask("GET", "containers", nil, nil)
+		k.ask("GET", "containers/usage", nil, nil)
+		if text, err := read(); err == nil && strings.Contains(text, "log of shop-web") {
+			break
+		} else if time.Now().After(end) {
+			t.Fatalf("畫面一直開著也要自己恢復，得到 %q %v", text, err)
+		}
+	}
+	if k.crate("shop-web").State != "running" {
+		t.Error("沒有問的那幾秒，清單要照樣看得到")
+	}
+}

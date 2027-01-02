@@ -2,6 +2,15 @@
 
 版本號照[語意化版本](https://semver.org/lang/zh-TW/)：只修問題加第三碼，加功能加第二碼，舊設定不能直接沿用時加第一碼。
 
+## 0.28.5 - 2027-01-03
+
+沒有發布 0.28.4。
+
+### 修正
+
+- 用 Podman 時，啟動或更新 DevDomain 之後馬上看 container 的 log，會顯示看不懂的錯誤，而且視窗開著就一直不會好。這是 [Podman 還沒修好的問題](https://github.com/podman-container-tools/podman/issues/29822)，現在 DevDomain 啟動和更新時會避開。
+- 其他程式造成一樣的狀況時，會說明 Podman 暫時讀不到 log，大約 6 秒後自己恢復，不用關掉視窗。等的時候，container 的清單和用量也會晚幾秒更新。
+
 ## 0.28.3 - 2027-01-03
 
 用起來跟 0.28.2 一樣，所有的修正都在。

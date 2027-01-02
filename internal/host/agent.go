@@ -104,6 +104,7 @@ type agent struct {
 	preparing locks // 一個分支或一個套件資料夾，同時只有一個人在準備
 	memory    *memory
 	stock     stock
+	pause     pause
 	works     works
 	plans     plans
 	restock   chan struct{} // 改了群組裡有哪些 container，馬上再看一次

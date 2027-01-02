@@ -686,6 +686,7 @@
   "container 名稱錯誤": "Konteyner adı geçersiz",
   "{file}不是 compose 檔": "{file} bir compose dosyası değil",
   "compose 檔不能引用網路分享的檔案：{file}": "Bir compose dosyası, başka bilgisayarın paylaştığı bir dosyaya başvuramaz: {file}",
+  "Podman 暫時讀不到 log，請過幾秒再試": "Podman şu anda günlüğü okuyamıyor. Birkaç saniye sonra yeniden deneyin",
   "compose 檔引用了網路上的檔案，DevDomain 不會下載": "compose dosyası internetteki dosyalara başvuruyor, DevDomain bunları indirmez",
   "僅能指定專案裡的檔案": "Yalnızca projedeki dosyalar kullanılabilir",
   "無法讀取{file}：{why}": "{file} okunamadı: {why}",

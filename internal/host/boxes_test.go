@@ -22,12 +22,22 @@ import (
 	"devdomain/internal/host/view"
 )
 
+// renewService 照 podman 的服務做：一秒沒有人問就關掉，下一個指令會開新的，壞掉的就好了。unreadable 是現在這個服務讀不到 log。
+func renewService(folder string) {
+	asked := filepath.Join(folder, "asked")
+	if info, err := os.Stat(asked); err != nil || time.Since(info.ModTime()) >= time.Second {
+		os.Remove(filepath.Join(folder, "unreadable"))
+	}
+	os.WriteFile(asked, nil, 0o600)
+}
+
 // fakeEngine 是假的 docker 和 podman，印出測試寫在檔案裡的內容。
 func fakeEngine() {
 	exe, err := os.Executable()
 	if err != nil {
 		panic(err)
 	}
+	renewService(filepath.Dir(exe))
 	if file := filepath.Join(filepath.Dir(exe), "crates.json"); os.Args[1] != "ps" || slices.Contains(os.Args, "-a") {
 		actEngine(file, os.Args[1:])
 		return
@@ -353,6 +363,11 @@ func actEngine(file string, args []string) {
 		fmt.Println("shop-db|0.02%|40.87MB / 16.48GB")
 		fmt.Println("other|0.02%|40.87MB / 16.48GB") // 不是測試用的，不能列
 	case "logs":
+		if _, err := os.Stat(filepath.Join(filepath.Dir(file), "unreadable")); err == nil {
+			fmt.Fprintf(os.Stderr, "Error: failed to obtain logs for Container '%s': unable to open a handle to the library\n", name)
+			os.Remove(file + ".lock")
+			os.Exit(125)
+		}
 		changes = false
 		fmt.Println("log of " + name)
 	case "start", "stop", "restart":
