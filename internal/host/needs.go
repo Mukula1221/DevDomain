@@ -136,7 +136,7 @@ func (a *agent) watchStock() {
 		_, every, _, _ := a.registry.Watching()
 		needed, held := a.registry.Needed(), a.linuxes.holding()
 		if len(needed)+len(held) > 0 {
-			a.takeStock(slices.DeleteFunc(a.asks(), func(e string) bool {
+			a.takeStock(slices.DeleteFunc(a.pause.awake(a.asks()), func(e string) bool {
 				_, distro := wsl.Split(e)
 				return distro != "" && !slices.Contains(needed, e) && !slices.Contains(held, distro)
 			})...)
@@ -610,7 +610,7 @@ func (a *agent) behind(port int) *lang.Text {
 	if a.stock.age() >= every {
 		done := make(chan struct{})
 		go func() {
-			a.takeStock(a.asks()...)
+			a.takeStock(a.pause.awake(a.asks())...)
 			close(done)
 		}()
 		select {

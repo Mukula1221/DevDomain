@@ -76,6 +76,8 @@ func (a *agent) watchBoxes() {
 		if now := time.Now(); !on {
 			b.forget()
 			next = now.Add(every)
+		} else if left := a.pause.left(); left > 0 {
+			next = now.Add(left) // 這時候去看的話，沒有問的會當成都停了
 		} else if !now.Before(next) {
 			b.look(a.ctx, a.asks(), wait, a.wants)
 			a.linuxes.holdBusy(a) // 有網站在跑的，網域才不會自己打不開
@@ -119,7 +121,7 @@ func (a *agent) engines() []string {
 func (a *agent) asks() []string {
 	return slices.DeleteFunc(a.engines(), func(e string) bool {
 		_, distro := wsl.Split(e)
-		return a.pause.on(e) || (distro != "" && !a.linuxes.due(e))
+		return distro != "" && !a.linuxes.due(e)
 	})
 }
 

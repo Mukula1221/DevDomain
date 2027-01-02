@@ -17,10 +17,15 @@ type pause struct{ until atomic.Int64 }
 
 func (p *pause) begin() { p.until.Store(time.Now().Add(podmanRest).UnixNano()) }
 
+// left 是還要停多久，沒有在停是 0。
+func (p *pause) left() time.Duration {
+	return max(0, time.Until(time.Unix(0, p.until.Load())))
+}
+
 // on 是這個指令現在要不要停。docker 指令可能也是連到 podman，所以一起停。WSL 裡的是另外一套，不用。
 func (p *pause) on(program string) bool {
 	_, distro := wsl.Split(program)
-	return distro == "" && time.Now().UnixNano() < p.until.Load()
+	return distro == "" && p.left() > 0
 }
 
 // awake 是這幾個裡現在可以問的。
