@@ -89,7 +89,7 @@ func TestEdgeSurvivesRestart(t *testing.T) {
 	db, port := launch(t, "tcp", t.TempDir(), ""), freeport.Pick(t)
 	o := control.Options{Dir: t.TempDir(), Version: "0.0.0", Only: t.TempDir(), Port: freeport.Pick(t), HTTPSPort: httpsPort, UIPort: 8900, Listen: []string{"127.0.0.1"}}
 	run := func(work func(k *kit)) {
-		k := &kit{t, o}
+		k := &kit{t: t, o: o}
 		stop := k.boot()
 		work(k)
 		if err := stop(); err != nil {

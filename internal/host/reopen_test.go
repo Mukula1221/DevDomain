@@ -24,7 +24,7 @@ func sessions(t *testing.T, root string, change ...func(*control.Options)) (o co
 	put(t, o.Path("projects.json"), `{"schema":1,"settings":{"askAfter":"0s","checkEvery":"200ms","reopen":true},"groups":[],"projects":[]}`)
 	return o, func(work func(k *kit)) {
 		t.Helper()
-		k := &kit{t, o}
+		k := &kit{t: t, o: o}
 		stop := k.boot()
 		work(k)
 		if err := stop(); err != nil {

@@ -135,32 +135,22 @@ func (b *bench) try(what, body string, headers ...string) (answer, error) {
 	return answer{res.StatusCode, res.Header, string(got), time.Since(began)}, err
 }
 
-// newest 是最新的一筆記錄。送完的時候可能還差一點才寫好。
-// last 是這個網址最新的一筆，寫完才算。機器忙的時候，前一個請求可能比較晚寫完，newest 會拿到它。
-func (b *bench) last(uri string) filter.Detail {
-	b.t.Helper()
-	for range 400 {
-		for _, x := range b.f.List() {
-			if x.URI == uri && !x.Ended.IsZero() {
-				d, _ := b.f.Detail(x.UUID)
-				return d
-			}
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	b.t.Fatalf("沒有記錄 %s", uri)
-	return filter.Detail{}
-}
-
+// newest 是剛剛送的那一個請求的記錄，寫完才算。
+// 不能看誰排在最前面：機器忙的時候，前一個請求可能比較晚寫完。
 func (b *bench) newest() filter.Detail {
 	b.t.Helper()
-	for range 200 {
-		if list := b.f.List(); len(list) > 0 && !list[0].Ended.IsZero() {
-			d, _ := b.f.Detail(list[0].UUID)
+	return b.record(fmt.Sprintf("id-%d", b.n.Load()))
+}
+
+// record 等編號是 id 的那一筆寫完。
+func (b *bench) record(id string) filter.Detail {
+	b.t.Helper()
+	for range 400 {
+		if d, ok := b.f.Detail(id); ok && !d.Ended.IsZero() {
 			return d
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	b.t.Fatal("沒有記錄")
+	b.t.Fatalf("沒有記錄 %s", id)
 	return filter.Detail{}
 }

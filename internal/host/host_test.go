@@ -170,6 +170,8 @@ func shop(t *testing.T) (root, main, branch string) {
 type kit struct {
 	t *testing.T
 	o control.Options
+
+	unseen string // happened 不列出這個身分做的事
 }
 
 func put(t *testing.T, path, text string) {
@@ -189,7 +191,7 @@ var httpsPort = 443
 
 func serve(t *testing.T, only string, change ...func(*control.Options)) *kit {
 	t.Helper()
-	k := &kit{t, control.Options{Dir: t.TempDir(), Version: "0.0.0", Only: only, Port: freeport.Pick(t), HTTPSPort: httpsPort, UIPort: 8900, Listen: []string{"127.0.0.1"}}}
+	k := &kit{t: t, o: control.Options{Dir: t.TempDir(), Version: "0.0.0", Only: only, Port: freeport.Pick(t), HTTPSPort: httpsPort, UIPort: 8900, Listen: []string{"127.0.0.1"}}}
 	for _, f := range change {
 		f(&k.o)
 	}
@@ -525,7 +527,7 @@ func TestCommand(t *testing.T) {
 }
 
 func TestCommandWhenNotRunning(t *testing.T) {
-	k := &kit{t, control.Options{Dir: t.TempDir(), Port: freeport.Pick(t)}}
+	k := &kit{t: t, o: control.Options{Dir: t.TempDir(), Port: freeport.Pick(t)}}
 	if code, _, failed := k.run("server"); code == 0 || !strings.Contains(failed, "devdomain up") {
 		t.Errorf("要說明怎麼開起來：%d %q", code, failed)
 	}

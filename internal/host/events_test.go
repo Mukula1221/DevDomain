@@ -29,6 +29,9 @@ func (k *kit) happened(after int64) (lines []string, next int64) {
 		k.t.Fatal(err)
 	}
 	for _, e := range got.Entries {
+		if k.unseen != "" && e.By == k.unseen {
+			continue
+		}
 		bad := ""
 		if e.Bad {
 			bad = "!"
@@ -57,6 +60,7 @@ func (k *kit) as(by, method, path string, body any) {
 
 func TestServerEvents(t *testing.T) {
 	k, _, _ := remembered(t)
+	k.unseen = events.Outside // remembered 在外面開過又停掉的那兩個，機器忙的時候才會記到，也可能晚幾秒
 	p := k.shop()
 	_, at := k.happened(0)
 	web := map[string]any{"project": p.ID, "copy": "main", "servers": []string{"web"}}

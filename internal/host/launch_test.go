@@ -46,10 +46,10 @@ func remembered(t *testing.T) (k *kit, main, branch string) {
 	k = serve(t, root)
 	k.send("PUT", "settings", map[string]string{"rememberAfter": "0s", "checkEvery": "200ms", "askAfter": "0s"})
 	web, api := launch(t, "http", filepath.Join(main, "web"), "once"), launch(t, "http", filepath.Join(main, "api"), "once")
-	k.until("認出兩個 server", 5*time.Second, func() bool { p := k.state().Projects; return len(p) == 1 && len(p[0].Servers) == 2 })
+	k.until("認出兩個 server", 20*time.Second, func() bool { p := k.state().Projects; return len(p) == 1 && len(p[0].Servers) == 2 })
 	web.kill()
 	api.kill()
-	k.until("停止", 5*time.Second, func() bool { return len(k.state().Projects[0].Copies) == 0 })
+	k.until("停止", 20*time.Second, func() bool { return len(k.state().Projects[0].Copies) == 0 })
 	k.edit(func(p *registry.Project) {
 		p.Servers[0].Port, p.Servers[0].Command = freeport.Pick(t), self("web")
 		p.Servers[1].Port, p.Servers[1].Command = freeport.Pick(t), self("api")

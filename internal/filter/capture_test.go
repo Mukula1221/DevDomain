@@ -334,7 +334,7 @@ func TestAnswerDoesNotWaitForContent(t *testing.T) {
 	if _, err := io.ReadAll(res.Body); err != nil || time.Since(began) > 2*time.Second {
 		t.Errorf("回應等了 %v，%v", time.Since(began), err)
 	}
-	if kept, _ := b.f.Content(b.newest().UUID, filter.Ask); string(kept.Data) != "abc" {
+	if kept, _ := b.f.Content(b.record("slow").UUID, filter.Ask); string(kept.Data) != "abc" {
 		t.Errorf("記下的是 %q", kept.Data)
 	}
 }
