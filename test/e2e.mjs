@@ -566,7 +566,7 @@ try {
       const found = new Map(all.map((e) => [e.uri.slice(3), e]))
       assert.ok(told.length > 20, `只送了 ${told.length} 個，測不出來`)
       assert.deepEqual(told.filter((mark) => found.get(mark)?.status !== 200), [], '瀏覽器收到的一個都不能少')
-      const last = told.at(-1)
+      const last = told.findLast((mark) => !found.get(mark).broken) // 關掉的那一瞬間還沒收完的會標成未完成，內容可能不完整
       assert.equal(await (await fetch(`${ui}/api/captures/${found.get(last).uuid}/request`)).text(), `probe-secret ${last}`)
       assert.ok((await files()) > told.length / 2, `檔案裡只有 ${await files()} 行，送了 ${told.length} 個`)
       await api('POST', '/api/captures/clear', { of })
