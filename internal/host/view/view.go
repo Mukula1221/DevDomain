@@ -11,8 +11,8 @@ import (
 	"devdomain/internal/config"
 	"devdomain/internal/host/registry"
 	"devdomain/internal/reply"
-	"devdomain/internal/storage"
 	"devdomain/lang"
+	"github.com/Mukula1221/Gokula/filesys"
 )
 
 // State 是 devdomain-host 回答的狀態。
@@ -27,7 +27,7 @@ type State struct {
 	Update    Upgrade      `json:"update"`
 	Shares    []Share      `json:"shares"`   // 正在分享給手機看的
 	CanLogin  bool         `json:"canLogin"` // 可以選登入時打開 DevDomain
-	Disk      storage.Disk `json:"disk"`     // 放伺服器 log 的磁碟，問不到是零
+	Disk      filesys.Disk `json:"disk"`     // 放伺服器 log 的磁碟，問不到是零
 	// Stacks 是從檔案建立的 container 裡，正在處理的，和啟動失敗、還沒處理的
 	Stacks []StackState `json:"stacks"`
 	registry.State

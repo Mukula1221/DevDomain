@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"devdomain/internal/fsutil"
+	"github.com/Mukula1221/Gokula/filesys"
 )
 
 // 同時只能有一個在改，不然後改的會把先改的蓋掉。
@@ -149,7 +149,7 @@ func rewrite(name string, drop func(line []byte) bool) error {
 	if err := z.Close(); err != nil {
 		return err
 	}
-	if err := fsutil.WriteFile(name+".gz", kept.Bytes(), 0o600); err != nil {
+	if err := filesys.WriteFile(name+".gz", kept.Bytes(), 0o600); err != nil {
 		return err
 	}
 	return discard(name)

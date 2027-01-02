@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"devdomain/internal/fsutil"
 	"devdomain/lang"
+	"github.com/Mukula1221/Gokula/filesys"
 )
 
 // script 把指令寫成點兩下就會在終端機執行的檔案，回傳檔案的位置。內容一樣就不重寫，可能還有一個正在執行。
@@ -22,7 +22,7 @@ func script(folder, name, text string) (string, error) {
 	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", err
 	}
-	return file, fsutil.WriteFile(file, []byte(text), 0o700)
+	return file, filesys.WriteFile(file, []byte(text), 0o700)
 }
 
 // batch 是 Windows 用的。進不去時先停住，看得到原因。

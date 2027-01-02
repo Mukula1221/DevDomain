@@ -22,11 +22,11 @@ import (
 	"time"
 
 	"devdomain/internal/config"
-	"devdomain/internal/fsutil"
 	"devdomain/internal/host/project"
 	"devdomain/internal/host/scan"
 	"devdomain/internal/host/sdk"
 	"devdomain/lang"
+	"github.com/Mukula1221/Gokula/filesys"
 )
 
 const (
@@ -330,7 +330,7 @@ func (r *Registry) save() error {
 	if err != nil || bytes.Equal(b, r.written) {
 		return err
 	}
-	if err := fsutil.WriteFile(r.file, b, 0o600); err != nil {
+	if err := filesys.WriteFile(r.file, b, 0o600); err != nil {
 		return lang.T("無法儲存專案設定：{why}", err)
 	}
 	r.written = b

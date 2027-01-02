@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"devdomain/internal/fsutil"
 	"devdomain/internal/host/view"
+	"github.com/Mukula1221/Gokula/filesys"
 )
 
 // Watched 是正在記錄完整內容的網域，或整個專案。
@@ -118,5 +118,5 @@ func (e *Engine) saveWatching(w Watching) error {
 	if err != nil {
 		return err
 	}
-	return fsutil.WriteFile(e.WatchFile(), b, 0o600)
+	return filesys.WriteFile(e.WatchFile(), b, 0o600)
 }

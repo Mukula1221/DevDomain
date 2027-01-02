@@ -10,10 +10,10 @@ import (
 	"time"
 
 	"devdomain/internal/events"
-	"devdomain/internal/fsutil"
 	"devdomain/internal/host/registry"
 	"devdomain/internal/host/runner"
 	"devdomain/lang"
+	"github.com/Mukula1221/Gokula/filesys"
 )
 
 // memory 是重新打開之後還要知道的事。有變化就馬上寫進檔案，關機時不一定來得及。
@@ -64,7 +64,7 @@ func (m *memory) change(do func(*remembers)) {
 	do(&m.data)
 	b, err := json.MarshalIndent(m.data, "", "  ")
 	if err == nil {
-		err = fsutil.WriteFile(m.file, b, 0o600)
+		err = filesys.WriteFile(m.file, b, 0o600)
 	}
 	if err != nil {
 		logf("{why}", lang.T("無法寫入{file}：{why}", m.file, err))

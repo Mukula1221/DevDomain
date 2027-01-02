@@ -22,8 +22,8 @@ import (
 
 	"devdomain/internal/config"
 	"devdomain/internal/edge"
-	"devdomain/internal/fsutil"
 	"devdomain/lang"
+	"github.com/Mukula1221/Gokula/filesys"
 )
 
 // Issued 是用根憑證簽好的一張憑證。
@@ -179,7 +179,7 @@ func (e *Engine) certFor(domain string, s config.Settings) (edge.Cert, error) {
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
 		return edge.Cert{}, err
 	}
-	if err := fsutil.WriteFile(file, slices.Concat(got.Cert, got.Key), 0o600); err != nil {
+	if err := filesys.WriteFile(file, slices.Concat(got.Cert, got.Key), 0o600); err != nil {
 		return edge.Cert{}, lang.T("無法儲存憑證：{why}", err)
 	}
 	return edge.Cert{Cert: string(got.Cert), Key: string(got.Key)}, nil

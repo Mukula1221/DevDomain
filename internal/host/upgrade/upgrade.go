@@ -17,13 +17,13 @@ import (
 	"sync"
 	"time"
 
-	"devdomain/internal/fsutil"
 	"devdomain/internal/host/control"
 	"devdomain/internal/host/runner"
 	"devdomain/internal/host/view"
 	"devdomain/internal/release"
 	"devdomain/internal/semver"
 	"devdomain/lang"
+	"github.com/Mukula1221/Gokula/filesys"
 )
 
 // 更新的步驟。
@@ -439,5 +439,5 @@ func writeJSON(file string, v any) error {
 	if err != nil {
 		return err
 	}
-	return fsutil.WriteFile(file, b, 0o600)
+	return filesys.WriteFile(file, b, 0o600)
 }

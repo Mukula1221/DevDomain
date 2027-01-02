@@ -22,7 +22,6 @@ import (
 	"devdomain/internal/caddy"
 	"devdomain/internal/config"
 	"devdomain/internal/events"
-	"devdomain/internal/fsutil"
 	"devdomain/internal/host/control"
 	"devdomain/internal/hostaddr"
 	"devdomain/internal/login"
@@ -30,6 +29,7 @@ import (
 	"devdomain/internal/release"
 	"devdomain/internal/stats"
 	"devdomain/lang"
+	"github.com/Mukula1221/Gokula/filesys"
 )
 
 var (
@@ -162,7 +162,7 @@ func (e *Engine) Choose(ctx context.Context, c lang.Code) error {
 	if c == old {
 		return nil
 	}
-	save := func(c lang.Code) error { return fsutil.WriteFile(e.langFile(), []byte(c+"\n"), 0o600) }
+	save := func(c lang.Code) error { return filesys.WriteFile(e.langFile(), []byte(c+"\n"), 0o600) }
 	if err := save(c); err != nil {
 		return err
 	}
@@ -222,7 +222,7 @@ func (e *Engine) RememberHost(addr string) (changed bool, err error) {
 	if err == nil && strings.TrimSpace(string(old)) == addr {
 		return false, nil
 	}
-	return true, fsutil.WriteFile(e.hostFile(), []byte(addr+"\n"), 0o600)
+	return true, filesys.WriteFile(e.hostFile(), []byte(addr+"\n"), 0o600)
 }
 
 // hostPort 是 devdomain-host 開在哪個 port，沒有自動偵測的功能時是 0。

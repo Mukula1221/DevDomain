@@ -15,8 +15,8 @@ import (
 	"time"
 
 	"devdomain/internal/accesslog"
-	"devdomain/internal/fsutil"
 	"devdomain/lang"
+	"github.com/Mukula1221/Gokula/filesys"
 )
 
 const (
@@ -146,7 +146,7 @@ func (s *Stats) Save() error {
 	if err := errors.Join(json.NewEncoder(z).Encode(s.data), z.Close()); err != nil {
 		return err
 	}
-	if err := fsutil.WriteFile(s.file, b.Bytes(), 0o600); err != nil {
+	if err := filesys.WriteFile(s.file, b.Bytes(), 0o600); err != nil {
 		return err
 	}
 	s.dirty = false

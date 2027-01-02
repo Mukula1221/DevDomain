@@ -21,7 +21,6 @@ import (
 
 	"devdomain/internal/config"
 	"devdomain/internal/events"
-	"devdomain/internal/fsutil"
 	"devdomain/internal/host/containers"
 	"devdomain/internal/host/control"
 	"devdomain/internal/host/project"
@@ -32,6 +31,7 @@ import (
 	"devdomain/internal/host/wsl"
 	"devdomain/internal/reply"
 	"devdomain/lang"
+	"github.com/Mukula1221/Gokula/filesys"
 )
 
 // 對一個從檔案建立的 container 可以做的事。
@@ -339,13 +339,13 @@ func (a *agent) writeStack(s registry.Stack) (values string, err error) {
 		if len(wrong) > 0 {
 			return "", wrong[0].Why
 		}
-		return "", fsutil.WriteFile(a.registry.ComposeOf(s), text, 0o600)
+		return "", filesys.WriteFile(a.registry.ComposeOf(s), text, 0o600)
 	}
 	if len(s.Values) == 0 {
 		return "", nil
 	}
 	values = a.registry.StackPath(s.ID, ".env")
-	return values, fsutil.WriteFile(values, stacks.Values(s.Values), 0o600)
+	return values, filesys.WriteFile(values, stacks.Values(s.Values), 0o600)
 }
 
 // reachable 是不用打開 WSL 就讀得到檔案。

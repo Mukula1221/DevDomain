@@ -7,8 +7,8 @@ import (
 	"os"
 	"slices"
 
-	"devdomain/internal/fsutil"
 	"devdomain/lang"
+	"github.com/Mukula1221/Gokula/filesys"
 )
 
 const schema = 1
@@ -63,7 +63,7 @@ func (b Book) Remove(id string) (found bool, err error) {
 }
 
 func (b Book) edit(change func([]Result) []Result) error {
-	unlock, err := fsutil.Lock(b.Path + ".lock")
+	unlock, err := filesys.Lock(b.Path + ".lock")
 	if err != nil {
 		return err
 	}
@@ -76,5 +76,5 @@ func (b Book) edit(change func([]Result) []Result) error {
 	if err != nil {
 		return err
 	}
-	return fsutil.WriteFile(b.Path, text, 0o600)
+	return filesys.WriteFile(b.Path, text, 0o600)
 }

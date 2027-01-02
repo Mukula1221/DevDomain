@@ -11,9 +11,9 @@ import (
 	"slices"
 	"strings"
 
-	"devdomain/internal/fsutil"
 	"devdomain/internal/reply"
 	"devdomain/lang"
+	"github.com/Mukula1221/Gokula/filesys"
 )
 
 // Preferences 是使用者對畫面的偏好。跟設定分開放，匯出設定和變更紀錄裡都不會有。
@@ -106,7 +106,7 @@ func (s *Server) changePreferences(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
-	if err := fsutil.WriteFile(s.preferencesFile(), out, 0o600); err != nil {
+	if err := filesys.WriteFile(s.preferencesFile(), out, 0o600); err != nil {
 		if errors.Is(err, fs.ErrPermission) {
 			return reply.Because(http.StatusInternalServerError, lang.T("無法儲存偏好設定，沒有寫入權限"))
 		}
