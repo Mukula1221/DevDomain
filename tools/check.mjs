@@ -50,17 +50,18 @@ for (const file of files) {
 const modes = execFileSync('git', ['ls-files', '-s', 'devdomain.sh'], { encoding: 'utf8' })
 need(modes.startsWith('100755'), 'devdomain.sh 沒有執行權限。執行 git update-index --chmod=+x devdomain.sh')
 
-// 跟 Caddy 有關的都收在 internal/caddy，其他地方只能透過這兩個入口。之後要加別的伺服器軟體時，才知道要改哪裡
-for (const file of files.filter((f) => f.endsWith('.go') && !f.startsWith('internal/caddy/'))) {
-  for (const [, inside] of read(file).matchAll(/"devdomain\/(internal\/caddy\/[^"]+)"/g)) need(inside === 'internal/caddy/supervisor', `${file} 不能直接用 ${inside}，要透過 internal/caddy`)
+// 跟 Caddy 有關的都收在 backend/internal/caddy，其他地方只能透過這兩個入口。之後要加別的伺服器軟體時，才知道要改哪裡
+need(files.some((f) => f.startsWith('backend/internal/caddy/')), '找不到 backend/internal/caddy，資料夾搬過的話 tools/check.mjs 也要改')
+for (const file of files.filter((f) => f.endsWith('.go') && !f.startsWith('backend/internal/caddy/'))) {
+  for (const [, inside] of read(file).matchAll(/"devdomain\/(internal\/caddy\/[^"]+)"/g)) need(inside === 'internal/caddy/supervisor', `${file} 不能直接用 ${inside}，要透過 backend/internal/caddy`)
 }
 
 problems.push(...missingNames(files, read), ...checkWords(files, read))
 
 // 提示頁讀不到 languages.json，自己寫了一份
-const languages = Object.entries(JSON.parse(read('lang/languages.json'))).map(([base, l]) => [base, l.code])
-const known = [...(/\$known := dict ([^}]*)\}\}/.exec(read('pages/notice.html'))?.[1] ?? '').matchAll(/"([^"]+)" "([^"]+)"/g)].map(([, base, code]) => [base, code])
-need(JSON.stringify(known.sort()) === JSON.stringify(languages.sort()), 'pages/notice.html 的 $known 跟 lang/languages.json 不一樣')
+const languages = Object.entries(JSON.parse(read('backend/lang/languages.json'))).map(([base, l]) => [base, l.code])
+const known = [...(/\$known := dict ([^}]*)\}\}/.exec(read('backend/pages/notice.html'))?.[1] ?? '').matchAll(/"([^"]+)" "([^"]+)"/g)].map(([, base, code]) => [base, code])
+need(JSON.stringify(known.sort()) === JSON.stringify(languages.sort()), 'backend/pages/notice.html 的 $known 跟 backend/lang/languages.json 不一樣')
 
 // 標籤可以被改成別的內容，固定在 commit 才不會執行到被換掉的 Action
 for (const file of files.filter((f) => f.startsWith('.github/workflows/'))) {

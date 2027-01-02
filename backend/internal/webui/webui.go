@@ -1,5 +1,5 @@
-// Package web 把編好的網頁包進執行檔。
-package web
+// Package webui 把編好的網頁包進執行檔。
+package webui
 
 import (
 	"embed"

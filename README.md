@@ -112,7 +112,7 @@ Port 轉送和信件也能用，但是要另外開放 port，例如收信加上 
 | 執行中的專案 | 開啟專案的網域。右邊寫目前使用哪一份 |
 | 啟動群組、停止群組 | 照順序啟動一個[群組](#一次啟動好幾個專案)，或把它停掉。有群組時才有 |
 | 啟動專案 | 把還沒開的伺服器開起來，好了會跳通知 |
-| 更新到 0.28.4 | 有新版時才有，會先問一次 |
+| 更新到 0.29.0 | 有新版時才有，會先問一次 |
 | 關閉 DevDomain | 跟 `.\devdomain down` 一樣，會先問一次 |
 
 Windows 11 會先把新的圖示收在 `^` 裡，拖出來就會一直顯示。不想看到圖示的話，在 Windows 的「設定 → 個人化 → 工作列」關掉。
@@ -1010,19 +1010,22 @@ docker rmi ghcr.io/mukula1221/devdomain
 ## 開發
 
 ```
-cmd/              程式進入點，devdomain 在 container 裡跑，devdomain-host 在你的電腦上跑
-internal/         設定、更新、網頁的 API、指令、給 AI 工具的功能
-internal/caddy/   跟 Caddy 有關的都在這裡：產生設定檔、控制、下載新版、意外結束時重開。其他地方只透過這裡用 Caddy
-internal/edge/    port 轉送和收信
-internal/filter/  記錄完整內容、假回應、模擬網路這些 Caddy 沒有的功能
-internal/host/    devdomain-host：認出伺服器、切換分支、接手 port、啟動伺服器、右下角的小圖示
-lang/             翻譯，一種語言一個檔
-web/              網頁介面（React）
-pages/            「已暫停」「沒有回應」這類提示頁
-scripts/          Windows 指令的實際內容
-tools/            檢查版本號和翻譯、打包、產生 Release 的說明和更新用的說明檔
-test/             對真的 container 跑的整體測試，image 的測試，還有 Windows 和 Linux 的指令入口、憑證、podman
-docs/superpowers/ 設計文件和實作計畫
+backend/                  後端（Go）
+backend/cmd/              程式進入點，devdomain 在 container 裡跑，devdomain-host 在你的電腦上跑
+backend/internal/         設定、更新、網頁的 API、指令、給 AI 工具的功能
+backend/internal/caddy/   跟 Caddy 有關的都在這裡：產生設定檔、控制、下載新版、意外結束時重開。其他地方只透過這裡用 Caddy
+backend/internal/edge/    port 轉送和收信
+backend/internal/filter/  記錄完整內容、假回應、模擬網路這些 Caddy 沒有的功能
+backend/internal/host/    devdomain-host：認出伺服器、切換分支、接手 port、啟動伺服器、右下角的小圖示
+backend/internal/webui/   把編好的網頁包進執行檔
+backend/lang/             後端訊息的翻譯，一種語言一個檔
+backend/pages/            「已暫停」「沒有回應」這類提示頁
+frontend/                 前端，網頁介面（React）
+frontend/lang/            網頁的翻譯，一種語言一個檔
+scripts/                  Windows 指令的實際內容
+tools/                    檢查版本號和翻譯、打包、產生 Release 的說明和更新用的說明檔
+test/                     對真的 container 跑的整體測試，image 的測試，還有 Windows 和 Linux 的指令入口、憑證、podman
+docs/superpowers/         設計文件和實作計畫
 ```
 
 單元測試會啟動真的 Caddy，所以在 container 裡跑：
@@ -1030,13 +1033,13 @@ docs/superpowers/ 設計文件和實作計畫
 ```powershell
 podman build -t devdomain-dev -f test/Dockerfile .
 podman run --rm -v "${PWD}:/src" devdomain-dev go test ./...
-npm --prefix web test
+npm --prefix frontend test
 ```
 
-`internal/host` 有些部分只有 Windows 才跑得到，要編成 Windows 的測試執行檔再執行：
+`backend/internal/host` 有些部分只有 Windows 才跑得到，要編成 Windows 的測試執行檔再執行：
 
 ```powershell
-podman run --rm -e GOOS=windows -v "${PWD}:/src" devdomain-dev go test -c -o host/gate.test.exe ./internal/host/gate
+podman run --rm -e GOOS=windows -v "${PWD}:/src" devdomain-dev go test -c -o ../host/gate.test.exe ./internal/host/gate
 .\host\gate.test.exe
 ```
 
@@ -1061,13 +1064,13 @@ node test/linux.mjs
 只用 `docker run` 開 image 的測試。用的是別的 port，不會動到正在用的那一套：
 
 ```powershell
-node test/image.mjs ghcr.io/mukula1221/devdomain:0.28.4
+node test/image.mjs ghcr.io/mukula1221/devdomain:0.29.0
 ```
 
 推上 GitHub 之後，每次都會自動跑上面的測試。推 `v0.5.0` 這種標籤會自動建立 image、打包並建立 Release，步驟在 [CONTRIBUTING.md](CONTRIBUTING.md)。每一版改了什麼在 [CHANGELOG.md](CHANGELOG.md)。
 
-改了 `web/public/icon.svg` 之後，Windows 用的圖示要重做：
+改了 `frontend/public/icon.svg` 之後，Windows 用的圖示要重做：
 
 ```powershell
-podman run --rm -v "${PWD}:/src" -w /src docker.io/library/alpine:3 sh internal/host/tray/icon.sh
+podman run --rm -v "${PWD}:/src" -w /src docker.io/library/alpine:3 sh backend/internal/host/tray/icon.sh
 ```

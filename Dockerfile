@@ -1,12 +1,12 @@
 # syntax=docker/dockerfile:1
 
 FROM --platform=$BUILDPLATFORM docker.io/library/node:24-alpine AS web
-WORKDIR /src/web
-COPY web/package.json web/package-lock.json ./
+WORKDIR /src/frontend
+COPY frontend/package.json frontend/package-lock.json ./
 # 不執行套件的安裝腳本。惡意套件大多靠這個攻擊，這裡用到的套件都不需要
 RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts --no-audit --no-fund
-COPY web/ ./
-COPY lang/ ../lang/
+COPY frontend/ ./
+COPY backend/lang/languages.json ../backend/lang/
 RUN npm run build
 
 FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.27-alpine AS build
@@ -17,12 +17,11 @@ ARG VERSION=dev
 # 沒帶就不編 devdomain-host
 ARG HOST_OS= HOST_ARCH=
 WORKDIR /src
-COPY go.mod ./
-COPY cmd/ cmd/
-COPY internal/ internal/
-COPY lang/ lang/
-COPY web/embed.go web/
-COPY --from=web /src/web/dist/ web/dist/
+COPY backend/go.mod ./
+COPY backend/cmd/ cmd/
+COPY backend/internal/ internal/
+COPY backend/lang/ lang/
+COPY --from=web /src/frontend/dist/ internal/webui/dist/
 # 帶著可以開 80 和 443 的權限，原因寫在 internal/lowport
 RUN --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
@@ -61,7 +60,7 @@ RUN apk add --no-cache ca-certificates mailcap tzdata \
 COPY --from=caddy /caddy /opt/devdomain/caddy
 COPY --from=build /out/devdomain /usr/local/bin/devdomain
 COPY --from=build /out/host/ /opt/devdomain/host/
-COPY pages/ /opt/devdomain/pages/
+COPY backend/pages/ /opt/devdomain/pages/
 COPY scripts/install.ps1 scripts/install.sh /opt/devdomain/install/
 USER devdomain
 VOLUME /data

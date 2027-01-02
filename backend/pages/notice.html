@@ -7,7 +7,7 @@
 {{$all := eq (placeholder "http.vars.dd_scope") "all"}}
 {{$os := env "DEVDOMAIN_HOST_OS"}}
 {{$run := "devdomain"}}{{if eq $os "windows"}}{{$run = ".\\devdomain"}}{{else if $os}}{{$run = "./devdomain.sh"}}{{end}}
-{{/* 語言：使用者在 DevDomain 選的，再來是瀏覽器的，都沒有就用英文。清單跟 lang/languages.json 一樣，node tools/check.mjs 會檢查 */}}
+{{/* 語言：使用者在 DevDomain 選的，再來是瀏覽器的，都沒有就用英文。清單跟 backend/lang/languages.json 一樣，node tools/check.mjs 會檢查 */}}
 {{$known := dict "zh" "zh-TW" "nan" "nan-TW" "en" "en" "ja" "ja" "ko" "ko" "de" "de" "es" "es" "fr" "fr" "id" "id" "it" "it" "pl" "pl" "pt" "pt-BR" "tr" "tr" "vi" "vi" "ru" "ru" "ar" "ar" "hi" "hi" "th" "th"}}
 {{$lang := placeholder "http.vars.dd_lang"}}
 {{$accept := .Req.Header.Get "Accept-Language"}}

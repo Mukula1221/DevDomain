@@ -56,7 +56,7 @@ try {
   }
   // 加了 --keep 時會留著以前版本的 image，下面數有幾個 image 時會多算
   call('exec', name, 'sh', '-c', 'docker images -q ghcr.io/mukula1221/devdomain | sort -u | xargs -r docker rmi -f')
-  call('exec', name, 'sh', '-c', 'mkdir -p /root/DevDomain && tar cf - -C /src --exclude=./host --exclude=./.git --exclude=./web/node_modules . | tar xf - -C /root/DevDomain')
+  call('exec', name, 'sh', '-c', 'mkdir -p /root/DevDomain && tar cf - -C /src --exclude=./host --exclude=./.git --exclude=./frontend/node_modules . | tar xf - -C /root/DevDomain')
   step('devdomain.sh doctor：還沒啟動時說明要做什麼', './devdomain.sh doctor; true', /DevDomain 未執行\n +請執行 .\/devdomain.sh up/)
   step('devdomain.sh doctor：中文以外的語言說英文', 'DEVDOMAIN_LANG= LANG=de_DE.UTF-8 ./devdomain.sh doctor; true', /DevDomain isn't running\n +Run .\/devdomain.sh up/)
   // 加了 --keep 時會留著上次的 image，版本號沒變就不會自己重建

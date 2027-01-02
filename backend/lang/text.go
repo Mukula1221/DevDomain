@@ -1,7 +1,7 @@
 // Package lang 讓同一句話可以用不同的語言說。
 //
 // 程式裡直接寫繁體中文原文，翻譯放在這個資料夾，用原文當 key：app 是錯誤訊息和右下角的圖示，
-// cli 是指令和給 AI 看的，web 是管理畫面。提示頁的在 pages/lang。怎麼加一種語言寫在 CONTRIBUTING.md。
+// cli 是指令和給 AI 看的。管理畫面的在 frontend/lang，提示頁的在 backend/pages/lang。怎麼加一種語言寫在 CONTRIBUTING.md。
 package lang
 
 import (

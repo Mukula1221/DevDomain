@@ -23,7 +23,7 @@ const titlesIn = (text = '') => [...text.matchAll(/'([^']+)'/g)].map(([, title])
 function shown(files, read) {
   const labels = new Set()
   const titles = new Set()
-  for (const file of files.filter((f) => /^web\/src\/.*\.tsx?$|^pages\//.test(f))) {
+  for (const file of files.filter((f) => /^frontend\/src\/.*\.tsx?$|^backend\/pages\//.test(f))) {
     const text = code(read(file))
     const found = [...text.matchAll(/[>}]([^<>{}]+)(?=[<{])/g), ...text.matchAll(/'((?:[^'\\\n]|\\.)*)'/g), ...text.matchAll(/"([^"\n]*)"/g)]
     for (const [, words] of found) {
@@ -44,7 +44,7 @@ function missingWords(files, read) {
   for (const file of files) {
     const code = /^docs\/README\.(.+)\.md$/.exec(file)?.[1]
     if (!code) continue
-    const known = new Set(Object.values(JSON.parse(read(`lang/web/${code}.json`))).flatMap((said) => (typeof said === 'string' ? said : Object.values(said))))
+    const known = new Set(Object.values(JSON.parse(read(`frontend/lang/${code}.json`))).flatMap((said) => (typeof said === 'string' ? said : Object.values(said))))
     for (const [, name] of read(file).matchAll(code === 'ja' ? /「([^」]+)」/g : /“([^”]+)”/g)) {
       if (!known.has(name) && !elsewhere.has(name)) out.push(`${file} 寫到「${name}」，${code} 的畫面上沒有這個名稱`)
     }
@@ -52,12 +52,15 @@ function missingWords(files, read) {
   return out
 }
 
+const places = ['backend/cmd/', 'backend/internal/', 'backend/pages/', 'frontend/src/', 'scripts/', 'sites/', 'README.md', 'SECURITY.md', 'devdomain.sh']
+
 /** 寫到了、但是畫面上沒有的名稱，和不再用的說法。 */
 export function missingNames(all, read) {
   const files = all.filter((f) => !/_test\.go$|\.test\.tsx?$|fixtures/.test(f))
   const { labels, titles } = shown(files, read)
   const out = missingWords(files, read)
-  for (const file of files.filter((f) => /^(internal|cmd|pages|scripts|sites|web\/src)\/|^(README|SECURITY)\.md$|^devdomain\.sh$/.test(f))) {
+  for (const place of places) if (!files.some((f) => f.startsWith(place))) out.push(`tools/names.mjs 找不到 ${place}，資料夾搬過的話這裡也要改`)
+  for (const file of files.filter((f) => places.some((place) => f.startsWith(place)))) {
     const text = clean[path.extname(file).slice(1)]?.(read(file))
     const report = (m, what) => out.push(`${file}:${text.slice(0, m.index).split('\n').length} ${what}`)
     for (const m of text?.matchAll(new RegExp(Object.keys(retired).join('|'), 'g')) ?? []) report(m, `還寫著「${m[0]}」，現在是${retired[m[0]]}`)

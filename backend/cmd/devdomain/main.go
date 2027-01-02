@@ -11,8 +11,8 @@ import (
 	"devdomain/internal/app"
 	"devdomain/internal/cli"
 	"devdomain/internal/engine"
+	"devdomain/internal/webui"
 	"devdomain/lang"
-	"devdomain/web"
 )
 
 // version 在打包時填入。
@@ -27,7 +27,7 @@ func main() {
 	args := os.Args[1:]
 	if len(args) == 1 && args[0] == "serve" {
 		if options.UI {
-			err = app.ServeUI(options, version, web.Files())
+			err = app.ServeUI(options, version, webui.Files())
 		} else {
 			err = app.ServeCmd(options)
 		}

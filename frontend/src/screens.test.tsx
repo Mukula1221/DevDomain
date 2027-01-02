@@ -711,7 +711,7 @@ it('網域的進階設定不用打開，就看得到每一項裡面有哪些設�
   expect(folds.some(({ title }) => title.includes('自訂 Host'))).toBe(false) // 選了「自訂」才會出現的不用列
 })
 
-// 欄位的名稱照後端的 internal/config/validate.go。沒有自己打開的話，存不了又看不到是哪一格
+// 欄位的名稱照 backend/internal/config/validate.go。沒有自己打開的話，存不了又看不到是哪一格
 it.each([
   ['password', '登入'], ['username', '登入'], ['authURL', '登入'], ['authHeaders', '登入'], ['authSkip', '登入'], ['authSignIn', '登入'],
   ['cert', '連線'], ['hostHeaderValue', '連線'], ['dialTimeout', '連線'], ['responseTimeout', '連線'], ['streamCloseDelay', '連線'], ['maxBody', '連線'], ['balanceKey', '連線'],

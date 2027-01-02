@@ -1,6 +1,6 @@
 import { t } from './lang'
 
-/** 代碼、名稱、給誰用。代碼要跟後端的 internal/export 一樣。 */
+/** 代碼、名稱、給誰用。代碼要跟 backend/internal/export 一樣。 */
 export type Format = readonly [code: string, name: string, about: string]
 
 const xlsx = (): Format => ['xlsx', t('Excel（.xlsx）'), t('用 Excel 或其他試算表軟體開啟。')]

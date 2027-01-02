@@ -6,23 +6,23 @@
 
 ## 翻譯 / Translations
 
-程式裡直接寫繁體中文，翻譯放在 `lang/` 和 `pages/lang/`，一種語言一個檔，左邊是中文原文，右邊是翻譯：
+程式裡直接寫繁體中文，翻譯放在下面這四個資料夾，一種語言一個檔，左邊是中文原文，右邊是翻譯：
 
 The source text in the code is Traditional Chinese. Translations are JSON files, one per language, with the Chinese text on the left and the translation on the right:
 
 | 檔案 / File | 用在哪裡 / Used in |
 |---|---|
-| `lang/web/<code>.json` | 管理畫面 / The web page |
-| `lang/app/<code>.json` | 錯誤訊息、右下角的圖示和通知 / Error messages, tray icon and notifications |
-| `pages/lang/<code>.json` | 網域打不開時的提示頁 / The page shown when a domain can't be opened |
-| `lang/cli/en.json` | 指令和給 AI 工具的說明，只有英文 / Commands and instructions for AI tools, English only |
+| `frontend/lang/<code>.json` | 管理畫面 / The web page |
+| `backend/lang/app/<code>.json` | 錯誤訊息、右下角的圖示和通知 / Error messages, tray icon and notifications |
+| `backend/pages/lang/<code>.json` | 網域打不開時的提示頁 / The page shown when a domain can't be opened |
+| `backend/lang/cli/en.json` | 指令和給 AI 工具的說明，只有英文 / Commands and instructions for AI tools, English only |
 
 **改一句翻譯 / Fixing a translation**：找到那一句，改右邊就好。Find the sentence and change the text on the right.
 
 **加一種語言 / Adding a language**：
 
-1. 在 `lang/languages.json` 加一筆：語言代碼的第一段、代碼、用自己的寫法寫的名稱、網頁的 `lang` 屬性。`pages/notice.html` 的 `$known` 也加同一組。有分單數和複數的語言，`lang/lang.go` 的 `plural` 也要加規則。
-   Add an entry to `lang/languages.json` (base code, code, the language's own name, and the value for the HTML `lang` attribute), and the same pair to `$known` in `pages/notice.html`. If the language has plural forms, add its rule to `plural` in `lang/lang.go` too.
+1. 在 `backend/lang/languages.json` 加一筆：語言代碼的第一段、代碼、用自己的寫法寫的名稱、網頁的 `lang` 屬性。`backend/pages/notice.html` 的 `$known` 也加同一組。有分單數和複數的語言，`backend/lang/lang.go` 的 `plural` 也要加規則。
+   Add an entry to `backend/lang/languages.json` (base code, code, the language's own name, and the value for the HTML `lang` attribute), and the same pair to `$known` in `backend/pages/notice.html`. If the language has plural forms, add its rule to `plural` in `backend/lang/lang.go` too.
 2. 建立三個檔案，內容先寫 `{}`，再執行 `node tools/lang.mjs <code>`，會印出要翻的全部句子。
    Create the three files with `{}` in them, then run `node tools/lang.mjs <code>` to print every sentence that needs translating.
 3. 執行 `node tools/check.mjs`，會列出少翻的和寫錯的地方。
@@ -66,7 +66,7 @@ Release 一建立，別人的 DevDomain 就會看到新版。`devdomain.json` �
 ## 寫程式
 
 - 不用第三方的 Go 套件。
-- 跟 Caddy 有關的程式只放在 `internal/caddy`，其他地方透過裡面的 `Server` 使用，`node tools/check.mjs` 會檢查。之後要支援別的伺服器軟體時，才知道要改哪裡。
+- 跟 Caddy 有關的程式只放在 `backend/internal/caddy`，其他地方透過裡面的 `Server` 使用，`node tools/check.mjs` 會檢查。之後要支援別的伺服器軟體時，才知道要改哪裡。
 - 註解用繁體中文，只寫看程式看不出來的原因。
 - 使用者看得到的文字要短，用畫面上已經有的說法。訊息裡用「」寫按鈕或頁面名稱時，`node tools/check.mjs` 會檢查畫面上有沒有。
 - 使用者看得到的文字都要能翻譯。網頁用 `t()` 或 `rich()` 包起來，Go 用 `lang.T()`，提示頁用 `{{template "t" …}}`。改了原文，每種語言都要跟著改。

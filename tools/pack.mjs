@@ -23,10 +23,11 @@ fs.mkdirSync('dist', { recursive: true })
 
 // 更新時要知道舊版有哪些檔案，才能把新版不要的刪掉
 const files = execFileSync('git', ['ls-tree', '-r', '--name-only', '-z', 'HEAD'], { encoding: 'utf8' }).split('\0').filter(Boolean)
-const list = `--add-virtual-file=${name}/files.txt:${[...files, 'files.txt'].sort().join('\n')}\n`
+const list = path.join('dist', 'files.txt') // 寫在指令裡的話，Windows 會嫌太長
+fs.writeFileSync(list, `${[...files, 'files.txt'].sort().join('\n')}\n`)
 const pack = (format, ending) => {
   const file = path.join('dist', `${name}.${ending}`)
-  execFileSync('git', ['archive', `--format=${format}`, list, `--prefix=${name}/`, '-o', file, 'HEAD'], { stdio: 'inherit' })
+  execFileSync('git', ['archive', `--format=${format}`, `--prefix=${name}/`, `--add-file=${list}`, '-o', file, 'HEAD'], { stdio: 'inherit' })
   const bytes = fs.readFileSync(file)
   const sha256 = createHash('sha256').update(bytes).digest('hex')
   fs.writeFileSync(`${file}.sha256`, `${sha256}  ${path.basename(file)}\n`)
@@ -35,6 +36,7 @@ const pack = (format, ending) => {
 }
 const zip = pack('zip', 'zip')
 pack('tar.gz', 'tar.gz')
+fs.rmSync(list) // dist 裡的檔案都會放上 Release
 
 const log = execFileSync('git', ['show', 'HEAD:CHANGELOG.md'], { encoding: 'utf8' }).split(/^## /m).slice(1)
 const notes = log.slice(0, NOTES).map((part) => {
