@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"devdomain/internal/filesys"
 	"devdomain/lang"
-	"github.com/Mukula1221/Gokula/filesys"
 )
 
 // script 把指令寫成點兩下就會在終端機執行的檔案，回傳檔案的位置。內容一樣就不重寫，可能還有一個正在執行。

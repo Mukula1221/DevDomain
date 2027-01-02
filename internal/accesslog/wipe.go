@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Mukula1221/Gokula/filesys"
+	"devdomain/internal/filesys"
 )
 
 // 同時只能有一個在改，不然後改的會把先改的蓋掉。

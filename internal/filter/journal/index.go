@@ -7,7 +7,7 @@ import (
 	"os"
 	"slices"
 
-	"github.com/Mukula1221/Gokula/filesys"
+	"devdomain/internal/filesys"
 )
 
 // index 是一個檔案裡每一筆的「結束」在哪裡。正在寫的檔案才放在記憶體，寫滿的存成旁邊的 .idx。

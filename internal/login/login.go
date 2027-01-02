@@ -17,8 +17,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"devdomain/internal/filesys"
 	"devdomain/lang"
-	"github.com/Mukula1221/Gokula/filesys"
 )
 
 const (

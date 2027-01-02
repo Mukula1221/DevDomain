@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"devdomain/internal/filesys"
 	"devdomain/lang"
-	"github.com/Mukula1221/Gokula/filesys"
 )
 
 var (

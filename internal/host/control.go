@@ -10,6 +10,7 @@ import (
 
 	"devdomain/internal/config"
 	"devdomain/internal/events"
+	"devdomain/internal/filesys"
 	"devdomain/internal/host/control"
 	"devdomain/internal/host/login"
 	"devdomain/internal/host/registry"
@@ -18,7 +19,6 @@ import (
 	"devdomain/internal/host/view"
 	"devdomain/internal/reply"
 	"devdomain/lang"
-	"github.com/Mukula1221/Gokula/filesys"
 )
 
 // maxReach 是一次最多檢查幾個 port 和資料夾。每個都要真的試一次。

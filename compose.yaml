@@ -7,11 +7,11 @@ services:
     build:
       context: .
       args:
-        VERSION: 0.28.2
+        VERSION: 0.28.3
         HOST_OS: ${DEVDOMAIN_HOST_OS:-}
         HOST_ARCH: ${DEVDOMAIN_HOST_ARCH:-}
     # 沒有這個 image 時，devdomain up 會先下載，下載不到才用上面的 build 建立
-    image: ${DEVDOMAIN_IMAGE:-ghcr.io/mukula1221/devdomain}:0.28.2
+    image: ${DEVDOMAIN_IMAGE:-ghcr.io/mukula1221/devdomain}:0.28.3
     container_name: ${DEVDOMAIN_NAME:-devdomain}
     restart: unless-stopped
     environment:

@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"devdomain/internal/events"
+	"devdomain/internal/filesys"
 	"devdomain/lang"
-	"github.com/Mukula1221/Gokula/filesys"
 )
 
 func TestDiskIsToldOnce(t *testing.T) {
