@@ -1,5 +1,7 @@
 # 階段 1：開 Gokula，放進檔案管理 Implementation Plan
 
+> 做完之後已經收回 DevDomain，這一份只當紀錄。現在的程式在 `internal/filesys`，原因看[功能要不要拆成獨立的套件](../specs/2027-01-02-devdomain-modules-design.md)。
+
 > **For agentic workers:** 用 superpowers:executing-plans 在主對話一個任務一個任務做，不派子 agent。做到 Task 6 要停下來，等使用者同意才能發布。
 
 **Goal:** 開 Gokula 這個 Go 套件的 repo，第一版放檔案管理（安全存檔、鎖定檔案、看磁碟空間），DevDomain 改用它。

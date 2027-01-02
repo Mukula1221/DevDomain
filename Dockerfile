@@ -17,8 +17,7 @@ ARG VERSION=dev
 # 沒帶就不編 devdomain-host
 ARG HOST_OS= HOST_ARCH=
 WORKDIR /src
-COPY go.mod go.sum ./
-RUN go mod download
+COPY go.mod ./
 COPY cmd/ cmd/
 COPY internal/ internal/
 COPY lang/ lang/

@@ -17,9 +17,9 @@ import (
 	"sync"
 	"time"
 
+	"devdomain/internal/filesys"
 	"devdomain/internal/mask"
 	"devdomain/lang"
-	"github.com/Mukula1221/Gokula/filesys"
 )
 
 // 發生哪一種事，畫面用它選圖示。

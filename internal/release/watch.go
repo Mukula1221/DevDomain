@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
+	"devdomain/internal/filesys"
 	"devdomain/internal/semver"
 	"devdomain/lang"
-	"github.com/Mukula1221/Gokula/filesys"
 )
 
 // Watcher 記住最近一次查到的新版。

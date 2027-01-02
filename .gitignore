@@ -8,6 +8,3 @@ web/dist/*
 *.log
 /test/tmp/
 /dist/
-# 同時改 Gokula 時才用，不提交
-go.work
-go.work.sum

@@ -1,4 +1,4 @@
-// Package storage 是「儲存空間」用的：每一種留下來的資料用了多少、清掉了多少。磁碟還剩多少在 Gokula 的 filesys。
+// Package storage 是「儲存空間」用的：每一種留下來的資料用了多少、清掉了多少。磁碟還剩多少在 filesys。
 package storage
 
 import (
