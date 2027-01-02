@@ -202,11 +202,13 @@ async function launch(folder, label, address, port) {
 const usual = (port, rest = '/', headers = {}) => open(`http://localhost:${port}${rest}`, { headers })
 const text = async (url, options) => (await open(url, options)).text
 
-/** 開一條 WebSocket，回傳還有沒有連著。 */
+/** 開一條 WebSocket。回的是一般網頁就是沒有連上，不處理的話會永遠等下去。 */
 function socketTo(url) {
   return new Promise((resolve, reject) => {
-    const req = (url.startsWith('https') ? https : http).request(url, { ca, lookup, agent: false, headers: { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==' } })
-    req.on('upgrade', (_res, socket) => (socket.on('error', () => {}), resolve(socket))).on('error', reject).end()
+    const req = (url.startsWith('https') ? https : http).request(url, { ca, lookup, agent: false, timeout: 10_000, headers: { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==' } })
+    req.on('upgrade', (_res, socket) => (socket.setTimeout(0), socket.on('error', () => {}), resolve(socket)))
+    req.on('response', (res) => (res.resume(), reject(new Error(`沒有連上，${url} 回應 ${res.statusCode} ${res.headers['x-devdomain-page'] ?? ''}`))))
+    req.on('timeout', () => req.destroy(new Error(`逾時：${url}`))).on('error', reject).end()
   })
 }
 
@@ -957,7 +959,9 @@ try {
   })
 
   await step('停掉 devdomain-host 和 container，開發 server 不會跟著掛掉', async () => {
-    const sockets = [await socketTo(at('cart.localhost', '/hmr')), await socketTo(at('api.cart.localhost', '/hmr'))]
+    // 前一步剛重開過。DevDomain 發現舊的結束時，會有一瞬間說沒有在執行，瀏覽器的熱更新也是再連一次
+    const sockets = []
+    for (const domain of ['cart.localhost', 'api.cart.localhost']) sockets.push(await until('長連線', () => socketTo(at(domain, '/hmr')), 8000))
     if (windows) sockets.push(await socketTo(`http://localhost:${web.port}/hmr`))
     await host('stop')
     await sleep(500)
