@@ -221,8 +221,13 @@ func (f *Filter) run(w http.ResponseWriter, r *http.Request, t *trip) {
 		ctx := r.Context()
 		defer func() {
 			p := recover()
-			if ahead != nil {
-				ahead.settle(ctx)
+			if limit := settleLimit; ahead != nil {
+				if p != nil {
+					limit = brokenLimit
+				}
+				if !ahead.settle(ctx, limit) { // 全部有多大照瀏覽器說的，才看得出只收到一部分
+					f.note(t, func(x *record) { x.request.size = max(x.request.size, r.ContentLength) })
+				}
 			}
 			out.finish(r, p != nil)
 			if p != nil {

@@ -121,15 +121,22 @@ func (e *early) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-// settleLimit 是已經回答完了，最多再等內容多久。內容通常早就到了，只有瀏覽器還沒送完時才會等到底。
-const settleLimit = 100 * time.Millisecond
+// 已經回答完了，最多再等內容多久。內容通常早就到了，只有瀏覽器還沒送完時才會等到底。
+// 太短的話，電腦很忙時已經到了的也來不及讀，會記成空的。伺服器斷線的要馬上讓瀏覽器知道，不能等那麼久。
+const (
+	settleLimit = time.Second
+	brokenLimit = 100 * time.Millisecond
+)
 
-func (e *early) settle(ctx context.Context) {
+// settle 回傳有沒有收完。
+func (e *early) settle(ctx context.Context, limit time.Duration) bool {
 	select {
 	case <-e.done:
+		return true
 	case <-ctx.Done():
-	case <-time.After(settleLimit):
+	case <-time.After(limit):
 	}
+	return false
 }
 
 // listener 讀請求的內容時順便記下來。
