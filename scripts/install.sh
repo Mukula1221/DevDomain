@@ -2,7 +2,7 @@
 # 下載 DevDomain 並安裝。在終端機執行其中一個：
 #
 #   curl -fsSL https://github.com/Mukula1221/DevDomain/releases/latest/download/install.sh | sh
-#   curl -fsSL http://localhost:8900/connect.sh | sh      （已經在 container 裡跑的時候）
+#   curl -fsSL http://127.0.0.1:8900/connect.sh | sh      （已經在 container 裡跑的時候）
 #
 # 第二個會裝目前在跑的那一版，並沿用原本的設定。
 # 要裝在別的資料夾，先設定 DEVDOMAIN_FOLDER。

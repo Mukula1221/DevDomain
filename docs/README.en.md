@@ -112,7 +112,7 @@ On Windows, an icon appears near the clock after `.\devdomain up`. Click it to o
 | Running projects | Opens a project's domain. The copy in use is shown on the right |
 | Start a group, Stop a group | Starts a [group](#starting-several-projects-at-once) in order, or stops it. Only there when you have groups |
 | Start a project | Starts the servers that aren't running yet and notifies you when they're ready |
-| Update to 0.28.0 | Only there when a new version is out. Asks first |
+| Update to 0.28.1 | Only there when a new version is out. Asks first |
 | Close DevDomain | Same as `.\devdomain down`. Asks first |
 
 Windows 11 puts new icons under `^` at first. Drag the icon out to keep it visible. If you don't want the icon, turn it off in Windows under Settings → Personalization → Taskbar.
@@ -993,7 +993,7 @@ docker rmi ghcr.io/mukula1221/devdomain
 
 **A Node program gets a certificate error for a local domain.** Older Node versions don't use the system's certificates. Start it with `--use-system-ca`.
 
-**The first connection from a .NET program to a local domain takes about 20 seconds.** .NET tries IPv6 first, which WSL's mirrored network mode doesn't support. Set the environment variable `DOTNET_SYSTEM_NET_DISABLEIPV6` to `1` before running the program. Browsers are only 0.3 seconds slower, and only on the first connection.
+**The first connection from a .NET program or PowerShell to `localhost` takes about 20 seconds.** When WSL uses the mirrored network mode, Windows can't reach a container over IPv6 (`::1`), and it takes that long before IPv4 is tried ([a WSL developer's explanation](https://github.com/microsoft/WSL/issues/10803#issuecomment-1883712221)). This isn't only DevDomain. Other containers, such as a database, are the same. Write `127.0.0.1` in the address instead and there is no wait, for example `http://127.0.0.1:8900`. If a .NET program needs a domain such as `https://shop.localhost`, set the environment variable `DOTNET_SYSTEM_NET_DISABLEIPV6` to `1` before running it. It then can't reach servers that only listen on `::1`, which Vite often does. .NET 10 and older don't know `.localhost`, so change the hosts file first, as described for Node above. Browsers are only 0.3 seconds slower, and only on the first connection.
 
 **The server says it doesn't know this domain.** For a domain you added yourself, open “Settings”, then “Advanced”, and under “Connections” change “Host sent to the target” to “Use the target address”.
 

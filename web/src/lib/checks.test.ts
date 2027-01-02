@@ -42,9 +42,9 @@ describe('檢查環境', () => {
   it('只用 docker run 開的，電腦上沒有 devdomain 指令，給的要能直接貼到終端機', () => {
     const alone = change({ app: { ...fine.app, uiPort: 8900 }, host: { enabled: false, online: false, state: null } })
     const command = (os: 'windows' | 'linux', id: string) => checkAll(alone, false, os).find((c) => c.id === id)?.command
-    expect(command('windows', 'host')).toBe('irm http://localhost:8900/connect.ps1 | iex')
-    expect(command('linux', 'host')).toBe('curl -fsSL http://localhost:8900/connect.sh | sh')
-    expect(command('windows', 'cert')).toContain('certutil -user -addstore Root')
+    expect(command('windows', 'host')).toBe('irm http://127.0.0.1:8900/connect.ps1 | iex')
+    expect(command('linux', 'host')).toBe('curl -fsSL http://127.0.0.1:8900/connect.sh | sh')
+    expect(command('windows', 'cert')).toMatch(/^irm http:\/\/127\.0\.0\.1:8900\/api\/cert\/root\.crt .*certutil -user -addstore Root/)
     expect(command('linux', 'cert')).toContain('update-ca-certificates')
   })
 
