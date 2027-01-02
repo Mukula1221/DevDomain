@@ -115,6 +115,15 @@ func withLinux(t *testing.T, root string, start linux, crates ...crate) (k *kit,
 	put(t, filepath.Join(inside, "crates.json"), string(b))
 	now = func(work func(*linux)) linux { return change(folder, work) }
 	now(func(l *linux) { *l = start })
+	t.Cleanup(func() { // 假的 wsl.exe 結束之前還會寫一次檔，等它寫完才能刪資料夾
+		for range 500 {
+			if now(look).Held == 0 {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Error("停止之後，讓 WSL 開著的程式要結束")
+	})
 	k = serve(t, root, func(o *control.Options) {
 		o.Engines, o.OnlyContainers, o.Container = []string{"no-such-engine"}, "shop-", "devdomain"
 		o.Linuxes = func() []string { return []string{"Ubuntu"} }

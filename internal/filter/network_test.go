@@ -36,7 +36,7 @@ func TestSlowNetwork(t *testing.T) {
 		t.Errorf("詳細要寫延遲了多久：%+v %v", d.Network, d.Millis)
 	}
 	least("延遲加上傳 40 KB", b.ask("POST /api/x", strings.Repeat("b", 40_000)).took, 350*time.Millisecond)
-	if b.ask("/other", ""); b.newest().Network != nil {
+	if b.ask("/other", ""); b.last("/other").Network != nil {
 		t.Error("沒有列到的路徑不用模擬")
 	}
 
@@ -52,7 +52,7 @@ func TestSlowNetwork(t *testing.T) {
 		t.Errorf("兩個一起下載要更久，花了 %s 和 %s", first, second)
 	}
 	b.options(func(o *config.Options) { o.Network = false })
-	if b.ask("/api/x", ""); b.newest().Network != nil {
+	if b.ask("/api/x?off", ""); b.last("/api/x?off").Network != nil {
 		t.Error("關掉之後馬上恢復")
 	}
 }
