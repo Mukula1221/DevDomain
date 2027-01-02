@@ -112,7 +112,7 @@ On Windows, an icon appears near the clock after `.\devdomain up`. Click it to o
 | Running projects | Opens a project's domain. The copy in use is shown on the right |
 | Start a group, Stop a group | Starts a [group](#starting-several-projects-at-once) in order, or stops it. Only there when you have groups |
 | Start a project | Starts the servers that aren't running yet and notifies you when they're ready |
-| Update to 0.28.1 | Only there when a new version is out. Asks first |
+| Update to 0.28.2 | Only there when a new version is out. Asks first |
 | Close DevDomain | Same as `.\devdomain down`. Asks first |
 
 Windows 11 puts new icons under `^` at first. Drag the icon out to keep it visible. If you don't want the icon, turn it off in Windows under Settings → Personalization → Taskbar.
