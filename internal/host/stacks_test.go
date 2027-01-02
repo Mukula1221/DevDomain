@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -277,6 +278,76 @@ func TestStackImages(t *testing.T) {
 	}
 	if did()[0] != "" {
 		t.Errorf("只是看看，不能執行 %v", did())
+	}
+}
+
+// 檔案裡引用網路上的檔案時，只是讀內容不能去下載。使用者按了啟動才可以。
+func TestStackRemote(t *testing.T) {
+	root := t.TempDir()
+	file := filepath.Join(root, "compose.yaml")
+	local, remote := `{"name":"shop","services":{"db":{"image":"postgres:18"}}}`, `{"name":"shop","include":["https://example.com/x.git"],"services":{"db":{"image":"postgres:18"}}}`
+	k, _, _ := docked(t, nil, root)
+	refused := func(when string, err error) {
+		t.Helper()
+		if err == nil || !strings.Contains(err.Error(), "compose 檔引用了網路上的檔案，DevDomain 不會下載") {
+			t.Errorf("%s要說明為什麼讀不到，得到 %v", when, err)
+		}
+		if _, err := os.Stat(filepath.Join(fakeFolder(), "fetched")); err == nil {
+			t.Errorf("%s不能下載", when)
+		}
+	}
+	s := registry.Stack{Name: "shop-stack", Engine: "docker", File: file, Values: map[string]string{"TZ": "UTC"}}
+	put(t, file, remote)
+	refused("填表單時", k.ask("GET", "stacks/read?"+url.Values{"engine": {"docker"}, "file": {file}, "folder": {root}}.Encode(), nil, nil))
+	refused("新增時", k.ask("POST", "stack", s, nil))
+
+	put(t, file, local)
+	id := k.saveStack(s)
+	put(t, file, remote)
+	refused("看有哪些 image 時", k.ask("GET", "stack/"+id+"/images", nil, nil))
+	k.send("POST", "stack/"+id+"/create", struct{}{})
+	k.until("啟動", 10*time.Second, func() bool { return k.stack(id).Doing == "" && k.crate("shop-stack").State == "running" })
+	if _, err := os.Stat(filepath.Join(fakeFolder(), "fetched")); err != nil {
+		t.Error("按了啟動，跟在終端機開的一樣可以下載")
+	}
+}
+
+// 引用別台電腦分享的檔案時，compose 一讀就會連過去，所以連 compose 都不能執行。只有 Windows 有這種寫法。
+func TestStackShare(t *testing.T) {
+	root := t.TempDir()
+	file := filepath.Join(root, "compose.yaml")
+	local, share := `{"name":"shop","services":{"db":{"image":"postgres:18"}}}`, `{"name":"shop","include":["//192.0.2.1/s/x.yaml"],"services":{"db":{"image":"postgres:18"}}}`
+	k, _, _ := docked(t, nil, root)
+	check := func(when string, err error) {
+		t.Helper()
+		if runtime.GOOS != "windows" {
+			if err != nil {
+				t.Errorf("%s不用擋，得到 %v", when, err)
+			}
+		} else if err == nil || !strings.Contains(err.Error(), "//192.0.2.1/s/x.yaml") {
+			t.Errorf("%s要說是哪個檔案，得到 %v", when, err)
+		}
+	}
+	s := registry.Stack{Name: "shop-stack", Engine: "docker", File: file, Values: map[string]string{"TZ": "UTC"}}
+	put(t, file, local)
+	id := k.saveStack(s)
+	put(t, file, share)
+	check("填表單時", k.ask("GET", "stacks/read?"+url.Values{"engine": {"docker"}, "file": {file}, "folder": {root}}.Encode(), nil, nil))
+	check("看有哪些 image 時", k.ask("GET", "stack/"+id+"/images", nil, nil))
+	s.Name = "shop-stack-2"
+	check("新增時", k.ask("POST", "stack", s, nil))
+}
+
+// 建置的資料夾在別台電腦時，還沒啟動就不能去看 Dockerfile 有沒有改過。
+func TestStackBuildOnShare(t *testing.T) {
+	root := t.TempDir()
+	file := filepath.Join(root, "compose.yaml")
+	put(t, file, `{"name":"shop","services":{"web":{"build":{"context":"\\\\192.0.2.1\\s"}},"api":{"build":{"context":"`+filepath.ToSlash(root)+`"}}}}`)
+	k, _, _ := docked(t, nil, root)
+	id := k.saveStack(registry.Stack{Name: "shop-stack", Engine: "docker", File: file, Values: map[string]string{"TZ": "UTC"}})
+	var got registry.Stack
+	if err := k.ask("GET", "stack/"+id, nil, &got); err != nil || !got.Builds || len(got.Watch) != 1 || !strings.HasPrefix(got.Watch[0], filepath.ToSlash(root)) {
+		t.Errorf("得到 %+v %v", got, err)
 	}
 }
 

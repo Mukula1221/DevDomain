@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -436,8 +437,18 @@ type plans struct {
 	all map[string]containers.Plan
 }
 
-func (p *plans) fresh(ctx context.Context, engine, file string) (containers.Plan, error) {
-	plan, err := containers.Read(ctx, engine, file)
+// onlyLocal 確認讀 compose 檔時不會連到別台電腦。只有 Windows 會把 //名稱 當成別台電腦，WSL 裡的不會。
+func onlyLocal(engine, file string) error {
+	if _, distro := wsl.Split(engine); distro != "" || runtime.GOOS != "windows" {
+		return nil
+	}
+	return stacks.OnlyLocal(containers.Files(engine, file))
+}
+
+func (p *plans) fresh(ctx context.Context, engine, file string) (plan containers.Plan, err error) {
+	if err = onlyLocal(engine, file); err == nil {
+		plan, err = containers.Read(ctx, engine, file)
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if err != nil {
@@ -509,7 +520,7 @@ func (a *agent) checkStack(ctx context.Context, s *registry.Stack, read planRead
 			if service.Builds {
 				s.Builds = true
 			}
-			if service.Build != "" {
+			if service.Build != "" && !stacks.Far(service.Build, s.File) { // 還沒啟動，不能連到別台電腦
 				s.Watch = append(s.Watch, service.Build)
 			}
 		}
@@ -693,6 +704,11 @@ func (a *agent) serveStacks(answer func(pattern string, h func(r *http.Request) 
 		s, err := a.registry.Stack(r.PathValue("id"))
 		if err != nil {
 			return nil, refused(err)
+		}
+		if !s.Dockerfile { // Dockerfile 的是 DevDomain 寫的，裡面都是使用者自己填的
+			if err := onlyLocal(s.Engine, s.File); err != nil {
+				return nil, refused(err)
+			}
 		}
 		values, err := a.writeStack(s)
 		if err != nil {

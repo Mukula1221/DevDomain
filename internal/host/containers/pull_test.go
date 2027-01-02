@@ -1,6 +1,7 @@
 package containers
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -84,5 +85,32 @@ func TestWatched(t *testing.T) {
 	}
 	if !Unwatchable(`unsupported --progress value "json"`) || Unwatchable("manifest unknown") {
 		t.Error("判斷錯了")
+	}
+}
+
+// compose 說的是英文和環境變數的名稱，看不懂。
+func TestRemoteRefused(t *testing.T) {
+	for _, said := range []string{"\x1b[0mgit remote resource is disabled by \"COMPOSE_EXPERIMENTAL_GIT_REMOTE\"\nError: executing docker-compose: exit status 1\n", `OCI remote resource is disabled by "COMPOSE_EXPERIMENTAL_OCI_REMOTE"`} {
+		if got := failure(errors.New("exit status 1"), said); got != ErrRemote {
+			t.Errorf("%q 得到 %v", said, got)
+		}
+	}
+}
+
+func TestOffline(t *testing.T) {
+	const git, oci = "COMPOSE_EXPERIMENTAL_GIT_REMOTE", "COMPOSE_EXPERIMENTAL_OCI_REMOTE"
+	t.Setenv(git, "")
+	t.Setenv(oci, "")
+	t.Setenv("WSLENV", "TERM/u")
+	// 檔案裡的變數也可能叫這個名稱，後面的才算
+	if got := offline("podman", []string{git + "=true"}); !slices.Equal(got, []string{git + "=true", git + "=false", oci + "=false"}) {
+		t.Errorf("得到 %q", got)
+	}
+	if got := offline("docker@Ubuntu", nil); !slices.Equal(got, []string{git + "=false", oci + "=false", "WSLENV=" + git + "/u:" + oci + "/u:TERM/u"}) {
+		t.Errorf("得到 %q", got)
+	}
+	t.Setenv(git, "true")
+	if got := offline("podman", nil); !slices.Equal(got, []string{oci + "=false"}) {
+		t.Errorf("電腦上自己設定要下載的，照設定的，得到 %q", got)
 	}
 }

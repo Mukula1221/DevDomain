@@ -699,6 +699,8 @@
   "必須是 docker 或 podman 的 container": "Musi to być kontener docker lub podman",
   "container 名稱錯誤": "Nieprawidłowa nazwa kontenera",
   "{file}不是 compose 檔": "{file} nie jest plikiem compose",
+  "compose 檔不能引用網路分享的檔案：{file}": "Plik compose nie może odwoływać się do pliku udostępnionego przez inny komputer: {file}",
+  "compose 檔引用了網路上的檔案，DevDomain 不會下載": "Plik compose odwołuje się do plików w internecie, których DevDomain nie pobiera",
   "僅能指定專案裡的檔案": "Można wskazać tylko pliki z projektu",
   "無法讀取{file}：{why}": "Nie udało się odczytać {file}: {why}",
   "無法寫入{file}：{why}": "Nie udało się zapisać {file}: {why}",

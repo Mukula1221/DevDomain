@@ -281,7 +281,11 @@ type Plan struct {
 // Read 看 compose 檔裡有什麼。不會代入變數，所以少填也讀得出來，也不會讀到 .env 裡的值。
 func Read(ctx context.Context, program, files string) (Plan, error) {
 	args := compose(program, files, "")
-	ask := func(more ...string) (string, error) { return call(ctx, program, slices.Concat(args, more)...) }
+	ask := func(more ...string) (string, error) {
+		cmd := wsl.Command(ctx, program, slices.Concat(args, more)...)
+		cmd.Env = offline(program, cmd.Environ())
+		return output(cmd)
+	}
 	var wg sync.WaitGroup
 	var names string
 	var unknown error
@@ -351,7 +355,7 @@ type Open struct {
 func resolved(ctx context.Context, program, files, project, values string, env []string, services []string) (string, error) {
 	name, args := Lines(program, files, project, values, append([]string{"config", "--format", "json"}, services...)...)
 	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Env = env
+	cmd.Env = offline(program, env)
 	return output(cmd)
 }
 
@@ -573,6 +577,9 @@ func failure(err error, said string) error {
 	if noCompose.MatchString(said) {
 		return ErrNoCompose
 	}
+	if unfetched.MatchString(said) {
+		return ErrRemote
+	}
 	if text := reason(said); text != "" {
 		return errors.New(text)
 	}
@@ -583,6 +590,11 @@ func failure(err error, said string) error {
 var ErrNoCompose = lang.T("找不到 compose，請先安裝 Docker Compose")
 
 var noCompose = regexp.MustCompile("(?i)'compose' is not a docker command|unknown command: docker compose|looking up compose provider failed")
+
+// ErrRemote 是檔案裡引用了 git 網址或 OCI image，看 offline。
+var ErrRemote = lang.T("compose 檔引用了網路上的檔案，DevDomain 不會下載")
+
+var unfetched = regexp.MustCompile(`(?:git|OCI) remote resource is disabled by`)
 
 // chatter 是跟失敗無關的：podman 說它改用哪個程式，和 compose 的警告。
 var chatter = regexp.MustCompile("^>>>> Executing external compose provider|level=warning|^Error: executing .* exit status")

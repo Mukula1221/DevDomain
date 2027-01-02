@@ -32,10 +32,29 @@ type pulling struct {
 type layer struct{ done, total int64 }
 
 // Watched 讓 compose 用 JSON 印出下載進度。podman-compose 和很舊的 compose 不認得，會照平常的印。
-func Watched(engine string, env []string) []string {
-	env = append(slices.Clone(env), "COMPOSE_PROGRESS=json")
+func Watched(engine string, env []string) []string { return with(engine, env, "COMPOSE_PROGRESS=json") }
+
+// offline 不讓 compose 下載檔案裡引用的 git 網址和 OCI image。只是讀內容時用，使用者還沒有按啟動。
+// 一定要寫 false：沒有寫的話，compose 會照專案的 .env，那可能是別人寫的。電腦上自己設定過的就照設定的。
+func offline(engine string, env []string) []string {
+	var off []string
+	for _, name := range []string{"COMPOSE_EXPERIMENTAL_GIT_REMOTE", "COMPOSE_EXPERIMENTAL_OCI_REMOTE"} {
+		if os.Getenv(name) == "" {
+			off = append(off, name+"=false")
+		}
+	}
+	return with(engine, env, off...)
+}
+
+// with 多給 compose 幾個環境變數。
+func with(engine string, env []string, more ...string) []string {
+	env = append(slices.Clone(env), more...)
 	if _, distro := wsl.Split(engine); distro != "" { // 寫在 WSLENV 裡的才會帶進 WSL
-		shared := []string{"COMPOSE_PROGRESS/u"}
+		var shared []string
+		for _, one := range more {
+			name, _, _ := strings.Cut(one, "=")
+			shared = append(shared, name+"/u")
+		}
 		if old := os.Getenv("WSLENV"); old != "" {
 			shared = append(shared, old)
 		}

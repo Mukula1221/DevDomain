@@ -36,6 +36,8 @@
 - 在 DevDomain 裡不能停止、重新啟動或刪除 DevDomain 自己的 container。
 - 只能刪除停掉的 container。volume 要你勾選才會一起刪，別的 container 也在用的刪不掉。
 - 從 compose 檔或 Dockerfile 建立，等於允許執行檔案裡寫的指令。compose 檔還可以讓 container 讀寫這台電腦的資料夾，不要用來路不明的檔案。
+- compose 檔可以引用別人的 git 網址或 OCI image。選檔案、填表單和看有哪些 image 時不會下載，按「啟動」、「套用」或「重新建置」才會，所以有引用的檔案不能新增。真的需要的話，把電腦的環境變數 `COMPOSE_EXPERIMENTAL_GIT_REMOTE` 或 `COMPOSE_EXPERIMENTAL_OCI_REMOTE` 設成 `true`，再執行 `.\devdomain down` 和 `.\devdomain up`。
+- 在 Windows 上，compose 檔的 `include`、`extends`、`env_file` 和 `label_file` 引用別台電腦分享的檔案（`\\電腦\資料夾`）時，不能新增。光是讀內容就會連過去，Windows 會把登入資訊送給那台電腦。compose 檔本身就放在那台電腦的不受影響。這是用文字比對的，故意藏起來的寫法不一定擋得到，所以還是不要選來路不明的檔案。
 - compose 檔的變數，只把名稱、預設值和有沒有值送到管理畫面，不會送 `.env` 裡的值。你在 DevDomain 填的值用純文字存在 `host` 資料夾，不要填密碼。
 - AI 工具不能單獨啟動、停止、建立或刪除 container。專案有選一起啟動的群組時，AI 啟動專案會連群組裡的 container 一起啟動。看得到自動有網域的 container 的名稱、image、port 和網址，事件裡也有 container 的名稱。
 
@@ -187,6 +189,8 @@ Only the latest version is fixed. Please update first and check whether the prob
 - DevDomain can't be used to stop, restart or delete its own container.
 - Only stopped containers can be deleted. Volumes are only deleted if you select them, and volumes that other containers use can't be deleted.
 - Creating a container from a compose file or Dockerfile means letting it run the commands in that file. A compose file can also give containers access to folders on this computer, so don't use files you don't trust.
+- A compose file can refer to someone else's git URL or OCI image. Choosing the file, filling in the form and looking at the list of images never download it. Only “Start”, “Apply” and “Rebuild” do, so a file with such a reference can't be added. If you really need it, set the environment variable `COMPOSE_EXPERIMENTAL_GIT_REMOTE` or `COMPOSE_EXPERIMENTAL_OCI_REMOTE` to `true` on your computer, then run `.\devdomain down` and `.\devdomain up`.
+- On Windows, a compose file can't be added if its `include`, `extends`, `env_file` or `label_file` refers to a file shared by another computer (`\\computer\folder`). Just reading it would connect to that computer, and Windows would send it your sign-in details. Compose files that are themselves on that computer aren't affected. The check only compares text and may miss paths that are hidden on purpose, so still don't choose files you don't trust.
 - For variables in a compose file, the page only receives their names, their defaults and whether they have a value, never the values in `.env`. What you fill in is stored as plain text in the `host` folder, so don't enter passwords.
 - AI tools can't start, stop, create or delete containers on their own. If a project has a group to start with, starting the project also starts the containers in that group. They can see the names, images, ports and addresses of containers that got a domain automatically, and events include container names.
 
