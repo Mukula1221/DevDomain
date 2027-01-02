@@ -27,5 +27,9 @@ func lock(path string, how int) (unlock func(), err error) {
 		f.Close()
 		return nil, err
 	}
-	return func() { f.Close() }, nil // 關檔就會放開
+	return func() {
+		// 只關檔不夠：剛好在開別的程式時，那個程式還拿著同一個檔，要等它換上去才會放開
+		syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+		f.Close()
+	}, nil
 }

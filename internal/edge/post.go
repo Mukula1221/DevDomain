@@ -46,6 +46,8 @@ type post struct {
 	box    *mailbox.Box
 	broken *lang.Text // 放信的資料夾打不開
 
+	opening sync.Mutex // 跟 forward 的一樣
+
 	mu    sync.Mutex
 	want  Mail
 	size  int64
@@ -124,6 +126,8 @@ func (p *post) closed(port int) bool {
 }
 
 func (p *post) listen() {
+	p.opening.Lock()
+	defer p.opening.Unlock()
 	p.mu.Lock()
 	port := p.want.Port
 	closed := p.closed(port)

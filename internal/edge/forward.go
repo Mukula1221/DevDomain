@@ -142,6 +142,8 @@ type forward struct {
 
 	sent, received atomic.Int64
 
+	opening sync.Mutex // 一次只有一個人開 port。一起開的話，慢的那一個會以為被別的程式佔用
+
 	mu       sync.Mutex
 	at       place
 	doors    []io.Closer
@@ -246,6 +248,8 @@ func (f *forward) closed(s *setup) bool {
 
 // listen 把 port 開起來。已經開著，或不用開的話什麼都不做。
 func (f *forward) listen() {
+	f.opening.Lock()
+	defer f.opening.Unlock()
 	s := f.now.Load()
 	f.mu.Lock()
 	closed := f.closed(s)

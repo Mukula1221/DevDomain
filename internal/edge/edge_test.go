@@ -187,6 +187,41 @@ func TestHalfClose(t *testing.T) {
 	}
 }
 
+// 存設定時會開 port，定時檢查的也會。兩邊剛好一起開時，不能把自己當成佔用的人。
+func TestOpeningTwiceIsNotBusy(t *testing.T) {
+	k := open(t, func(o *Options) { o.Retry = time.Hour })
+	k.add("a", nil, named(t, "db"))
+	k.receive()
+	f, p := k.e.all()[0], k.e.post
+	for _, x := range []struct {
+		name         string
+		shut, listen func()
+		state        func() (state, why string)
+	}{
+		{"轉送", f.shut, f.listen, func() (string, string) { s := f.status(); return s.State, s.Why }},
+		{"收信", p.shut, p.listen, func() (string, string) { s := p.state(); return s.State, s.Why }},
+	} {
+		t.Run(x.name, func(t *testing.T) {
+			for range 30 {
+				x.shut()
+				var wait sync.WaitGroup
+				for range 4 {
+					wait.Go(func() {
+						x.listen()
+						if state, why := x.state(); state != Listening {
+							t.Errorf("得到 %s %s", state, why)
+						}
+					})
+				}
+				wait.Wait()
+				if t.Failed() {
+					return
+				}
+			}
+		})
+	}
+}
+
 // 反過來，目標先講完，來源還有話要說。
 func TestHalfCloseFromTarget(t *testing.T) {
 	k := open(t)
