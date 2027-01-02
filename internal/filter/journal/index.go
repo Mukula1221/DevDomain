@@ -7,7 +7,7 @@ import (
 	"os"
 	"slices"
 
-	"devdomain/internal/fsutil"
+	"github.com/Mukula1221/Gokula/filesys"
 )
 
 // index 是一個檔案裡每一筆的「結束」在哪裡。正在寫的檔案才放在記憶體，寫滿的存成旁邊的 .idx。
@@ -60,7 +60,7 @@ func (x *index) save(f *file) error {
 	for _, at := range x.order {
 		b = binary.LittleEndian.AppendUint64(b, uint64(at))
 	}
-	return fsutil.WriteFile(f.path+indexExt, b, 0o600)
+	return filesys.WriteFile(f.path+indexExt, b, 0o600)
 }
 
 // readIndexHead 看索引檔是不是這個內容檔的。不是的話要重做。

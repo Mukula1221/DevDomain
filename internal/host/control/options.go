@@ -13,9 +13,9 @@ import (
 	"strconv"
 	"strings"
 
-	"devdomain/internal/fsutil"
 	"devdomain/internal/host/containers"
 	"devdomain/lang"
+	"github.com/Mukula1221/Gokula/filesys"
 )
 
 // Options 是 devdomain-host 開在哪些 port、東西放在哪個資料夾。
@@ -87,7 +87,7 @@ func (o Options) Remember(c lang.Code) error {
 	if c == o.Chosen() || (c != "" && !lang.Valid(c)) {
 		return nil
 	}
-	return fsutil.WriteFile(o.Path("language"), []byte(c+"\n"), 0o600)
+	return filesys.WriteFile(o.Path("language"), []byte(c+"\n"), 0o600)
 }
 
 // Path 是資料夾裡某個檔案的位置。
@@ -120,7 +120,7 @@ func (o Options) ReadToken(create bool) (string, error) {
 		return "", err
 	}
 	token = rand.Text()
-	return token, fsutil.WriteFile(o.Path("token"), []byte(token+"\n"), 0o600)
+	return token, filesys.WriteFile(o.Path("token"), []byte(token+"\n"), 0o600)
 }
 
 // info 記著背景的程式開在哪個 port，指令才找得到。
@@ -137,5 +137,5 @@ func (o Options) WriteInfo() error {
 	if err != nil {
 		return err
 	}
-	return fsutil.WriteFile(o.InfoFile(), b, 0o600)
+	return filesys.WriteFile(o.InfoFile(), b, 0o600)
 }

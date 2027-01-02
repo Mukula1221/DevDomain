@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"devdomain/internal/caddy/command"
-	"devdomain/internal/fsutil"
 	"devdomain/internal/semver"
 	"devdomain/lang"
+	"github.com/Mukula1221/Gokula/filesys"
 )
 
 // 換成新版之後，這段時間內又重開，就當成新版一直當掉。
@@ -98,7 +98,7 @@ func (m *Manager) read() state {
 }
 
 func (m *Manager) change(edit func(*state) error) error {
-	unlock, err := fsutil.Lock(filepath.Join(m.dir, ".versions.lock"))
+	unlock, err := filesys.Lock(filepath.Join(m.dir, ".versions.lock"))
 	if err != nil {
 		return err
 	}
@@ -111,7 +111,7 @@ func (m *Manager) change(edit func(*state) error) error {
 	if err != nil {
 		return err
 	}
-	return fsutil.WriteFile(m.file(), b, 0o600)
+	return filesys.WriteFile(m.file(), b, 0o600)
 }
 
 // Active 回傳目前使用的執行檔和版本。

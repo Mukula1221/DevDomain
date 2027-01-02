@@ -13,8 +13,8 @@ import (
 	"slices"
 	"strings"
 
-	"devdomain/internal/fsutil"
 	"devdomain/lang"
+	"github.com/Mukula1221/Gokula/filesys"
 )
 
 const (
@@ -130,7 +130,7 @@ func swap(root, stage, backup string) (err error) {
 		if err != nil {
 			return err
 		}
-		return fsutil.WriteFile(filepath.Join(backup, undoName), b, 0o600)
+		return filesys.WriteFile(filepath.Join(backup, undoName), b, 0o600)
 	}
 	for _, name := range next {
 		if kept(name) {
@@ -212,5 +212,5 @@ func copyFile(from, to string) error {
 	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
 		return err
 	}
-	return fsutil.WriteFile(to, b, perm)
+	return filesys.WriteFile(to, b, perm)
 }

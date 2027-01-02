@@ -1,7 +1,6 @@
 package storage
 
 import (
-	"runtime"
 	"testing"
 	"time"
 )
@@ -23,19 +22,5 @@ func TestMerge(t *testing.T) {
 	}
 	if x := (Cut{2, 30}).Add(Cut{Unknown, 4}); x != (Cut{Unknown, 34}) {
 		t.Errorf("有一邊沒有數，就不能寫筆數：%+v", x)
-	}
-}
-
-func TestDiskOf(t *testing.T) {
-	d, err := DiskOf(t.TempDir())
-	if err != nil || d.Free <= 0 || d.Total < d.Free {
-		t.Errorf("得到 %+v %v", d, err)
-	}
-	if (d.Name != "") != (runtime.GOOS == "windows") {
-		t.Errorf("名稱是 %q", d.Name)
-	}
-	t.Logf("%+v", d)
-	if _, err := DiskOf("沒有這個資料夾"); err == nil {
-		t.Error("問不到要說")
 	}
 }

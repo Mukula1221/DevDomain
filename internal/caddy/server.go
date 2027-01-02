@@ -22,8 +22,8 @@ import (
 	"devdomain/internal/caddy/importing"
 	"devdomain/internal/caddy/versions"
 	"devdomain/internal/config"
-	"devdomain/internal/fsutil"
 	"devdomain/internal/moving"
+	"github.com/Mukula1221/Gokula/filesys"
 )
 
 type (
@@ -136,7 +136,7 @@ func (s *Server) check(ctx context.Context, bin string, out Output) error {
 
 // Save 寫出下次啟動要讀的設定檔。
 func (s *Server) Save(out Output) error {
-	return fsutil.WriteFile(s.file(), []byte(out.Text), 0o600)
+	return filesys.WriteFile(s.file(), []byte(out.Text), 0o600)
 }
 
 // Saved 是有沒有寫過設定檔。

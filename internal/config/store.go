@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"devdomain/internal/fsutil"
 	"devdomain/lang"
+	"github.com/Mukula1221/Gokula/filesys"
 )
 
 var (
@@ -110,7 +110,7 @@ func (s *Store) Path() string { return s.configPath() }
 
 func (s *Store) configPath() string    { return filepath.Join(s.dir, "config.json") }
 func (s *Store) historyDir() string    { return filepath.Join(s.dir, "history") }
-func (s *Store) Lock() (func(), error) { return fsutil.Lock(filepath.Join(s.dir, ".lock")) }
+func (s *Store) Lock() (func(), error) { return filesys.Lock(filepath.Join(s.dir, ".lock")) }
 
 func (s *Store) Load() (Config, error) {
 	b, err := os.ReadFile(s.configPath())
@@ -147,7 +147,7 @@ func (s *Store) Save(c Config, label *lang.Text) error {
 	}
 	b, err := json.MarshalIndent(c, "", "  ")
 	if err == nil {
-		err = fsutil.WriteFile(s.configPath(), b, 0o600)
+		err = filesys.WriteFile(s.configPath(), b, 0o600)
 	}
 	if err != nil {
 		os.Remove(s.entryPath(id))
@@ -188,7 +188,7 @@ func (s *Store) writeEntry(c Config, label *lang.Text) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := fsutil.WriteFile(s.entryPath(id), b, 0o600); err != nil {
+	if err := filesys.WriteFile(s.entryPath(id), b, 0o600); err != nil {
 		return "", lang.T("無法儲存變更紀錄：{why}", err)
 	}
 	return id, nil

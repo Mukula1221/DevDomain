@@ -17,9 +17,9 @@ import (
 	"sync"
 	"time"
 
-	"devdomain/internal/fsutil"
 	"devdomain/internal/mask"
 	"devdomain/lang"
+	"github.com/Mukula1221/Gokula/filesys"
 )
 
 // 發生哪一種事，畫面用它選圖示。
@@ -179,7 +179,7 @@ func (l *Log) lock() (unlock func(), err error) {
 	if !l.shared {
 		return l.mu.Unlock, nil
 	}
-	release, err := fsutil.Lock(l.path + ".lock")
+	release, err := filesys.Lock(l.path + ".lock")
 	if err != nil {
 		l.mu.Unlock()
 		return nil, err

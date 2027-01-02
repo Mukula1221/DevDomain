@@ -8,9 +8,9 @@ import (
 	"os"
 	"time"
 
-	"devdomain/internal/fsutil"
 	"devdomain/internal/storage"
 	"devdomain/lang"
+	"github.com/Mukula1221/Gokula/filesys"
 )
 
 // Used 是事件用了多少空間。
@@ -69,7 +69,7 @@ func (l *Log) Cut(before time.Time, really bool, by string) (out storage.Cut, er
 		if len(kept) == 0 {
 			err = os.Remove(l.old(i))
 		} else {
-			err = fsutil.WriteFile(l.old(i), kept, 0o600)
+			err = filesys.WriteFile(l.old(i), kept, 0o600)
 		}
 		if err != nil {
 			return out, err

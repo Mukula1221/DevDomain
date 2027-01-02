@@ -17,8 +17,8 @@ import (
 	"devdomain/internal/host/scan"
 	"devdomain/internal/host/view"
 	"devdomain/internal/reply"
-	"devdomain/internal/storage"
 	"devdomain/lang"
+	"github.com/Mukula1221/Gokula/filesys"
 )
 
 // maxReach 是一次最多檢查幾個 port 和資料夾。每個都要真的試一次。
@@ -295,7 +295,7 @@ func (a *agent) state() view.State {
 	if s.CanLogin = a.canLogin(); s.CanLogin {
 		s.Settings.Login = a.login().On()
 	}
-	if disk, err := storage.DiskOf(a.o.Dir); err == nil {
+	if disk, err := filesys.DiskOf(a.o.Dir); err == nil {
 		s.Disk = disk
 	}
 	if newer := a.newer.Load(); newer != nil {

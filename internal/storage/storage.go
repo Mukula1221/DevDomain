@@ -1,4 +1,4 @@
-// Package storage 是「儲存空間」用的：每一種留下來的資料用了多少、清掉了多少，和磁碟還剩多少。
+// Package storage 是「儲存空間」用的：每一種留下來的資料用了多少、清掉了多少。磁碟還剩多少在 Gokula 的 filesys。
 package storage
 
 import (
@@ -72,10 +72,3 @@ func ParseBefore(text string) (time.Time, error) {
 
 // Before 是這個時間在不在要清掉的範圍，before 是零代表全部。
 func Before(at, before time.Time) bool { return before.IsZero() || at.Before(before) }
-
-// Disk 是一個磁碟還剩多少。
-type Disk struct {
-	Name  string `json:"name"` // Windows 是 C: 這種，其他的是空白
-	Free  int64  `json:"free"`
-	Total int64  `json:"total"`
-}

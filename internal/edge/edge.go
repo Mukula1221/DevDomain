@@ -21,8 +21,8 @@ import (
 
 	"devdomain/internal/config"
 	"devdomain/internal/edge/mailbox"
-	"devdomain/internal/fsutil"
 	"devdomain/lang"
+	"github.com/Mukula1221/Gokula/filesys"
 )
 
 // Options 是兩邊不一樣的地方。
@@ -161,7 +161,7 @@ func (e *Edge) Apply(p Plan) error {
 	if e.o.Save {
 		b, err := json.Marshal(p)
 		if err == nil {
-			err = fsutil.WriteFile(e.file(), b, 0o600) // 裡面有憑證的私鑰
+			err = filesys.WriteFile(e.file(), b, 0o600) // 裡面有憑證的私鑰
 		}
 		if err != nil {
 			return lang.T("無法儲存轉送設定：{why}", err)

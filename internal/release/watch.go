@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
-	"devdomain/internal/fsutil"
 	"devdomain/internal/semver"
 	"devdomain/lang"
+	"github.com/Mukula1221/Gokula/filesys"
 )
 
 // Watcher 記住最近一次查到的新版。
@@ -74,7 +74,7 @@ func (w *Watcher) change(edit func(*remembered)) error {
 	if err != nil {
 		return err
 	}
-	return fsutil.WriteFile(w.file, b, 0o600)
+	return filesys.WriteFile(w.file, b, 0o600)
 }
 
 func (w *Watcher) Status() Status {

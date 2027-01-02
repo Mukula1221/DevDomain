@@ -16,9 +16,9 @@ import (
 
 	"devdomain/internal/caddy"
 	"devdomain/internal/config"
-	"devdomain/internal/fsutil"
 	"devdomain/internal/host/view"
 	"devdomain/lang"
+	"github.com/Mukula1221/Gokula/filesys"
 )
 
 // OwnCert 是使用者自己的憑證的資訊。私鑰只存在檔案裡，不會給任何人看。
@@ -112,10 +112,10 @@ func (e *Engine) AddCert(cert, key []byte) (OwnCert, error) {
 	if err := os.MkdirAll(filepath.Dir(files.Cert), 0o700); err != nil {
 		return OwnCert{}, err
 	}
-	if err := fsutil.WriteFile(files.Key, keys, 0o600); err != nil {
+	if err := filesys.WriteFile(files.Key, keys, 0o600); err != nil {
 		return OwnCert{}, lang.T("無法儲存憑證：{why}", err)
 	}
-	if err := fsutil.WriteFile(files.Cert, certs, 0o600); err != nil {
+	if err := filesys.WriteFile(files.Cert, certs, 0o600); err != nil {
 		return OwnCert{}, lang.T("無法儲存憑證：{why}", err)
 	}
 	return ownInfo(id, leaf), nil

@@ -23,10 +23,10 @@ import (
 	"devdomain/internal/bench"
 	"devdomain/internal/caddy"
 	"devdomain/internal/config"
-	"devdomain/internal/fsutil"
 	"devdomain/internal/host/control"
 	"devdomain/internal/mask"
 	"devdomain/lang"
+	"github.com/Mukula1221/Gokula/filesys"
 )
 
 // 沒有寫時的值。
@@ -115,8 +115,8 @@ func (e *Engine) PrepareBench(ctx context.Context, in BenchInput) (*Bench, error
 	if err != nil {
 		return nil, err
 	}
-	unlock, err := fsutil.TryLock(e.benchBook().Path + ".running")
-	if errors.Is(err, fsutil.ErrLocked) {
+	unlock, err := filesys.TryLock(e.benchBook().Path + ".running")
+	if errors.Is(err, filesys.ErrLocked) {
 		return nil, ErrBenching
 	}
 	if err != nil {

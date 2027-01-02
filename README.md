@@ -1033,6 +1033,25 @@ podman run --rm -v "${PWD}:/src" devdomain-dev go test ./...
 npm --prefix web test
 ```
 
+存檔、鎖定檔案這些別人也用得到的功能，放在另一個 repo [Gokula](https://github.com/Mukula1221/Gokula)，版本寫在 `go.mod`。要兩邊一起改時，把 Gokula 放在 DevDomain 旁邊，在 DevDomain 加一個 `go.work`，就會直接用旁邊那一份，不用先發布。`go.work` 不會提交：
+
+```
+go 1.27
+
+use (
+	.
+	../Gokula
+)
+```
+
+測試時兩個資料夾都要掛進去：
+
+```powershell
+podman run --rm -v "${PWD}:/w/DevDomain" -v "${PWD}\..\Gokula:/w/Gokula" -w /w/DevDomain devdomain-dev go test ./...
+```
+
+改好之後先發布 Gokula，在 DevDomain 執行 `go get github.com/Mukula1221/Gokula@v0.2.0` 換成新的版本，再刪掉 `go.work` 測一次。
+
 `internal/host` 有些部分只有 Windows 才跑得到，要編成 Windows 的測試執行檔再執行：
 
 ```powershell

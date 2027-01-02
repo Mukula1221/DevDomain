@@ -14,6 +14,7 @@ import (
 	"devdomain/internal/storage"
 	"devdomain/internal/term"
 	"devdomain/lang"
+	"github.com/Mukula1221/Gokula/filesys"
 )
 
 // keeper 是管一種資料的：用了多少，和清掉某個時間之前的。
@@ -115,8 +116,8 @@ func (e *Engine) CutStorage(ctx context.Context, kind string, before time.Time, 
 }
 
 // Disk 是放 container 資料的磁碟。問不到是零。
-func (e *Engine) Disk() storage.Disk {
-	d, _ := storage.DiskOf(e.DataDir)
+func (e *Engine) Disk() filesys.Disk {
+	d, _ := filesys.DiskOf(e.DataDir)
 	return d
 }
 
@@ -147,7 +148,7 @@ func (e *Engine) WatchDisks(ctx context.Context) {
 type diskWatch map[string]bool
 
 // look 剛掉到 least 以下時說一次，多出兩成才算恢復，不然在附近上上下下會一直說。
-func (w diskWatch) look(ctx context.Context, e *Engine, where *lang.Text, d storage.Disk, least int64) {
+func (w diskWatch) look(ctx context.Context, e *Engine, where *lang.Text, d filesys.Disk, least int64) {
 	name := where.Source()
 	switch {
 	case d.Total == 0: // 問不到

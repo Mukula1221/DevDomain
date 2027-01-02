@@ -17,8 +17,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"devdomain/internal/fsutil"
 	"devdomain/lang"
+	"github.com/Mukula1221/Gokula/filesys"
 )
 
 const (
@@ -88,7 +88,7 @@ func (l *Login) read() (data stored, err error) {
 // change 讀出來改完再存。指令和網頁可能同時在改。
 // 檔案壞掉時只有重設和拿掉密碼可以蓋過去（fresh），其他的蓋過去會把密碼弄不見。
 func (l *Login) change(fresh bool, edit func(*stored)) error {
-	unlock, err := fsutil.Lock(l.file + ".lock")
+	unlock, err := filesys.Lock(l.file + ".lock")
 	if err != nil {
 		return err
 	}
@@ -104,7 +104,7 @@ func (l *Login) change(fresh bool, edit func(*stored)) error {
 	if err != nil {
 		return err
 	}
-	return fsutil.WriteFile(l.file, b, 0o600)
+	return filesys.WriteFile(l.file, b, 0o600)
 }
 
 // On 是有沒有設密碼。讀不出來時當成有，不然弄壞檔案就能進來。

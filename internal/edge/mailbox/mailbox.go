@@ -14,8 +14,8 @@ import (
 	"sync"
 	"time"
 
-	"devdomain/internal/fsutil"
 	"devdomain/lang"
+	"github.com/Mukula1221/Gokula/filesys"
 )
 
 // Letter 是清單上的一封信。
@@ -146,7 +146,7 @@ func (b *Box) save(keep int) error {
 	b.changes++
 	raw, err := json.Marshal(index{b.next, b.letters})
 	if err == nil {
-		err = fsutil.WriteFile(b.indexFile(), raw, 0o600)
+		err = filesys.WriteFile(b.indexFile(), raw, 0o600)
 	}
 	if err != nil {
 		return err
