@@ -1,6 +1,7 @@
 package caddyfile
 
 import (
+	"slices"
 	"strings"
 
 	"devdomain/internal/config"
@@ -15,7 +16,7 @@ const askPath = "/.devdomain/ask"
 // 網址要寫 https:// 代表全部，不能寫 https://*.localhost。寫成萬用網域時，
 // Caddy 會以為自己新增的 shop.localhost 已經有憑證了，結果連不上。
 func renderAuto(w *writer, c config.Config, env Env) {
-	watched := env.autoHosts(c)
+	watched := env.autoHosts(c, env.WatchedHosts)
 	w.p("")
 	w.p("# %s", env.say("自動偵測的專案"))
 	w.p("https:// {")
@@ -44,10 +45,10 @@ func renderAuto(w *writer, c config.Config, env Env) {
 		w.p("import dd_errors %s", errorCodes(config.Site{}))
 	}
 	w.p("}")
-	if len(watched) > 0 {
+	if inside := env.autoHosts(c, slices.Concat(env.WatchedHosts, env.KeptHosts)); len(inside) > 0 {
 		inner := env
 		inner.inner = true
-		w.p("%s {", strings.Join(prefixed("http://", watched), ", "))
+		w.p("%s {", strings.Join(prefixed("http://", inside), ", "))
 		w.p("bind unix/%s", env.InnerSocket)
 		w.p("route {")
 		renderAutoProxy(w, c, inner)

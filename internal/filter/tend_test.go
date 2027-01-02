@@ -10,6 +10,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -42,6 +43,53 @@ func (w *world) tend() {
 		close(done)
 	}()
 	w.t.Cleanup(func() { cancel(); <-done })
+}
+
+// 開始和停止記錄時，正在打開的網頁不能因為這樣失敗。
+func TestTurningRecordingOffLosesNothing(t *testing.T) {
+	w := open(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok") }))
+	shop := w.add("shop", nil)
+	w.tend()
+	stop := make(chan struct{})
+	var wait sync.WaitGroup
+	var asked, wrong atomic.Int64
+	var said atomic.Value
+	for range 8 {
+		c := w.client(true)
+		wait.Go(func() {
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				res, err := c.Get(w.url("shop", "/"))
+				if err != nil { // 換設定時 Caddy 會關掉舊的連線，瀏覽器會自己再連
+					continue
+				}
+				b, _ := io.ReadAll(res.Body)
+				res.Body.Close()
+				if asked.Add(1); res.StatusCode != http.StatusOK {
+					wrong.Add(1)
+					said.Store(fmt.Sprint(res.StatusCode, " ", string(b)))
+				}
+			}
+		})
+	}
+	for range 15 {
+		w.watch(shop)
+		w.watching(func(all engine.Watching) { clear(all) })
+	}
+	if text := testkit.Caddyfile(t, w.e); strings.Contains(text, "filter.sock") {
+		t.Error("停止之後，新的請求不用再經過中間層")
+	}
+	eventually(t, "收掉內層", func() bool { return !strings.Contains(testkit.Caddyfile(t, w.e), "inner.sock") })
+	time.Sleep(200 * time.Millisecond) // 收掉之後也要正常
+	close(stop)
+	wait.Wait()
+	if wrong.Load() > 0 || asked.Load() < 100 {
+		t.Errorf("%d 個請求有 %d 個失敗，例如 %v", asked.Load(), wrong.Load(), said.Load())
+	}
 }
 
 // 時間到就換回直接接，記下的內容留著。
@@ -98,9 +146,19 @@ func TestTendFollowsProjects(t *testing.T) {
 	next := project
 	next.Now, next.Folders = "fix-cart", []registry.Folder{{Key: "main"}, {Key: "fix-cart"}}
 	now.Store(&next)
-	eventually(t, "換成新的分支的內容", func() bool { return get() == "fix-cart" })
+	// 這時候 Caddy 正在換設定，新的連線可能被切斷，第一次打開的網域也可能還簽不到憑證。再試就好
+	try := func(domain, path string) string {
+		res, err := w.h2.Get(w.url(domain, path))
+		if err != nil {
+			return ""
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		return string(b)
+	}
+	eventually(t, "換成新的分支的內容", func() bool { return try("mine", "/") == "fix-cart" })
 	eventually(t, "記新的分支", func() bool {
-		w.send(w.h2, "GET", "cart-fix-cart", "/new", nil)
+		try("cart-fix-cart", "/new")
 		return slices.ContainsFunc(w.f.List(), func(x filter.Summary) bool { return x.URI == "/new" && x.Of == "project:p1" })
 	})
 }

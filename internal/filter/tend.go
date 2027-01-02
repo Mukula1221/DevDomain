@@ -12,7 +12,7 @@ import (
 	"devdomain/internal/host/view"
 )
 
-// Tend 每隔一段時間看一次：時間到的不再記，專案多了分支就一起記，切換分支之後清掉快取。
+// Tend 每隔一段時間看一次：時間到的不再記，專案多了分支就一起記，切換分支之後清掉快取，收掉不再用到的內層。
 // 做不到時用 report 說原因，過一陣子再試。
 func (f *Filter) Tend(ctx context.Context, every time.Duration, report func(error)) {
 	k := &keeping{f: f}
@@ -54,6 +54,8 @@ func (k *keeping) check(ctx context.Context) error {
 				}
 			}
 		})
+	} else if k.f.engine.InnerLeft() {
+		k.failed = k.f.engine.Reapply(ctx)
 	}
 	return k.failed
 }

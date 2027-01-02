@@ -36,6 +36,8 @@ type Env struct {
 	InnerSocket  string   // 中間層做完，交回內層的 socket
 	Watched      []string // 正在記錄完整內容的網域，用編號找
 	WatchedHosts []string // 正在記的，專案自動的網域
+	Kept         []string // 剛剛才不用經過中間層的網域，內層先留著，已經送進去的請求才出得來
+	KeptHosts    []string // 同上，專案自動的網域
 	inner        bool     // 正在寫的是內層
 
 	Certs map[string]CertFiles // 使用者自己的憑證放在哪裡，用編號找。讀不到的不在裡面，會改用 DevDomain 簽的
@@ -310,7 +312,7 @@ func renderSite(w *writer, s config.Site, allPaused bool, env Env) {
 			renderRedirect(w, s.Domains, env)
 		}
 	}
-	if !allPaused && env.filters(s) {
+	if !allPaused && (env.filters(s) || env.keeps(s)) {
 		w.p("# %s", env.say("DevDomain 處理完，從這裡接到目標"))
 		renderInner(w, s, env)
 	}

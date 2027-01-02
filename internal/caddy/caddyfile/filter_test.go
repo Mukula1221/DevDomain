@@ -66,6 +66,29 @@ func TestFilterLeavesOtherDomainsAlone(t *testing.T) {
 }
 
 // Caddy 收得下，而且照 Caddy 的排版，不然記錄裡會一直有警告。
+// 剛停止的網域，外面直接接到目標，內層先留著，已經送進中間層的請求才出得來。
+func TestInnerOutlivesTheFilter(t *testing.T) {
+	c, env := newConfig(t, proxySite("shop", "5173")), filterEnv()
+	env.Kept, env.KeptHosts = []string{"id-shop", "gone"}, []string{"blog.localhost", "shop.localhost"}
+	text := Render(c, env).Text
+	adapt(t, text)
+	if strings.Contains(text, "filter.sock") {
+		t.Errorf("外面不能再送到中間層：\n%s", text)
+	}
+	for _, want := range []string{"http://shop.localhost {\n\tbind unix//run/devdomain/inner.sock", "http://blog.localhost {\n\tbind unix//run/devdomain/inner.sock"} {
+		if strings.Count(text, want) != 1 {
+			t.Errorf("要有一個 %q：\n%s", want, text)
+		}
+	}
+	if sites, hosts := env.Through(c); len(sites)+len(hosts) != 0 {
+		t.Errorf("沒有在經過的：%v %v", sites, hosts)
+	}
+	c.Paused = true
+	if text := Render(c, env).Text; strings.Contains(text, "inner.sock") {
+		t.Error("全部暫停時不用留")
+	}
+}
+
 func TestFilterIsAcceptedByCaddy(t *testing.T) {
 	shop := proxySite("shop", "5173")
 	shop.Options.HTTPS = config.HTTPSBoth

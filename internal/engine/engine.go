@@ -85,6 +85,7 @@ type Engine struct {
 	Login   *login.Login // 管理畫面的密碼
 
 	benchToken string
+	passing    passing
 
 	// BeforeApply 在 Caddy 換上新設定之前執行。指令沒有
 	BeforeApply func(ctx context.Context, next config.Config) error
@@ -282,7 +283,7 @@ func (e *Engine) PrepareCaddyfile() error {
 	if err != nil {
 		return err
 	}
-	return e.Caddy.Save(e.Render(c))
+	return e.Caddy.Save(e.renderToApply(c))
 }
 
 // Change 改設定並馬上套用。Caddy 不接受的話什麼都不會變。
@@ -322,7 +323,7 @@ func (e *Engine) commit(ctx context.Context, old, next config.Config, label *lan
 			return err
 		}
 	}
-	out := e.Render(next)
+	out := e.renderToApply(next)
 	running, err := e.Caddy.Apply(ctx, out)
 	if err != nil {
 		return err
@@ -333,7 +334,7 @@ func (e *Engine) commit(ctx context.Context, old, next config.Config, label *lan
 	}
 	if err != nil {
 		if running {
-			_, back := e.Caddy.Apply(ctx, e.Render(old))
+			_, back := e.Caddy.Apply(ctx, e.renderToApply(old))
 			err = errors.Join(err, back)
 		}
 		return err
@@ -369,7 +370,7 @@ func (e *Engine) reapply(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	out := e.Render(c)
+	out := e.renderToApply(c)
 	if _, err := e.Caddy.Apply(ctx, out); err != nil {
 		return err
 	}
