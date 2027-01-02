@@ -664,6 +664,8 @@
   "必須是 docker 或 podman 的 container": "docker 또는 podman 컨테이너여야 합니다",
   "container 名稱錯誤": "컨테이너 이름이 올바르지 않습니다",
   "{file}不是 compose 檔": "{file}은(는) compose 파일이 아닙니다",
+  "compose 檔不能引用網路分享的檔案：{file}": "compose 파일에서 다른 컴퓨터가 공유한 파일은 참조할 수 없습니다: {file}",
+  "compose 檔引用了網路上的檔案，DevDomain 不會下載": "compose 파일이 인터넷에 있는 파일을 참조합니다. DevDomain은 다운로드하지 않습니다",
   "僅能指定專案裡的檔案": "프로젝트 안의 파일만 지정할 수 있습니다",
   "無法讀取{file}：{why}": "{file}을(를) 읽을 수 없습니다: {why}",
   "無法寫入{file}：{why}": "{file}에 쓸 수 없습니다: {why}",

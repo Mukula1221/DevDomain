@@ -378,6 +378,14 @@ func actEngine(file string, args []string) {
 		}
 		from, folder := at("-f"), filepath.Dir(file)
 		has := func(name string) bool { _, err := os.Stat(filepath.Join(folder, name)); return err == nil }
+		if b, _ := os.ReadFile(from); strings.Contains(string(b), ".git") { // 引用了網路上的檔案
+			if os.Getenv("COMPOSE_EXPERIMENTAL_GIT_REMOTE") == "false" {
+				fmt.Fprintln(os.Stderr, "\x1b[0m"+`git remote resource is disabled by "COMPOSE_EXPERIMENTAL_GIT_REMOTE"`)
+				os.Remove(file + ".lock")
+				os.Exit(1)
+			}
+			os.WriteFile(filepath.Join(folder, "fetched"), nil, 0o600)
+		}
 		switch {
 		case slices.Contains(args, "--variables"):
 			changes = false

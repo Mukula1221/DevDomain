@@ -664,6 +664,8 @@
   "必須是 docker 或 podman 的 container": "愛是 docker 抑是 podman 的 container",
   "container 名稱錯誤": "container 的名稱毋著",
   "{file}不是 compose 檔": "{file}毋是 compose 檔",
+  "compose 檔不能引用網路分享的檔案：{file}": "compose 檔袂當引用別台電腦分享的檔案：{file}",
+  "compose 檔引用了網路上的檔案，DevDomain 不會下載": "compose 檔有引用網路頂的檔案，DevDomain 袂下載",
   "僅能指定專案裡的檔案": "干焦會當用專案內底的檔案",
   "無法讀取{file}：{why}": "{file}讀袂著：{why}",
   "無法寫入{file}：{why}": "{file}寫袂入去：{why}",

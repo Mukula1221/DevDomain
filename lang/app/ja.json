@@ -664,6 +664,8 @@
   "必須是 docker 或 podman 的 container": "docker か podman のコンテナを指定してください",
   "container 名稱錯誤": "コンテナ名が正しくありません",
   "{file}不是 compose 檔": "{file}は compose ファイルではありません",
+  "compose 檔不能引用網路分享的檔案：{file}": "compose ファイルから、別のパソコンの共有ファイルは参照できません：{file}",
+  "compose 檔引用了網路上的檔案，DevDomain 不會下載": "compose ファイルがインターネット上のファイルを参照しています。DevDomain はダウンロードしません",
   "僅能指定專案裡的檔案": "プロジェクトの中のファイルだけ指定できます",
   "無法讀取{file}：{why}": "{file}を読み取れません：{why}",
   "無法寫入{file}：{why}": "{file}に書き込めません：{why}",

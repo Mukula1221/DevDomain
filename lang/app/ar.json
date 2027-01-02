@@ -713,6 +713,8 @@
   "必須是 docker 或 podman 的 container": "يجب أن تكون حاوية docker أو podman",
   "container 名稱錯誤": "اسم الحاوية غير صالح",
   "{file}不是 compose 檔": "{file} ليس ملف compose",
+  "compose 檔不能引用網路分享的檔案：{file}": "لا يمكن لملف compose أن يشير إلى ملف يشاركه حاسوب آخر: {file}",
+  "compose 檔引用了網路上的檔案，DevDomain 不會下載": "يشير ملف compose إلى ملفات على الإنترنت، ولا ينزّلها DevDomain",
   "僅能指定專案裡的檔案": "يمكن استخدام ملفات المشروع فقط",
   "無法讀取{file}：{why}": "تعذرت قراءة {file}: {why}",
   "無法寫入{file}：{why}": "تعذرت كتابة {file}: {why}",

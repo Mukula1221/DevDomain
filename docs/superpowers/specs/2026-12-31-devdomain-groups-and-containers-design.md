@@ -86,6 +86,9 @@
 |---|---|---|
 | D787 | 檔案裡已經寫好的，不在畫面上再填一次。檔案沒寫、但是啟動時一定要知道的，才變成欄位。能從檔案讀到的先填好。〔Claude 定〕 | 同一件事寫在兩個地方，改了一邊就會對不起來。 |
 | D788 | compose 檔只問：名稱、要啟動哪些服務、檔案裡用 `${變數}` 留給人填的值。〔Claude 定〕 | port、image、volume 和啟動指令，compose 檔裡都寫了。〔查過〕`compose config --variables` 會列出有哪些變數、是不是必填和預設值。 |
+| D956 | 讀 compose 檔的內容時，不下載裡面引用的 git 網址和 OCI image，按「啟動」之後才會。〔使用者定 01/02〕電腦的環境變數 `COMPOSE_EXPERIMENTAL_GIT_REMOTE`、`COMPOSE_EXPERIMENTAL_OCI_REMOTE` 有設定的，照設定的。〔Claude 定〕compose 說的原因換成中文，寫明 DevDomain 不會下載。〔使用者定 01/02〕 | 〔查過〕compose 預設會下載，只是選了檔案就會連到別人的網址。專案的 `.env` 也能打開，所以一定要明確關掉。留環境變數是因為真的有人這樣寫 compose 檔。 |
+| D957 | Windows 上，`include`、`extends`、`env_file`、`label_file` 引用別台電腦分享的檔案時，讀之前就擋下。〔使用者定 01/02〕compose 檔自己就在那台電腦上的照樣可以。引用到的檔案也會一層一層看。用文字比對，不是完整的 YAML，故意藏起來的寫法不保證擋得到。〔Claude 定〕 | 〔查過〕用真的 compose 試過，讀內容時只有這四個欄位會連過去，volume、建置的資料夾和 secret 不會。compose 沒有設定可以關。網站的資料夾本來就不收網路分享的。 |
+| D958 | 建置的資料夾在別台電腦時，不看那裡的 Dockerfile 有沒有改過。〔Claude 定〕 | 〔查過〕新增之後 DevDomain 會定時去看，還沒啟動就會連過去。 |
 | D789 | `.env`、電腦的環境變數或檔案裡已經有值的變數，收合在「已有值的變數」裡，只有還沒有值的直接列出來。〔使用者定 12/31〕收合的裡面有填過的，標題旁邊寫「已修改 N 項」。`.env` 和環境變數的寫「已設定」，不把值送到畫面。〔Claude 定〕 | compose 檔的變數可能有幾十個，大部分不用動。值可能是密碼。 |
 | D790 | Dockerfile 問：名稱、port、環境變數、要保留的資料夾。「進階」裡是建置的資料夾、建置階段和建置參數。〔Claude 定〕 | 〔查過〕Dockerfile 只寫怎麼建置，執行時的 port、環境變數和 volume 要在 `docker run` 指定。建置的三項是 `docker build` 的 `context`、`--target` 和 `--build-arg`，Dokploy 也是這三項。 |
 | D791 | 先填好的：port 看 `EXPOSE`，要保留的資料夾看 `VOLUME`，建置階段看 `FROM … AS`，建置參數看 `ARG`。〔Claude 定〕 | 不用打開 Dockerfile 對照。 |
